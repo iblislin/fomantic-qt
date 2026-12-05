@@ -114,8 +114,14 @@ in `coverage.yaml` (`reviewed: <date>`).
   free on PyPI and GitHub; `semantic-qt` collides with an unrelated GitHub `Semantic-Qt` and points
   at the frozen Semantic UI rather than the reference we track. Proposal: ask the Fomantic
   maintainers (GitHub Discussion) before publishing; describe the project as unofficial either way.
-- Icons: Fomantic's default icon font is Font Awesome Free (fonts OFL, icons CC BY 4.0, brand
-  icons are third-party trademarks) — bundle with its notices, or ship without brand icons.
+- Icons — DECIDED 2026-12-05: ship **Phosphor Icons** (`@phosphor-icons/core` 2.1.1, MIT)
+  instead of Fomantic's Font Awesome Free (OFL/CC BY 4.0 + brand trademarks). Consequence for
+  one-to-one: the `icon` element keeps Fomantic's API (names, sizes, colours, alignment) through a
+  Fomantic-name → Phosphor-glyph mapping table; Tier 2 compares icon box metrics, colour and
+  baseline alignment, while **glyph shape is `n/a: different icon set`**. In the reference pages
+  icons are masked out of pixel comparison.
+- Name — DECIDED 2026-12-05: **fomantic-qt** (Python package `fomantic_qt`); ask the Fomantic
+  maintainers before publishing and describe it as unofficial.
 - Licence: library code Apache-2.0; bundled Fomantic-derived values and any copied assets keep
   their MIT notice (`NOTICE`); Lato under OFL.
 - Python floor and Qt floor (proposal: Python 3.10+, Qt 6.5+).

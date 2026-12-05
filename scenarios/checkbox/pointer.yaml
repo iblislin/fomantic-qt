@@ -1,0 +1,25 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Pointer behaviour of Fomantic's checkbox module: a click anywhere on
+# `.ui.checkbox` (the box or the label text) toggles it and then focuses its
+# input; a click is one activation. The toggle variant behaves the same.
+component: checkbox
+fixture:
+  a: {specimen: cb-checkbox}
+  t: {specimen: cb-toggle}
+steps:
+  - expect: {focused: null, hovered: null, checked: {a: false, t: false},
+             indeterminate: {a: false, t: false}, clicks: {a: 0, t: 0}}
+  - hover: a
+  - expect: {hovered: a, focused: null}
+  - click: {target: a, part: input}
+  - expect: {checked: {a: true, t: false}, focused: a, clicks: {a: 1, t: 0}}
+  - click: {target: a, part: label}
+  - expect: {checked: {a: false}, focused: a, clicks: {a: 2}}
+  - click: t
+  - wait_animation
+  - expect: {checked: {a: false, t: true}, focused: t, hovered: t, clicks: {a: 2, t: 1}}
+  - click: {target: t, part: input}
+  - wait_animation
+  - expect: {checked: {t: false}, focused: t, clicks: {t: 2}}

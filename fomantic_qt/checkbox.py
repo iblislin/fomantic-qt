@@ -1,0 +1,746 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Values derived from Fomantic-UI 2.9.4 theme variables and checkbox.css (MIT);
+# see NOTICE.
+"""Fomantic `.ui.checkbox` and `.ui.toggle.checkbox`.
+
+One widget, two variants:
+
+- ``"checkbox"``: a 17 px box with Fomantic's own check / dash glyphs (the
+  ``Checkbox`` icon font that checkbox.css embeds, shipped unmodified as
+  ``fonts/fomantic/Checkbox.woff``); checked, unchecked or indeterminate.
+- ``"toggle"``: a 49 x 21 px lane with a 21 px knob that slides in 300 ms.
+
+Behaviour follows Fomantic's checkbox module: a click anywhere on the widget
+toggles it and then focuses it; Space and Enter toggle the focused widget;
+Escape removes focus; on a toggle, Left unchecks and Right checks.
+Indeterminate becomes checked on the next toggle. Keyboard toggles are not
+clicks (the module changes the input without a click event), so ``clicked``
+fires for the pointer only; ``toggled`` / ``stateChanged`` fire for both.
+A disabled widget is neither focusable nor activatable (Qt's model; the
+project's ``disabled-follows-qt`` decision).
+
+Every visual value comes from ``TOKENS`` (Fomantic's checkbox-scope LESS
+variables) and every animation from ``TRANSITIONS``; the harness reads both.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation,
+                            Signal)
+from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
+                           QLinearGradient, QPainter, QPainterPath)
+from PySide6.QtWidgets import QAbstractButton, QWidget
+
+from fomantic_qt.button import EASINGS, _mix, colour
+from fomantic_qt.fonts import load_fonts
+
+CheckState = Qt.CheckState
+
+# Fomantic LESS variables in the checkbox scope (site.variables, then
+# checkbox.variables), resolved. Same value forms as fomantic_qt.tokens.
+TOKENS: dict[str, str] = {
+    "emSize": "14px",
+    "defaultDuration": "100ms",
+    "defaultEasing": "ease",
+    # Box
+    "checkboxSize": "17px",
+    "checkboxLineHeight": "17px",
+    "labelDistance": "26px",
+    "checkboxBackground": "#ffffff",
+    "solidBorderColor": "#d4d4d5",
+    "checkboxBorderRadius": "3px",
+    "checkboxCheckFontSize": "14px",
+    "checkboxColor": "rgba(0, 0, 0, 0.87)",
+    "labelFontSize": "14px",
+    "labelColor": "rgba(0, 0, 0, 0.87)",
+    # States
+    "checkboxHoverBackground": "#ffffff",
+    "checkboxHoverBorderColor": "rgba(34, 36, 38, 0.35)",
+    "labelHoverColor": "rgba(0, 0, 0, 0.8)",
+    "checkboxPressedBackground": "#f9fafb",
+    "checkboxPressedBorderColor": "rgba(34, 36, 38, 0.35)",
+    "checkboxPressedColor": "rgba(0, 0, 0, 0.95)",
+    "labelPressedColor": "rgba(0, 0, 0, 0.95)",
+    "checkboxFocusBackground": "#ffffff",
+    "checkboxFocusBorderColor": "#96c8da",
+    "checkboxFocusCheckColor": "rgba(0, 0, 0, 0.95)",
+    "labelFocusColor": "rgba(0, 0, 0, 0.95)",
+    "checkboxActiveBackground": "#ffffff",
+    "checkboxActiveBorderColor": "rgba(34, 36, 38, 0.35)",
+    "checkboxActiveCheckColor": "rgba(0, 0, 0, 0.95)",
+    "checkboxActiveCheckOpacity": "1",
+    "checkboxActiveFocusBackground": "#ffffff",
+    "checkboxActiveFocusBorderColor": "#96c8da",
+    "checkboxActiveFocusCheckColor": "rgba(0, 0, 0, 0.95)",
+    "checkboxIndeterminateBackground": "#ffffff",
+    "checkboxIndeterminateBorderColor": "rgba(34, 36, 38, 0.35)",
+    "checkboxIndeterminateCheckOpacity": "1",
+    "checkboxIndeterminateCheckColor": "rgba(0, 0, 0, 0.95)",
+    "disabledCheckboxOpacity": "0.5",
+    "disabledCheckboxLabelColor": "#000000",
+    # Toggle
+    "toggleLaneWidth": "49px",
+    "toggleHandleSize": "21px",
+    "toggleTransitionDuration": "300ms",
+    "toggleLaneBackground": "rgba(0, 0, 0, 0.05)",
+    "toggleOffOffset": "-0.7px",
+    "toggleOnOffset": "30.1px",
+    "toggleLabelDistance": "63px",
+    "toggleLabelOffset": "2.1px",
+    "toggleFocusColor": "rgba(0, 0, 0, 0.15)",
+    "toggleHoverColor": "rgba(0, 0, 0, 0.15)",
+    "toggleOffLabelColor": "rgba(0, 0, 0, 0.87)",
+    "toggleOnLabelColor": "rgba(0, 0, 0, 0.95)",
+    "toggleOnLaneColor": "#2185d0",
+    "toggleOnFocusLaneColor": "#0d71bb",
+}
+T = TOKENS
+
+# The toggle knob's compound values (@handleBackground = @white
+# @subtleGradient, @handleBoxShadow = @subtleShadow, 0 0 0 1px @borderColor
+# inset). Tier 1 has no kind for a gradient or a shadow list; tier 2 compares
+# them as declared values.
+KNOB_BACKGROUND = "#ffffff"
+KNOB_GRADIENT = ("rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.05)")
+KNOB_SHADOWS = ("rgba(34, 36, 38, 0.15) 0px 1px 2px 0px",
+                "rgba(34, 36, 38, 0.15) 0px 0px 0px 1px inset")
+LANE_RADIUS = "7000px"  # @circularRadius (500rem): clamped to a semicircle
+
+# Machine-readable animation table (tier 3 "declared timing"), per variant
+# and per part, mirroring the CSS `transition` lists: label `color`; box
+# (label::before) `border, opacity, transform, box-shadow`; mark
+# (label::after) the same as the box on a checkbox, `background, left` on a
+# toggle. `duration` / `easing` name a token (or hold a literal).
+_BOX = ("border", "opacity", "transform", "box-shadow")
+TRANSITIONS: dict[str, list[dict]] = {
+    variant: (
+        [{"part": "label", "property": "color", "duration": "defaultDuration",
+          "easing": "defaultEasing", "delay_ms": 0.0}]
+        + [{"part": "box", "property": p, "duration": "defaultDuration",
+            "easing": "defaultEasing", "delay_ms": 0.0} for p in _BOX]
+        + ([{"part": "mark", "property": p, "duration": "defaultDuration",
+             "easing": "defaultEasing", "delay_ms": 0.0} for p in _BOX]
+           if variant == "checkbox" else
+           [{"part": "mark", "property": p, "duration": "toggleTransitionDuration",
+             "easing": "defaultEasing", "delay_ms": 0.0} for p in ("background", "left")])
+    )
+    for variant in ("checkbox", "toggle")
+}
+
+VARIANTS = ("checkbox", "toggle")
+GLYPHS = {"checked": ("", "checkboxCheckFontSize"), "indeterminate": ("", None)}
+INDETERMINATE_GLYPH_PX = 12  # checkbox.css theme override: `font-size: 12px`
+CHECK_FONT = Path(__file__).resolve().parent.parent / "fonts" / "fomantic" / "Checkbox.woff"
+
+
+def _px(name: str) -> float:
+    v = T[name]
+    assert v.endswith("px"), (name, v)
+    return float(v[:-2])
+
+
+def _ms(name: str) -> float:
+    v = T.get(name, name)
+    return float(v[:-2]) if v.endswith("ms") else float(v[:-1]) * 1000.0
+
+
+def _easing(name_or_token: str) -> QEasingCurve:
+    x1, y1, x2, y2 = EASINGS[T.get(name_or_token, name_or_token)]
+    curve = QEasingCurve(QEasingCurve.Type.BezierSpline)
+    curve.addCubicBezierSegment(QPointF(x1, y1), QPointF(x2, y2), QPointF(1.0, 1.0))
+    return curve
+
+
+def _css(c: QColor) -> str:
+    if c.alpha() == 255:
+        return f"rgb({c.red()}, {c.green()}, {c.blue()})"
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {round(c.alphaF(), 4):g})"
+
+
+_check_family: str | None = None
+
+
+def _check_font_family() -> str:
+    global _check_family
+    if _check_family is None:
+        fid = QFontDatabase.addApplicationFont(str(CHECK_FONT))
+        if fid < 0:
+            raise RuntimeError(f"Qt could not load {CHECK_FONT}")
+        _check_family = QFontDatabase.applicationFontFamilies(fid)[0]
+    return _check_family
+
+
+# -- the cascade ---------------------------------------------------------------
+
+@dataclass
+class Style:
+    """Declared style of one variant x state, in CSS terms (what tier 2 reads)."""
+    label_color: QColor
+    label_opacity: float
+    box_background: QColor
+    box_border: QColor            # a toggle's lane has a 0 px border: declared only
+    mark_color: QColor
+    mark: str | None              # checkbox glyph state, or None when not rendered
+    mark_left: float              # toggle knob offset; 0 on a checkbox
+    lane: bool                    # toggle
+
+
+def split_state(state: str) -> tuple[str, str]:
+    """'checked-hover' -> ('checked', 'hover'); 'hover' -> ('unchecked', 'hover')."""
+    for value in ("checked", "indeterminate"):
+        if state == value:
+            return value, "default"
+        if state.startswith(value + "-"):
+            return value, state[len(value) + 1:]
+    return "unchecked", state
+
+
+def resolve_style(variant: str, state: str) -> Style:
+    """Fomantic's checkbox cascade for one state, flattened.
+
+    ``state`` is ``[checked-|indeterminate-]<interaction>`` (see
+    harness/components/checkbox.py); interaction is default, hover, focus,
+    active (pressed, which is also hovered) or disabled.
+    """
+    value, i = split_state(state)
+    on = value != "unchecked"
+    if variant == "checkbox":
+        label = {"disabled": "disabledCheckboxLabelColor", "focus": "labelFocusColor",
+                 "hover": "labelHoverColor", "active": "labelHoverColor",
+                 "default": "labelColor"}[i]
+        if value == "unchecked":
+            bg = {"default": "checkboxBackground", "hover": "checkboxHoverBackground",
+                  "focus": "checkboxFocusBackground", "active": "checkboxPressedBackground",
+                  "disabled": "checkboxBackground"}[i]
+            border = {"default": "solidBorderColor", "hover": "checkboxHoverBorderColor",
+                      "focus": "checkboxFocusBorderColor",
+                      "active": "checkboxPressedBorderColor",
+                      "disabled": "solidBorderColor"}[i]
+        elif value == "checked":
+            bg = "checkboxActiveFocusBackground" if i == "focus" else "checkboxActiveBackground"
+            border = ("checkboxActiveFocusBorderColor" if i == "focus"
+                      else "checkboxActiveBorderColor")
+        else:
+            bg = ("checkboxActiveFocusBackground" if i == "focus"
+                  else "checkboxIndeterminateBackground")
+            border = ("checkboxActiveFocusBorderColor" if i == "focus"
+                      else "checkboxIndeterminateBorderColor")
+        mark = {"checked": ("checkboxActiveFocusCheckColor" if i == "focus"
+                            else "checkboxActiveCheckColor"),
+                "indeterminate": ("checkboxActiveFocusCheckColor" if i == "focus"
+                                  else "checkboxIndeterminateCheckColor"),
+                "unchecked": "checkboxColor"}[value]
+        return Style(colour(T[label]), float(T["disabledCheckboxOpacity"]) if i == "disabled"
+                     else 1.0, colour(T[bg]), colour(T[border]), colour(T[mark]),
+                     value if on else None, 0.0, lane=False)
+    if variant == "toggle":
+        if value == "checked":
+            label = "toggleOnLabelColor"
+        else:
+            label = {"disabled": "disabledCheckboxLabelColor", "focus": "labelFocusColor",
+                     "hover": "labelHoverColor", "active": "labelHoverColor",
+                     "default": "toggleOffLabelColor"}[i]
+        if value == "checked":
+            lane = "toggleOnFocusLaneColor" if i == "focus" else "toggleOnLaneColor"
+        else:
+            lane = {"hover": "toggleHoverColor", "active": "toggleHoverColor",
+                    "focus": "toggleFocusColor"}.get(i, "toggleLaneBackground")
+        # The lane's border is `none` (0 px): its colour is currentColor except
+        # where the checked rule names one; declared, never painted.
+        border = (colour(T["checkboxActiveBorderColor"])
+                  if value == "checked" and i in ("default", "disabled") else colour(T[label]))
+        knob = {"focus": "checkboxFocusCheckColor",
+                "active": "checkboxPressedColor"}.get(
+            i, "checkboxActiveCheckColor" if value == "checked" else "checkboxColor")
+        left = _px("toggleOnOffset") if value == "checked" else _px("toggleOffOffset")
+        return Style(colour(T[label]), float(T["disabledCheckboxOpacity"]) if i == "disabled"
+                     else 1.0, colour(T[lane]), border, colour(T[knob]), "knob", left,
+                     lane=True)
+    raise ValueError(variant)
+
+
+# -- animation ------------------------------------------------------------------
+
+class _Track:
+    """One animated value driven by a QVariantAnimation 0..1."""
+
+    def __init__(self, owner: QWidget, spec: dict, value):
+        self.owner, self.spec = owner, spec
+        self.start = self.end = self.value = value
+        self.anim = QVariantAnimation(owner)
+        self.anim.setStartValue(0.0)
+        self.anim.setEndValue(1.0)
+        self.anim.setDuration(round(_ms(spec["duration"])))
+        self.anim.setEasingCurve(_easing(spec["easing"]))
+        self.anim.valueChanged.connect(self._step)
+
+    def retarget(self, value) -> None:
+        if self._equal(value, self.end):
+            return
+        self.start, self.end = self.value, value
+        self.anim.stop()
+        self.anim.setCurrentTime(0)
+        self.anim.start()
+
+    def jump(self, value) -> None:
+        self.anim.stop()
+        self.start = self.end = self.value = value
+
+    @staticmethod
+    def _equal(a, b) -> bool:
+        return a.rgba() == b.rgba() if isinstance(a, QColor) else a == b
+
+    def _step(self, t) -> None:
+        t = float(t)
+        if isinstance(self.start, QColor):
+            self.value = _mix(self.start, self.end, t)
+        else:
+            self.value = self.start + (self.end - self.start) * t
+        self.owner.update()
+
+
+def _spec(variant: str, part: str, prop: str) -> dict:
+    return next(t for t in TRANSITIONS[variant] if t["part"] == part and t["property"] == prop)
+
+
+# -- the widget -------------------------------------------------------------------
+
+class Checkbox(QAbstractButton):
+    """`.ui.checkbox` (variant 'checkbox') or `.ui.toggle.checkbox` ('toggle')."""
+
+    stateChanged = Signal(int)
+
+    def __init__(self, text: str = "", variant: str = "checkbox",
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        if variant not in VARIANTS:
+            raise ValueError(variant)
+        self.variant = variant
+        self.setText(text)
+        self.setCheckable(True)
+        # Tab focuses; a press does not (the module focuses after the click).
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self._hovered = False
+        self._indeterminate = False
+        font = QFont(load_fonts())
+        font.setPixelSize(round(_px("labelFontSize")))
+        font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+        self.setFont(font)
+        s = self.style_now()
+        self._label = _Track(self, _spec(variant, "label", "color"), s.label_color)
+        self._border = _Track(self, _spec(variant, "box", "border"), s.box_border)
+        self._left = (_Track(self, _spec(variant, "mark", "left"), s.mark_left)
+                      if variant == "toggle" else None)
+        self.toggled.connect(self._on_toggled)
+        self.pressed.connect(self._restyle)
+        self.released.connect(self._restyle)
+
+    # -- value --------------------------------------------------------------
+    def checkState(self) -> Qt.CheckState:  # noqa: N802 - Qt naming
+        if self._indeterminate:
+            return CheckState.PartiallyChecked
+        return CheckState.Checked if self.isChecked() else CheckState.Unchecked
+
+    def setCheckState(self, state) -> None:  # noqa: N802 - Qt naming
+        before = self.checkState()
+        self._indeterminate = state == CheckState.PartiallyChecked
+        self.blockSignals(True)
+        self.setChecked(state == CheckState.Checked)
+        self.blockSignals(False)
+        if self.checkState() != before:
+            self._changed()
+
+    def is_checked(self) -> bool:
+        return self.isChecked() and not self._indeterminate
+
+    def is_indeterminate(self) -> bool:
+        return self._indeterminate
+
+    def nextCheckState(self) -> None:  # noqa: N802 - Qt naming
+        # The module's toggle(): indeterminate or unchecked -> checked.
+        if self._indeterminate or not self.isChecked():
+            self.setCheckState(CheckState.Checked)
+        else:
+            self.setCheckState(CheckState.Unchecked)
+
+    def _on_toggled(self, _checked) -> None:
+        self._changed()
+
+    def _changed(self) -> None:
+        self._restyle()
+        self.stateChanged.emit(int(self.checkState().value))
+
+    # -- state ----------------------------------------------------------------
+    def interaction(self) -> str:
+        """The CSS interaction state, in cascade priority (focus wins)."""
+        if not self.isEnabled():
+            return "disabled"
+        if self.hasFocus():
+            return "focus"
+        if self.isDown():
+            return "active"
+        if self._hovered:
+            return "hover"
+        return "default"
+
+    def state(self) -> str:
+        value = {CheckState.Checked: "checked", CheckState.PartiallyChecked: "indeterminate",
+                 CheckState.Unchecked: ""}[self.checkState()]
+        i = self.interaction()
+        if not value:
+            return i
+        return value if i == "default" else f"{value}-{i}"
+
+    def style_now(self) -> Style:
+        return resolve_style(self.variant, self.state())
+
+    def tracks(self) -> list[_Track]:
+        return [t for t in (self._label, self._border, self._left) if t is not None]
+
+    def _restyle(self) -> None:
+        s = self.style_now()
+        self._label.retarget(s.label_color)
+        self._border.retarget(s.box_border)
+        if self._left is not None:
+            self._left.retarget(s.mark_left)
+        self.update()
+
+    # -- events -----------------------------------------------------------------
+    def enterEvent(self, event) -> None:  # noqa: N802
+        self._hovered = True
+        self._restyle()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self._hovered = False
+        self._restyle()
+        super().leaveEvent(event)
+
+    def focusInEvent(self, event) -> None:  # noqa: N802
+        super().focusInEvent(event)
+        self._restyle()
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        super().focusOutEvent(event)
+        self._restyle()
+
+    def changeEvent(self, event) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == event.Type.EnabledChange:
+            self._restyle()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        was_down = self.isDown()
+        super().mouseReleaseEvent(event)
+        if was_down and self.hitButton(event.position().toPoint()):
+            # The module focuses the input after toggling on a click.
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        key = event.key()
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            super().keyPressEvent(event)
+            return
+        if key in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if not event.isAutoRepeat() or key != Qt.Key.Key_Space:
+                self.nextCheckState()
+            event.accept()
+            return
+        if key == Qt.Key.Key_Escape:
+            self.clearFocus()
+            event.accept()
+            return
+        if self.variant == "toggle" and key == Qt.Key.Key_Left and self.is_checked():
+            self.setCheckState(CheckState.Unchecked)
+            event.accept()
+            return
+        if self.variant == "toggle" and key == Qt.Key.Key_Right and not self.isChecked():
+            self.setCheckState(CheckState.Checked)
+            event.accept()
+            return
+        if key in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Down):
+            # A browser checkbox has no arrow-key action; QAbstractButton
+            # would move focus to a neighbouring button instead.
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.key() == Qt.Key.Key_Space:
+            event.accept()  # the module prevents the native keyup click
+            return
+        super().keyReleaseEvent(event)
+
+    # -- geometry -----------------------------------------------------------------
+    def _label_x(self) -> float:
+        return _px("toggleLabelDistance" if self.variant == "toggle" else "labelDistance")
+
+    def _height(self) -> float:
+        return _px("toggleHandleSize" if self.variant == "toggle" else "checkboxSize")
+
+    def _text_top(self) -> float:
+        return _px("toggleLabelOffset") if self.variant == "toggle" else 0.0
+
+    def _layout_font(self) -> QFont:
+        # Integer advances, as headless Chromium lays text out (see button).
+        f = QFont(self.font())
+        f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+        return f
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        w = self._label_x() + QFontMetricsF(self._layout_font()).horizontalAdvance(self.text())
+        return QSize(round(w), round(self._height()))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return self.sizeHint()
+
+    def knob_rest_left(self) -> float:
+        return _px("toggleOffOffset")
+
+    def _paint_knob_left(self) -> float:
+        return self._left.value if self._left is not None else 0.0
+
+    def part_rect(self, part: str) -> QRectF:
+        """A part's box in widget coordinates (label, box, mark)."""
+        h = self._height()
+        if part == "label":
+            return QRectF(0, 0, self.width(), h)
+        if part in ("box", "input"):  # the native input sits under the box / lane
+            return QRectF(0, 0, _px("toggleLaneWidth") if self.variant == "toggle"
+                          else _px("checkboxSize"), h)
+        if part == "mark":
+            if self.variant == "toggle":
+                size = _px("toggleHandleSize")
+                return QRectF(self._paint_knob_left(), 0, size, size)
+            return QRectF(0, 0, _px("checkboxSize"), _px("checkboxSize"))
+        raise KeyError(part)
+
+    # -- what the harness reads -------------------------------------------------
+    def measure(self) -> dict:
+        """Declared root and part styles plus part boxes in parent coordinates."""
+        s = self.style_now()
+        g = self.geometry()
+        root = {"backgroundColor": "rgba(0, 0, 0, 0)", "color": T["labelColor"],
+                "boxShadow": "none", "borderTopLeftRadius": "0px",
+                "paddingTop": "0px", "paddingRight": "0px", "paddingBottom": "0px",
+                "paddingLeft": "0px", "fontSize": T["labelFontSize"], "fontWeight": "400",
+                "opacity": "1",
+                "minHeight": T["toggleHandleSize" if s.lane else "checkboxSize"]}
+
+        def rect(part):
+            r = self.part_rect(part)
+            if part == "mark" and s.lane:
+                r = QRectF(s.mark_left, r.y(), r.width(), r.height())
+            return {"x": g.x() + r.x(), "y": g.y() + r.y(), "width": r.width(),
+                    "height": r.height()}
+
+        label = _css(s.label_color)
+        parts = {
+            "label": {"rect": rect("label"), "style": {
+                "color": label, "backgroundColor": "rgba(0, 0, 0, 0)",
+                "backgroundImage": "none", "borderTopWidth": "0px",
+                "borderTopColor": label, "borderTopLeftRadius": "0px",
+                "boxShadow": "none", "opacity": f"{s.label_opacity:g}"}},
+            "box": {"rect": rect("box"), "style": {
+                "color": label, "backgroundColor": _css(s.box_background),
+                "backgroundImage": "none",
+                "borderTopWidth": "0px" if s.lane else "1px",
+                "borderTopColor": _css(s.box_border),
+                "borderTopLeftRadius": LANE_RADIUS if s.lane else T["checkboxBorderRadius"],
+                "boxShadow": "none", "opacity": "1"}},
+        }
+        if s.mark is not None:
+            mark = _css(s.mark_color)
+            if s.lane:
+                style = {"color": mark, "backgroundColor": _css(colour(KNOB_BACKGROUND)),
+                         "backgroundImage": f"linear-gradient({KNOB_GRADIENT[0]}, "
+                                            f"{KNOB_GRADIENT[1]})",
+                         "borderTopWidth": "0px", "borderTopColor": mark,
+                         "borderTopLeftRadius": LANE_RADIUS,
+                         "boxShadow": ", ".join(KNOB_SHADOWS), "opacity": "1"}
+            else:
+                opacity = T["checkboxIndeterminateCheckOpacity" if s.mark == "indeterminate"
+                            else "checkboxActiveCheckOpacity"]
+                style = {"color": mark, "backgroundColor": "rgba(0, 0, 0, 0)",
+                         "backgroundImage": "none", "borderTopWidth": "0px",
+                         "borderTopColor": mark, "borderTopLeftRadius": "0px",
+                         "boxShadow": "none", "opacity": opacity}
+            parts["mark"] = {"rect": rect("mark"), "style": style}
+        return {"style": root, "parts": parts}
+
+    def frame_values(self) -> dict:
+        out = {"label-color": self._label.value.name(QColor.NameFormat.HexArgb)}
+        if self._left is not None:
+            out["mark-left"] = self._left.value
+        elif self.style_now().mark is not None:
+            out["mark-left"] = 0.0
+        return out
+
+    # -- painting -------------------------------------------------------------------
+    def paintEvent(self, event) -> None:  # noqa: N802
+        s = self.style_now()
+        p = QPainter(self)
+        if s.label_opacity >= 1.0:
+            self._paint_label(p, s)
+        else:
+            # CSS opacity on the label applies to the label and its
+            # ::before / ::after as ONE group: composite them first, then
+            # fade the result (painting each at 0.5 would let the lane show
+            # through the knob).
+            layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
+            layer.fill(Qt.GlobalColor.transparent)
+            lp = QPainter(layer)
+            self._paint_label(lp, s)
+            lp.end()
+            p.setOpacity(s.label_opacity)
+            p.drawImage(0, 0, layer)
+        p.end()
+
+    def _paint_label(self, p: QPainter, s: Style) -> None:
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        if s.lane:
+            self._paint_toggle(p, s)
+        else:
+            self._paint_box(p, s)
+        p.setFont(self.font())
+        p.setPen(self._label.value)
+        p.drawText(QRectF(self._label_x(), self._text_top(), self.width(),
+                          _px("checkboxLineHeight")),
+                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.text())
+
+    def _paint_box(self, p: QPainter, s: Style) -> None:
+        size, radius = _px("checkboxSize"), _px("checkboxBorderRadius")
+        outer = QPainterPath()
+        outer.addRoundedRect(QRectF(0, 0, size, size), radius, radius)
+        inner = QPainterPath()
+        inner.addRoundedRect(QRectF(1, 1, size - 2, size - 2), radius - 1, radius - 1)
+        p.fillPath(outer, s.box_background)  # background-clip: border-box
+        p.fillPath(outer.subtracted(inner), self._border.value)
+        if s.mark is None:
+            return
+        glyph, size_token = GLYPHS[s.mark]
+        f = QFont(_check_font_family())
+        f.setPixelSize(round(_px(size_token)) if size_token else INDETERMINATE_GLYPH_PX)
+        f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+        fm = QFontMetricsF(f)
+        # Where Chromium puts a centred glyph in a 17 px line box: integer
+        # ascent/descent, the half-leading floored, the x offset rounded
+        # half up (fitted against the reference pixels: 14 px check at
+        # (2, 14), 12 px dash at (4, 13)).
+        ascent, descent = round(fm.ascent()), round(fm.descent())
+        baseline = math.floor((_px("checkboxLineHeight") - ascent - descent) / 2) + ascent
+        x = math.floor((size - fm.horizontalAdvance(glyph)) / 2 + 0.5)
+        p.save()
+        p.setOpacity(p.opacity() * float(T["checkboxActiveCheckOpacity"]
+                                         if s.mark == "checked"
+                                         else T["checkboxIndeterminateCheckOpacity"]))
+        p.setFont(f)
+        p.setPen(s.mark_color)
+        p.drawText(QPointF(x, baseline), glyph)
+        p.restore()
+
+    def _paint_toggle(self, p: QPainter, s: Style) -> None:
+        w, h = _px("toggleLaneWidth"), _px("toggleHandleSize")
+        lane = QPainterPath()
+        lane.addRoundedRect(QRectF(0, 0, w, h), h / 2, h / 2)
+        p.fillPath(lane, s.box_background)
+        size = _px("toggleHandleSize")
+        knob_r = QRectF(self._paint_knob_left(), 0, size, size)
+        knob = QPainterPath()
+        knob.addEllipse(knob_r)
+        # Outer shadow (0 1px 2px 0): outside the border box only.
+        p.save()
+        outside = QPainterPath()
+        outside.addRect(QRectF(self.rect()).adjusted(-10, -10, 10, 10))
+        p.setClipPath(outside.subtracted(knob))
+        shadow = _outer_shadow(size, colour(KNOB_SHADOWS[0].split(" 0px")[0]))
+        p.drawImage(QPointF(knob_r.x() - _SHADOW_PAD, knob_r.y() + 1 - _SHADOW_PAD), shadow)
+        p.restore()
+        p.fillPath(knob, colour(KNOB_BACKGROUND))
+        g = QLinearGradient(knob_r.topLeft(), knob_r.bottomLeft())
+        g.setColorAt(0.0, colour(KNOB_GRADIENT[0]))
+        g.setColorAt(1.0, colour(KNOB_GRADIENT[1]))
+        p.fillPath(knob, g)
+        ring = QPainterPath()
+        ring.addEllipse(knob_r.adjusted(1, 1, -1, -1))
+        p.fillPath(knob.subtracted(ring), colour(KNOB_SHADOWS[1].split(" 0px")[0]))
+
+
+_SHADOW_PAD = 4
+_SHADOW_CACHE: dict[tuple, QImage] = {}
+
+
+def _outer_shadow(size: float, c: QColor) -> QImage:
+    """A circle of diameter ``size`` blurred with sigma 1 (CSS blur 2px), in ``c``."""
+    key = (size, c.rgba())
+    if key in _SHADOW_CACHE:
+        return _SHADOW_CACHE[key]
+    import numpy as np
+    pad = _SHADOW_PAD
+    n = int(math.ceil(size)) + 2 * pad
+    mask = QImage(n, n, QImage.Format.Format_ARGB32_Premultiplied)
+    mask.fill(QColor(0, 0, 0, 0))
+    mp = QPainter(mask)
+    mp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    path = QPainterPath()
+    path.addEllipse(QRectF(pad, pad, size, size))
+    mp.fillPath(path, QColor(0, 0, 0, 255))
+    mp.end()
+    a = np.frombuffer(bytes(mask.constBits()), dtype=np.uint8).reshape(
+        n, mask.bytesPerLine() // 4, 4)[:, :n, 3].astype(np.float64) / 255.0
+    sigma = 1.0
+    k = 3
+    xs = np.arange(-k, k + 1)
+    gk = np.exp(-(xs ** 2) / (2 * sigma ** 2))
+    gk /= gk.sum()
+    a = np.pad(a, k, mode="constant")
+    a = np.apply_along_axis(lambda v: np.convolve(v, gk, mode="valid"), 1, a)
+    a = np.apply_along_axis(lambda v: np.convolve(v, gk, mode="valid"), 0, a)
+    a = a * c.alphaF()
+    out = np.empty((n, n, 4), dtype=np.uint8)
+    out[..., 0] = np.round(c.blue() * a)
+    out[..., 1] = np.round(c.green() * a)
+    out[..., 2] = np.round(c.red() * a)
+    out[..., 3] = np.round(255 * a)
+    img = QImage(out.tobytes(), n, n, 4 * n, QImage.Format.Format_ARGB32_Premultiplied).copy()
+    _SHADOW_CACHE[key] = img
+    return img
+
+
+def declared_transitions(widget: Checkbox) -> list[dict]:
+    """The timing the widget declares, read back from live animations where
+    one exists (so a mutated table reaches both the declaration and the
+    motion). A checkbox's mark (label::after) is only rendered while checked
+    or indeterminate, so its transitions are declared only then."""
+    live = {(t.spec["part"], t.spec["property"]): t for t in widget.tracks()}
+    live[("box", "border")] = widget._border
+    rendered = widget.style_now().mark is not None
+    out = []
+    for spec in TRANSITIONS[widget.variant]:
+        if spec["part"] == "mark" and not rendered:
+            continue
+        track = live.get((spec["part"], spec["property"]))
+        if track is not None:
+            curve = track.anim.easingCurve()
+            duration = float(track.anim.duration())
+        else:
+            curve = _easing(spec["easing"])
+            duration = float(round(_ms(spec["duration"])))
+        pts = curve.toCubicSpline()
+        bez = (pts[0].x(), pts[0].y(), pts[1].x(), pts[1].y()) if len(pts) >= 2 else None
+        out.append({"part": spec["part"], "property": spec["property"],
+                    "duration_ms": duration, "delay_ms": spec["delay_ms"],
+                    "easing_type": curve.type().name, "bezier": bez})
+    return out
+
+
+__all__ = ["CheckState", "Checkbox", "TOKENS", "TRANSITIONS", "declared_transitions",
+           "resolve_style"]

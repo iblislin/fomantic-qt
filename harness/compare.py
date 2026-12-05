@@ -117,7 +117,9 @@ def compare_parts(b: dict, q: dict, parts: tuple[Part, ...]) -> list[dict]:
         n = part.name
         have_b, have_q = n in b.get("parts", {}), n in q.get("parts", {})
         if not (have_b and have_q):
-            rows.append(_row(f"{n} present", have_b, have_q, False))
+            # Not rendered on either side (a ::after with content: none) is
+            # agreement; rendered on one side only is a failure.
+            rows.append(_row(f"{n} present", have_b, have_q, have_b == have_q))
             continue
         rb, rq = _rel(b, n), _rel(q, n)
         for key, label in (("x", "x"), ("y", "y"), ("width", "width"), ("height", "height")):
@@ -246,6 +248,10 @@ def _frame_value_row(fv: FrameValue, b: dict, q: dict) -> dict:
     label = f"interpolated {fv.name} ({fv.kind})"
     src = b["style"] if fv.part is None else b["parts"].get(fv.part, {}).get("style", {})
     bv, qv = src.get(fv.prop), q.get("values", {}).get(fv.name)
+    if bv is None and qv is None and fv.part is not None:
+        # The part is not rendered on this frame (e.g. ::after with
+        # content: none) and Qt reports no value for it either.
+        return _row(label, None, None, True, "part absent on both sides")
     if bv is None or qv is None:
         return _row(label, bv, qv, False, "missing on one side")
     if fv.kind == "px":

@@ -14,7 +14,7 @@ from harness import gallery
 
 STYLE_PROPS = ["backgroundColor", "color", "boxShadow", "borderTopLeftRadius",
                "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
-               "fontSize", "fontWeight", "fontFamily", "opacity", "lineHeight",
+               "fontSize", "fontWeight", "fontFamily", "opacity", "lineHeight", "minHeight",
                "transitionProperty", "transitionDuration",
                "transitionTimingFunction", "transitionDelay"]
 # Every declared part style tier 2 compares (compare.PART_DECLARED), plus
@@ -79,16 +79,20 @@ _MEASURE_JS = """([id, props, parts, partProps]) => {
 _FINISH_JS = "() => document.getAnimations().forEach(a => a.finish())"
 
 # Every animation on the specimen or inside it (descendants and their
-# ::before / ::after, whose effect target is the host element).
+# ::before / ::after, whose effect target is the host element), all seeked to
+# the SAME absolute time: `fraction` of the longest duration. Seeking each to
+# a fraction of its own duration would put a 100 ms colour fade and a 300 ms
+# slide at different moments, unlike Qt, which runs them on one clock.
 _SEEK_JS = """([id, fraction]) => {
   const el = document.getElementById(id);
   const anims = document.getAnimations().filter(
     a => a.effect && a.effect.target && el.contains(a.effect.target));
+  const longest = Math.max(0, ...anims.map(a => a.effect.getTiming().duration));
   const out = [];
   for (const a of anims) {
     a.pause();
     const t = a.effect.getTiming();
-    a.currentTime = fraction * t.duration + (t.delay || 0);
+    a.currentTime = fraction * longest + (t.delay || 0);
     const kf = a.effect.getKeyframes();
     out.push({property: a.transitionProperty || null, duration: t.duration,
               delay: t.delay, easing: t.easing, pseudo: a.effect.pseudoElement || null,

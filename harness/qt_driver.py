@@ -247,7 +247,11 @@ class ScenarioPage:
         return self.component.qt_part_at(w, part)
 
     def click(self, name: str, part: str | None = None) -> None:
+        # The pointer travels to the target first, as Playwright's mouse
+        # does: QTest.mouseClick alone would leave hover on the old widget.
         w, at = self._at(name, part)
+        QTest.mouseMove(w, at)
+        app().processEvents()
         QTest.mouseClick(w, Qt.MouseButton.LeftButton, _NO, at)
         app().processEvents()
 

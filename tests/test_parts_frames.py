@@ -61,6 +61,15 @@ class DeclaredPartStyleTest(unittest.TestCase):
         q = _side({**BOX_STYLE, "backgroundImage": "linear-gradient(rgba(0,  0, 0, 0),  red)"})
         self.assertEqual(_failed(compare.compare_parts(b, q, self.parts)), [])
 
+    def test_absent_on_both_sides_agrees_one_side_fails(self):
+        b, q = _side(), _side()
+        del b["parts"]["box"], q["parts"]["box"]
+        self.assertEqual(_failed(compare.compare_parts(b, q, self.parts)), [])
+        self.assertEqual(_failed(compare.compare_parts(_side(), q, self.parts)),
+                         ["box present"])
+        self.assertEqual(_failed(compare.compare_parts(b, _side(), self.parts)),
+                         ["box present"])
+
     def test_a_prop_the_qt_side_omits_fails(self):
         q = _side()
         del q["parts"]["box"]["style"]["borderTopColor"]
@@ -108,6 +117,14 @@ class FrameValueTest(unittest.TestCase):
     def test_missing_qt_value_fails(self):
         b = _frame({}, {"knob": {"style": {"left": "1px"}}})
         self.assertEqual(_failed(compare.compare_frame(b, _frame({}), _no_probes, self.knob)),
+                         ["interpolated knob-left (px)"])
+
+    def test_part_absent_on_both_sides_passes_but_one_sided_fails(self):
+        b = _frame({}, {})
+        self.assertEqual(_failed(compare.compare_frame(b, _frame({}), _no_probes, self.knob)),
+                         [])
+        q = _frame({}, values={"knob-left": 3.0})
+        self.assertEqual(_failed(compare.compare_frame(b, q, _no_probes, self.knob)),
                          ["interpolated knob-left (px)"])
 
     def test_root_alpha_and_colour(self):

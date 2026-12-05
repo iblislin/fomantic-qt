@@ -1,0 +1,26 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A disabled checkbox, marked up as Fomantic documents it (`disabled` class
+# and a disabled input): a click never changes its value, on either side.
+#
+# Two differences are the `disabled-follows-qt` decision and are skipped by
+# exactly its keys (focused, clicks) on the tagged checkpoints:
+# - the browser still dispatches the click on the `.ui.checkbox` element (only
+#   its label has pointer-events: none) and counts it; a disabled Qt widget
+#   receives no click;
+# - that click lands on nothing focusable, so the browser blurs the focused
+#   checkbox; Qt keeps focus where it was when a disabled widget is clicked.
+component: checkbox
+fixture:
+  a: {specimen: cb-checkbox}
+  d: {specimen: cb-checkbox-disabled}
+steps:
+  - press: Tab
+  - expect: {focused: a, clicks: {a: 0, d: 0}}
+  - click: d
+  - expect: {checked: {a: false, d: false}, indeterminate: {d: false}}
+  - expect: {focused: a, clicks: {a: 0, d: 0}}
+    deviation: disabled-follows-qt
+  - click: {target: d, part: input}
+  - expect: {checked: {a: false, d: false}, indeterminate: {d: false}}

@@ -49,6 +49,12 @@ class Box:
     opacity: float = 1.0
     font_px: float = 14.0
     font_weight: int = 400
+    # Per-side colours (t r b l) when the sides differ; None: border_color.
+    side_colors: tuple[QColor, QColor, QColor, QColor] | None = None
+
+    @property
+    def border_colors(self) -> tuple[QColor, QColor, QColor, QColor]:
+        return self.side_colors or (self.border_color,) * 4
 
     def css(self) -> dict[str, str]:
         """The tier 2 style dict (harness.compare.compare_static keys)."""
@@ -65,10 +71,10 @@ class Box:
 
     def border_css(self) -> dict[str, str]:
         out = {}
-        for side, w in zip(("Top", "Right", "Bottom", "Left"), self.border_width):
+        for side, w, c in zip(("Top", "Right", "Bottom", "Left"), self.border_width,
+                              self.border_colors):
             out[f"border{side}Width"] = fmt_px(w)
-            # A zero-width border paints nothing; report it transparent-safe.
-            out[f"border{side}Color"] = css_colour(self.border_color)
+            out[f"border{side}Color"] = css_colour(c)
         return out
 
 
@@ -129,10 +135,24 @@ def paint_box(p: QPainter, rect: QRectF, box: Box, background: QColor | None = N
             _paint_outer_shadow(p, rect, box.radius, sh)
     p.fillPath(outer, background if background is not None else box.background)
     t, r, b, left = box.border_width
-    if any(w > 0 for w in box.border_width):
-        inner_rect = rect.adjusted(left, t, -r, -b)
-        inner = rounded(inner_rect, max(box.radius - max(box.border_width), 0.0))
-        p.fillPath(outer.subtracted(inner), border if border is not None else box.border_color)
+    if not any(w > 0 for w in box.border_width):
+        return
+    painted = [c for c, w in zip(box.border_colors, box.border_width) if w > 0]
+    if border is None and any(c.rgba() != painted[0].rgba() for c in painted):
+        # Differently coloured sides: square bands (only radius 0 needs this).
+        if box.radius:
+            raise NotImplementedError("per-side border colours with a radius")
+        bands = (QRectF(rect.left(), rect.top(), rect.width(), t),
+                 QRectF(rect.right() - r, rect.top(), r, rect.height()),
+                 QRectF(rect.left(), rect.bottom() - b, rect.width(), b),
+                 QRectF(rect.left(), rect.top(), left, rect.height()))
+        for band, c, w in zip(bands, box.border_colors, box.border_width):
+            if w > 0:
+                p.fillRect(band, c)
+        return
+    inner_rect = rect.adjusted(left, t, -r, -b)
+    inner = rounded(inner_rect, max(box.radius - max(box.border_width), 0.0))
+    p.fillPath(outer.subtracted(inner), border if border is not None else painted[0])
 
 
 _SHADOW_CACHE: dict[tuple, tuple[QImage, int]] = {}

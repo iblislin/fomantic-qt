@@ -69,7 +69,17 @@ components:
   segment:
     fomantic: elements/segment
     milestone: 1
-    status: pending
+    status: in-progress
+    tiers:
+      3: "n/a: segment.css declares no transition or animation for the ported variants (only the unported .loading state animates)"
+      4: "n/a: a segment is a static container with no input behaviour"
+    notes: >-
+      Default, basic, raised, stacked, padded, vertical (one line of text).
+      Vertical is the :first-child case in the gallery (no top border); the
+      Qt widget takes first=False for a later sibling. Pending: loading,
+      piled, tall stacked, very padded, compact, circular, attached,
+      inverted, colours, emphasis, fitted, floated, aligned, placeholder and
+      `.ui.segments` groups.
   menu:
     fomantic: collections/menu
     milestone: 1

@@ -322,6 +322,11 @@ class ScenarioPage:
         raise RuntimeError("Qt animations still running after settling "
                            "(an infinite animation cannot be waited for)")
 
+    def wait(self, ms: float) -> None:
+        """Let ``ms`` of real time pass with the event loop running (QTimer delays,
+        running animations), as the browser driver does."""
+        QTest.qWait(round(ms))
+
     def _member_of(self, w) -> str | None:
         """The fixture member that is ``w`` or contains it."""
         while w is not None:

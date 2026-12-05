@@ -88,6 +88,8 @@ steps:
                                     # Home End Backspace (aliases ArrowDown, Esc, Return)
   - type: "abc"                     # into the focused element
   - wait_animation                  # finish every running animation on both sides
+  - wait: 80                        # let 80 ms of REAL time pass on both sides (a module's
+                                    # setTimeout delays, an animation in flight)
   - expect: {focused: t, hovered: c, clicks: {c: 1}, checked: {c: true}, value: {t: "abc"}}
 ```
 

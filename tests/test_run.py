@@ -93,3 +93,28 @@ class RegistryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProbePointsForTest(unittest.TestCase):
+    """A component may place probes per specimen; the default ignores the id."""
+
+    def test_default_delegates_to_probe_points(self):
+        from harness.component import Component
+
+        class C(Component):
+            def probe_points(self, img, style):
+                return {"p": (img, style["k"])}
+
+        c = C(name="x", fomantic_type="element", fomantic_name="button")
+        self.assertEqual(c.probe_points_for("any-id", "IMG", {"k": 3}), {"p": ("IMG", 3)})
+
+    def test_run_binds_the_specimen_id(self):
+        from harness import run
+        from harness.component import Component
+
+        class C(Component):
+            def probe_points_for(self, specimen_id, img, style):
+                return {specimen_id: (1, 2)}
+
+        c = C(name="x", fomantic_type="element", fomantic_name="button")
+        self.assertEqual(run._probes(c, "spec-7")(None, {}), {"spec-7": (1, 2)})

@@ -12,6 +12,7 @@ Scenario file (``scenarios/<component>/*.yaml``)::
       - hover: a                        # pointer to the centre of a fixture member ...
       - click: {target: a, part: icon}  # ... or of one of its named parts
       - wait_animation                  # settle every running animation
+      - wait: 80                        # let 80 ms of real time pass (timers, delays)
       - expect: {focused: a, clicks: {a: 0}, open: {a: true}}
       - expect: {focused: b}
         deviation: disabled-follows-qt  # skip exactly that deviation's keys
@@ -47,7 +48,7 @@ KEY_ALIASES = {"ArrowUp": "Up", "ArrowDown": "Down", "ArrowLeft": "Left",
                "ArrowRight": "Right", "Esc": "Escape", "Return": "Enter"}
 BUILTIN_OBSERVABLES = ("focused", "hovered", "clicks")
 _MEMBER_SCALAR = ("focused", "hovered")  # value: a member name or null
-OPS = ("press", "type", "click", "hover", "wait_animation", "expect")
+OPS = ("press", "type", "click", "hover", "wait_animation", "wait", "expect")
 
 
 class ScenarioError(ValueError):
@@ -140,6 +141,11 @@ def prepare(component, sc: dict, where: str) -> list[Step]:
             steps.append(Step(i, op, name, part))
         elif op == "wait_animation":
             steps.append(Step(i, op))
+        elif op == "wait":
+            if isinstance(arg, bool) or not isinstance(arg, (int, float)) or not 0 < arg <= 5000:
+                raise ScenarioError(f"{at}: wait needs a number of milliseconds in (0, 5000], "
+                                    f"got {arg!r}")
+            steps.append(Step(i, op, arg))
         else:
             steps.append(Step(i, op, _expect(component, names, arg, at),
                               deviation=raw.get("deviation")))
@@ -167,6 +173,8 @@ def run_steps(driver, steps: list[Step]) -> list[dict]:
             driver.hover(st.arg, st.part)
         elif st.op == "wait_animation":
             driver.wait_animation()
+        elif st.op == "wait":
+            driver.wait(st.arg)
         elif st.op == "expect":
             observed.append({"step": st.index, "state": driver.observe(wants(st.arg))})
         else:  # prepare() admits nothing else
@@ -240,6 +248,9 @@ class _BrowserAdapter:
 
     def wait_animation(self):
         self.drv.wait_animation()
+
+    def wait(self, ms):
+        self.drv.wait(ms)
 
     def observe(self, want):
         roots = list(self.ids.values())

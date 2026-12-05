@@ -288,6 +288,12 @@ class Component:
     def probe_points(self, img, style: dict) -> dict[str, tuple[int, int]]:
         raise NotImplementedError
 
+    def probe_points_for(self, specimen_id: str, img, style: dict) -> dict[str, tuple[int, int]]:
+        """The probe points of one specimen. Default: ``probe_points`` (which cannot
+        see which specimen it is); a component whose specimens are laid out
+        differently (a popup around its target) overrides this one."""
+        return self.probe_points(img, style)
+
     # -- tier 1 -------------------------------------------------------------
     def qt_tokens(self) -> dict[str, str]:
         raise NotImplementedError

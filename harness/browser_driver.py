@@ -7,7 +7,7 @@ from __future__ import annotations
 import io
 from contextlib import contextmanager
 
-from PIL import Image
+from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
 from harness import gallery
@@ -86,6 +86,9 @@ _FINISH_JS = """() => document.getAnimations().forEach(a => {
     a.pause(); a.currentTime = 0;
   } else { a.finish(); }
 })"""
+
+_FRAMES_JS = """() => new Promise(
+  r => requestAnimationFrame(() => requestAnimationFrame(r)))"""
 
 # Every animation on the specimen or inside it (descendants and their
 # ::before / ::after, whose effect target is the host element), all seeked to
@@ -170,6 +173,10 @@ class BrowserDriver:
     def finish_animations(self) -> None:
         self.page.evaluate(_FINISH_JS)
 
+    def settle_frames(self) -> None:
+        """Let two animation frames render."""
+        self.page.evaluate(_FRAMES_JS)
+
     def measure(self, element_id: str) -> dict:
         parts = [[p.name, *p.target()[:2], p.has_rect, list(p.declared) + list(p.measured)]
                  for p in self.component.parts]
@@ -178,6 +185,23 @@ class BrowserDriver:
 
     def screenshot(self) -> Image.Image:
         return Image.open(io.BytesIO(self.page.screenshot(type="png"))).convert("RGB")
+
+    def stable_screenshot(self, max_tries: int = 20) -> Image.Image:
+        """A screenshot that two frames later is pixel-identical.
+
+        Right after an element's animation ends, Chromium re-rasterises the
+        element for a few frames (measured: a popup that had just finished its
+        scale-in was painted 1 px shorter for 1 to 3 frames, then settled);
+        a screenshot in that window is not the settled state."""
+        prev = self.screenshot()
+        for _ in range(max_tries):
+            self.settle_frames()
+            cur = self.screenshot()
+            if ImageChops.difference(prev, cur).getbbox() is None:
+                return cur
+            prev = cur
+        raise RuntimeError(f"the page was still changing after {max_tries} frames; "
+                           f"a static state must settle")
 
     def crop(self, img: Image.Image, rect: dict) -> Image.Image:
         """The root's rect plus the component's capture_outset on every side."""
@@ -191,7 +215,7 @@ class BrowserDriver:
         self.enter(element_id, state)
         self.finish_animations()
         m = self.measure(element_id)
-        m["image"] = self.crop(self.screenshot(), m["rect"])
+        m["image"] = self.crop(self.stable_screenshot(), m["rect"])
         self.leave(element_id, state)
         self.finish_animations()
         return m
@@ -204,6 +228,12 @@ class BrowserDriver:
             self.leave(element_id, to_state)
             self.finish_animations()
             self.enter(element_id, to_state)
+            # Let the animation start and render before it is sought: an opacity
+            # or transform animation paused at 0 in the same task that started
+            # it was screenshotted one frame in (opacity ~0.07 instead of 0) in
+            # about 1 capture in 7 (measured, 25-30 trials per variant; seeking
+            # after two rendered frames: 0 of 30).
+            self.settle_frames()
             anims = self.page.evaluate(_SEEK_JS, [element_id, f])
             m = self.measure(element_id)
             m["image"] = self.crop(self.screenshot(), m["rect"])
@@ -252,6 +282,10 @@ class BrowserDriver:
         if rounds < 0:
             raise RuntimeError("animations still running after 20 settle rounds "
                                "(an infinite animation cannot be waited for)")
+
+    def wait(self, ms: float) -> None:
+        """Let ``ms`` of real time pass (setTimeout delays, running animations)."""
+        self.page.wait_for_timeout(ms)
 
     def focused_root(self, ids: list[str]) -> str | None:
         """The id among ``ids`` whose element contains the focused element."""

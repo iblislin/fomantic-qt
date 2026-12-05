@@ -196,5 +196,45 @@ class SeekAbsoluteTime(unittest.TestCase):
         self.assertEqual({round(a["time"] - (a["delay"] or 0)) for a in anims}, {75})
 
 
+class WaitStepOnTheRealDrivers(unittest.TestCase):
+    """`wait: <ms>` lets real time pass on each side, so a timer set by the
+    previous step fires (a module's setTimeout delay, a QTimer)."""
+
+    @unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+    def test_browser(self):
+        import time
+
+        from harness import browser_driver
+        from tests import fake_component
+        with browser_driver.open_gallery(fake_component.make()) as drv:
+            drv.page.evaluate("() => { window.__fired = false; "
+                              "setTimeout(() => { window.__fired = true; }, 40); }")
+            self.assertFalse(drv.page.evaluate("window.__fired"))
+            t0 = time.monotonic()
+            drv.wait(120)
+            self.assertGreaterEqual(time.monotonic() - t0, 0.1)
+            self.assertTrue(drv.page.evaluate("window.__fired"))
+
+    def test_qt(self):
+        import time
+
+        from PySide6.QtCore import QTimer
+
+        from harness import qt_driver
+        from tests import fake_component
+        page = qt_driver.ScenarioPage(fake_component.make(), {"c": {"specimen": "fake-check"}})
+        try:
+            fired = []
+            QTimer.singleShot(40, lambda: fired.append(True))
+            page.wait(5)
+            self.assertEqual(fired, [])
+            t0 = time.monotonic()
+            page.wait(120)
+            self.assertGreaterEqual(time.monotonic() - t0, 0.1)
+            self.assertEqual(fired, [True])
+        finally:
+            page.close()
+
+
 if __name__ == "__main__":
     unittest.main()

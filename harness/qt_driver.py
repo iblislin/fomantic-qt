@@ -18,7 +18,7 @@ os.environ.setdefault("QT_SCALE_FACTOR", "1")
 os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "0")
 
 from PIL import Image  # noqa: E402
-from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, QRect, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPalette  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
@@ -95,13 +95,29 @@ class Page(QWidget):
             fw.clearFocus()
             app().processEvents()
 
-    def grab_widget(self, element_id: str) -> Image.Image:
-        return to_pil(self.grab(self.widgets[element_id].geometry()).toImage())
+    def grab_widget(self, element_id: str, rect: dict | None = None) -> Image.Image:
+        """The page area of ``rect`` (default: the widget) plus the outset."""
+        o = self.component.capture_outset
+        if rect is None:
+            g = self.widgets[element_id].geometry()
+            rect = {"x": g.x(), "y": g.y(), "width": g.width(), "height": g.height()}
+        area = QRect(round(rect["x"]) - o, round(rect["y"]) - o,
+                     round(rect["width"]) + 2 * o, round(rect["height"]) + 2 * o)
+        return to_pil(self.grab(area).toImage())
 
 
 def settle(component, widget) -> None:
-    """Jump every running animation to its end value."""
+    """Jump every running animation to its end value.
+
+    An infinite animation has no end: it is held paused at time 0, as the
+    browser driver holds its infinite CSS animations.
+    """
     for a in component.qt_animations(widget):
+        if a.loopCount() < 0:
+            if a.state() == QAbstractAnimation.State.Running:
+                a.pause()
+            a.setCurrentTime(0)
+            continue
         a.setCurrentTime(a.duration())
         a.stop()
 
@@ -114,11 +130,22 @@ def _set_state(component, widget, state: str) -> None:
         raise RuntimeError(f"Qt could not enter state {state!r}: got {got!r}")
 
 
+def _to_page(widget, r: dict) -> dict:
+    g = widget.geometry()
+    return {"x": g.x() + r["x"], "y": g.y() + r["y"], "width": r["width"],
+            "height": r["height"]}
+
+
 def measure(component, widget) -> dict:
+    """qt_measure() with its widget-local rects mapped to page coordinates."""
     g = widget.geometry()
     m = component.qt_measure(widget)
-    m["rect"] = {"x": g.x(), "y": g.y(), "width": g.width(), "height": g.height()}
+    box = m.pop("box", None) or {"x": 0, "y": 0, "width": g.width(), "height": g.height()}
+    m["rect"] = _to_page(widget, box)
     m.setdefault("parts", {})
+    for part in m["parts"].values():
+        if "rect" in part:
+            part["rect"] = _to_page(widget, part["rect"])
     m["state"] = component.qt_state(widget)
     return m
 
@@ -134,7 +161,7 @@ def capture_states(component, plan: list[tuple[str, str]]) -> dict:
         _set_state(component, w, state)
         settle(component, w)
         m = measure(component, w)
-        m["image"] = page.grab_widget(element_id)
+        m["image"] = page.grab_widget(element_id, m["rect"])
         out[(element_id, state)] = m
         page.close()
         page.deleteLater()
@@ -157,14 +184,18 @@ def capture_transition(component, element_id: str, to_state: str,
         settle(component, w)
         _set_state(component, w, to_state)  # starts the animations
         for a in component.qt_animations(w):
-            if a.state() == QAbstractAnimation.State.Running:
-                a.pause()
+            # Running: started by the state change. Paused: an infinite
+            # animation settle() holds at 0, sought like the browser's.
+            if a.state() != QAbstractAnimation.State.Stopped:
+                if a.state() == QAbstractAnimation.State.Running:
+                    a.pause()
                 a.setCurrentTime(min(round(t_ms), a.duration()))
         m = measure(component, w)
-        m["image"] = page.grab_widget(element_id)
+        m["image"] = page.grab_widget(element_id, m["rect"])
         m["time_ms"] = t_ms
         m["declared"] = component.qt_declared_transitions(w)
         m["values"] = component.qt_frame_values(w)
+        m["frame_parts"] = component.qt_frame_parts(w)
         frames.append(m)
         page.close()
         page.deleteLater()

@@ -144,6 +144,15 @@ class PartTest(unittest.TestCase):
         rows = self.rows(_icon_side(), q)
         self.assertEqual(_failed(rows), ["icon present"])
 
+    def test_part_absent_on_both_sides_passes_visibly(self):
+        # e.g. a label without `pointing` has no arrow in either rendering
+        rows = self.rows(_side(), _side())
+        self.assertEqual([(r["metric"], r["pass"]) for r in rows], [("icon present", True)])
+        self.assertIn("absent on both sides", rows[0]["detail"])
+
+    def test_part_only_on_qt_fails(self):
+        self.assertEqual(_failed(self.rows(_side(), _icon_side())), ["icon present"])
+
     def test_mask_removes_icon_area(self):
         a = Image.new("RGB", (40, 20), (255, 255, 255))
         b = a.copy()
@@ -157,6 +166,134 @@ class PartTest(unittest.TestCase):
         side = _icon_side()
         self.assertEqual(compare.icon_rects(side, self.parts),
                          [{"x": 10, "y": 10, "width": 14, "height": 14}])
+
+
+class DeclaredExtraTest(unittest.TestCase):
+    """Component.declared_extra: extra root properties, compared exactly."""
+
+    extra = ("borderTopColor", "borderTopWidth")
+
+    def sides(self):
+        b, q = _side(), _side()
+        for s in (b, q):
+            s["style"].update({"borderTopColor": "rgba(34, 36, 38, 0.15)",
+                               "borderTopWidth": "1px"})
+        return b, q
+
+    def rows(self, b, q):
+        return compare.compare_static(b, q, _probes, declared_extra=self.extra)
+
+    def test_equal_passes_and_is_reported(self):
+        b, q = self.sides()
+        rows = self.rows(b, q)
+        self.assertEqual(_failed(rows), [])
+        metrics = {r["metric"] for r in rows}
+        self.assertTrue({"declared borderTopColor", "declared borderTopWidth"} <= metrics)
+
+    def test_colour_exact(self):
+        b, q = self.sides()
+        q["style"]["borderTopColor"] = "rgba(34, 36, 38, 0.16)"
+        self.assertEqual(_failed(self.rows(b, q)), ["declared borderTopColor"])
+
+    def test_length_exact(self):
+        b, q = self.sides()
+        q["style"]["borderTopWidth"] = "2px"
+        self.assertEqual(_failed(self.rows(b, q)), ["declared borderTopWidth"])
+
+    def test_missing_on_qt_fails(self):
+        b, q = self.sides()
+        del q["style"]["borderTopWidth"]
+        self.assertEqual(_failed(self.rows(b, q)), ["declared borderTopWidth"])
+
+    def test_text_values_compared_as_text(self):
+        b, q = self.sides()
+        for s in (b, q):
+            s["style"]["borderTopStyle"] = "solid"
+        q["style"]["borderTopStyle"] = "dashed"
+        rows = compare.compare_static(b, q, _probes, declared_extra=("borderTopStyle",))
+        self.assertEqual(_failed(rows), ["declared borderTopStyle"])
+
+
+class PseudoPartTest(unittest.TestCase):
+    """A pseudo-element part: no rect; declared exact, measured +-1 px."""
+
+    parts = (compare.Part("arrow", "", pseudo="::before",
+                          declared=("borderTopWidth",), measured=("width",)),)
+
+    def side(self, **style):
+        s = _side()
+        st = {"color": "rgba(0, 0, 0, 0.6)", "backgroundColor": "rgb(232, 232, 232)",
+              "borderTopWidth": "1px", "width": "7.98438px"}
+        st.update(style)
+        s["parts"] = {"arrow": {"style": st}}
+        return s
+
+    def rows(self, b, q):
+        return compare.compare_parts(b, q, self.parts)
+
+    def test_equal_passes_without_rect(self):
+        rows = self.rows(self.side(), self.side(width="7.9992px"))
+        self.assertEqual(_failed(rows), [])
+        na = [r for r in rows if r["na"]]
+        self.assertEqual([r["metric"] for r in na], ["arrow rect"])
+        metrics = {r["metric"] for r in rows}
+        self.assertTrue({"arrow declared borderTopWidth", "arrow width",
+                         "arrow declared backgroundColor"} <= metrics, metrics)
+
+    def test_measured_tolerance(self):
+        self.assertEqual(_failed(self.rows(self.side(), self.side(width="9.5px"))),
+                         ["arrow width"])
+
+    def test_declared_exact(self):
+        self.assertEqual(_failed(self.rows(self.side(), self.side(borderTopWidth="0px"))),
+                         ["arrow declared borderTopWidth"])
+
+    def test_background_exact(self):
+        q = self.side(backgroundColor="rgb(232, 232, 233)")
+        self.assertEqual(_failed(self.rows(self.side(), q)),
+                         ["arrow declared backgroundColor"])
+
+    def test_missing_measured_on_qt_fails(self):
+        q = self.side()
+        del q["parts"]["arrow"]["style"]["width"]
+        self.assertEqual(_failed(self.rows(self.side(), q)), ["arrow width"])
+
+
+class OutsetTest(unittest.TestCase):
+    def test_icon_rects_shift_by_outset(self):
+        side = _icon_side()
+        parts = (compare.Part("icon", "i.icon", "icon"),)
+        self.assertEqual(compare.icon_rects(side, parts, outset=8),
+                         [{"x": 18, "y": 18, "width": 14, "height": 14}])
+
+
+class FramePartsTest(unittest.TestCase):
+    """qt_frame_parts: interpolated part values against the browser's."""
+
+    parts = (compare.Part("sheen", ".bar", pseudo="::after",
+                          declared=("opacity",), measured=("width",)),)
+
+    def sides(self, q_vals):
+        b, q = _side(), _side()
+        b["parts"] = {"sheen": {"style": {"opacity": "0.15", "width": "40px",
+                                          "color": "x", "backgroundColor": "x"}}}
+        q["values"] = {"color": "#99000000"}
+        q["frame_parts"] = {"sheen": q_vals}
+        return b, q
+
+    def test_within_tolerance(self):
+        b, q = self.sides({"opacity": "0.155", "width": "40.4px"})
+        self.assertEqual(_failed(compare.compare_frame(b, q, _probes, self.parts)), [])
+
+    def test_out_of_tolerance(self):
+        b, q = self.sides({"opacity": "0.2", "width": "42px"})
+        self.assertEqual(_failed(compare.compare_frame(b, q, _probes, self.parts)),
+                         ["sheen interpolated opacity", "sheen interpolated width"])
+
+    def test_unknown_part_or_prop_is_an_error(self):
+        b, q = self.sides({"height": "1px"})
+        with self.assertRaises(KeyError):
+            compare.compare_frame(b, q, _probes, self.parts)
 
 
 class FrameTest(unittest.TestCase):

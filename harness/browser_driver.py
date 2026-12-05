@@ -18,7 +18,11 @@ STYLE_PROPS = ["backgroundColor", "color", "boxShadow", "borderTopLeftRadius",
                "transitionProperty", "transitionDuration",
                "transitionTimingFunction", "transitionDelay"]
 PART_PROPS = ["color", "backgroundColor"]
+TRANSITION_PROPS = ["transitionProperty", "transitionDuration", "transitionTimingFunction",
+                    "transitionDelay"]
 
+# A part's selector is relative to the root; "" is the root itself. A pseudo
+# part reads getComputedStyle(element, pseudo) and has no rect.
 _MEASURE_JS = """([id, props, parts, partProps]) => {
   const el = document.getElementById(id);
   const cs = getComputedStyle(el);
@@ -26,23 +30,34 @@ _MEASURE_JS = """([id, props, parts, partProps]) => {
   const style = {};
   for (const p of props) style[p] = cs[p];
   const out = {style, rect: {x: r.x, y: r.y, width: r.width, height: r.height}, parts: {}};
-  for (const [name, sel] of parts) {
-    const pe = el.querySelector(sel);
+  for (const [name, sel, pseudo, extra] of parts) {
+    const pe = sel ? el.querySelector(sel) : el;
     if (!pe) continue;
-    const pcs = getComputedStyle(pe);
-    const pr = pe.getBoundingClientRect();
+    const pcs = getComputedStyle(pe, pseudo);
+    if (pseudo && pcs.content === 'none') continue;  // the pseudo-element does not exist
     const ps = {};
-    for (const p of partProps) ps[p] = pcs[p];
-    out.parts[name] = {style: ps, rect: {x: pr.x, y: pr.y, width: pr.width, height: pr.height}};
+    for (const p of partProps.concat(extra)) ps[p] = pcs[p];
+    out.parts[name] = {style: ps};
+    if (!pseudo) {
+      const pr = pe.getBoundingClientRect();
+      out.parts[name].rect = {x: pr.x, y: pr.y, width: pr.width, height: pr.height};
+    }
   }
   return out;
 }"""
 
-_FINISH_JS = "() => document.getAnimations().forEach(a => a.finish())"
+# An infinite animation cannot be finished: hold it paused at time 0 (the Qt
+# driver does the same), so static captures are deterministic.
+_FINISH_JS = """() => document.getAnimations().forEach(a => {
+  if (a.effect && a.effect.getComputedTiming().endTime === Infinity) {
+    a.pause(); a.currentTime = 0;
+  } else { a.finish(); }
+})"""
 
 _SEEK_JS = """([id, fraction]) => {
   const el = document.getElementById(id);
-  const anims = document.getAnimations().filter(a => a.effect && a.effect.target === el);
+  const anims = document.getAnimations().filter(a => a.effect && a.effect.target
+                                                     && el.contains(a.effect.target));
   const out = [];
   for (const a of anims) {
     a.pause();
@@ -66,17 +81,21 @@ class BrowserDriver:
         self._forced: dict[str, list[str]] = {}
 
     # -- setup ------------------------------------------------------------
-    def _node_id(self, element_id: str) -> int:
+    def _node_id(self, element_id: str, selector: str | None = None) -> int:
         # Fetch the document once: every DOM.getDocument call re-binds node
         # ids, and a pseudo state forced through an old id can then no longer
         # be cleared (measured: the forced :hover survived a clear).
         if not hasattr(self, "_root"):
             self._root = self.cdp.send("DOM.getDocument", {"depth": 0})["root"]["nodeId"]
             self._ids: dict[str, int] = {}
-        if element_id not in self._ids:
-            self._ids[element_id] = self.cdp.send("DOM.querySelector", {
-                "nodeId": self._root, "selector": f"#{element_id}"})["nodeId"]
-        return self._ids[element_id]
+        css = f"#{element_id}" + (f" {selector}" if selector else "")
+        if css not in self._ids:
+            node = self.cdp.send("DOM.querySelector", {
+                "nodeId": self._root, "selector": css})["nodeId"]
+            if not node:
+                raise RuntimeError(f"no element matches {css!r}")
+            self._ids[css] = node
+        return self._ids[css]
 
     def fonts_loaded(self) -> list[str]:
         self.page.evaluate("document.fonts.ready.then(() => true)")
@@ -85,34 +104,52 @@ class BrowserDriver:
             ".map(f => `${f.family} ${f.weight} ${f.style}`)")
 
     # -- states -----------------------------------------------------------
-    def force(self, element_id: str, pseudo: list[str]) -> None:
-        """CSS.forcePseudoState; [] clears."""
+    def force(self, element_id: str, pseudo: list[str], selector: str | None = None) -> None:
+        """CSS.forcePseudoState on the root or on its descendant ``selector``; [] clears."""
         self.cdp.send("CSS.forcePseudoState", {
-            "nodeId": self._node_id(element_id), "forcedPseudoClasses": pseudo})
+            "nodeId": self._node_id(element_id, selector), "forcedPseudoClasses": pseudo})
         self._forced[element_id] = pseudo
 
     def finish_animations(self) -> None:
         self.page.evaluate(_FINISH_JS)
 
     def measure(self, element_id: str) -> dict:
-        parts = [[p.name, p.selector] for p in self.component.parts]
-        return self.page.evaluate(_MEASURE_JS, [element_id, STYLE_PROPS, parts, PART_PROPS])
+        parts = [[p.name, p.selector, p.pseudo, list(p.declared) + list(p.measured)]
+                 for p in self.component.parts]
+        props = STYLE_PROPS + [p for p in self.component.declared_extra if p not in STYLE_PROPS]
+        return self.page.evaluate(_MEASURE_JS, [element_id, props, parts, PART_PROPS])
+
+    def transition_style(self, element_id: str, selector: str | None = None) -> dict:
+        """Computed transition-* of the root, or of its descendant ``selector``."""
+        return self.page.evaluate("""([id, sel, props]) => {
+          const root = document.getElementById(id);
+          const el = sel ? root.querySelector(sel) : root;
+          const cs = getComputedStyle(el), out = {};
+          for (const p of props) out[p] = cs[p];
+          return out;
+        }""", [element_id, selector, TRANSITION_PROPS])
 
     def screenshot(self) -> Image.Image:
         return Image.open(io.BytesIO(self.page.screenshot(type="png"))).convert("RGB")
 
     def crop(self, img: Image.Image, rect: dict) -> Image.Image:
-        x, y = int(rect["x"]), int(rect["y"])
-        w, h = round(rect["width"]), round(rect["height"])
+        """The root's rect plus the component's capture_outset on every side."""
+        o = self.component.capture_outset
+        x, y = int(rect["x"]) - o, int(rect["y"]) - o
+        w, h = round(rect["width"]) + 2 * o, round(rect["height"]) + 2 * o
         return img.crop((x, y, x + w, y + h))
+
+    def _state_selector(self, state: str) -> str | None:
+        return self.component.state_selector.get(state)
 
     def capture_state(self, element_id: str, state: str) -> dict:
         """Put one specimen in a static state and return metrics + image."""
-        self.force(element_id, self.component.pseudo_for(state))
+        sel = self._state_selector(state)
+        self.force(element_id, self.component.pseudo_for(state), sel)
         self.finish_animations()
         m = self.measure(element_id)
         m["image"] = self.crop(self.screenshot(), m["rect"])
-        self.force(element_id, [])
+        self.force(element_id, [], sel)
         self.finish_animations()
         return m
 
@@ -120,16 +157,17 @@ class BrowserDriver:
                            fractions: list[float]) -> list[dict]:
         """Seek the default -> to_state transition to each fraction."""
         frames = []
+        sel = self._state_selector(to_state)
         for f in fractions:
-            self.force(element_id, [])
+            self.force(element_id, [], sel)
             self.finish_animations()
-            self.force(element_id, self.component.pseudo_for(to_state))
+            self.force(element_id, self.component.pseudo_for(to_state), sel)
             anims = self.page.evaluate(_SEEK_JS, [element_id, f])
             m = self.measure(element_id)
             m["image"] = self.crop(self.screenshot(), m["rect"])
             m["fraction"], m["animations"] = f, anims
             frames.append(m)
-        self.force(element_id, [])
+        self.force(element_id, [], sel)
         self.finish_animations()
         return frames
 

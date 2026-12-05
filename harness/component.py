@@ -78,18 +78,36 @@ class Specimen:
 class Part:
     """A named sub-element measured in tier 2.
 
-    ``selector`` is a CSS selector relative to the specimen root. Parts of
-    kind ``icon`` are Phosphor glyphs on the Qt side and Font Awesome in the
+    ``selector`` is a CSS selector relative to the specimen root; an empty
+    selector names the root itself (useful with ``pseudo``). Parts of kind
+    ``icon`` are Phosphor glyphs on the Qt side and Font Awesome in the
     reference: their box, colour and vertical alignment are compared, the
     glyph shape is n/a and their area is masked out of pixel comparison.
+
+    ``pseudo`` (``"::before"`` / ``"::after"``) makes the part that
+    pseudo-element of the selected element. A pseudo-element has no DOM rect,
+    so its geometry is compared through ``measured`` instead.
+
+    ``declared``: extra computed-style properties compared exactly (colours
+    exactly, lengths to 0.001 px, anything else as text). ``measured``: extra
+    length properties compared as measured geometry (+-1 px), for values the
+    browser reports as layout results (e.g. a pseudo-element's used width).
+    The Qt side must report every listed property; a missing one fails.
     """
     name: str
     selector: str
     kind: str = "box"
+    pseudo: str | None = None
+    declared: tuple[str, ...] = ()
+    measured: tuple[str, ...] = ()
 
     def __post_init__(self):
         if self.kind not in PART_KINDS:
             raise ValueError(f"part {self.name!r}: kind must be one of {PART_KINDS}")
+        if self.pseudo not in (None, "::before", "::after"):
+            raise ValueError(f"part {self.name!r}: pseudo must be '::before' or '::after'")
+        if self.pseudo and self.kind == "icon":
+            raise ValueError(f"part {self.name!r}: an icon part cannot be a pseudo-element")
 
 
 @dataclass(frozen=True)
@@ -142,6 +160,20 @@ class Component:
     mutations: tuple[Mutation, ...] = field(default_factory=tuple)
     observables: tuple[Observable, ...] = ()
     scenario_parts: dict[str, str] = field(default_factory=dict)  # name -> selector
+    # Extra root computed-style properties tier 2 compares exactly (e.g.
+    # borderTopColor); qt_measure must report each one.
+    declared_extra: tuple[str, ...] = ()
+    # state -> selector (relative to the root) of the descendant whose
+    # pseudo-class the browser forces for that state, e.g. {"focus": "input"}
+    # for a wrapper whose focusable element is a child. Default: the root.
+    state_selector: dict[str, str] = field(default_factory=dict)
+    # Selector (relative to the root) of the element whose computed
+    # transition list tier 3 compares; None: the root.
+    timing_part: str | None = None
+    # Pixels around the root's border box included in both sides' images, for
+    # paint outside the box (outer shadows, a pointing label's arrow). A Qt
+    # widget larger than its box reports the box through qt_measure()["box"].
+    capture_outset: int = 0
 
     # -- gallery ----------------------------------------------------------
     def extract(self):
@@ -183,7 +215,13 @@ class Component:
         raise NotImplementedError
 
     def qt_measure(self, widget) -> dict:
-        """{'style': {css prop: value}, 'parts': {name: {'rect', 'style'}}}."""
+        """{'style': {css prop: value}, 'parts': {name: {'rect', 'style'}}, 'box': rect}.
+
+        Rects are dicts ``{x, y, width, height}`` in the WIDGET's own
+        coordinates; the driver maps them to page coordinates. ``box`` (the
+        border box) is optional and defaults to the whole widget; a pseudo
+        part has a style and no rect.
+        """
         raise NotImplementedError
 
     def qt_animations(self, widget) -> list:
@@ -195,6 +233,12 @@ class Component:
 
     def qt_frame_values(self, widget) -> dict:
         """Interpolated values tier 3 checks per frame (e.g. {'color': '#AARRGGBB'})."""
+        return {}
+
+    def qt_frame_parts(self, widget) -> dict[str, dict[str, str]]:
+        """{part: {css prop: value}} of interpolated part values tier 3 compares
+        per frame with the browser's computed value of the same part (each
+        prop must be in the part's ``declared`` or ``measured`` list)."""
         return {}
 
     def qt_activated(self, widget):

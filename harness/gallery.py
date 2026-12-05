@@ -1,64 +1,110 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
-"""Generate the reference gallery page from Fomantic's own documented markup.
+"""Generate a component's reference gallery page from Fomantic's own markup.
 
-The button markup is extracted from the pinned package's
-``examples/components/button.html``; nothing about the element is written by
-hand. The page only adds layout (one cell per specimen) and the documented
-``disabled`` state class.
+Element markup is extracted from the pinned package's documented examples
+(``examples/components/*.html``); nothing about the element is written by
+hand. The page only adds layout (one cell per specimen) and documented state
+classes such as ``disabled``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import html
+from dataclasses import dataclass
 from html.parser import HTMLParser
 
 from harness import paths
 
-EXAMPLE = "examples/components/button.html"
-# Fomantic class lists we take from the example page, keyed by variant name.
-WANTED = {"default": "ui button", "primary": "ui primary button", "basic": "ui basic button"}
-CELL_PX = 60
-PAGE_PAD_PX = 16
 FONT_PAIRS = (  # (file the dist CSS loads, file the Qt side loads)
     ("dist/themes/default/assets/fonts/LatoLatin-Regular.woff2", "LatoLatin-Regular.woff2"),
     ("dist/themes/default/assets/fonts/LatoLatin-Bold.woff2", "LatoLatin-Bold.woff2"),
 )
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+        "source", "track", "wbr"}
+
+
+class ExtractError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Extracted:
+    tag: str
+    attrs: dict
+    inner_html: str
+    text: str
 
 
 class _Extract(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.found: dict[str, tuple[str, str]] = {}  # variant -> (tag, text)
-        self._open: tuple[str, str] | None = None
+    """Find the first element whose class SET equals each wanted class list."""
+
+    def __init__(self, wanted: dict[str, str]):
+        super().__init__(convert_charrefs=True)
+        self.wanted = {k: frozenset(v.split()) for k, v in wanted.items()}
+        self.found: dict[str, Extracted] = {}
+        self._cur: tuple[str, str, dict] | None = None  # (variant, tag, attrs)
+        self._depth = 0
+        self._inner: list[str] = []
         self._text: list[str] = []
 
     def handle_starttag(self, tag, attrs):
-        cls = " ".join((dict(attrs).get("class") or "").split())
-        for variant, want in WANTED.items():
-            if cls == want and variant not in self.found and self._open is None:
-                self._open = (variant, tag)
-                self._text = []
+        if self._cur is not None:
+            self._inner.append(self.get_starttag_text())
+            if tag == self._cur[1] and tag not in VOID:
+                self._depth += 1
+            return
+        classes = frozenset((dict(attrs).get("class") or "").split())
+        for variant, want in self.wanted.items():
+            if variant not in self.found and classes == want:
+                if tag in VOID:
+                    self.found[variant] = Extracted(tag, dict(attrs), "", "")
+                    return
+                self._cur, self._depth = (variant, tag, dict(attrs)), 0
+                self._inner, self._text = [], []
+                return
+
+    def handle_startendtag(self, tag, attrs):
+        if self._cur is not None:
+            self._inner.append(self.get_starttag_text())
 
     def handle_data(self, data):
-        if self._open:
+        if self._cur is not None:
+            self._inner.append(html.escape(data, quote=False))
             self._text.append(data)
 
     def handle_endtag(self, tag):
-        if self._open and tag == self._open[1]:
-            variant, t = self._open
-            self.found[variant] = (t, "".join(self._text).strip())
-            self._open = None
+        if self._cur is None:
+            return
+        if tag == self._cur[1]:
+            if self._depth == 0:
+                variant, t, attrs = self._cur
+                self.found[variant] = Extracted(t, attrs, "".join(self._inner).strip(),
+                                                " ".join("".join(self._text).split()))
+                self._cur = None
+                return
+            self._depth -= 1
+        self._inner.append(f"</{tag}>")
 
 
-def extract_markup() -> dict[str, tuple[str, str]]:
-    parser = _Extract()
-    parser.feed((paths.FOMANTIC / EXAMPLE).read_text())
-    missing = set(WANTED) - set(parser.found)
+def extract_elements(text: str, wanted: dict[str, str]) -> dict[str, Extracted]:
+    """{variant: class list} -> {variant: first element with exactly those classes}."""
+    parser = _Extract(wanted)
+    parser.feed(text)
+    parser.close()
+    missing = sorted(set(wanted) - set(parser.found))
     if missing:
-        raise RuntimeError(f"{EXAMPLE}: no element with class {sorted(missing)}")
+        raise ExtractError(f"no element with classes {[wanted[m] for m in missing]}")
     return parser.found
+
+
+def extract_from_example(example: str, wanted: dict[str, str]) -> dict[str, Extracted]:
+    """Extract from a documented example page of the pinned package."""
+    try:
+        return extract_elements((paths.FOMANTIC / example).read_text(), wanted)
+    except ExtractError as e:
+        raise ExtractError(f"{example}: {e}") from None
 
 
 def verify_fonts() -> list[dict]:
@@ -73,41 +119,28 @@ def verify_fonts() -> list[dict]:
     return rows
 
 
-def specimens() -> list[dict]:
-    """One specimen per (variant, disabled?) with its id, tag, classes, text."""
-    out = []
-    for variant, (tag, text) in extract_markup().items():
-        base = WANTED[variant].split()
-        for disabled in (False, True):
-            classes = base[:-1] + (["disabled"] if disabled else []) + base[-1:]
-            out.append({"id": f"btn-{variant}{'-disabled' if disabled else ''}",
-                        "variant": variant, "disabled": disabled, "tag": tag,
-                        "classes": " ".join(classes), "text": text})
-    return out
-
-
-def write_gallery() -> str:
+def write_gallery(component) -> str:
+    """Write reference/gallery/<component>.html and return its path."""
     paths.GALLERY_DIR.mkdir(parents=True, exist_ok=True)
     dist = "../node_modules/fomantic-ui/dist/components"
+    links = "\n".join(f'<link rel="stylesheet" href="{dist}/{c}.css">' for c in component.css)
     cells = []
-    for s in specimens():
-        cells.append(f'<div class="cell"><{s["tag"]} id="{s["id"]}" class="{s["classes"]}">'
-                     f'{html.escape(s["text"])}</{s["tag"]}></div>')
+    for s in component.specimens():
+        cells.append(f'<div class="cell"><{s.tag} id="{s.id}" class="{s.classes}">'
+                     f'{s.inner_html}</{s.tag}></div>')
     page = f"""<!DOCTYPE html>
-<!-- Generated by harness/gallery.py from Fomantic-UI {paths.pinned_version()} {EXAMPLE}. Do not edit. -->
+<!-- Generated by harness/gallery.py from Fomantic-UI {paths.pinned_version()} {component.example}. Do not edit. -->
 <html><head><meta charset="utf-8">
-<title>button gallery</title>
-<link rel="stylesheet" href="{dist}/reset.css">
-<link rel="stylesheet" href="{dist}/site.css">
-<link rel="stylesheet" href="{dist}/button.css">
+<title>{component.name} gallery</title>
+{links}
 <style>
-  body {{ padding: {PAGE_PAD_PX}px; }}
-  .cell {{ height: {CELL_PX}px; }}
+  body {{ padding: {component.page_pad_px}px; }}
+  .cell {{ height: {component.cell_px}px; }}
 </style></head>
 <body>
 {chr(10).join(cells)}
 </body></html>
 """
-    out = paths.GALLERY_DIR / "button.html"
+    out = paths.GALLERY_DIR / f"{component.name}.html"
     out.write_text(page)
     return str(out)

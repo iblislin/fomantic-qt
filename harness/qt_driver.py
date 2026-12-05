@@ -1,24 +1,27 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
-"""Qt driver: offscreen PySide6, the same specimens laid out like the gallery."""
+"""Qt driver: offscreen PySide6, a component's specimens laid out like its gallery.
+
+Everything component-specific goes through the component's ``qt_*`` adapter
+methods (see harness.component); this module only places widgets, grabs
+images and seeks animations.
+"""
 
 from __future__ import annotations
 
 import os
 
+# Rendering configuration only (never read back or printed).
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_FONT_DPI", "96")
 os.environ.setdefault("QT_SCALE_FACTOR", "1")
 os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "0")
 
 from PIL import Image  # noqa: E402
-from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPalette  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
-
-from harness import gallery  # noqa: E402
-from harness.browser_driver import VIEWPORT  # noqa: E402
 
 _app: QApplication | None = None
 
@@ -44,25 +47,44 @@ def to_pil(img: QImage) -> Image.Image:
     return Image.frombuffer("RGB", (w, h), bytes(img.constBits()), "raw", "RGB", bpl, 1).copy()
 
 
-class Page(QWidget):
-    """White page with buttons placed at the gallery's cell positions."""
+# -- input helpers a component's qt_set_state may use ------------------------
 
-    def __init__(self, specs: list[dict]):
+def enter(widget) -> None:
+    c = QPointF(widget.width() / 2, widget.height() / 2)
+    QApplication.sendEvent(widget, QEnterEvent(c, c, QPointF(widget.mapToGlobal(c.toPoint()))))
+
+
+def leave(widget) -> None:
+    QApplication.sendEvent(widget, QEvent(QEvent.Type.Leave))
+
+
+def focus(widget) -> None:
+    widget.setFocus(Qt.FocusReason.OtherFocusReason)
+
+
+def press(widget, at: QPoint | None = None) -> None:
+    QTest.mousePress(widget, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                     at if at is not None else QPoint(10, widget.height() // 2))
+
+
+class Page(QWidget):
+    """White page with the component's widgets at the gallery's cell positions."""
+
+    def __init__(self, component, specs):
         super().__init__()
-        from fomantic_qt.button import Button  # after mutations are applied
-        self.setFixedSize(VIEWPORT["width"], VIEWPORT["height"])
+        self.component = component
+        w, h = component.viewport
+        self.setFixedSize(w, h)
         pal = self.palette()
         pal.setColor(QPalette.ColorRole.Window, QColor("#ffffff"))
         self.setPalette(pal)
         self.setAutoFillBackground(True)
-        self.buttons: dict[str, "Button"] = {}
+        self.widgets: dict[str, QWidget] = {}
         for i, s in enumerate(specs):
-            b = Button(s["text"], s["variant"], self)
-            b.setObjectName(s["id"])
-            b.setEnabled(not s["disabled"])
-            b.resize(b.sizeHint())
-            b.move(gallery.PAGE_PAD_PX, gallery.PAGE_PAD_PX + i * gallery.CELL_PX)
-            self.buttons[s["id"]] = b
+            wdg = component.qt_build(s, self)
+            wdg.setObjectName(s.id)
+            wdg.move(component.page_pad_px, component.page_pad_px + i * component.cell_px)
+            self.widgets[s.id] = wdg
         self.show()
         self.activateWindow()
         app().processEvents()
@@ -73,131 +95,109 @@ class Page(QWidget):
             fw.clearFocus()
             app().processEvents()
 
-    def grab_button(self, element_id: str) -> Image.Image:
-        b = self.buttons[element_id]
-        return to_pil(self.grab(b.geometry()).toImage())
+    def grab_widget(self, element_id: str) -> Image.Image:
+        return to_pil(self.grab(self.widgets[element_id].geometry()).toImage())
 
 
-def settle(button) -> None:
+def settle(component, widget) -> None:
     """Jump every running animation to its end value."""
-    for t in button.tracks():
-        t.anim.setCurrentTime(t.anim.duration())
-        t.anim.stop()
+    for a in component.qt_animations(widget):
+        a.setCurrentTime(a.duration())
+        a.stop()
 
 
-def enter(button) -> None:
-    c = QPointF(button.width() / 2, button.height() / 2)
-    QApplication.sendEvent(button, QEnterEvent(c, c, QPointF(button.mapToGlobal(c.toPoint()))))
-
-
-def leave(button) -> None:
-    from PySide6.QtCore import QEvent
-    QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
-
-
-def set_state(page: Page, button, state: str) -> None:
-    if state == "hover":
-        enter(button)
-    elif state == "focus":
-        button.setFocus(Qt.FocusReason.OtherFocusReason)
-    elif state == "active":
-        QTest.mousePress(button, Qt.MouseButton.LeftButton,
-                         Qt.KeyboardModifier.NoModifier, QPoint(10, button.height() // 2))
+def _set_state(component, widget, state: str) -> None:
+    component.qt_set_state(widget, state)
     app().processEvents()
-    if state not in ("default", "disabled") and button.state() != state:
-        raise RuntimeError(f"Qt could not enter state {state!r}: got {button.state()!r}")
+    got = component.qt_state(widget)
+    if got != state:
+        raise RuntimeError(f"Qt could not enter state {state!r}: got {got!r}")
 
 
-def measure(button) -> dict:
-    s = button.style_now()
-    g = button.geometry()
-    top, right, bottom, left = s.padding
-    f = button._text_font()
-
-    def css(c: QColor) -> str:
-        return f"rgba({c.red()}, {c.green()}, {c.blue()}, {round(c.alphaF(), 4):g})"
-
-    from fomantic_qt.button import _px
-    return {
-        "rect": {"x": g.x(), "y": g.y(), "width": g.width(), "height": g.height()},
-        "style": {
-            "backgroundColor": css(s.background), "color": css(s.color),
-            "boxShadow": ", ".join(sh.css() for sh in s.shadows) or "none",
-            "borderTopLeftRadius": f"{_px('borderRadius'):g}px",
-            "paddingTop": f"{top:g}px", "paddingRight": f"{right:g}px",
-            "paddingBottom": f"{bottom:g}px", "paddingLeft": f"{left:g}px",
-            "fontSize": f"{f.pixelSize()}px", "fontWeight": str(int(f.weight())),
-            "fontFamily": f.family(), "opacity": f"{s.opacity:g}",
-        },
-        "state": button.state(),
-    }
+def measure(component, widget) -> dict:
+    g = widget.geometry()
+    m = component.qt_measure(widget)
+    m["rect"] = {"x": g.x(), "y": g.y(), "width": g.width(), "height": g.height()}
+    m.setdefault("parts", {})
+    m["state"] = component.qt_state(widget)
+    return m
 
 
-def capture_states(plan: list[tuple[str, str]]) -> dict:
+def capture_states(component, plan: list[tuple[str, str]]) -> dict:
     """plan = [(specimen_id, state)] -> {(id, state): metrics + image}."""
-    specs = gallery.specimens()
+    specs = component.specimens()
     out = {}
     for element_id, state in plan:
-        page = Page(specs)
-        b = page.buttons[element_id]
-        settle(b)
-        set_state(page, b, state)
-        settle(b)
-        m = measure(b)
-        m["image"] = page.grab_button(element_id)
+        page = Page(component, specs)
+        w = page.widgets[element_id]
+        settle(component, w)
+        _set_state(component, w, state)
+        settle(component, w)
+        m = measure(component, w)
+        m["image"] = page.grab_widget(element_id)
         out[(element_id, state)] = m
         page.close()
         page.deleteLater()
     return out
 
 
-def capture_transition(element_id: str, to_state: str, times_ms: list[float]) -> list[dict]:
+def capture_transition(component, element_id: str, to_state: str,
+                       times_ms: list[float]) -> list[dict]:
     """Seek every animation to the same ABSOLUTE times the reference used.
 
     Seeking each side to a percentage of its own duration would make the
     frames blind to a wrong duration (measured: a 150 ms mutation passed all
     15 frames that way).
     """
-    from fomantic_qt.button import declared_transitions
-    specs = gallery.specimens()
+    specs = component.specimens()
     frames = []
     for t_ms in times_ms:
-        page = Page(specs)
-        b = page.buttons[element_id]
-        settle(b)
-        set_state(page, b, to_state)  # starts the animations
-        from PySide6.QtCore import QAbstractAnimation
-        for t in b.tracks():
-            if t.anim.state() == QAbstractAnimation.State.Running:
-                t.anim.pause()
-                t.anim.setCurrentTime(min(round(t_ms), t.anim.duration()))
-        m = measure(b)
-        m["image"] = page.grab_button(element_id)
+        page = Page(component, specs)
+        w = page.widgets[element_id]
+        settle(component, w)
+        _set_state(component, w, to_state)  # starts the animations
+        for a in component.qt_animations(w):
+            if a.state() == QAbstractAnimation.State.Running:
+                a.pause()
+                a.setCurrentTime(min(round(t_ms), a.duration()))
+        m = measure(component, w)
+        m["image"] = page.grab_widget(element_id)
         m["time_ms"] = t_ms
-        m["declared"] = declared_transitions(b)
-        m["values"] = {t.prop: (t.value.name(QColor.NameFormat.HexArgb)
-                                if isinstance(t.value, QColor) else t.value)
-                       for t in b.tracks()}
+        m["declared"] = component.qt_declared_transitions(w)
+        m["values"] = component.qt_frame_values(w)
         frames.append(m)
         page.close()
         page.deleteLater()
     return frames
 
 
+def declared_transitions(component, element_id: str) -> list[dict]:
+    page = Page(component, [s for s in component.specimens() if s.id == element_id])
+    try:
+        return component.qt_declared_transitions(page.widgets[element_id])
+    finally:
+        page.close()
+        page.deleteLater()
+
+
 # -- behaviour (Tier 4) -----------------------------------------------------
 
-class ScenarioPage:
-    """Fixture of named buttons for a scenario, with click counters."""
+KEYS = {"Tab": Qt.Key.Key_Tab, "Space": Qt.Key.Key_Space, "Enter": Qt.Key.Key_Return}
 
-    def __init__(self, fixture: dict[str, dict]):
-        specs = {s["id"]: s for s in gallery.specimens()}
+
+class ScenarioPage:
+    """Fixture of named widgets for a scenario, counting activations."""
+
+    def __init__(self, component, fixture: dict[str, dict]):
+        specs = {s.id: s for s in component.specimens()}
         chosen = [specs[v["specimen"]] for v in fixture.values()]
-        self.page = Page(chosen)
-        self.names = {v["specimen"]: k for k, v in fixture.items()}
+        self.page = Page(component, chosen)
+        self.ids = {k: v["specimen"] for k, v in fixture.items()}
+        self.names = {v: k for k, v in self.ids.items()}
         self.clicks = {k: 0 for k in fixture}
-        for spec_id, b in self.page.buttons.items():
+        for spec_id, w in self.page.widgets.items():
             name = self.names[spec_id]
-            b.clicked.connect(lambda _=False, n=name: self._count(n))
+            component.qt_activated(w).connect(lambda *_, n=name: self._count(n))
         fw = QApplication.focusWidget()
         if fw is not None:  # model "page loaded, nothing focused"
             fw.clearFocus()
@@ -207,17 +207,14 @@ class ScenarioPage:
         self.clicks[name] += 1
 
     def press(self, key: str) -> None:
-        qt_key = {"Tab": Qt.Key.Key_Tab, "Space": Qt.Key.Key_Space,
-                  "Enter": Qt.Key.Key_Return}[key]
         target = QApplication.focusWidget() or self.page
-        QTest.keyClick(target, qt_key)
+        QTest.keyClick(target, KEYS[key])
         app().processEvents()
 
     def click(self, name: str) -> None:
-        spec_id = next(k for k, v in self.names.items() if v == name)
-        b = self.page.buttons[spec_id]
-        QTest.mouseClick(b, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-                         QPoint(b.width() // 2, b.height() // 2))
+        w = self.page.widgets[self.ids[name]]
+        QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         QPoint(w.width() // 2, w.height() // 2))
         app().processEvents()
 
     def observe(self) -> dict:

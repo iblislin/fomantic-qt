@@ -1,0 +1,170 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Coverage matrix (docs/acceptance-spec.md section 7) for the pinned
+# Fomantic-UI version. Every definition under the pinned package's
+# src/definitions/<group>/<name>.{less,js} is claimed by at least one row's
+# `fomantic` field; `python -m unittest discover -s tests` checks that.
+#
+# Row fields:
+#   fomantic   <group>/<name> (or a list of them) of the Fomantic definitions
+#              this row ports
+#   milestone  1 for the first milestone (spec section 10), absent otherwise
+#   status     done | in-progress | pending | "n/a: <reason>"
+#   tiers      optional {<tier>: "n/a: <reason>"}; the ONLY way a tier may
+#              print n/a in `python -m harness.run`
+#   reviewed   date the side-by-side gallery was looked at (required for done)
+#   notes      free text
+#
+# A row whose status is done or in-progress must have a component module in
+# harness/components/<row key>.py, and every such module must have a row.
+
+fomantic: "2.9.4"
+
+components:
+  # -- First milestone ----------------------------------------------------
+  button:
+    fomantic: elements/button
+    milestone: 1
+    status: in-progress
+    notes: >-
+      Spike variants only (default, primary, basic) x default, hover, focus,
+      active, disabled. Loading, active class, icon buttons and sizes pending.
+  button-group:
+    fomantic: elements/button
+    milestone: 1
+    status: pending
+    notes: "`.ui.buttons` container (attached radius, dividers)."
+  input:
+    fomantic: elements/input
+    milestone: 1
+    status: pending
+  checkbox:
+    fomantic: modules/checkbox
+    milestone: 1
+    status: pending
+    notes: Includes the toggle and radio variants and the checkbox JS module.
+  dropdown:
+    fomantic: modules/dropdown
+    milestone: 1
+    status: pending
+  form-field:
+    fomantic: collections/form
+    milestone: 1
+    status: pending
+    notes: "`.field` with label, input and the `.error` state; see also `form`."
+  label:
+    fomantic: elements/label
+    milestone: 1
+    status: pending
+  segment:
+    fomantic: elements/segment
+    milestone: 1
+    status: pending
+  menu:
+    fomantic: collections/menu
+    milestone: 1
+    status: pending
+  popup:
+    fomantic: modules/popup
+    milestone: 1
+    status: pending
+    notes: Covers both the popup module and the CSS-only `data-tooltip`.
+  modal:
+    fomantic: modules/modal
+    milestone: 1
+    status: pending
+    notes: Depends on dimmer and transition for its backdrop and animation.
+  progress:
+    fomantic: modules/progress
+    milestone: 1
+    status: pending
+
+  # -- Globals and behaviours ---------------------------------------------
+  site:
+    fomantic: globals/site
+    status: "n/a: global stylesheet and JS settings, not a component; its variables are checked by tier 1 of every component that uses them"
+  reset:
+    fomantic: globals/reset
+    status: "n/a: browser CSS normalisation; Qt widgets have no user-agent stylesheet to reset"
+  api:
+    fomantic: behaviors/api
+    status: "n/a: browser-only XHR wrapper with no visual or input behaviour"
+  visibility:
+    fomantic: behaviors/visibility
+    status: "n/a: browser-only scroll-position callbacks"
+  state:
+    fomantic: behaviors/state
+    status: pending
+    notes: Text/active toggling of buttons; may fold into button.
+  form:
+    fomantic: [collections/form, behaviors/form]
+    status: pending
+    notes: Form layout and the form validation behaviour beyond `form-field`.
+
+  # -- Collections --------------------------------------------------------
+  breadcrumb: {fomantic: collections/breadcrumb, status: pending}
+  grid:
+    fomantic: collections/grid
+    status: pending
+    notes: Responsive breakpoint variants are expected to be n/a (browser-only).
+  message: {fomantic: collections/message, status: pending}
+  table: {fomantic: collections/table, status: pending}
+
+  # -- Elements -----------------------------------------------------------
+  container: {fomantic: elements/container, status: pending}
+  divider: {fomantic: elements/divider, status: pending}
+  emoji:
+    fomantic: elements/emoji
+    status: pending
+    notes: Licensing of the emoji image set not yet reviewed.
+  flag: {fomantic: elements/flag, status: pending}
+  header: {fomantic: elements/header, status: pending}
+  icon:
+    fomantic: elements/icon
+    status: pending
+    notes: >-
+      Phosphor glyphs (@phosphor-icons/core 2.1.1) behind Fomantic icon names;
+      glyph shape is n/a in tier 2, box/colour/alignment are compared.
+  image: {fomantic: elements/image, status: pending}
+  list: {fomantic: elements/list, status: pending}
+  loader: {fomantic: elements/loader, status: pending}
+  placeholder: {fomantic: elements/placeholder, status: pending}
+  rail: {fomantic: elements/rail, status: pending}
+  reveal: {fomantic: elements/reveal, status: pending}
+  step: {fomantic: elements/step, status: pending}
+  text: {fomantic: elements/text, status: pending}
+
+  # -- Modules ------------------------------------------------------------
+  accordion: {fomantic: modules/accordion, status: pending}
+  calendar: {fomantic: modules/calendar, status: pending}
+  dimmer: {fomantic: modules/dimmer, status: pending}
+  embed:
+    fomantic: modules/embed
+    status: "n/a: embeds third-party web players (YouTube, Vimeo) in an iframe"
+  flyout: {fomantic: modules/flyout, status: pending}
+  nag: {fomantic: modules/nag, status: pending}
+  rating: {fomantic: modules/rating, status: pending}
+  search: {fomantic: modules/search, status: pending}
+  shape: {fomantic: modules/shape, status: pending}
+  sidebar: {fomantic: modules/sidebar, status: pending}
+  slider: {fomantic: modules/slider, status: pending}
+  sticky:
+    fomantic: modules/sticky
+    status: "n/a: browser-only page-scroll positioning"
+  tab: {fomantic: modules/tab, status: pending}
+  toast: {fomantic: modules/toast, status: pending}
+  transition:
+    fomantic: modules/transition
+    status: pending
+    notes: Animation presets consumed by modal, dropdown, popup and others.
+
+  # -- Views --------------------------------------------------------------
+  ad:
+    fomantic: views/ad
+    status: "n/a: IAB web advertising unit sizes"
+  card: {fomantic: views/card, status: pending}
+  comment: {fomantic: views/comment, status: pending}
+  feed: {fomantic: views/feed, status: pending}
+  item: {fomantic: views/item, status: pending}
+  statistic: {fomantic: views/statistic, status: pending}

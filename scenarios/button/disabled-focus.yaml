@@ -1,0 +1,23 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Keyboard reach of a button disabled by Fomantic's documented `disabled`
+# class. In the browser the class only sets pointer-events:none, so Tab still
+# reaches it and Enter still clicks it. The decided deviation
+# `disabled-follows-qt` (deviations.yaml) makes the Qt widget neither
+# focusable nor activatable, so the checkpoints after the second Tab skip
+# exactly that deviation's keys. The first checkpoint is not tagged and is
+# compared as usual.
+component: button
+fixture:
+  a: {specimen: btn-default}
+  b: {specimen: btn-default-disabled}
+steps:
+  - press: Tab
+  - expect: {focused: a}
+  - press: Tab
+  - expect: {focused: b}
+    deviation: disabled-follows-qt
+  - press: Enter
+  - expect: {clicks: {a: 0, b: 1}}
+    deviation: disabled-follows-qt

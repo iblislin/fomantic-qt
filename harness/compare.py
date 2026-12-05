@@ -7,67 +7,124 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image
 
+from harness.component import Part
 from harness.values import (delta_e2000, parse_box_shadow, parse_colour, parse_easing,
                             parse_ms, parse_px, parse_weight, split_top_level,
                             visible_shadows)
 
-DE_MAX = 1.0      # spec: ΔE2000 <= 1.0
-PX_TOL = 1.0      # spec: lengths within ±1 px
+DE_MAX = 1.0      # spec: dE2000 <= 1.0, for SAMPLED PIXELS only
+PX_TOL = 1.0      # spec: +-1 px, for MEASURED GEOMETRY only (outer box, part rects)
+# Declared values (colours, paddings, radius, shadows, font size/weight,
+# opacity) are compared exactly: they carry no sampling noise (spike T1/T2).
+DECLARED_LENGTHS = ("paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+                    "borderTopLeftRadius", "fontSize")
 
 
-def probe_points(img: Image.Image, padding_left: float) -> dict[str, tuple[int, int]]:
-    """Part-specific probes; the text area is never sampled."""
-    w, h = img.size
-    return {
-        "background": (max(int(padding_left // 2), 2), h // 2),
-        "edge-top": (w // 2, 0),
-        "edge-left": (0, h // 2),
-    }
-
-
-def _row(metric, browser, qt, passed, detail=""):
+def _row(metric, browser, qt, passed, detail="", na=False):
     return {"metric": metric, "browser": str(browser), "qt": str(qt),
-            "pass": bool(passed), "detail": detail}
+            "pass": bool(passed), "detail": detail, "na": na}
 
 
-def compare_static(b: dict, q: dict) -> list[dict]:
+def _colour_equal(a: str, b: str) -> bool:
+    ca, cb = parse_colour(a), parse_colour(b)
+    if ca[3] == 0 and cb[3] == 0:
+        return True  # fully transparent: the channels paint nothing
+    return ca == cb
+
+
+def _pixel_rows(b_img, q_img, bp, qp) -> list[dict]:
     rows = []
-    bs, qs = b["style"], q["style"]
-    # Pixel probes (composited on the white page).
-    pl = parse_px(bs["paddingLeft"])
-    bp = probe_points(b["image"], pl)
-    qp = probe_points(q["image"], parse_px(qs["paddingLeft"]))
     for name in bp:
-        bc, qc = b["image"].getpixel(bp[name]), q["image"].getpixel(qp[name])
+        bc, qc = b_img.getpixel(bp[name]), q_img.getpixel(qp[name])
         de = delta_e2000(bc, qc)
-        rows.append(_row(f"pixel {name}", bc, qc, de <= DE_MAX, f"ΔE2000={de:.2f}"))
-    # Declared colours (text colour is never pixel-probed).
+        rows.append(_row(f"pixel {name}", bc, qc, de <= DE_MAX, f"dE2000={de:.2f}"))
+    return rows
+
+
+def compare_static(b: dict, q: dict, probe_fn, parts: tuple[Part, ...] = ()) -> list[dict]:
+    """Tier 2 metrics for one specimen x state.
+
+    ``probe_fn(img, style) -> {name: (x, y)}`` is the component's probe points.
+    """
+    bs, qs = b["style"], q["style"]
+    rows = _pixel_rows(b["image"], q["image"], probe_fn(b["image"], bs),
+                       probe_fn(q["image"], qs))
     for prop in ("backgroundColor", "color"):
-        bc, qc = parse_colour(bs[prop]), parse_colour(qs[prop])
-        if bc[3] == 0 and qc[3] == 0:
-            ok, de = True, 0.0
-        else:
-            de = delta_e2000(bc, qc)
-            ok = de <= DE_MAX and abs(bc[3] - qc[3]) <= 0.005
-        rows.append(_row(f"declared {prop}", bs[prop], qs[prop], ok, f"ΔE2000={de:.2f}"))
-    # Box shadow: declared values, ignoring shadows that paint nothing.
+        rows.append(_row(f"declared {prop}", bs[prop], qs[prop],
+                         _colour_equal(bs[prop], qs[prop]), "exact"))
+    # Box shadow: declared values, ignoring shadows that paint nothing (F3).
     bsh = visible_shadows(parse_box_shadow(bs["boxShadow"]))
     qsh = visible_shadows(parse_box_shadow(qs["boxShadow"]))
-    rows.append(_row("box-shadow (visible, declared)", bsh, qsh, bsh == qsh))
-    # Lengths.
-    for prop in ("paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
-                 "borderTopLeftRadius", "fontSize"):
-        bv, qv = parse_px(bs[prop]), parse_px(qs[prop])
-        tol = 0.0 if prop in ("borderTopLeftRadius", "fontSize") else PX_TOL
-        rows.append(_row(prop, bv, qv, abs(bv - qv) <= tol, f"Δ={qv - bv:+.2f}px"))
+    rows.append(_row("box-shadow (visible, declared)", bsh, qsh, bsh == qsh, "exact"))
+    for prop in DECLARED_LENGTHS:
+        bv, qv = round(parse_px(bs[prop]), 3), round(parse_px(qs[prop]), 3)
+        rows.append(_row(prop, bv, qv, bv == qv, f"exact, d={qv - bv:+.2f}px"))
     for dim in ("width", "height"):
         bv, qv = b["rect"][dim], q["rect"][dim]
-        rows.append(_row(f"outer {dim}", bv, qv, abs(bv - qv) <= PX_TOL, f"Δ={qv - bv:+.2f}px"))
+        rows.append(_row(f"outer {dim}", bv, qv, abs(bv - qv) <= PX_TOL,
+                         f"measured, d={qv - bv:+.2f}px"))
     rows.append(_row("fontWeight", bs["fontWeight"], qs["fontWeight"],
-                     parse_weight(bs["fontWeight"]) == parse_weight(qs["fontWeight"])))
+                     parse_weight(bs["fontWeight"]) == parse_weight(qs["fontWeight"]), "exact"))
     rows.append(_row("opacity", bs["opacity"], qs["opacity"],
-                     abs(float(bs["opacity"]) - float(qs["opacity"])) < 1e-6))
+                     round(float(bs["opacity"]), 4) == round(float(qs["opacity"]), 4), "exact"))
+    rows += compare_parts(b, q, parts)
     return rows
+
+
+def _rel(side: dict, part: str) -> dict:
+    """A part's rect relative to its specimen root."""
+    r, root = side["parts"][part]["rect"], side["rect"]
+    return {"x": r["x"] - root["x"], "y": r["y"] - root["y"],
+            "width": r["width"], "height": r["height"]}
+
+
+def compare_parts(b: dict, q: dict, parts: tuple[Part, ...]) -> list[dict]:
+    """Measured part geometry (+-1 px) and declared part colours (exact).
+
+    Icon parts: Phosphor on the Qt side, Font Awesome in the reference, so
+    the glyph shape is n/a; box, colour and vertical alignment are compared.
+    """
+    rows = []
+    for part in parts:
+        n = part.name
+        have_b, have_q = n in b.get("parts", {}), n in q.get("parts", {})
+        if not (have_b and have_q):
+            rows.append(_row(f"{n} present", have_b, have_q, False))
+            continue
+        rb, rq = _rel(b, n), _rel(q, n)
+        for key, label in (("x", "x"), ("y", "y"), ("width", "width"), ("height", "height")):
+            rows.append(_row(f"{n} {label}", rb[key], rq[key],
+                             abs(rb[key] - rq[key]) <= PX_TOL, "measured"))
+        if part.kind == "icon":
+            bc = rb["y"] + rb["height"] / 2 - b["rect"]["height"] / 2
+            qc = rq["y"] + rq["height"] / 2 - q["rect"]["height"] / 2
+            rows.append(_row(f"{n} vertical centre", round(bc, 2), round(qc, 2),
+                             abs(bc - qc) <= PX_TOL, "offset from root centre, measured"))
+        bst, qst = b["parts"][n].get("style", {}), q["parts"][n].get("style", {})
+        for prop in ("color", "backgroundColor"):
+            if prop in bst or prop in qst:
+                rows.append(_row(f"{n} declared {prop}", bst.get(prop), qst.get(prop),
+                                 prop in bst and prop in qst
+                                 and _colour_equal(bst[prop], qst[prop]), "exact"))
+        if part.kind == "icon":
+            rows.append(_row(f"{n} glyph shape", "Font Awesome", "Phosphor", True,
+                             "n/a: different icon set", na=True))
+    return rows
+
+
+def icon_rects(side: dict, parts: tuple[Part, ...]) -> list[dict]:
+    """Icon part rects in the side's image coordinates (for masking)."""
+    return [_rel(side, p.name) for p in parts
+            if p.kind == "icon" and p.name in side.get("parts", {})]
+
+
+def mask_rects(img: Image.Image, rects: list[dict], fill=(128, 128, 128)) -> Image.Image:
+    """Copy of img with each rect filled (icons are masked out of pixel diffs)."""
+    out = img.copy()
+    for r in rects:
+        x, y = int(r["x"]), int(r["y"])
+        out.paste(fill, (x, y, x + int(round(r["width"])), y + int(round(r["height"]))))
+    return out
 
 
 def ssim(a: Image.Image, b: Image.Image) -> float:
@@ -139,18 +196,16 @@ def compare_declared_timing(b_style: dict, q_declared: list[dict]) -> list[dict]
     return rows
 
 
-def compare_frame(b: dict, q: dict) -> list[dict]:
-    """Tier 2 pixel probes on one animation frame, plus interpolated colours."""
-    rows = []
-    pl = parse_px(b["style"]["paddingLeft"])
-    bp, qp = probe_points(b["image"], pl), probe_points(q["image"], pl)
-    for name in bp:
-        bc, qc = b["image"].getpixel(bp[name]), q["image"].getpixel(qp[name])
-        de = delta_e2000(bc, qc)
-        rows.append(_row(f"pixel {name}", bc, qc, de <= DE_MAX, f"ΔE2000={de:.2f}"))
+def compare_frame(b: dict, q: dict, probe_fn) -> list[dict]:
+    """Tier 2 pixel probes on one animation frame, plus interpolated colours.
+
+    Both sides are probed at the reference's probe points.
+    """
+    bp = probe_fn(b["image"], b["style"])
+    rows = _pixel_rows(b["image"], q["image"], bp, bp)
     bcol = parse_colour(b["style"]["color"])
     qv = q["values"]["color"]  # '#AARRGGBB'
-    qcol = (int(qv[3:5], 16), int(qv[5:7], 16), int(qv[7:9], 16), round(int(qv[1:3], 16) / 255, 3))
-    rows.append(_row("interpolated text alpha", bcol[3], qcol[3], abs(bcol[3] - qcol[3]) <= 0.01,
-                     f"Δ={qcol[3] - bcol[3]:+.3f}"))
+    qa = round(int(qv[1:3], 16) / 255, 3)
+    rows.append(_row("interpolated text alpha", bcol[3], qa, abs(bcol[3] - qa) <= 0.01,
+                     f"d={qa - bcol[3]:+.3f}"))
     return rows

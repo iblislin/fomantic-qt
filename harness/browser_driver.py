@@ -1,6 +1,6 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
-"""Reference driver: headless Chromium (Playwright) over the gallery page."""
+"""Reference driver: headless Chromium (Playwright) over a component's gallery."""
 
 from __future__ import annotations
 
@@ -12,21 +12,30 @@ from playwright.sync_api import sync_playwright
 
 from harness import gallery
 
-VIEWPORT = {"width": 400, "height": 420}
-
 STYLE_PROPS = ["backgroundColor", "color", "boxShadow", "borderTopLeftRadius",
                "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
                "fontSize", "fontWeight", "fontFamily", "opacity", "lineHeight",
                "transitionProperty", "transitionDuration",
                "transitionTimingFunction", "transitionDelay"]
+PART_PROPS = ["color", "backgroundColor"]
 
-_MEASURE_JS = """([id, props]) => {
+_MEASURE_JS = """([id, props, parts, partProps]) => {
   const el = document.getElementById(id);
   const cs = getComputedStyle(el);
   const r = el.getBoundingClientRect();
   const style = {};
   for (const p of props) style[p] = cs[p];
-  return {style, rect: {x: r.x, y: r.y, width: r.width, height: r.height}};
+  const out = {style, rect: {x: r.x, y: r.y, width: r.width, height: r.height}, parts: {}};
+  for (const [name, sel] of parts) {
+    const pe = el.querySelector(sel);
+    if (!pe) continue;
+    const pcs = getComputedStyle(pe);
+    const pr = pe.getBoundingClientRect();
+    const ps = {};
+    for (const p of partProps) ps[p] = pcs[p];
+    out.parts[name] = {style: ps, rect: {x: pr.x, y: pr.y, width: pr.width, height: pr.height}};
+  }
+  return out;
 }"""
 
 _FINISH_JS = "() => document.getAnimations().forEach(a => a.finish())"
@@ -49,10 +58,10 @@ _SEEK_JS = """([id, fraction]) => {
 
 
 class BrowserDriver:
-    """One Chromium page on the generated gallery, with a CDP session."""
+    """One Chromium page on a component's gallery, with a CDP session."""
 
-    def __init__(self, page, cdp):
-        self.page, self.cdp = page, cdp
+    def __init__(self, page, cdp, component):
+        self.page, self.cdp, self.component = page, cdp, component
         self.blocked: list[str] = []
         self._forced: dict[str, list[str]] = {}
 
@@ -77,7 +86,7 @@ class BrowserDriver:
 
     # -- states -----------------------------------------------------------
     def force(self, element_id: str, pseudo: list[str]) -> None:
-        """CSS.forcePseudoState; [] clears. Running transitions are finished."""
+        """CSS.forcePseudoState; [] clears."""
         self.cdp.send("CSS.forcePseudoState", {
             "nodeId": self._node_id(element_id), "forcedPseudoClasses": pseudo})
         self._forced[element_id] = pseudo
@@ -86,7 +95,8 @@ class BrowserDriver:
         self.page.evaluate(_FINISH_JS)
 
     def measure(self, element_id: str) -> dict:
-        return self.page.evaluate(_MEASURE_JS, [element_id, STYLE_PROPS])
+        parts = [[p.name, p.selector] for p in self.component.parts]
+        return self.page.evaluate(_MEASURE_JS, [element_id, STYLE_PROPS, parts, PART_PROPS])
 
     def screenshot(self) -> Image.Image:
         return Image.open(io.BytesIO(self.page.screenshot(type="png"))).convert("RGB")
@@ -98,8 +108,7 @@ class BrowserDriver:
 
     def capture_state(self, element_id: str, state: str) -> dict:
         """Put one specimen in a static state and return metrics + image."""
-        pseudo = [] if state in ("default", "disabled") else [state]
-        self.force(element_id, pseudo)
+        self.force(element_id, self.component.pseudo_for(state))
         self.finish_animations()
         m = self.measure(element_id)
         m["image"] = self.crop(self.screenshot(), m["rect"])
@@ -114,7 +123,7 @@ class BrowserDriver:
         for f in fractions:
             self.force(element_id, [])
             self.finish_animations()
-            self.force(element_id, [to_state])
+            self.force(element_id, self.component.pseudo_for(to_state))
             anims = self.page.evaluate(_SEEK_JS, [element_id, f])
             m = self.measure(element_id)
             m["image"] = self.crop(self.screenshot(), m["rect"])
@@ -152,14 +161,15 @@ class BrowserDriver:
 
 
 @contextmanager
-def open_gallery():
+def open_gallery(component):
     """Yield a BrowserDriver on a freshly generated gallery page."""
-    path = gallery.write_gallery()
+    path = gallery.write_gallery(component)
+    w, h = component.viewport
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(viewport=VIEWPORT, device_scale_factor=1)
+        ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=1)
         page = ctx.new_page()
-        drv = BrowserDriver(page, None)
+        drv = BrowserDriver(page, None, component)
 
         def _route(route):
             if route.request.url.startswith("file://"):

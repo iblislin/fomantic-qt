@@ -1,0 +1,95 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+"""Runner logic: tier decisions, the per-component line, mutation verdicts."""
+
+import unittest
+
+from harness import coverage, registry, run
+from harness.component import Component, Mutation, validate
+
+
+def _row(**over):
+    raw = {"fomantic": "elements/x", "status": "in-progress"}
+    raw.update(over)
+    return coverage.parse({"components": {"x": raw}}).rows["x"]
+
+
+class DecideTierTest(unittest.TestCase):
+    def test_runs_when_declared(self):
+        self.assertEqual(run.decide_tier(3, _row(), declared=True), ("run", None))
+
+    def test_na_only_with_recorded_reason(self):
+        row = _row(tiers={3: "n/a: Fomantic declares no transition"})
+        self.assertEqual(run.decide_tier(3, row, declared=False),
+                         ("n/a", "Fomantic declares no transition"))
+
+    def test_nothing_declared_without_reason_fails(self):
+        verdict, why = run.decide_tier(3, _row(), declared=False)
+        self.assertEqual(verdict, "fail")
+        self.assertIn("coverage.yaml", why)
+
+    def test_declared_but_marked_na_is_a_contradiction(self):
+        row = _row(tiers={3: "n/a: x"})
+        verdict, why = run.decide_tier(3, row, declared=True)
+        self.assertEqual(verdict, "fail")
+
+
+class LineTest(unittest.TestCase):
+    def test_format(self):
+        line = run.format_line("button", {1: "PASS", 2: "FAIL", 3: "n/a", 4: "PASS"})
+        self.assertEqual(line, "button  TIER 1: PASS  TIER 2: FAIL  TIER 3: n/a  TIER 4: PASS")
+
+    def test_error_prints_as_fail(self):
+        line = run.format_line("x", {1: "ERROR", 2: "PASS", 3: "PASS", 4: "PASS"})
+        self.assertTrue(line.startswith("x  TIER 1: FAIL  "))
+
+    def test_component_status(self):
+        self.assertTrue(run.component_passes({1: "PASS", 2: "PASS", 3: "n/a", 4: "PASS"}))
+        self.assertFalse(run.component_passes({1: "PASS", 2: "FAIL", 3: "n/a", 4: "PASS"}))
+        self.assertFalse(run.component_passes({1: "ERROR", 2: "PASS", 3: "PASS", 4: "PASS"}))
+
+    def test_error_is_not_a_catch(self):
+        self.assertFalse(run.caught(1, {1: "ERROR", 2: "PASS", 3: "PASS", 4: "PASS"}))
+
+
+class MutationVerdictTest(unittest.TestCase):
+    def test_caught_iff_target_tier_fails(self):
+        self.assertTrue(run.caught(2, {1: "PASS", 2: "FAIL", 3: "PASS", 4: "PASS"}))
+        self.assertFalse(run.caught(2, {1: "FAIL", 2: "PASS", 3: "PASS", 4: "PASS"}))
+        self.assertFalse(run.caught(3, {1: "PASS", 2: "PASS", 3: "n/a", 4: "PASS"}))
+
+    def test_crash_is_not_a_catch(self):
+        self.assertFalse(run.caught(2, None))
+
+    def test_mutation_line(self):
+        self.assertEqual(run.mutation_line("button", "padding", 2, True, "FAIL"),
+                         "caught    button/padding (tier 2): TIER 2: FAIL")
+
+
+class ContractTest(unittest.TestCase):
+    def _comp(self, tiers):
+        return Component(name="x", fomantic_type="element", fomantic_name="x",
+                         example="", wanted={},
+                         mutations=tuple(Mutation(f"m{t}", t, lambda: "") for t in tiers))
+
+    def test_needs_one_mutation_per_applicable_tier(self):
+        self.assertEqual(validate(self._comp([1, 2, 3, 4]), lambda t: None), [])
+        problems = validate(self._comp([1, 2, 4]), lambda t: None)
+        self.assertEqual(problems, ["x: no mutation registered for tier 3"])
+        self.assertEqual(validate(self._comp([1, 2, 4]),
+                                  lambda t: "no transitions" if t == 3 else None), [])
+
+
+class RegistryTest(unittest.TestCase):
+    def test_button_discovered_and_consistent(self):
+        comps = registry.discover()
+        self.assertIn("button", comps)
+        cov = coverage.load()
+        self.assertEqual(coverage.registry_problems(cov, set(comps)), [])
+        for name, comp in comps.items():
+            with self.subTest(component=name):
+                self.assertEqual(validate(comp, cov.rows[name].tier_na), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

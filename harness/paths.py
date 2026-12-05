@@ -11,6 +11,9 @@ LESSC = REFERENCE / "node_modules" / "less" / "bin" / "lessc"
 GALLERY_DIR = REFERENCE / "gallery"
 SCENARIOS = ROOT / "scenarios"
 FONTS = ROOT / "fonts" / "lato"
+COVERAGE = ROOT / "coverage.yaml"
+DEVIATIONS = ROOT / "deviations.yaml"
+REPORT = ROOT / "report"
 
 
 def pinned_version() -> str:

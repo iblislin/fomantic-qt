@@ -108,8 +108,14 @@ in `coverage.yaml` (`reviewed: <date>`).
 
 ## 10. Open items (decide before or during implementation)
 
-- Project name: `semantic-qt` is a working name; check Fomantic-UI / Semantic UI naming and
-  trademark expectations before publishing.
+- Project name: `semantic-qt` is a working name. Findings 2026-12-05: Fomantic-UI (MIT, repo has
+  no trademark/naming policy file; FAQ calls itself "the official community fork" of Semantic-UI)
+  states no rule on derivative names; MIT grants no trademark rights either way. `fomantic-qt` is
+  free on PyPI and GitHub; `semantic-qt` collides with an unrelated GitHub `Semantic-Qt` and points
+  at the frozen Semantic UI rather than the reference we track. Proposal: ask the Fomantic
+  maintainers (GitHub Discussion) before publishing; describe the project as unofficial either way.
+- Icons: Fomantic's default icon font is Font Awesome Free (fonts OFL, icons CC BY 4.0, brand
+  icons are third-party trademarks) — bundle with its notices, or ship without brand icons.
 - Licence: library code Apache-2.0; bundled Fomantic-derived values and any copied assets keep
   their MIT notice (`NOTICE`); Lato under OFL.
 - Python floor and Qt floor (proposal: Python 3.10+, Qt 6.5+).

@@ -22,6 +22,8 @@ THIN_FROM_PX = 24.0
 # Fomantic icon name -> Phosphor icon name.
 PHOSPHOR: dict[str, str] = {
     "search": "magnifying-glass",
+    "home": "house",
+    "dropdown": "caret-down",
 }
 
 

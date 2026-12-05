@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Fomantic's menu is CSS only: the pointer restyles the item under it, a click
+# is one activation, and a click does NOT move `.active` (the pinned example
+# page does that in its own script, not the menu).
+component: menu
+fixture:
+  h: {specimen: menu-menu}
+  t: {specimen: menu-vertical-tabular}
+steps:
+  - expect: {focused: null, hovered: null, hover-item: {h: -1, t: -1},
+             active-item: {h: 1, t: 1}, clicks: {h: 0, t: 0}}
+  - hover: {target: h, part: item3}
+  - expect: {hovered: h, hover-item: {h: 2}}
+  - hover: {target: h, part: item1}
+  - expect: {hovered: h, hover-item: {h: 0}}
+  - click: {target: t, part: item3}
+  - expect: {hovered: t, hover-item: {h: -1, t: 2}, active-item: {t: 1},
+             clicks: {h: 0, t: 1}, focused: null}
+  - click: {target: t, part: item1}
+  - expect: {hover-item: {t: 0}, active-item: {t: 1}, clicks: {t: 2}}

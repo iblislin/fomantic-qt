@@ -1,0 +1,18 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# An `a.item` without an href is not focusable: Tab reaches nothing in a menu
+# (before or after a click), and no key changes the active item.
+component: menu
+fixture:
+  s: {specimen: menu-secondary-pointing}
+steps:
+  - press: Tab
+  - expect: {focused: null, active-item: {s: 1}}
+  - click: {target: s, part: item3}
+  - expect: {focused: null, clicks: {s: 1}, active-item: {s: 1}}
+  - press: Tab
+  - expect: {focused: null}
+  - press: Down
+  - press: Enter
+  - expect: {focused: null, clicks: {s: 1}, active-item: {s: 1}}

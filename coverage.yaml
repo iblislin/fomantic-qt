@@ -108,7 +108,18 @@ components:
   menu:
     fomantic: collections/menu
     milestone: 1
-    status: pending
+    status: in-progress
+    notes: >-
+      Horizontal, vertical, tabular, vertical tabular and secondary pointing
+      menus (three text items, the second `.active`; an icon + text item in the
+      horizontal one) x default, item hover, active-item hover, and pressed on
+      the vertical, vertical tabular and secondary pointing ones. The menu is
+      CSS only in Fomantic: tier 4 compares hover tracking, click counting,
+      the item being not focusable and `.active` staying put on a click.
+      Pending: pointing arrow, bottom and right tabular, text, icon,
+      labeled-icon, pagination, fluid/item-count, compact, stackable, inverted,
+      colours, sizes, header, disabled items, sub menus, dropdown / input /
+      button / label items, attached.
   popup:
     fomantic: modules/popup
     milestone: 1

@@ -1,0 +1,691 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Values derived from Fomantic-UI 2.9.4 theme variables and menu.css (MIT);
+# see NOTICE.
+"""Fomantic `.ui.menu`: horizontal, vertical, tabular, vertical tabular and
+secondary pointing menus whose items are text, or an icon and text.
+
+Looks follow menu.css's cascade, flattened per variant, item position
+(first / last) and item state (default, hover, pressed, active). Every visual
+value comes from ``TOKENS`` (the menu's LESS scope: site.variables then
+menu.variables) and every transition from ``TRANSITIONS``; the harness reads
+both.
+
+Behaviour follows Fomantic: the menu is CSS only. Hovering an item restyles it
+and a click is reported (``itemClicked``), but a click does NOT move the
+`.active` item (page script does that in Fomantic's own examples) and an
+`a.item` without an `href` is not focusable. Call ``set_active_index`` from
+``itemClicked`` for a tab column.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QWidget
+
+from fomantic_qt import icon as _icon
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, font, paint_box, plain_part,
+                              text_width)
+from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px
+from fomantic_qt._snap import snap
+
+__all__ = ["Menu", "ItemSpec", "TOKENS", "TRANSITIONS", "VARIANTS", "declared_transitions",
+           "resolve_item", "resolve_root"]
+
+VARIANTS = ("menu", "vertical", "tabular", "vertical-tabular", "secondary-pointing")
+
+# Fomantic LESS variables in the menu scope (site.variables, then
+# menu.variables), resolved. Same value forms as fomantic_qt.tokens.
+TOKENS: dict[str, str] = {
+    "emSize": "14px",
+    "defaultDuration": "100ms",
+    "defaultEasing": "ease",
+    # Menu
+    "background": "#ffffff",
+    "borderWidth": "1px",
+    "borderColor": "rgba(34, 36, 38, 0.15)",
+    "boxShadow": "0px 1px 2px 0px rgba(34, 36, 38, 0.15)",
+    "borderRadius": "4px",
+    "minHeight": "40px",
+    # Item
+    "itemVerticalPadding": "13px",
+    "itemHorizontalPadding": "16px",
+    "itemTextColor": "rgba(0, 0, 0, 0.87)",
+    "itemFontWeight": "normal",
+    "dividerSize": "1px",
+    "dividerBackground": "rgba(34, 36, 38, 0.1)",
+    "iconOpacity": "0.9",
+    "relative5px": "5px",
+    # States
+    "hoverItemBackground": "rgba(0, 0, 0, 0.03)",
+    "hoverItemTextColor": "rgba(0, 0, 0, 0.95)",
+    "pressedItemBackground": "rgba(0, 0, 0, 0.03)",
+    "pressedItemTextColor": "rgba(0, 0, 0, 0.95)",
+    "activeItemBackground": "rgba(0, 0, 0, 0.05)",
+    "activeItemTextColor": "rgba(0, 0, 0, 0.95)",
+    "activeItemFontWeight": "normal",
+    "activeIconOpacity": "1",
+    "activeHoverItemBackground": "rgba(0, 0, 0, 0.05)",
+    "activeHoverItemColor": "rgba(0, 0, 0, 0.95)",
+    # Vertical
+    "verticalBackground": "#ffffff",
+    "verticalBoxShadow": "0px 1px 2px 0px rgba(34, 36, 38, 0.15)",
+    # Tabular
+    "white": "#ffffff",
+    "tabularBorderColor": "#d4d4d5",
+    "tabularBorderWidth": "1px",
+    "tabularOppositeBorderWidth": "2px",
+    "tabularVerticalPadding": "13px",
+    "tabularHorizontalPadding": "20px",
+    "tabularBorderRadius": "4px",
+    "tabularTextColor": "rgba(0, 0, 0, 0.87)",
+    "tabularHoveredTextColor": "rgba(0, 0, 0, 0.8)",
+    "tabularActiveColor": "rgba(0, 0, 0, 0.95)",
+    "tabularActiveWeight": "bold",
+    # Secondary pointing
+    "secondaryPointingBorderWidth": "2px",
+    "secondaryPointingBorderColor": "rgba(34, 36, 38, 0.15)",
+    "secondaryPointingItemVerticalPadding": "12px",
+    "secondaryPointingItemHorizontalPadding": "16px",
+    "secondaryPointingHoverTextColor": "rgba(0, 0, 0, 0.87)",
+    "secondaryPointingActiveTextColor": "rgba(0, 0, 0, 0.95)",
+    "secondaryPointingActiveFontWeight": "bold",
+}
+T = TOKENS
+
+# Literals in menu.less / icon.less that are not LESS variables.
+VERTICAL_WIDTH_REM = 15.0       # `.ui.vertical.menu { width: 15rem }`
+ICON_WIDTH_EM = 1.18            # icon.css `i.icon { width: 1.18em }`
+PAINT_OUTSET = 4                # px: the 0 1px 2px shadow (3 sigma) fits inside
+
+# Machine-readable animation table (tier 3), per variant, for every item:
+# `.ui.menu .item { transition: background, box-shadow, color }`; the
+# secondary menu's item only fades `color`.
+_ITEM_TRANSITION = ("background", "box-shadow", "color")
+TRANSITIONS: dict[str, list[dict]] = {
+    variant: [{"property": p, "duration": "defaultDuration", "easing": "defaultEasing",
+               "delay_ms": 0.0}
+              for p in (("color",) if variant == "secondary-pointing" else _ITEM_TRANSITION)]
+    for variant in VARIANTS
+}
+
+_WEIGHTS = {"bold": 700, "normal": 400}
+CLEAR = QColor(0, 0, 0, 0)
+
+
+def _c(name: str) -> QColor:
+    return colour(T[name])
+
+
+def _w(name: str) -> int:
+    return _WEIGHTS[T[name]]
+
+
+def _px(name: str) -> float:
+    return px(T[name])
+
+
+def _shadow(value: str) -> Shadow:
+    lengths, col = value[:value.index("rgb")].split(), value[value.index("rgb"):]
+    x, y, blur, spread = (px(v) for v in lengths)
+    return Shadow(x, y, blur, spread, colour(col))
+
+
+@dataclass(frozen=True)
+class ItemSpec:
+    text: str
+    icon: str | None = None  # a Fomantic icon name with a Phosphor glyph mapped
+
+
+# -- the cascade ---------------------------------------------------------------
+
+@dataclass
+class ItemStyle:
+    """Declared style of one item (CSS terms, lengths in px)."""
+    background: QColor
+    color: QColor
+    weight: int
+    padding: tuple[float, float, float, float]       # t r b l
+    border: tuple[float, float, float, float]        # widths, t r b l
+    border_colors: tuple[QColor | None, ...]         # t r b l; None: currentColor
+    margin: tuple[float, float, float, float]        # t r b l
+    radius: tuple[float, float, float, float]        # tl tr br bl
+    icon_opacity: float
+    divider: str | None                              # None | 'right' | 'top' (::before)
+    align_end: bool                                  # align-self: flex-end
+
+
+@dataclass
+class RootStyle:
+    background: QColor
+    color: QColor
+    border: tuple[float, float, float, float]
+    border_colors: tuple[QColor | None, ...]         # None: currentColor
+    radius: float
+    shadows: list[Shadow]
+    min_height: float
+    fixed_width: float | None
+
+
+def current(colours, now: QColor) -> tuple[QColor, ...]:
+    """Per-side border colours with ``None`` (currentColor) replaced by ``now``."""
+    return tuple(QColor(now) if c is None else c for c in colours)
+
+
+def resolve_root(variant: str) -> RootStyle:
+    if variant not in VARIANTS:
+        raise ValueError(f"unknown menu variant {variant!r}")
+    text = _c("itemTextColor")
+    bw, radius = _px("borderWidth"), _px("borderRadius")
+    if variant == "menu":
+        b = (bw,) * 4
+        return RootStyle(_c("background"), text, b, (_c("borderColor"),) * 4, radius,
+                         [_shadow(T["boxShadow"])], _px("minHeight"), None)
+    if variant == "vertical":
+        b = (bw,) * 4
+        return RootStyle(_c("verticalBackground"), text, b, (_c("borderColor"),) * 4, radius,
+                         [_shadow(T["verticalBoxShadow"])], _px("minHeight"),
+                         VERTICAL_WIDTH_REM * _px("emSize"))
+    if variant == "tabular":
+        tb = _px("tabularBorderWidth")
+        return RootStyle(CLEAR, text, (0, 0, tb, 0),
+                         (None, None, _c("tabularBorderColor"), None), 0.0,
+                         [], _px("minHeight"), None)
+    if variant == "vertical-tabular":
+        tb = _px("tabularBorderWidth")
+        return RootStyle(CLEAR, text, (0, tb, 0, 0),
+                         (None, _c("tabularBorderColor"), None, None), 0.0,
+                         [], _px("minHeight"), VERTICAL_WIDTH_REM * _px("emSize"))
+    pb = _px("secondaryPointingBorderWidth")
+    return RootStyle(CLEAR, text, (0, 0, pb, 0),
+                     (None, None, _c("secondaryPointingBorderColor"), None),
+                     0.0, [], _px("minHeight"), None)
+
+
+def resolve_item(variant: str, index: int, count: int, active: bool = False,
+                 state: str = "default") -> ItemStyle:
+    """menu.css's cascade for one item: variant x position x active x state.
+
+    ``state`` is default, hover or pressed (a press is also a hover).
+    """
+    if variant not in VARIANTS:
+        raise ValueError(f"unknown menu variant {variant!r}")
+    if state not in ("default", "hover", "pressed"):
+        raise ValueError(state)
+    first, last = index == 0, index == count - 1
+    text = _c("itemTextColor")
+    zero = (0.0, 0.0, 0.0, 0.0)
+    r = _px("borderRadius")
+    hover = state in ("hover", "pressed")
+    icon_opacity = float(T["activeIconOpacity" if active else "iconOpacity"])
+
+    if variant in ("menu", "vertical"):
+        pad = (_px("itemVerticalPadding"), _px("itemHorizontalPadding")) * 2
+        pad = (pad[0], pad[1], pad[0], pad[1])
+        if variant == "menu":
+            radius = (r, 0.0, 0.0, r) if first else (0.0,) * 4
+            divider = "right"
+        else:
+            radius = (r if first else 0.0, r if first else 0.0,
+                      r if last else 0.0, r if last else 0.0)
+            divider = None if first else "top"
+        bg, fg, weight = CLEAR, text, _w("itemFontWeight")
+        if active:
+            bg, fg, weight = (_c("activeItemBackground"), _c("activeItemTextColor"),
+                              _w("activeItemFontWeight"))
+        elif state == "pressed":
+            bg, fg = _c("pressedItemBackground"), _c("pressedItemTextColor")
+        elif hover:
+            bg, fg = _c("hoverItemBackground"), _c("hoverItemTextColor")
+        return ItemStyle(bg, fg, weight, pad, zero, (None,) * 4, zero, radius,
+                         icon_opacity, divider, False)
+
+    if variant in ("tabular", "vertical-tabular"):
+        pad = (_px("tabularVerticalPadding"), _px("tabularHorizontalPadding"))
+        pad = (pad[0], pad[1], pad[0], pad[1])
+        bw, opp = _px("tabularBorderWidth"), _px("tabularOppositeBorderWidth")
+        edge = _c("tabularBorderColor")
+        fg, bg, weight = _c("tabularTextColor"), CLEAR, _w("itemFontWeight")
+        if variant == "tabular":
+            border = (opp, bw, 0.0, bw)
+            explicit = (CLEAR, CLEAR, None, CLEAR)
+            radius = (r, 0.0, 0.0, r) if first else (0.0,) * 4
+            margin = zero
+        else:
+            border = (bw, 0.0, bw, bw)
+            explicit = (CLEAR, None, CLEAR, CLEAR)
+            radius = (r if first else 0.0, r if first else 0.0,
+                      r if last else 0.0, r if last else 0.0)
+            margin = zero
+        if active:
+            bg, fg, weight = _c("white"), _c("tabularActiveColor"), _w("tabularActiveWeight")
+            explicit = (edge,) * 4
+            if variant == "tabular":
+                border = (bw, bw, 0.0, bw)
+                margin = (0.0, 0.0, -bw, 0.0)
+                radius = (r, r, 0.0, 0.0)
+            else:
+                margin = (0.0, -bw, 0.0, 0.0)
+                radius = (r, 0.0, 0.0, r)
+        elif hover:
+            fg = _c("tabularHoveredTextColor")
+        return ItemStyle(bg, fg, weight, pad, border, explicit, margin,
+                         radius, icon_opacity, None, False)
+
+    # secondary pointing
+    pad = (_px("secondaryPointingItemVerticalPadding"),
+           _px("secondaryPointingItemHorizontalPadding"))
+    pad = (pad[0], pad[1], pad[0], pad[1])
+    pb = _px("secondaryPointingBorderWidth")
+    bg, fg, weight = CLEAR, text, _w("itemFontWeight")
+    colours: tuple[QColor | None, ...] = (None, None, CLEAR, None)  # bottom: transparent
+    if active:
+        # `border-color: currentColor` sets every side
+        fg, weight, colours = (_c("secondaryPointingActiveTextColor"),
+                               _w("secondaryPointingActiveFontWeight"), (None,) * 4)
+    elif state == "pressed":
+        # `a.item:active { border-color: @borderColor }` sets every side too
+        fg, colours = (_c("secondaryPointingHoverTextColor"),
+                       (_c("secondaryPointingBorderColor"),) * 4)
+    elif hover:
+        fg = _c("secondaryPointingHoverTextColor")
+    return ItemStyle(bg, fg, weight, pad, (0.0, 0.0, pb, 0.0), colours, (0.0, 0.0, -pb, 0.0),
+                     zero, icon_opacity, None, True)
+
+
+# -- layout --------------------------------------------------------------------
+
+@dataclass
+class ItemLayout:
+    rect: QRectF                  # border box, widget coordinates
+    text_x: float
+    text_top: float               # top of the 14 px line box
+    icon: QRectF | None           # the icon element's box
+    width_text: float
+
+
+@dataclass
+class MenuLayout:
+    box: QRectF
+    items: list[ItemLayout] = field(default_factory=list)
+
+
+def _font_px() -> float:
+    return _px("emSize")
+
+
+def icon_box_width() -> float:
+    """`i.icon { width: 1.18em }` in Chromium's 1/64 px units."""
+    return math.floor(ICON_WIDTH_EM * _font_px() * 64) / 64
+
+
+def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: float,
+           margins: tuple[float, float, float, float]) -> MenuLayout:
+    """Where menu.css puts the root and every item (flex row or block column)."""
+    root = resolve_root(variant)
+    n = len(specs)
+    fpx = _font_px()
+    styles = [resolve_item(variant, i, n, i == active) for i in range(n)]
+    rt, rr, rb, rl = root.border
+    mt, mr, mb, ml = margins
+    gap = _px("relative5px")
+    iw = icon_box_width()
+
+    def content_w(i: int) -> tuple[float, float]:
+        tw = text_width(specs[i].text, fpx, styles[i].weight)
+        return tw + ((iw + gap) if specs[i].icon else 0.0), tw
+
+    horizontal = variant in ("menu", "tabular", "secondary-pointing")
+    out = MenuLayout(QRectF())
+    if horizontal:
+        outer = []
+        for s in styles:
+            t, r, b, left = s.border
+            outer.append(t + s.padding[0] + fpx + s.padding[2] + b + s.margin[0] + s.margin[2])
+        cross = max(max(outer), root.min_height - rt - rb)
+        x = ml + rl
+        for i, s in enumerate(styles):
+            cw, tw = content_w(i)
+            w = s.border[3] + s.padding[3] + cw + s.padding[1] + s.border[1]
+            natural = outer[i] - s.margin[0] - s.margin[2]
+            if s.align_end:
+                h = natural
+                y = mt + rt + cross - outer[i] + s.margin[0]
+            else:
+                h = cross - s.margin[0] - s.margin[2]
+                y = mt + rt + s.margin[0]
+            rect = QRectF(x + s.margin[3], y, w, h)
+            avail = h - s.border[0] - s.border[2] - s.padding[0] - s.padding[2]
+            top = y + s.border[0] + s.padding[0] + (avail - fpx) / 2
+            left_x = rect.x() + s.border[3] + s.padding[3]
+            icon = QRectF(left_x, top, iw, fpx) if specs[i].icon else None
+            tx = left_x + ((iw + gap) if specs[i].icon else 0.0)
+            out.items.append(ItemLayout(rect, tx, top, icon, tw))
+            x += w + s.margin[3] + s.margin[1]
+        out.box = QRectF(ml, mt, box_width, cross + rt + rb)
+        return out
+    inner_w = (root.fixed_width if root.fixed_width is not None else box_width) - rl - rr
+    y = mt + rt
+    for i, s in enumerate(styles):
+        if specs[i].icon:
+            raise ValueError("an icon item is only ported for horizontal menus")
+        cw, tw = content_w(i)
+        h = s.border[0] + s.padding[0] + fpx + s.padding[2] + s.border[2]
+        w = inner_w - s.margin[3] - s.margin[1]
+        rect = QRectF(ml + rl + s.margin[3], y + s.margin[0], w, h)
+        top = rect.y() + s.border[0] + s.padding[0]
+        out.items.append(ItemLayout(rect, rect.x() + s.border[3] + s.padding[3], top, None, tw))
+        y += h + s.margin[0] + s.margin[2]
+    total = max(y - mt + rb, root.min_height)
+    out.box = QRectF(ml, mt, inner_w + rl + rr, total)
+    return out
+
+
+# -- the widget ----------------------------------------------------------------
+
+class Menu(BoxWidget):
+    """A `.ui` menu of one of ``VARIANTS``; ``items`` are strings or ``ItemSpec``s."""
+
+    itemClicked = Signal(int)
+    clicked = Signal(int)   # same signal, the name the harness counts
+
+    def __init__(self, items, variant: str = "menu", active: int | None = None,
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        resolve_root(variant)  # validate early
+        self.variant = variant
+        self._specs = [i if isinstance(i, ItemSpec) else ItemSpec(i) for i in items]
+        if not self._specs:
+            raise ValueError("a menu needs at least one item")
+        for s in self._specs:
+            if s.icon is not None and s.icon not in _icon.PHOSPHOR:
+                raise ValueError(f"no Phosphor glyph mapped for icon {s.icon!r}")
+        self._active = active
+        self._hover = -1
+        self._pressed = -1
+        o = float(PAINT_OUTSET) if resolve_root(variant).shadows else 0.0
+        self.margins = (o, o, o, o)
+        self.setMouseTracking(True)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # an `a.item` without href
+        self._bg: list[Track] = []
+        self._fg: list[Track] = []
+        self._build_tracks()
+
+    # -- items --------------------------------------------------------------
+    def count(self) -> int:
+        return len(self._specs)
+
+    def active_index(self) -> int | None:
+        return self._active
+
+    def set_active_index(self, index: int | None) -> None:
+        if index == self._active:
+            return
+        self._active = index
+        self._snap()
+        self.updateGeometry()
+        self.update()
+
+    def hover_index(self) -> int:
+        return self._hover
+
+    def item_style(self, i: int) -> ItemStyle:
+        state = "default"
+        if i == self._pressed and i == self._hover:
+            state = "pressed"
+        elif i == self._hover:
+            state = "hover"
+        return resolve_item(self.variant, i, self.count(), i == self._active, state)
+
+    # -- transitions ----------------------------------------------------------
+    def _build_tracks(self) -> None:
+        dur = ms(T["defaultDuration"])
+        for i in range(self.count()):
+            s = self.item_style(i)
+            self._bg.append(Track(self, "background", s.background, dur, T["defaultEasing"],
+                                  self.update))
+            self._fg.append(Track(self, "color", s.color, dur, T["defaultEasing"],
+                                  self.update))
+
+    def tracks(self) -> list[Track]:
+        return [t for pair in zip(self._bg, self._fg) for t in pair]
+
+    def _restyle(self) -> None:
+        for i in range(self.count()):
+            s = self.item_style(i)
+            self._bg[i].retarget(s.background)
+            self._fg[i].retarget(s.color)
+        self.update()
+
+    def _snap(self) -> None:
+        """Jump to the declared style without animating (the active item moved)."""
+        for i in range(self.count()):
+            s = self.item_style(i)
+            for track, value in ((self._bg[i], s.background), (self._fg[i], s.color)):
+                track.anim.stop()
+                track.start = track.end = track.value = value
+
+    # -- state ------------------------------------------------------------------
+    def state(self) -> str:
+        if self._pressed >= 0 and self._pressed == self._hover:
+            return f"pressed-{self._pressed + 1}"
+        if self._hover >= 0:
+            return f"hover-{self._hover + 1}"
+        return "default"
+
+    # -- geometry ------------------------------------------------------------------
+    def _box_width(self) -> float:
+        m = self.margins
+        return max(self.width() - m[1] - m[3], 0.0)
+
+    def layout(self) -> MenuLayout:
+        return layout(self.variant, self._specs, self._active, self._box_width(), self.margins)
+
+    def natural_width(self) -> float:
+        """The border-box width that just fits the items (horizontal) or 15rem."""
+        root = resolve_root(self.variant)
+        if root.fixed_width is not None:
+            return root.fixed_width
+        n = self.count()
+        total = root.border[1] + root.border[3]
+        for i, spec in enumerate(self._specs):
+            s = resolve_item(self.variant, i, n, i == self._active)
+            tw = text_width(spec.text, _font_px(), s.weight)
+            if spec.icon:
+                tw += icon_box_width() + _px("relative5px")
+            total += s.border[1] + s.border[3] + s.padding[1] + s.padding[3] + tw
+        return total
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        m = self.margins
+        lay = layout(self.variant, self._specs, self._active, self.natural_width(), m)
+        return QSize(round(lay.box.width() + m[1] + m[3]), round(lay.box.height() + m[0] + m[2]))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return self.sizeHint()
+
+    def item_at(self, pos) -> int:
+        for i, it in enumerate(self.layout().items):
+            if it.rect.contains(QPointF(pos)):
+                return i
+        return -1
+
+    def item_rect(self, i: int) -> QRectF:
+        return self.layout().items[i].rect
+
+    # -- events ------------------------------------------------------------------
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        i = self.item_at(event.position())
+        if i != self._hover:
+            self._hover = i
+            self._restyle()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        if self._hover != -1:
+            self._hover = -1
+            self._restyle()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            i = self.item_at(event.position())
+            if i != self._hover:
+                self._hover = i
+            self._pressed = i
+            self._restyle()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            pressed, self._pressed = self._pressed, -1
+            over = self.item_at(event.position())
+            self._hover = over
+            self._restyle()
+            if pressed >= 0 and pressed == over:
+                self.itemClicked.emit(over)
+                self.clicked.emit(over)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    # -- painting ------------------------------------------------------------------
+    def root_box(self) -> Box:
+        r = resolve_root(self.variant)
+        return Box(background=r.background, color=r.color, border_width=r.border,
+                   side_colors=current(r.border_colors, r.color), radius=r.radius,
+                   shadows=r.shadows, font_px=_font_px())
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        lay = self.layout()
+        paint_box(p, lay.box, self.root_box())
+        fpx = _font_px()
+        for i, (it, spec) in enumerate(zip(lay.items, self._specs)):
+            s = self.item_style(i)
+            bg, fg = self._bg[i].value, self._fg[i].value
+            box = Box(background=bg, color=fg, border_width=s.border,
+                      side_colors=current(s.border_colors, fg), radius=s.radius,
+                      font_px=fpx, font_weight=s.weight)
+            paint_box(p, snap(it.rect), box, background=bg)
+            if s.divider:
+                self._paint_divider(p, it.rect, s)
+            if it.icon is not None:
+                self._paint_icon(p, it.icon, spec.icon, fg, s.icon_opacity)
+            y = baseline(it.text_top, fpx, fpx, s.weight)
+            p.setFont(font(fpx, s.weight))
+            p.setPen(fg)
+            p.drawText(QPointF(it.text_x, y), spec.text)
+        p.end()
+
+    def _paint_divider(self, p: QPainter, rect: QRectF, s: ItemStyle) -> None:
+        d = _divider_rect(rect, s)
+        if d is not None:
+            p.fillRect(snap(d), _c("dividerBackground"))
+
+    def _paint_icon(self, p: QPainter, box: QRectF, name: str, fg: QColor,
+                    opacity: float) -> None:
+        size = round(_font_px())
+        img = _icon.render(name, size, fg)
+        p.save()
+        p.setOpacity(opacity)
+        p.drawImage(QPointF(box.x() + (box.width() - size) / 2, box.y()), img)
+        p.restore()
+
+
+def _divider_rect(rect: QRectF, s: ItemStyle) -> QRectF | None:
+    size = _px("dividerSize")
+    if s.divider == "right":
+        return QRectF(rect.right() - size - s.border[1], rect.y() + s.border[0], size,
+                      rect.height() - s.border[0] - s.border[2])
+    if s.divider == "top":
+        return QRectF(rect.x() + s.border[3], rect.y() + s.border[0],
+                      rect.width() - s.border[3] - s.border[1], size)
+    return None
+
+
+# -- what the harness reads ------------------------------------------------------
+
+def declared_transitions(widget: Menu) -> list[dict]:
+    """Per item (``part`` m<i>), timing read back from the live animation where
+    one exists (so a mutated table reaches both the declaration and the motion)."""
+    out = []
+    live = {}
+    for i in range(widget.count()):
+        live[(i, "background")] = widget._bg[i]
+        live[(i, "color")] = widget._fg[i]
+    for i in range(widget.count()):
+        for spec in TRANSITIONS[widget.variant]:
+            track = live.get((i, spec["property"]))
+            if track is not None:
+                curve = track.anim.easingCurve()
+                duration = float(track.anim.duration())
+            else:
+                from fomantic_qt._css import easing_curve
+                curve = easing_curve(T[spec["easing"]])
+                duration = float(round(ms(T[spec["duration"]])))
+            out.append({"part": f"m{i + 1}", "property": spec["property"],
+                        "duration_ms": duration, "delay_ms": spec["delay_ms"],
+                        "easing_type": curve.type().name, "bezier": bezier_of(curve)})
+    return out
+
+
+def item_css(s: ItemStyle, color: QColor, background: QColor) -> dict[str, str]:
+    """An item part's style as the browser's computed values (harness part props);
+    ``color`` / ``background`` are the (possibly mid-transition) painted values."""
+    names = ("Top", "Right", "Bottom", "Left")
+    out = {
+        "color": css_colour(color), "backgroundColor": css_colour(background),
+        "backgroundImage": "none", "boxShadow": "none", "opacity": "1",
+        "fontWeight": str(s.weight), "fontSize": fmt_px(_font_px()),
+        "borderTopLeftRadius": fmt_px(s.radius[0]), "borderTopRightRadius": fmt_px(s.radius[1]),
+        "borderBottomRightRadius": fmt_px(s.radius[2]),
+        "borderBottomLeftRadius": fmt_px(s.radius[3]),
+    }
+    for side, w, c, pad, mar in zip(names, s.border, current(s.border_colors, color), s.padding,
+                                    s.margin):
+        out[f"border{side}Width"] = fmt_px(w)
+        out[f"border{side}Color"] = css_colour(c)
+        out[f"padding{side}"] = fmt_px(pad)
+        out[f"margin{side}"] = fmt_px(mar)
+    return out
+
+
+def measure(widget: Menu) -> dict:
+    """Root style, item / divider / icon parts and the border box (widget coordinates)."""
+    def rect(r: QRectF) -> dict:
+        return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}
+
+    root = resolve_root(widget.variant)
+    names = ("Top", "Right", "Bottom", "Left")
+    rs = {**widget.root_box().css(), "minHeight": fmt_px(root.min_height),
+          "borderTopRightRadius": fmt_px(root.radius),
+          "borderBottomRightRadius": fmt_px(root.radius),
+          "borderBottomLeftRadius": fmt_px(root.radius)}
+    for side, w, c in zip(names, root.border, current(root.border_colors, root.color)):
+        rs[f"border{side}Width"] = fmt_px(w)
+        rs[f"border{side}Color"] = css_colour(c)
+    lay = widget.layout()
+    parts = {}
+    for i, (it, spec) in enumerate(zip(lay.items, widget._specs)):
+        s = widget.item_style(i)
+        bg, fg = widget._bg[i].value, widget._fg[i].value  # mid-transition values
+        parts[f"m{i + 1}"] = {"rect": rect(it.rect), "style": item_css(s, fg, bg)}
+        d = _divider_rect(it.rect, s)
+        if d is not None:
+            parts[f"d{i + 1}"] = {"rect": rect(d), "style": plain_part({
+                "color": css_colour(fg), "backgroundColor": css_colour(_c("dividerBackground"))})}
+        if it.icon is not None:
+            parts[f"i{i + 1}"] = {"rect": rect(it.icon), "style": plain_part({
+                "color": css_colour(fg), "opacity": f"{s.icon_opacity:g}"})}
+    return {"style": rs, "parts": parts, "box": rect(lay.box)}

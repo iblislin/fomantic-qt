@@ -1,0 +1,117 @@
+# Acceptance specification — one-to-one Fomantic-UI for Qt
+
+Status: draft, agreed in discussion 2026-12-05. Implementation starts 2026-12-07 04:00 (+08:00).
+
+## 1. Goal and the meaning of "one-to-one"
+
+Build an open-source Qt Widgets component library (Python, PySide6 first; PyQt6 via `qtpy`) that
+reproduces **Fomantic-UI** component by component, so an app built with it looks and behaves like
+the same app built with Fomantic-UI in a browser (e.g. a Tauri app).
+
+"One-to-one" is defined at the **specification level**, not the pixel level: browser text and
+anti-aliasing (Skia) and Qt text rendering (FreeType / DirectWrite) never produce identical pixels.
+Concretely, a component is one-to-one when it passes tiers 1–4 below for every state in its
+coverage row. Pixel similarity is reported but is advisory.
+
+## 2. The reference
+
+- **Fomantic-UI, pinned to `2.9.4`** (npm `fomantic-ui`, MIT). The pin is a config value
+  (`reference/VERSION`); upgrading it is a deliberate change that re-runs the whole suite and
+  records the diff.
+- Rendered in headless **Chromium via Playwright** at device-pixel-ratio 1, fixed viewport, no
+  system fonts: both sides load the **same font files** (Fomantic default **Lato**, OFL) from the
+  repo, so font metrics are not a source of difference.
+- CSS `px` maps 1:1 to Qt logical pixels at 96 DPI; the Qt side runs offscreen with
+  `QT_FONT_DPI=96` and scale factor 1.
+- The reference is generated from **Fomantic's own documented examples** (one gallery page per
+  component listing every variant), never from hand-written HTML that could drift from upstream.
+
+## 3. Tier 1 — tokens
+
+- Every Fomantic theme variable that affects a shipped component (`site.variables` and each
+  component's `.variables`) maps to a token in the library, or is listed in `tokens/excluded.yaml`
+  with a reason.
+- Check: a script parses the pinned Fomantic LESS variables, resolves them, and compares with the
+  library's token table. **Pass = every resolved value equal** (colours exact; lengths exact in px).
+
+## 4. Tier 2 — static appearance (component × variant × state)
+
+States: `default, hover, focus, active/pressed, disabled, error, loading, checked/selected,
+indeterminate` — whichever apply to the component.
+
+- **Browser side:** force each state through CDP `CSS.forcePseudoState` (`:hover`, `:focus`,
+  `:active`, `:focus-visible`) or the documented state class (`disabled`, `error`, `loading`,
+  `active`); read `getComputedStyle` and `getBoundingClientRect` for the element and named parts.
+- **Qt side:** put the widget in the same state (synthesised enter/press events, `setFocus`,
+  `setEnabled(False)`, the library's state API), render with `QWidget.grab()`, read geometry from
+  the widget and colours by sampling pixels at part-specific probe points (border edge midpoints,
+  background centre, text baseline area excluded).
+- **Metrics compared:** background colour, border colour/width per side, border radius, padding,
+  outer width/height (for fixed-size variants), font size/weight, text colour, box shadow
+  (colour, offsets, blur — compared as declared values), opacity.
+- **Pass:** colours equal (ΔE2000 ≤ 1.0 to absorb sampling at anti-aliased edges), lengths within
+  **±1 px**, declared values (shadow, radius) equal.
+- **Advisory:** whole-image SSIM per state, written to the report; regressions in SSIM fail CI
+  only once a baseline exists (a drop larger than 0.02 against the last accepted run).
+
+## 5. Tier 3 — transitions and animations
+
+- **Declared timing:** from the browser read `transition-property/duration/timing-function/delay`
+  and, for keyframe animations, `document.getAnimations()` (keyframes + `effect.getTiming()`).
+  Each Qt component declares its animations in a machine-readable table (property, duration ms,
+  easing, delay). **Pass:** same set of animated properties, equal durations and delays, equal
+  easing — CSS keywords map to exact cubic-béziers (`ease` = `0.25,0.1,0.25,1`, etc.) and Qt
+  must use the identical `QEasingCurve.BezierSpline` control points.
+- **Sampled frames:** pause each animation and seek to 0 / 25 / 50 / 75 / 100 % (Web Animations
+  `currentTime`; Qt `QAbstractAnimation.setCurrentTime`), then run the Tier 2 metrics on every
+  frame. **Pass:** each frame passes Tier 2 tolerances.
+- Hover/focus colour fades (CSS transitions) are tested by triggering the state change and
+  sampling the transition the same way.
+
+## 6. Tier 4 — interactive behaviour
+
+- Behaviour is written once as **scenario files** (`scenarios/<component>/*.yaml`): a sequence of
+  input steps (`click`, `hover`, `press: Down`, `type: "ab"`, `wait_animation`) and checkpoints
+  (`expect: {open: false, value: "b", focused: "item-2"}`, optional `snapshot: name`).
+- The same file is executed by a **Playwright driver** against the Fomantic page (Fomantic's own
+  jQuery modules supply the reference behaviour) and by a **QTest driver** against the Qt widget.
+- **Pass:** every checkpoint's state equal on both sides; snapshots pass Tier 2.
+- Scenario sources: Fomantic's documented behaviours and settings for the module (dropdown,
+  checkbox/toggle, modal, popup, accordion, tab, search, calendar, …), including keyboard
+  handling. Behaviour Fomantic does not define (e.g. Qt focus chain) follows the platform and is
+  listed in the coverage row's notes.
+
+## 7. Coverage matrix
+
+- `coverage.yaml` lists every Fomantic component and variant of the pinned version, each marked
+  `done`, `in-progress`, or `n/a: <reason>` (e.g. responsive grid breakpoints, `sticky`,
+  `visibility`, `api` — browser-only concerns).
+- **The library is one-to-one at a version when no row is unmarked and every `done` row passes
+  tiers 2–4.** The report shows the percentage and the list of `n/a` reasons.
+
+## 8. Human review
+
+Everything the tiers cannot judge ("does it feel right") goes into a generated **side-by-side
+gallery** (browser image | Qt image | diff heat-map, per state and per animation frame). A
+component moves to `done` only after its gallery page has been looked at; the review is recorded
+in `coverage.yaml` (`reviewed: <date>`).
+
+## 9. Deliverables for the harness itself (built before components)
+
+1. Reference generator: pinned Fomantic + fonts → gallery pages → per-state metric JSON and PNGs.
+2. Qt renderer: same gallery from the library → metric JSON and PNGs.
+3. Comparator + report (HTML gallery, JUnit XML for CI).
+4. Scenario runner with both drivers.
+5. Token extractor (LESS variables → resolved values).
+6. A **self-test**: a deliberately wrong token/colour/duration must make the corresponding tier
+   fail (each tier is mutation-tested before it is trusted).
+
+## 10. Open items (decide before or during implementation)
+
+- Project name: `semantic-qt` is a working name; check Fomantic-UI / Semantic UI naming and
+  trademark expectations before publishing.
+- Licence: library code Apache-2.0; bundled Fomantic-derived values and any copied assets keep
+  their MIT notice (`NOTICE`); Lato under OFL.
+- Python floor and Qt floor (proposal: Python 3.10+, Qt 6.5+).
+- Which components form the first milestone (proposal: button, input, toggle/checkbox, button
+  group, dropdown, form field + error state, label, segment, menu, tooltip/popup, modal).

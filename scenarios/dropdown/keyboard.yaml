@@ -1,0 +1,70 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Keyboard behaviour of Fomantic's dropdown module on `ui selection dropdown`,
+# as measured against the pinned build:
+# - Tab focuses the box; Space, Enter and Up do nothing while it is closed;
+# - Down opens the menu (nothing chosen yet);
+# - while open, Up / Down move the highlight AND choose that item
+#   (`selectOnKeydown`); Down at the bottom and Up at the top do nothing;
+# - Enter chooses the highlighted item, closes the menu and blurs the box;
+#   with nothing highlighted Enter does nothing;
+# - Escape closes the menu and keeps focus; Tab closes it and moves focus on.
+# Not compared: after the box blurs itself on a chosen item, the browser's next
+# Tab continues from where the dropdown was (its sequential-focus starting
+# point), Qt's starts at the beginning of the focus chain; the script refocuses
+# with a click instead.
+component: dropdown
+fixture:
+  d: {specimen: dd-selection}
+  e: {specimen: dd-value}
+steps:
+  - expect: {focused: null, hovered: null, open: {d: false, e: false},
+             value: {d: "", e: "2"}, text: {d: "Choose", e: "Two"},
+             selected: {d: -1, e: 1}, active: {d: -1, e: 1}, clicks: {d: 0, e: 0}}
+  - press: Tab
+  - expect: {focused: d, open: {d: false}}
+  - press: Space
+  - press: Enter
+  - press: Up
+  - press: Escape
+  - expect: {focused: d, open: {d: false}, value: {d: ""}, selected: {d: -1}}
+  - press: Down
+  - wait_animation
+  - expect: {focused: d, open: {d: true}, value: {d: ""}, selected: {d: -1}}
+  - press: Enter
+  - wait_animation
+  - expect: {focused: d, open: {d: true}, value: {d: ""}, selected: {d: -1}}
+  - press: Down
+  - expect: {open: {d: true}, value: {d: "1"}, text: {d: "One"}, selected: {d: 0}, active: {d: 0}}
+  - press: Down
+  - expect: {value: {d: "2"}, text: {d: "Two"}, selected: {d: 1}, active: {d: 1}}
+  - press: Down
+  - press: Down
+  - expect: {value: {d: "3"}, text: {d: "Three"}, selected: {d: 2}}
+  - press: Up
+  - expect: {value: {d: "2"}, text: {d: "Two"}, selected: {d: 1}}
+  - press: Escape
+  - wait_animation
+  - expect: {focused: d, open: {d: false}, value: {d: "2"}, selected: {d: 1}}
+  - press: Down
+  - wait_animation
+  - expect: {open: {d: true}, value: {d: "2"}, selected: {d: 1}}
+  - press: Up
+  - press: Up
+  - expect: {value: {d: "1"}, selected: {d: 0}}
+  - press: Enter
+  - wait_animation
+  - expect: {focused: null, open: {d: false}, value: {d: "1"}, text: {d: "One"}, clicks: {d: 0}}
+  - click: {target: d, part: root}
+  - wait_animation
+  - expect: {focused: d, open: {d: true}, clicks: {d: 1}}
+  - press: Escape
+  - wait_animation
+  - expect: {focused: d, open: {d: false}}
+  - press: Down
+  - wait_animation
+  - expect: {open: {d: true}}
+  - press: Tab
+  - wait_animation
+  - expect: {focused: e, open: {d: false, e: false}, value: {d: "1", e: "2"}}

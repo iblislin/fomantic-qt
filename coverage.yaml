@@ -67,7 +67,18 @@ components:
   dropdown:
     fomantic: modules/dropdown
     milestone: 1
-    status: pending
+    status: in-progress
+    notes: >-
+      `ui selection dropdown` with three items and the module's default
+      `slide down` 200 ms: no value, value chosen, disabled x default, hover,
+      focus, open (also focused, item hover), disabled; transitions to open and
+      to focus; keyboard (Tab, Down opens, Up / Down choose, Enter chooses and
+      blurs, Escape closes, Space / Enter / Up do nothing while closed) and
+      pointer behaviour (click toggles, an item click chooses, closes and
+      blurs, a press elsewhere closes). Pending: type-ahead letters, Page Up /
+      Down, search, multiple, inline, floating, pointing, upward, scrolling,
+      clearable, sub menus, error / info / success / warning, inverted, simple
+      (CSS-only) and the `on: hover` trigger.
   form-field:
     fomantic: collections/form
     milestone: 1

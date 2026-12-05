@@ -1,0 +1,43 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Pointer behaviour of Fomantic's dropdown module on `ui selection dropdown`:
+# - a click on the box focuses it and toggles the menu (open, then closed with
+#   the focus kept);
+# - the menu belongs to the dropdown: hovering an item hovers the dropdown;
+# - a click on an item chooses it, closes the menu and blurs the box;
+# - a press on another dropdown closes this one.
+# Every click on the box or on an item is one activation of the dropdown.
+component: dropdown
+fixture:
+  d: {specimen: dd-selection}
+  e: {specimen: dd-value}
+steps:
+  - hover: {target: d, part: root}
+  - expect: {hovered: d, focused: null, open: {d: false}}
+  - click: {target: d, part: root}
+  - expect: {open: {d: true, e: false}, focused: d, hovered: d, clicks: {d: 1, e: 0},
+             value: {d: ""}}
+  - wait_animation
+  - hover: {target: d, part: item2}
+  - expect: {hovered: d, open: {d: true}, selected: {d: -1}}
+  - click: {target: d, part: item2}
+  - wait_animation
+  - expect: {open: {d: false}, focused: null, value: {d: "2"}, text: {d: "Two"},
+             selected: {d: 1}, active: {d: 1}, clicks: {d: 2}}
+  - click: {target: d, part: root}
+  - wait_animation
+  - expect: {open: {d: true}, focused: d, value: {d: "2"}, clicks: {d: 3}}
+  - click: {target: d, part: root}
+  - wait_animation
+  - expect: {open: {d: false}, focused: d, clicks: {d: 4}}
+  - click: {target: d, part: root}
+  - wait_animation
+  - expect: {open: {d: true, e: false}, focused: d}
+  - click: {target: e, part: root}
+  - wait_animation
+  - expect: {open: {d: false, e: true}, focused: e, clicks: {d: 5, e: 1}}
+  - click: {target: e, part: item1}
+  - wait_animation
+  - expect: {open: {e: false}, focused: null, value: {d: "2", e: "1"}, text: {e: "One"},
+             selected: {e: 0}, clicks: {e: 2}}

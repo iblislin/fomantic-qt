@@ -1,0 +1,32 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A disabled dropdown (`ui disabled selection dropdown`): the module sets
+# `pointer-events: none`, so a click never opens it or changes its value, on
+# either side.
+#
+# Differences that are the `disabled-follows-qt` decision, skipped by exactly
+# its keys (focused, clicks) on the tagged checkpoints:
+# - the browser keeps the disabled dropdown in the Tab order (tabindex 0), Qt
+#   skips it;
+# - a click on it lands on nothing focusable, so the browser blurs the focused
+#   dropdown; Qt keeps the focus where it was.
+component: dropdown
+fixture:
+  a: {specimen: dd-selection}
+  x: {specimen: dd-disabled}
+steps:
+  - press: Tab
+  - expect: {focused: a, open: {a: false, x: false}}
+  - press: Tab
+  - expect: {focused: x}
+    deviation: disabled-follows-qt
+  - click: {target: x, part: root}
+  - wait_animation
+  - expect: {open: {a: false, x: false}, value: {a: "", x: ""}, text: {x: "Choose"},
+             selected: {x: -1}}
+  - expect: {focused: null, clicks: {a: 0, x: 0}}
+    deviation: disabled-follows-qt
+  - click: {target: x, part: icon}
+  - wait_animation
+  - expect: {open: {x: false}, value: {x: ""}}

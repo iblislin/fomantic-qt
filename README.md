@@ -131,6 +131,19 @@ COMPONENT = CheckboxComponent(..., scripts=("checkbox",),
 browser driver waits for it and fails if it threw; a module the package lacks, or `init_js`
 without `scripts`, is refused.
 
+Animations in the reference page: finishing them (`finish_animations`) and seeking them (tier 3)
+each wait two frames afterwards, because a jQuery module completes a transition in an
+`animationend` handler that runs after `finish()` returns; Chromium runs with
+`--disable-threaded-animation` (`browser_driver.CHROMIUM_ARGS`), because a compositor-driven
+animation paused right after it started was painted a few percent in; and a module that
+completes with a fail-safe timer (Fomantic's transition module, 100 ms after the animation) must
+have it turned off in `init_js` (`$.fn.transition.settings.useFailSafe = false;`), or the timer
+finishes an animation tier 3 has paused. A state whose entry is asynchronous returns a Promise
+from `BrowserState.enter_js` (dropdown's `closing` waits 350 ms, then hides).
+
+A Qt page parks nothing but resets hover: every child the leftover offscreen pointer is "over"
+when the page is shown is sent a Leave, so each page starts un-hovered.
+
 ### Deliberate deviations
 
 `deviations.yaml` records behaviour the user decided to take from Qt rather than Fomantic. They

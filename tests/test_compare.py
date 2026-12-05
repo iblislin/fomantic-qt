@@ -299,6 +299,22 @@ class FramePartsTest(unittest.TestCase):
         self.assertEqual(_failed(compare.compare_frame(b, q, _probes, parts=parts)),
                          ["sheen interpolated transform"])
 
+    def test_transform_none_is_the_identity_matrix(self):
+        """A finished animation computes `transform: none`; a frame at progress 1
+        may be written as the identity matrix by the other side."""
+        parts = (compare.Part("menu", ".menu", declared=("transform",)),)
+        for bv, qv, expected in (("none", "none", []),
+                                 ("none", "matrix(1, 0, 0, 1.000000, 0, 0)", []),
+                                 ("matrix(1, 0, 0, 1, 0, 0)", "none", []),
+                                 ("none", "matrix(1, 0, 0, 0.5, 0, 0)",
+                                  ["menu interpolated transform"])):
+            with self.subTest(browser=bv, qt=qv):
+                b, q = self.sides({"transform": qv})
+                b["parts"] = {"menu": {"style": {"transform": bv}}}
+                q["frame_parts"] = {"menu": {"transform": qv}}
+                self.assertEqual(_failed(compare.compare_frame(b, q, _probes, parts=parts)),
+                                 expected)
+
     def test_unknown_part_or_prop_is_an_error(self):
         b, q = self.sides({"height": "1px"})
         with self.assertRaises(KeyError):

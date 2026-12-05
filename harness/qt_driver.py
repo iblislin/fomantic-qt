@@ -94,6 +94,15 @@ class Page(QWidget):
         if fw is not None:
             fw.clearFocus()
             app().processEvents()
+        # The offscreen pointer outlives a page: one left over from an earlier
+        # page can sit over a widget of this one, which then got an Enter when
+        # it was shown and starts `hover`ed (moving the pointer away does not
+        # undo it: measured). A freshly loaded page has the pointer over
+        # nothing, so every widget the pointer is "over" is sent its Leave.
+        for child in self.findChildren(QWidget):
+            if child.underMouse():
+                QApplication.sendEvent(child, QEvent(QEvent.Type.Leave))
+        app().processEvents()
 
     def grab_widget(self, element_id: str, rect: dict | None = None) -> Image.Image:
         """The page area of ``rect`` (default: the widget) plus the outset."""

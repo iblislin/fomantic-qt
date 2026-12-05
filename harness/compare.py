@@ -340,6 +340,8 @@ FRAME_CHANNEL_TOL = 1    # interpolated part colour channel, 0-255
 
 
 def _matrix(text: str) -> list[float] | None:
+    if text.strip() == "none":  # `transform: none` is the identity transform
+        return [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
     m = re.fullmatch(r"\s*matrix\(([^)]*)\)\s*", text)
     return [float(v) for v in m.group(1).split(",")] if m else None
 

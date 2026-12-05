@@ -134,6 +134,106 @@ class HoverAfterAPressedCapture(unittest.TestCase):
             page.close()
 
 
+class PageStartsUnhovered(unittest.TestCase):
+    """A pointer left over an earlier page must not hover the next page's widget:
+    the offscreen cursor outlives a page, and the widget under it got an Enter
+    when the new page was shown (a dropdown built at the same place started
+    `hover`, and every later component in `--all` failed its default state)."""
+
+    def test_leftover_pointer_does_not_hover_the_next_page(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+
+        from harness import qt_driver
+        from harness.components.menu import COMPONENT
+        qt_driver.app()
+        spec = [s for s in COMPONENT.specimens() if s.id == "menu-menu"]
+        first = qt_driver.Page(COMPONENT, spec)
+        w = first.widgets["menu-menu"]
+        QTest.mouseMove(first, QPoint(w.x() + 40, w.y() + 20))
+        qt_driver.app().processEvents()
+        self.assertTrue(w.underMouse(), "setup: the pointer is over the first page's menu")
+        first.close()  # no ScenarioPage.close(): the pointer stays where it was
+        first.deleteLater()
+        second = qt_driver.Page(COMPONENT, spec)
+        try:
+            w2 = second.widgets["menu-menu"]
+            self.assertFalse(w2.underMouse())
+            self.assertEqual(w2.state(), "default")
+        finally:
+            qt_driver._discard(second)
+
+
+@unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+class BrowserAnimationHandling(unittest.TestCase):
+    """What the reference page does around finished and paused animations."""
+
+    SETUP = """() => {
+      const st = document.createElement('style');
+      st.textContent = '@keyframes fqt { from { opacity: 0 } to { opacity: 1 } }';
+      document.head.appendChild(st);
+      const d = document.createElement('div');
+      d.id = 'fqt-anim'; d.textContent = 'x';
+      d.style.animation = 'fqt 10s';
+      d.addEventListener('animationend', () => { window.__fqtEnded = true; });
+      document.body.appendChild(d);
+    }"""
+
+    def test_finish_lets_animationend_handlers_run(self):
+        """A jQuery module (Fomantic's transition) completes a dropdown's `show` /
+        `hide` in an `animationend` handler, which runs after `finish()` returns."""
+        from harness import browser_driver
+        from tests import fake_component
+        with browser_driver.open_gallery(fake_component.make()) as drv:
+            drv.page.evaluate(self.SETUP)
+            drv.finish_animations()
+            self.assertTrue(drv.page.evaluate("() => window.__fqtEnded === true"))
+
+    def test_seek_returns_the_animations_it_paused(self):
+        from harness import browser_driver
+        from tests import fake_component
+        with browser_driver.open_gallery(fake_component.make()) as drv:
+            drv.page.evaluate(self.SETUP)
+            out = drv.page.evaluate(browser_driver._SEEK_JS, ["fqt-anim", 0.5])
+            self.assertEqual([(a["duration"], a["time"]) for a in out], [(10000, 5000)])
+            self.assertEqual(drv.page.evaluate("() => document.getAnimations()[0].playState"),
+                             "paused")
+
+    def test_the_browser_runs_animations_on_the_main_thread(self):
+        """A compositor-driven animation paused right after it started was painted
+        about 8 % in; see browser_driver.CHROMIUM_ARGS."""
+        from unittest import mock
+
+        from harness import browser_driver
+        from tests import fake_component
+
+        class Stop(Exception):
+            pass
+
+        launched = {}
+
+        class FakePlaywright:
+            def __enter__(self):
+                outer = self
+
+                class Chromium:
+                    def launch(self, **kw):
+                        launched.update(kw)
+                        raise Stop
+
+                outer.chromium = Chromium()
+                return outer
+
+            def __exit__(self, *a):
+                return False
+
+        with mock.patch.object(browser_driver, "sync_playwright", lambda: FakePlaywright()):
+            with self.assertRaises(Stop):
+                with browser_driver.open_gallery(fake_component.make()):
+                    pass
+        self.assertIn("--disable-threaded-animation", launched["args"])
+
+
 @unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
 class WaitAnimationOnButton(unittest.TestCase):
     """hover starts the button's declared transition; wait_animation ends it."""

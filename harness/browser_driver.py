@@ -81,18 +81,28 @@ _MEASURE_JS = """([id, props, parts, partProps]) => {
 
 # An infinite animation cannot be finished: hold it paused at time 0 (the Qt
 # driver does the same), so static captures are deterministic.
-_FINISH_JS = """() => document.getAnimations().forEach(a => {
-  if (a.effect && a.effect.getComputedTiming().endTime === Infinity) {
-    a.pause(); a.currentTime = 0;
-  } else { a.finish(); }
-})"""
+# A finished animation fires `animationend` / `transitionend` as a task, so the
+# handlers of a jQuery module (Fomantic's transition module completes a dropdown
+# menu's `show` / `hide` there, adding `visible` or `hidden`) have not run when
+# `finish()` returns: two frames are waited for, then the DOM is settled.
+_FINISH_JS = """async () => {
+  document.getAnimations().forEach(a => {
+    if (a.effect && a.effect.getComputedTiming().endTime === Infinity) {
+      a.pause(); a.currentTime = 0;
+    } else { a.finish(); }
+  });
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+}"""
 
 # Every animation on the specimen or inside it (descendants and their
 # ::before / ::after, whose effect target is the host element), all seeked to
 # the SAME absolute time: `fraction` of the longest duration. Seeking each to
 # a fraction of its own duration would put a 100 ms colour fade and a 300 ms
 # slide at different moments, unlike Qt, which runs them on one clock.
-_SEEK_JS = """([id, fraction]) => {
+# Two frames are waited for afterwards: an animation that started a moment ago
+# (a dropdown menu sliding out) is still driven by the compositor until the
+# paused time reaches it, and a screenshot taken at once shows it a frame in.
+_SEEK_JS = """async ([id, fraction]) => {
   const el = document.getElementById(id);
   const anims = document.getAnimations().filter(
     a => a.effect && a.effect.target && el.contains(a.effect.target));
@@ -108,6 +118,7 @@ _SEEK_JS = """([id, fraction]) => {
               time: a.currentTime,
               keyframeEasing: kf.map(k => k.easing)});
   }
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   return out;
 }"""
 
@@ -316,13 +327,22 @@ def _wait_for_init(page, component) -> None:
         raise RuntimeError(f"{component.name}: gallery init_js failed: {error}")
 
 
+# Tier 3 pauses animations and seeks them. An animation that the compositor
+# thread drives keeps a start time of its own: a CSS animation started moments
+# before it is paused at 0 (a dropdown menu beginning to slide out) was painted
+# at about 0.92 of its scale, and only after earlier seeks (measured: the same
+# seek to 0 gave 272 px, then 263 px, on the same page). Running animations on
+# the main thread makes a paused time exactly the painted time.
+CHROMIUM_ARGS = ["--disable-threaded-animation"]
+
+
 @contextmanager
 def open_gallery(component):
     """Yield a BrowserDriver on a freshly generated gallery page."""
     path = gallery.write_gallery(component)
     w, h = component.viewport
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = pw.chromium.launch(headless=True, args=CHROMIUM_ARGS)
         ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=1)
         page = ctx.new_page()
         drv = BrowserDriver(page, None, component)

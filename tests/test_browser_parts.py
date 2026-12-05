@@ -100,6 +100,26 @@ class CaptureTransitionOrderTest(unittest.TestCase):
         self.assertEqual(calls[:6], ["leave", "finish", "enter", "frames", "seek", "leave"])
 
 
+class CaptureStateOrderTest(unittest.TestCase):
+    """A static state is entered, finished, given frames for the module's end
+    events, finished again (what those events started), measured, then captured."""
+
+    def test_order(self):
+        from harness import browser_driver
+        calls = []
+        drv = object.__new__(browser_driver.BrowserDriver)
+        drv.enter = lambda *a: calls.append("enter")
+        drv.leave = lambda *a: calls.append("leave")
+        drv.finish_animations = lambda: calls.append("finish")
+        drv.settle_frames = lambda: calls.append("frames")
+        drv.measure = lambda *a: calls.append("measure") or {"rect": {}}
+        drv.stable_screenshot = lambda: calls.append("shot")
+        drv.crop = lambda *a: None
+        drv.capture_state("x", "open")
+        self.assertEqual(calls, ["enter", "finish", "frames", "finish", "measure", "shot",
+                                 "leave", "finish"])
+
+
 class StableScreenshotTest(unittest.TestCase):
     def _driver(self, shots):
         from PIL import Image

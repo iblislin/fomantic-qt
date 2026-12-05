@@ -65,6 +65,11 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   state on one descendant (an input wrapper's `<input>`); `capture_outset` widens both images
   for paint outside the border box (outer shadows, arrows), with the Qt box reported as
   `qt_measure()["box"]`; `Specimen.attrs` adds root attributes (`data-percent`).
+  A static state's reference screenshot is taken once it is pixel-identical two frames later
+  (an element that just finished animating is re-rasterised for a few frames), after the
+  module's end events have run and their own transitions have been finished. A component whose
+  specimens need different probe points (a popup around its target) overrides
+  `probe_points_for(specimen_id, img, style)`; the default calls `probe_points`.
 - Tier 3: declared timing (property set, duration, delay, exact cubic-bezier) for every
   transition specimen, on the root and each of `timing_parts` (names of `Part`s, so a
   descendant such as an input's `<input>` is one; `transition: all 0s` is no transition; the Qt
@@ -73,7 +78,8 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   absolute times; every animation of a specimen is seeked to the same absolute time (fraction
   x the longest duration), on both sides. `qt_frame_parts` adds interpolated part values per
   frame. An infinite animation is held paused at 0 for static captures and sought like any
-  other in tier 3.
+  other in tier 3. A transition is started and given two rendered frames before it is sought
+  (an opacity animation paused in the task that started it was screenshotted a frame in).
 - Tier 4: `scenarios/<component>/*.yaml` run on Playwright and on QTest; every checkpoint must
   be equal on both sides and to its `expect`.
 
@@ -150,7 +156,9 @@ the deviation's `components` / `applies_when` is an error, not a skip.
    tier 4 `observables` / `scenario_parts`, the `qt_*` adapter methods, and `mutations` — at
    least one per tier that is not n/a. `harness/components/button.py` is the worked example;
    `label.py` (pseudo part, outset), `input.py` (state selector, icon part, scenarios) and
-   `progress.py` (infinite animation, frame parts) show the other declarations.
+   `progress.py` (infinite animation, frame parts) show the other declarations; `popup.py` and
+   `modal.py` are overlay components: a scene wrapper as the specimen, per-specimen probes,
+   timers observed with `wait` steps, and Qt-side layers composited the way the browser does.
 2. Add `scenarios/<name>/*.yaml`.
 3. Set the component's row in `coverage.yaml` to `in-progress` (and any tier n/a reasons).
 

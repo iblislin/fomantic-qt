@@ -214,6 +214,12 @@ class BrowserDriver:
         """Put one specimen in a static state and return metrics + image."""
         self.enter(element_id, state)
         self.finish_animations()
+        # Run the end events (a module's completion: classes, autofocus) before
+        # the styles are read, and finish what they started (the autofocused
+        # button's 100 ms colour transition); the screenshot below then waits
+        # for the pixels alone.
+        self.settle_frames()
+        self.finish_animations()
         m = self.measure(element_id)
         m["image"] = self.crop(self.stable_screenshot(), m["rect"])
         self.leave(element_id, state)

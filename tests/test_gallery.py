@@ -47,5 +47,49 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(got["primary"].tag, "button")
 
 
+class OwnMarkupTest(unittest.TestCase):
+    CSS = ".ui.checkbox input.hidden{z-index:-1}\n.ui.toggle.checkbox label{x:1}\n"
+
+    def test_every_class_found_in_the_css(self):
+        self.assertEqual(gallery.unknown_classes(
+            '<div class="ui toggle checkbox"><input class="hidden"><label>L</label></div>',
+            self.CSS), [])
+
+    def test_invented_class_reported(self):
+        self.assertEqual(gallery.unknown_classes(
+            '<div class="ui checkbox fancy"><i class="tog"></i></div>', self.CSS),
+            ["fancy", "tog"])
+
+    def test_prefix_of_a_css_class_is_not_a_match(self):
+        # `.ui.toggle` must not vouch for an invented `tog` or `toggl`.
+        self.assertEqual(gallery.unknown_classes('<b class="toggl"></b>', self.CSS), ["toggl"])
+
+    def test_extract_uses_own_markup(self):
+        from tests import fake_component
+        comp = fake_component.make()
+        found = gallery.extract_for(comp, css_text=".ui.checkbox{} .ui.input{}")
+        self.assertEqual(found["check"].inner_html, '<input type="checkbox"><label>Fake</label>')
+        self.assertEqual(found["text"].inner_html, '<input type="text">')
+
+    def test_own_markup_with_invented_class_is_refused(self):
+        from tests import fake_component
+        comp = fake_component.make(markup='<div class="ui checkbox sparkly"></div>',
+                                   wanted={"check": "ui checkbox sparkly"})
+        with self.assertRaises(gallery.ExtractError) as cm:
+            gallery.extract_for(comp, css_text=".ui.checkbox{}")
+        self.assertIn("sparkly", str(cm.exception))
+
+    def test_no_markup_source_is_an_error(self):
+        from tests import fake_component
+        with self.assertRaises(gallery.ExtractError):
+            gallery.extract_for(fake_component.make(markup=None), css_text="")
+
+    @unittest.skipUnless(paths.FOMANTIC.exists(), "reference/node_modules not installed")
+    def test_fake_component_markup_against_pinned_css(self):
+        from tests import fake_component
+        found = gallery.extract_for(fake_component.make())
+        self.assertEqual(set(found), {"check", "text"})
+
+
 if __name__ == "__main__":
     unittest.main()

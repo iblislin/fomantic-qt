@@ -182,15 +182,26 @@ def declared_transitions(component, element_id: str) -> list[dict]:
 
 # -- behaviour (Tier 4) -----------------------------------------------------
 
-KEYS = {"Tab": Qt.Key.Key_Tab, "Space": Qt.Key.Key_Space, "Enter": Qt.Key.Key_Return}
+_NO = Qt.KeyboardModifier.NoModifier
+# Canonical key name (harness.tier4_scenarios.KEYS) -> (Qt key, modifiers).
+QT_KEYS = {"Tab": (Qt.Key.Key_Tab, _NO),
+           "Shift+Tab": (Qt.Key.Key_Tab, Qt.KeyboardModifier.ShiftModifier),
+           "Space": (Qt.Key.Key_Space, _NO), "Enter": (Qt.Key.Key_Return, _NO),
+           "Escape": (Qt.Key.Key_Escape, _NO), "Up": (Qt.Key.Key_Up, _NO),
+           "Down": (Qt.Key.Key_Down, _NO), "Left": (Qt.Key.Key_Left, _NO),
+           "Right": (Qt.Key.Key_Right, _NO), "Home": (Qt.Key.Key_Home, _NO),
+           "End": (Qt.Key.Key_End, _NO), "Backspace": (Qt.Key.Key_Backspace, _NO)}
+_SETTLE_ROUNDS = 20
 
 
 class ScenarioPage:
     """Fixture of named widgets for a scenario, counting activations."""
 
     def __init__(self, component, fixture: dict[str, dict]):
+        app()  # tier 4 may run without tiers 2/3 having created it
         specs = {s.id: s for s in component.specimens()}
         chosen = [specs[v["specimen"]] for v in fixture.values()]
+        self.component = component
         self.page = Page(component, chosen)
         self.ids = {k: v["specimen"] for k, v in fixture.items()}
         self.names = {v: k for k, v in self.ids.items()}
@@ -201,27 +212,91 @@ class ScenarioPage:
         fw = QApplication.focusWidget()
         if fw is not None:  # model "page loaded, nothing focused"
             fw.clearFocus()
+        # Model "page loaded, pointer over nothing". The offscreen cursor
+        # outlives a page, and a page opened under it gets an Enter that a
+        # later move never undoes (measured), so close() parks the pointer in
+        # an empty corner and this checks the new page starts un-hovered.
+        self._corner = QPoint(self.page.width() - 1, self.page.height() - 1)
+        if self.page.childAt(self._corner) is not None:
+            raise RuntimeError("the page's bottom-right corner is covered by a widget; "
+                               "enlarge the component's viewport")
+        QTest.mouseMove(self.page, self._corner)
         app().processEvents()
+        stale = [n for n, i in self.ids.items() if self.page.widgets[i].underMouse()]
+        if stale:
+            raise RuntimeError(f"fixture members {stale} start hovered; a previous page "
+                               f"was not closed through ScenarioPage.close()")
 
     def _count(self, name: str) -> None:
         self.clicks[name] += 1
 
     def press(self, key: str) -> None:
         target = QApplication.focusWidget() or self.page
-        QTest.keyClick(target, KEYS[key])
+        qt_key, mods = QT_KEYS[key]
+        QTest.keyClick(target, qt_key, mods)
         app().processEvents()
 
-    def click(self, name: str) -> None:
+    def type(self, text: str) -> None:
+        QTest.keyClicks(QApplication.focusWidget() or self.page, text)
+        app().processEvents()
+
+    def _at(self, name: str, part: str | None):
         w = self.page.widgets[self.ids[name]]
-        QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-                         QPoint(w.width() // 2, w.height() // 2))
+        if part is None:
+            return w, QPoint(w.width() // 2, w.height() // 2)
+        return self.component.qt_part_at(w, part)
+
+    def click(self, name: str, part: str | None = None) -> None:
+        w, at = self._at(name, part)
+        QTest.mouseClick(w, Qt.MouseButton.LeftButton, _NO, at)
         app().processEvents()
 
-    def observe(self) -> dict:
-        fw = QApplication.focusWidget()
-        focused = self.names.get(fw.objectName()) if fw is not None else None
-        return {"focused": focused, "clicks": dict(self.clicks)}
+    def hover(self, name: str, part: str | None = None) -> None:
+        # A real pointer move: Qt delivers Leave to the old and Enter to the
+        # new widget, so underMouse() and hover styling follow it.
+        w, at = self._at(name, part)
+        QTest.mouseMove(w, at)
+        app().processEvents()
+
+    def wait_animation(self) -> None:
+        """Jump every running animation of every fixture widget to its end."""
+        for _ in range(_SETTLE_ROUNDS):
+            running = [a for w in self.page.widgets.values()
+                       for a in self.component.qt_animations(w)
+                       if a.state() == QAbstractAnimation.State.Running]
+            if not running:
+                return
+            for a in running:
+                a.setCurrentTime(a.totalDuration() if a.totalDuration() >= 0 else a.duration())
+            app().processEvents()
+        raise RuntimeError("Qt animations still running after settling "
+                           "(an infinite animation cannot be waited for)")
+
+    def _member_of(self, w) -> str | None:
+        """The fixture member that is ``w`` or contains it."""
+        while w is not None:
+            if w.objectName() in self.names and self.page.widgets.get(w.objectName()) is w:
+                return self.names[w.objectName()]
+            w = w.parentWidget()
+        return None
+
+    def observe(self, want: dict) -> dict:
+        out = {}
+        for k, members in want.items():
+            if k == "focused":
+                out[k] = self._member_of(QApplication.focusWidget())
+            elif k == "hovered":
+                out[k] = next((n for n, i in self.ids.items()
+                               if self.page.widgets[i].underMouse()), None)
+            elif k == "clicks":
+                out[k] = {m: self.clicks[m] for m in members}
+            else:
+                read = getattr(self.component, self.component.observable(k).qt)
+                out[k] = {m: read(self.page.widgets[self.ids[m]]) for m in members}
+        return out
 
     def close(self) -> None:
+        QTest.mouseMove(self.page, self._corner)  # leave every widget (see __init__)
+        app().processEvents()
         self.page.close()
         self.page.deleteLater()

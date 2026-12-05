@@ -145,19 +145,86 @@ class BrowserDriver:
         }""", ids)
 
     def press(self, key: str) -> None:
+        """A Playwright key name (tier4_scenarios.KEYS values)."""
         self.page.keyboard.press(key)
 
-    def click(self, element_id: str) -> None:
+    def type(self, text: str) -> None:
+        self.page.keyboard.type(text)
+
+    def point(self, element_id: str, selector: str | None = None) -> tuple[float, float]:
+        """Centre of the element, or of its first descendant matching ``selector``."""
+        r = self.page.evaluate(_POINT_JS, [element_id, selector])
+        if r is None:
+            raise RuntimeError(f"#{element_id} has no part matching {selector!r}")
+        return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+
+    def click(self, element_id: str, selector: str | None = None) -> None:
         # Raw mouse at the element centre: page.click() would refuse an
         # element with pointer-events:none, which is exactly the state we test.
-        r = self.measure(element_id)["rect"]
-        self.page.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+        self.page.mouse.click(*self.point(element_id, selector))
 
-    def observe(self) -> dict:
-        return self.page.evaluate("""() => ({
-          focused: document.activeElement && document.activeElement !== document.body
-                   ? document.activeElement.id : null,
-          clicks: window.__fqtClicks})""")
+    def hover(self, element_id: str, selector: str | None = None) -> None:
+        self.page.mouse.move(*self.point(element_id, selector))
+
+    def wait_animation(self) -> None:
+        """Finish every running animation and let its end events run."""
+        rounds = self.page.evaluate(_SETTLE_JS)
+        if rounds < 0:
+            raise RuntimeError("animations still running after 20 settle rounds "
+                               "(an infinite animation cannot be waited for)")
+
+    def focused_root(self, ids: list[str]) -> str | None:
+        """The id among ``ids`` whose element contains the focused element."""
+        return self.page.evaluate(_CONTAINING_JS, [ids, "focus"])
+
+    def hovered_root(self, ids: list[str]) -> str | None:
+        """The id among ``ids`` whose element contains the deepest hovered element."""
+        return self.page.evaluate(_CONTAINING_JS, [ids, "hover"])
+
+    def clicks(self) -> dict[str, int]:
+        return self.page.evaluate("() => window.__fqtClicks")
+
+    def read(self, element_id: str, js: str):
+        """Evaluate an observable's JS expression with ``el`` = the element."""
+        return self.page.locator(f"#{element_id}").evaluate(f"(el) => ({js})")
+
+
+_POINT_JS = """([id, sel]) => {
+  const root = document.getElementById(id);
+  const el = sel ? root.querySelector(sel) : root;
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return {x: r.x, y: r.y, width: r.width, height: r.height};
+}"""
+
+_CONTAINING_JS = """([ids, what]) => {
+  let el;
+  if (what === 'focus') {
+    el = document.activeElement;
+    if (el === document.body) el = null;
+  } else {
+    const hs = document.querySelectorAll(':hover');
+    el = hs.length ? hs[hs.length - 1] : null;
+  }
+  if (!el) return null;
+  for (const id of ids) {
+    const root = document.getElementById(id);
+    if (root && root.contains(el)) return id;
+  }
+  return null;
+}"""
+
+_SETTLE_JS = """async () => {
+  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  for (let i = 0; i < 20; i++) {
+    if (window.jQuery) window.jQuery(':animated').finish();
+    const anims = document.getAnimations().filter(a => a.playState !== 'finished');
+    if (!anims.length) return i;
+    for (const a of anims) { try { a.finish(); } catch (e) { /* infinite */ } }
+    await frame();  // let animationend / transitionend handlers run
+  }
+  return -1;
+}"""
 
 
 @contextmanager

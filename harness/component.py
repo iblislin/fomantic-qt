@@ -10,9 +10,11 @@ the declarations below.
 
 What a component declares:
 
-- **gallery**: ``example`` (a documented example page in the pinned package),
-  ``wanted`` (variant -> Fomantic class list to extract from it) and
-  ``specimens()`` (the extracted markup x documented state classes);
+- **gallery**: exactly one markup source, ``example`` (a documented example
+  page in the pinned npm package) or ``markup`` (the component's OWN minimal
+  markup, see below); ``wanted`` (variant -> Fomantic class list to extract
+  from it) and ``specimens()`` (the extracted markup x documented state
+  classes, usually built from ``self.extract()``);
 - **states**: per specimen (``Specimen.states``) and how the browser forces
   each one (``pseudo_for``);
 - **parts / probe points**: ``parts`` (named sub-elements, ``kind`` box or
@@ -22,10 +24,26 @@ What a component declares:
 - **transitions**: ``transitions`` sampled in tier 3, ``timing_specimen``
   whose computed transition list is compared with
   ``qt_declared_transitions``;
-- **scenarios**: ``scenarios/<name>/*.yaml`` (tier 4);
+- **scenarios**: ``scenarios/<name>/*.yaml`` (tier 4), with
+  ``observables`` (component-specific checkpoint keys such as ``open`` or
+  ``value``, each read by a JS expression in the browser and a ``qt_*``
+  method in Qt) and ``scenario_parts`` (named sub-elements a ``click`` /
+  ``hover`` step may target, located in Qt by ``qt_part_at``);
 - **mutations**: at least one per applicable tier (``mutations``);
 - **Qt adapter**: the ``qt_*`` methods that build a widget for a specimen,
   put it in a state and read back what it declares.
+
+Markup policy. The Fomantic documentation repository carries no licence, so
+its HTML is never copied. Gallery markup comes from either
+
+1. ``example``: an example page shipped in the pinned ``fomantic-ui`` npm
+   package (MIT), extracted by class set (``harness.gallery``); or
+2. ``markup``: an HTML fragment written in the component module itself,
+   from Fomantic's class names and the rules in
+   ``reference/node_modules/fomantic-ui/dist/components/<css>.css``. The
+   gallery refuses it if it uses a class that none of the component's
+   ``css`` files mentions, so invented classes cannot slip in. Keep it
+   minimal: the elements the CSS selectors need, nothing else.
 """
 
 from __future__ import annotations
@@ -75,6 +93,20 @@ class Part:
 
 
 @dataclass(frozen=True)
+class Observable:
+    """A component-specific tier 4 checkpoint key, read per fixture member.
+
+    ``js`` is a JavaScript expression over ``el``, the member's root element
+    in the reference page (e.g. ``el.classList.contains('active')``); ``qt``
+    names a method of the component, ``qt(widget) -> value``, returning the
+    same JSON-comparable value from the Qt widget.
+    """
+    name: str
+    js: str
+    qt: str
+
+
+@dataclass(frozen=True)
 class TransitionSample:
     specimen: str
     to_state: str
@@ -94,8 +126,9 @@ class Component:
     name: str
     fomantic_type: str           # element | collection | module | view
     fomantic_name: str           # e.g. button
-    example: str                 # path under the pinned fomantic-ui package
-    wanted: dict[str, str]       # variant -> class list to extract
+    example: str | None = None   # documented example page in the pinned package
+    wanted: dict[str, str] = field(default_factory=dict)  # variant -> class list
+    markup: str | None = None    # own minimal markup (see the markup policy)
     css: tuple[str, ...] = ()    # dist/components/<css>.css, in load order
     viewport: tuple[int, int] = (400, 420)
     cell_px: int = 60
@@ -107,8 +140,20 @@ class Component:
     transitions: tuple[TransitionSample, ...] = ()
     timing_specimen: str | None = None
     mutations: tuple[Mutation, ...] = field(default_factory=tuple)
+    observables: tuple[Observable, ...] = ()
+    scenario_parts: dict[str, str] = field(default_factory=dict)  # name -> selector
 
     # -- gallery ----------------------------------------------------------
+    def extract(self):
+        """{variant: gallery.Extracted} from ``markup`` or ``example``."""
+        from harness import gallery
+        return gallery.extract_for(self)
+
+    def markup_source(self) -> str:
+        if self.markup is not None:
+            return f"own markup in harness/components/{self.name.replace('-', '_')}.py"
+        return str(self.example)
+
     def specimens(self) -> list[Specimen]:
         raise NotImplementedError
 
@@ -156,6 +201,27 @@ class Component:
         """The signal tier 4 counts as a 'click' (activation)."""
         raise NotImplementedError
 
+    # -- tier 4 parts and observables ------------------------------------
+    def part_selector(self, part: str) -> str:
+        """CSS selector (relative to the specimen root) of a named part."""
+        if part in self.scenario_parts:
+            return self.scenario_parts[part]
+        for p in self.parts:
+            if p.name == part:
+                return p.selector
+        raise KeyError(part)
+
+    def part_names(self) -> set[str]:
+        return set(self.scenario_parts) | {p.name for p in self.parts}
+
+    def qt_part_at(self, widget, part: str):
+        """(QWidget, QPoint in its coordinates) where a click/hover on ``part`` lands."""
+        raise NotImplementedError(f"{self.name}: no Qt location for part {part!r} "
+                                  f"(implement qt_part_at)")
+
+    def observable(self, name: str) -> Observable:
+        return next(o for o in self.observables if o.name == name)
+
     # -- declarations per tier -------------------------------------------
     def declares(self, tier: int) -> bool:
         """Whether this component declares anything for a tier."""
@@ -178,6 +244,19 @@ def validate(component: Component, tier_na: Callable[[int], str | None]) -> list
     for tier in (1, 2, 3, 4):
         if tier_na(tier) is None and tier not in tiers_with_mutation:
             problems.append(f"{component.name}: no mutation registered for tier {tier}")
+    from harness.tier4_scenarios import BUILTIN_OBSERVABLES
+    obs_names = [o.name for o in component.observables]
+    for o in component.observables:
+        if o.name in BUILTIN_OBSERVABLES:
+            problems.append(f"{component.name}: observable {o.name!r} shadows a built-in")
+        if not callable(getattr(component, o.qt, None)):
+            problems.append(f"{component.name}: observable {o.name!r} names Qt method "
+                            f"{o.qt!r}, which the component does not define")
+    if len(set(obs_names)) != len(obs_names):
+        problems.append(f"{component.name}: duplicate observable names")
+    if component.example and component.markup is not None:
+        problems.append(f"{component.name}: declare one markup source, 'example' or 'markup', "
+                        f"not both")
     names = [m.name for m in component.mutations]
     dupes = sorted({n for n in names if names.count(n) > 1})
     if dupes:

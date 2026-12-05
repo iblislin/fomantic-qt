@@ -55,6 +55,46 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
 - Tier 4: `scenarios/<component>/*.yaml` run on Playwright and on QTest; every checkpoint must
   be equal on both sides and to its `expect`.
 
+### Tier 4 scenario steps and observables
+
+```yaml
+fixture: {c: {specimen: fake-check}, t: {specimen: fake-text}}
+steps:
+  - hover: c                        # pointer to a member's centre ...
+  - click: {target: c, part: box}   # ... or to a named part (scenario_parts / parts)
+  - press: Down                     # Tab Shift+Tab Space Enter Escape Up Down Left Right
+                                    # Home End Backspace (aliases ArrowDown, Esc, Return)
+  - type: "abc"                     # into the focused element
+  - wait_animation                  # finish every running animation on both sides
+  - expect: {focused: t, hovered: c, clicks: {c: 1}, checked: {c: true}, value: {t: "abc"}}
+```
+
+Built-in checkpoint keys: `focused` / `hovered` (the member containing the focused / hovered
+element, or `null`) and `clicks` (activations per member). A component adds its own with
+`observables=(Observable("open", js="el.classList.contains('visible')", qt="qt_open"), ...)`:
+`js` is an expression over `el`, the member's root element, and `qt` names a component method
+`qt_open(widget)` returning the same value. Per-member keys take `{member: value}`, or a bare
+value when the fixture has one member. **An unknown key, key name, member or part is an error
+before anything runs** — an unread key would read `null` on both sides and pass vacuously.
+`click` / `hover` on a part use the part's selector in the browser and `qt_part_at(widget,
+part) -> (QWidget, QPoint)` in Qt. `tests/fake_component.py` is a worked example of all of it.
+
+### Gallery markup policy
+
+The Fomantic documentation repository has **no licence**, so its HTML is never copied. A
+component takes its gallery markup from exactly one of:
+
+- `example=`: a page shipped in the pinned `fomantic-ui` npm package (MIT,
+  `examples/components/*.html`); the gallery extracts the elements whose class set equals each
+  `wanted` entry (button does this);
+- `markup=`: the component module's **own** minimal HTML, written from Fomantic's class names
+  and the rules in `reference/node_modules/fomantic-ui/dist/components/<css>.css`. The same
+  extractor picks the `wanted` elements from it, and the gallery refuses it if any class in it
+  is named by none of the component's `css` files.
+
+`specimens()` gets the extracted elements from `self.extract()` either way; the generated page's
+header comment records which source was used.
+
 ### Deliberate deviations
 
 `deviations.yaml` records behaviour the user decided to take from Qt rather than Fomantic. They
@@ -66,11 +106,11 @@ the deviation's `components` / `applies_when` is an error, not a skip.
 ### Adding a component
 
 1. Add `harness/components/<name>.py` (`-` becomes `_`) exposing `COMPONENT`, an instance of a
-   `harness.component.Component` subclass. Declare the documented example page and the class
-   lists to extract (`example`, `wanted`), `specimens()` with their states, `probe_points`,
-   `parts`, `token_specs`, `transitions` + `timing_specimen`, the `qt_*` adapter methods, and
-   `mutations` — at least one per tier that is not n/a. `harness/components/button.py` is the
-   worked example.
+   `harness.component.Component` subclass. Declare the markup source and the class lists to
+   extract (`example` or `markup`, and `wanted`; see the markup policy), `specimens()` with
+   their states, `probe_points`, `parts`, `token_specs`, `transitions` + `timing_specimen`,
+   tier 4 `observables` / `scenario_parts`, the `qt_*` adapter methods, and `mutations` — at
+   least one per tier that is not n/a. `harness/components/button.py` is the worked example.
 2. Add `scenarios/<name>/*.yaml`.
 3. Set the component's row in `coverage.yaml` to `in-progress` (and any tier n/a reasons).
 

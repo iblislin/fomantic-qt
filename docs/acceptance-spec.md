@@ -83,6 +83,11 @@ indeterminate` — whichever apply to the component.
   checkbox/toggle, modal, popup, accordion, tab, search, calendar, …), including keyboard
   handling. Behaviour Fomantic does not define (e.g. Qt focus chain) follows the platform and is
   listed in the coverage row's notes.
+- **Deliberate deviations** (decided by the user, recorded in `deviations.yaml` and excluded from
+  Tier 4, never from Tiers 1–3):
+  - 2026-12-05 — **disabled controls follow Qt**: a `.disabled` element is neither focusable nor
+    activatable (Fomantic's class-only disabled stays Tab-focusable and Enter-activatable in the
+    browser). Appearance stays one-to-one.
 
 ## 7. Coverage matrix
 

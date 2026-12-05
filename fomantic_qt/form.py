@@ -1,0 +1,305 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Values derived from Fomantic-UI 2.9.4 theme variables (MIT); see NOTICE.
+"""Fomantic `.ui.form .field`: a label, a text input, the `required` mark and
+the `error` state with its prompt (`.ui.basic.red.pointing.prompt.label`).
+
+Laid out as form.css lays out a field in block flow: the label's line (font
+.92857143em, line-height @lineHeight), @labelDistance, the full-width input,
+then the prompt label on its own line with the pointing label's 1em top
+margin. A frameless, transparent ``QLineEdit`` (``field``) does the editing.
+Values come from ``TOKENS`` (the form's LESS scope); the prompt starts from
+``fomantic_qt.label.resolve`` and takes form.css's !important colours.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPalette
+from PySide6.QtWidgets import QLineEdit, QWidget
+
+from fomantic_qt import label as _label
+from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, font, paint_box, text_width
+from fomantic_qt._css import Track, bezier_of, colour, ms, px
+
+__all__ = ["FormField", "TOKENS", "TRANSITIONS", "resolve"]
+
+TOKENS: dict[str, str] = {
+    "emSize": "14px",
+    "defaultDuration": "100ms",
+    "defaultEasing": "ease",
+    "lineHeight": "19.999px",            # 1.4285em
+    "labelDistance": "4px",              # 0.28571429rem
+    "labelFontSize": "13px",             # 0.92857143em
+    "labelFontWeight": "bold",
+    "labelColor": "rgba(0, 0, 0, 0.87)",
+    "inputVerticalPadding": "11px",      # 0.78571429em
+    "inputHorizontalPadding": "14px",    # 1em
+    "inputLineHeight": "17px",           # 1.21428571em
+    "inputBackground": "#ffffff",
+    "inputBorderRadius": "4px",          # 0.28571429rem
+    "inputColor": "rgba(0, 0, 0, 0.87)",
+    "inputBoxShadow": "0px 0px 0px 0px rgba(0, 0, 0, 0) inset",
+    "borderColor": "rgba(34, 36, 38, 0.15)",
+    "inputFocusBackground": "#ffffff",
+    "inputFocusBorderColor": "#85b7d9",
+    "inputFocusColor": "rgba(0, 0, 0, 0.95)",
+    "inputFocusBoxShadow": "0px 0px 0px 0px rgba(34, 36, 38, 0.35) inset",
+    "formErrorColor": "#9f3a38",
+    "formErrorBorder": "#e0b4b4",
+    "formErrorBackground": "#fff6f6",
+    "promptBackground": "#ffffff",
+    "promptBorderColor": "#e0b4b4",
+    "promptTextColor": "#9f3a38",
+    "requiredColor": "#db2828",
+    "requiredVerticalOffset": "-2.8px",  # -0.2em (of the label's 13 px: -2.6)
+    "requiredDistance": "2.8px",         # 0.2em
+}
+
+# `.ui.form input { transition: color @defaultDuration @defaultEasing,
+# border-color @defaultDuration @defaultEasing }` (@inputTransition).
+TRANSITIONS: list[dict] = [
+    {"property": p, "duration": "defaultDuration", "easing": "defaultEasing", "delay_ms": 0.0}
+    for p in ("color", "border-color")
+]
+REQUIRED_CONTENT = "*"         # @requiredContent
+INPUT_BORDER_WIDTH = 1.0       # @inputBorder: 1px solid @borderColor
+# A `.ui.label` that is not its parent's first child keeps label.css's
+# `margin: 0 0.14285714em` on the left (the prompt follows the input).
+PROMPT_MARGIN_LEFT_EM = 0.14285714
+
+
+@dataclass
+class Required:
+    text: str
+    color: QColor
+    margin_top: float
+    margin_left: float
+
+
+@dataclass
+class FieldStyle:
+    label: Box
+    line_height: float     # the label's declared line-height (its line box: rounded)
+    label_gap: float       # label margin-bottom
+    input: Box
+    input_line: float
+    required: Required | None
+    prompt: _label.LabelStyle | None
+
+
+def _shadow(value: str) -> Shadow:
+    parts = value.replace("inset", "").split()
+    lengths, col = parts[:4], " ".join(parts[4:])
+    return Shadow(*(px(v) for v in lengths), colour(col), inset=True)
+
+
+def resolve(state: str = "default", error: bool = False, required: bool = False,
+            prompt: bool = False) -> FieldStyle:
+    """form.css's cascade for one field x state, flattened.
+
+    The error rules (`.ui.form .field.error input:focus`) outrank the focus
+    rule, so a focused error field keeps the error look.
+    """
+    T = TOKENS
+    if state not in ("default", "focus"):
+        raise ValueError(f"unknown field state {state!r}")
+    em = px(T["emSize"])
+    lab_px = px(T["labelFontSize"])
+    lab = Box(background=QColor(0, 0, 0, 0),
+              color=colour(T["formErrorColor"] if error else T["labelColor"]),
+              font_px=lab_px, font_weight={"bold": 700, "normal": 400}[T["labelFontWeight"]])
+    line = px(T["inputLineHeight"])
+    vpad = px(T["inputVerticalPadding"]) + (em - line) / 2
+    hpad = px(T["inputHorizontalPadding"])
+    bg, fg, border = colour(T["inputBackground"]), colour(T["inputColor"]), colour(T["borderColor"])
+    shadows = [_shadow(T["inputBoxShadow"])]
+    if state == "focus":
+        bg, fg, border = (colour(T["inputFocusBackground"]), colour(T["inputFocusColor"]),
+                          colour(T["inputFocusBorderColor"]))
+        shadows = [_shadow(T["inputFocusBoxShadow"])]
+    if error:
+        bg, fg, border = (colour(T["formErrorBackground"]), colour(T["formErrorColor"]),
+                          colour(T["formErrorBorder"]))
+        shadows = []
+    bw = INPUT_BORDER_WIDTH
+    inp = Box(background=bg, color=fg, padding=(vpad, hpad, vpad, hpad),
+              border_width=(bw,) * 4, border_color=border,
+              radius=px(T["inputBorderRadius"]), shadows=shadows, font_px=em, font_weight=400)
+    req = None
+    if required:
+        scale = lab_px / em  # the variables are em of the label's font
+        req = Required(REQUIRED_CONTENT, colour(T["requiredColor"]),
+                       px(T["requiredVerticalOffset"]) * scale,
+                       px(T["requiredDistance"]) * scale)
+    pr = None
+    if prompt:
+        pr = _label.resolve(colour="red", basic=True, pointing="above")
+        pr.box.background = colour(T["promptBackground"])
+        pr.box.border_color = colour(T["promptBorderColor"])
+        pr.box.color = colour(T["promptTextColor"])
+        pr.arrow.background = QColor(pr.box.background)      # background: inherit
+        pr.arrow.border_color = QColor(pr.box.border_color)  # border-color: inherit
+    return FieldStyle(lab, px(T["lineHeight"]), px(T["labelDistance"]), inp, line,
+                      req, pr)
+
+
+class _FocusWatch(QObject):
+    def __init__(self, owner: "FormField"):
+        super().__init__(owner)
+        self.owner = owner
+
+    def eventFilter(self, obj, event) -> bool:
+        if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
+            self.owner._restyle()
+        return False
+
+
+class FormField(BoxWidget):
+    """`.ui.form .field`: ``label`` text, ``required`` mark, ``error`` state
+    and an optional ``prompt`` (shown only with ``error``)."""
+
+    clicked = Signal()
+
+    def __init__(self, label: str = "", required: bool = False, error: bool = False,
+                 prompt: str | None = None, width: float = 300.0,
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        self.label_text, self.required, self.error = label, required, error
+        self.prompt_text = prompt if error else None
+        self._width = width
+        self.field = QLineEdit(self)
+        self.field.setFrame(False)
+        self.field.setFont(font(px(TOKENS["emSize"]), 400))
+        self.setFocusProxy(self.field)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)   # propagates to the proxy ...
+        self.field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # ... so set it after
+        self.field.installEventFilter(_FocusWatch(self))
+        s = self.style_now()
+        self._color = Track(self, "color", s.input.color, ms(TOKENS["defaultDuration"]),
+                            TOKENS["defaultEasing"], self._apply)
+        self._border = Track(self, "border-color", s.input.border_color,
+                             ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"], self.update)
+        self._apply()
+
+    # -- state ------------------------------------------------------------
+    def state(self) -> str:
+        return "focus" if self.field.hasFocus() else "default"
+
+    def style_now(self) -> FieldStyle:
+        return resolve(self.state(), self.error, self.required, bool(self.prompt_text))
+
+    def value(self) -> str:
+        return self.field.text()
+
+    def tracks(self) -> list[Track]:
+        return [self._color, self._border]
+
+    def _restyle(self) -> None:
+        s = self.style_now()
+        self._color.retarget(s.input.color)
+        self._border.retarget(s.input.border_color)
+        self._apply()
+
+    def _apply(self) -> None:
+        pal = self.field.palette()
+        for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
+            pal.setColor(group, QPalette.ColorRole.Text, self._color.value)
+            pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
+        self.field.setPalette(pal)
+        self._place_field()
+        self.update()
+
+    def mousePressEvent(self, event) -> None:
+        # A press on the input's padding focuses it (the editor covers only
+        # the text); the label has no `for`, so a press on it does not.
+        if self.input_rect().contains(event.position()):
+            self.field.setFocus(Qt.FocusReason.MouseFocusReason)
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+    # -- geometry ---------------------------------------------------------
+    def input_rect(self) -> QRectF:
+        s = self.style_now()
+        i = s.input
+        h = 2 * i.border_width[0] + i.padding[0] + s.input_line + i.padding[2]
+        return QRectF(0.0, round(s.line_height) + s.label_gap, round(self._width), round(h))
+
+    def prompt_rect(self) -> QRectF | None:
+        s = self.style_now()
+        if s.prompt is None:
+            return None
+        b = s.prompt.box
+        w = (b.border_width[3] + b.padding[3]
+             + text_width(self.prompt_text, b.font_px, b.font_weight)
+             + b.padding[1] + b.border_width[1])
+        h = b.border_width[0] + b.padding[0] + b.font_px + b.padding[2] + b.border_width[2]
+        top = self.input_rect().bottom() + round(s.prompt.margins[0])
+        return QRectF(round(PROMPT_MARGIN_LEFT_EM * b.font_px), top, round(w), round(h))
+
+    def text_rect(self) -> QRectF:
+        s = self.style_now()
+        i, r = s.input, self.input_rect()
+        return QRectF(r.left() + i.border_width[3] + i.padding[3],
+                      r.top() + i.border_width[0] + i.padding[0],
+                      r.width() - 2 * i.border_width[1] - i.padding[1] - i.padding[3],
+                      s.input_line)
+
+    def _place_field(self) -> None:
+        tr = self.text_rect()  # QLineEdit's own 2 px / 1 px inner margin compensated
+        self.field.setGeometry(round(tr.left()) - 2, round(tr.top()) - 1,
+                               round(tr.width()) + 4, round(tr.height()) + 2)
+
+    def sizeHint(self) -> QSize:
+        pr = self.prompt_rect()
+        bottom = pr.bottom() if pr is not None else self.input_rect().bottom()
+        return QSize(round(self._width), round(bottom))
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    # -- painting ---------------------------------------------------------
+    def paintEvent(self, event) -> None:
+        s = self.style_now()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        lb = s.label
+        y = baseline(0.0, round(s.line_height), lb.font_px, lb.font_weight)
+        p.setFont(font(lb.font_px, lb.font_weight))
+        p.setPen(lb.color)
+        p.drawText(QPointF(0.0, y), self.label_text)
+        if s.required:
+            x = text_width(self.label_text, lb.font_px, lb.font_weight) + s.required.margin_left
+            p.setPen(s.required.color)
+            p.drawText(QPointF(x, y + s.required.margin_top), s.required.text)
+        paint_box(p, self.input_rect(), s.input, border=self._border.value)
+        pr = self.prompt_rect()
+        if pr is not None:
+            b = s.prompt.box
+            paint_box(p, pr, b)
+            _label.paint_arrow(p, pr, s.prompt.arrow, b.background)
+            ty = baseline(pr.top() + b.border_width[0] + b.padding[0], b.font_px, b.font_px,
+                          b.font_weight)
+            p.setFont(font(b.font_px, b.font_weight))
+            p.setPen(b.color)
+            p.drawText(QPointF(pr.left() + b.border_width[3] + b.padding[3], ty),
+                       self.prompt_text)
+        p.end()
+
+
+def declared_transitions(widget: FormField) -> list[dict]:
+    out = []
+    for spec, track in zip(TRANSITIONS, widget.tracks(), strict=True):
+        curve = track.anim.easingCurve()
+        out.append({"property": spec["property"], "duration_ms": float(track.anim.duration()),
+                    "delay_ms": spec["delay_ms"], "easing_type": curve.type().name,
+                    "bezier": bezier_of(curve)})
+    return out

@@ -61,8 +61,13 @@ components:
   form-field:
     fomantic: collections/form
     milestone: 1
-    status: pending
-    notes: "`.field` with label, input and the `.error` state; see also `form`."
+    status: in-progress
+    notes: >-
+      `.ui.form .field` with a label and a text input: plain, required (the
+      `*` mark), error (also focused) with its `basic red pointing prompt
+      label`. The form validation behaviour, other input types, textarea,
+      select, inline fields and `.fields` groups belong to the `form` row or
+      are pending.
   label:
     fomantic: elements/label
     milestone: 1

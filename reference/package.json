@@ -1,0 +1,9 @@
+{
+  "name": "fomantic-qt-reference",
+  "private": true,
+  "description": "Pinned Fomantic-UI reference for the fomantic-qt acceptance harness. Install with: npm --prefix reference ci --ignore-scripts",
+  "dependencies": {
+    "fomantic-ui": "2.9.4",
+    "less": "4.9.1"
+  }
+}

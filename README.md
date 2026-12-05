@@ -50,8 +50,20 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
 - Icon parts (`Part(kind="icon")`): Phosphor glyphs on the Qt side, Font Awesome in the
   reference. Box, declared colour and vertical alignment are compared; glyph shape is reported
   `n/a: different icon set`, and icon areas are masked out of the diff image and SSIM.
+- More declared values: `declared_extra` (root properties such as borders and margins) and
+  a part's `declared` (exact) / `measured` (+-1 px) properties. A part with
+  `pseudo="::before"|"::after"` is that pseudo-element (an arrow, a required mark, a sheen):
+  it has no rect, so its size goes through `measured`. A part absent on both sides passes; on
+  one side only it fails.
+- `state_selector` forces a state on a descendant (an input wrapper's `<input>`) and
+  `timing_part` reads tier 3 timing there; `capture_outset` widens both images for paint
+  outside the border box (outer shadows, arrows), with the Qt box reported as
+  `qt_measure()["box"]`; `Specimen.attrs` adds root attributes (`data-percent`).
 - Tier 3: declared timing (property set, duration, delay, exact cubic-bezier) plus Tier 2
-  probes on frames sampled at the reference's absolute times.
+  probes on frames sampled at the reference's absolute times: every animation of the
+  specimen is sought to the same time (fraction x the longest duration), on both sides.
+  `qt_frame_parts` adds interpolated part values per frame. An infinite animation is held
+  paused at 0 for static captures and sought like any other in tier 3.
 - Tier 4: `scenarios/<component>/*.yaml` run on Playwright and on QTest; every checkpoint must
   be equal on both sides and to its `expect`.
 
@@ -110,7 +122,9 @@ the deviation's `components` / `applies_when` is an error, not a skip.
    extract (`example` or `markup`, and `wanted`; see the markup policy), `specimens()` with
    their states, `probe_points`, `parts`, `token_specs`, `transitions` + `timing_specimen`,
    tier 4 `observables` / `scenario_parts`, the `qt_*` adapter methods, and `mutations` — at
-   least one per tier that is not n/a. `harness/components/button.py` is the worked example.
+   least one per tier that is not n/a. `harness/components/button.py` is the worked example;
+   `label.py` (pseudo part, outset), `input.py` (state selector, icon part, scenarios) and
+   `progress.py` (infinite animation, frame parts) show the other declarations.
 2. Add `scenarios/<name>/*.yaml`.
 3. Set the component's row in `coverage.yaml` to `in-progress` (and any tier n/a reasons).
 

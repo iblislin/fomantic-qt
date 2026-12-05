@@ -4,7 +4,8 @@
 
 from __future__ import annotations
 
-from harness.component import Component, Mutation, Specimen, TokenSpec, TransitionSample
+from harness.component import (Component, FrameValue, Mutation, Specimen, TokenSpec,
+                               TransitionSample)
 
 STATES = ("default", "hover", "focus", "active")
 
@@ -204,5 +205,6 @@ COMPONENT = ButtonComponent(
     transitions=tuple(TransitionSample(s, "hover")
                       for s in ("btn-default", "btn-primary", "btn-basic")),
     timing_specimen="btn-default",
+    frame_values=(FrameValue("color", None, "color", "alpha"),),
     mutations=MUTATIONS,
 )

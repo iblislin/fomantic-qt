@@ -4,10 +4,12 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from PIL import Image
 
-from harness.component import Part
+from harness.component import FrameValue, Part  # noqa: F401  (FrameValue re-exported)
 from harness.values import (delta_e2000, parse_box_shadow, parse_colour, parse_easing,
                             parse_ms, parse_px, parse_weight, split_top_level,
                             visible_shadows)
@@ -71,6 +73,32 @@ def compare_static(b: dict, q: dict, probe_fn, parts: tuple[Part, ...] = ()) -> 
     return rows
 
 
+# Declared part styles tier 2 compares exactly, whenever either side reports
+# them (the browser driver reports every one, so the Qt side must too).
+PART_DECLARED = ("color", "backgroundColor", "backgroundImage", "borderTopWidth",
+                 "borderTopColor", "borderTopLeftRadius", "boxShadow", "opacity")
+
+
+def _part_prop_equal(prop: str, bst: dict, qst: dict) -> bool:
+    b, q = bst[prop], qst[prop]
+    if prop == "borderTopColor":
+        widths = [parse_px(s["borderTopWidth"]) for s in (bst, qst) if "borderTopWidth" in s]
+        if widths and max(widths) == 0:
+            return True  # a zero-width border paints nothing
+        return _colour_equal(b, q)
+    if prop in ("color", "backgroundColor"):
+        return _colour_equal(b, q)
+    if prop in ("borderTopWidth", "borderTopLeftRadius"):
+        return round(parse_px(b), 3) == round(parse_px(q), 3)
+    if prop == "boxShadow":
+        return visible_shadows(parse_box_shadow(b)) == visible_shadows(parse_box_shadow(q))
+    if prop == "opacity":
+        return round(float(b), 4) == round(float(q), 4)
+    if prop == "backgroundImage":
+        return re.sub(r"\s+", " ", b.strip()) == re.sub(r"\s+", " ", q.strip())
+    raise KeyError(prop)
+
+
 def _rel(side: dict, part: str) -> dict:
     """A part's rect relative to its specimen root."""
     r, root = side["parts"][part]["rect"], side["rect"]
@@ -101,11 +129,11 @@ def compare_parts(b: dict, q: dict, parts: tuple[Part, ...]) -> list[dict]:
             rows.append(_row(f"{n} vertical centre", round(bc, 2), round(qc, 2),
                              abs(bc - qc) <= PX_TOL, "offset from root centre, measured"))
         bst, qst = b["parts"][n].get("style", {}), q["parts"][n].get("style", {})
-        for prop in ("color", "backgroundColor"):
+        for prop in PART_DECLARED:
             if prop in bst or prop in qst:
+                both = prop in bst and prop in qst
                 rows.append(_row(f"{n} declared {prop}", bst.get(prop), qst.get(prop),
-                                 prop in bst and prop in qst
-                                 and _colour_equal(bst[prop], qst[prop]), "exact"))
+                                 both and _part_prop_equal(prop, bst, qst), "exact"))
         if part.kind == "icon":
             rows.append(_row(f"{n} glyph shape", "Font Awesome", "Phosphor", True,
                              "n/a: different icon set", na=True))
@@ -173,9 +201,12 @@ def browser_transitions(style: dict) -> dict[str, dict]:
 
     durs, eas, dels = (expand(k) for k in ("transitionDuration", "transitionTimingFunction",
                                            "transitionDelay"))
+    # `transition: all 0s` (the initial value) animates nothing: a zero
+    # duration with a zero delay is no transition, on either side.
     return {p: {"duration_ms": parse_ms(d), "delay_ms": parse_ms(dl),
                 "bezier": tuple(round(v, 4) for v in parse_easing(e)), "css": e}
-            for p, d, e, dl in zip(props, durs, eas, dels)}
+            for p, d, e, dl in zip(props, durs, eas, dels)
+            if parse_ms(d) != 0 or parse_ms(dl) != 0}
 
 
 def qt_transitions(declared: list[dict]) -> dict[str, dict]:
@@ -196,16 +227,47 @@ def compare_declared_timing(b_style: dict, q_declared: list[dict]) -> list[dict]
     return rows
 
 
-def compare_frame(b: dict, q: dict, probe_fn) -> list[dict]:
-    """Tier 2 pixel probes on one animation frame, plus interpolated colours.
+FRAME_ALPHA_TOL = 0.01
+# Interpolated lengths: both sides evaluate the same bezier at the same time,
+# so only float noise and Chromium's LayoutUnit (1/64 px) separate them.
+FRAME_PX_TOL = 0.25
 
-    Both sides are probed at the reference's probe points.
+
+def _qt_colour(v: str) -> tuple[int, int, int, float]:
+    """A Qt frame colour: '#AARRGGBB' (QColor HexArgb) or CSS rgb()/rgba()."""
+    s = v.strip()
+    if s.startswith("#") and len(s) == 9:
+        a, r, g, b = (int(s[i:i + 2], 16) for i in (1, 3, 5, 7))
+        return r, g, b, round(a / 255, 4)
+    return parse_colour(s)
+
+
+def _frame_value_row(fv: FrameValue, b: dict, q: dict) -> dict:
+    label = f"interpolated {fv.name} ({fv.kind})"
+    src = b["style"] if fv.part is None else b["parts"].get(fv.part, {}).get("style", {})
+    bv, qv = src.get(fv.prop), q.get("values", {}).get(fv.name)
+    if bv is None or qv is None:
+        return _row(label, bv, qv, False, "missing on one side")
+    if fv.kind == "px":
+        bn, qn = parse_px(bv), float(qv)
+        return _row(label, bn, round(qn, 3), abs(bn - qn) <= FRAME_PX_TOL, f"d={qn - bn:+.3f}px")
+    bc, qc = parse_colour(bv), _qt_colour(qv)
+    if fv.kind == "alpha":
+        return _row(label, bc[3], round(qc[3], 3), abs(bc[3] - qc[3]) <= FRAME_ALPHA_TOL,
+                    f"d={qc[3] - bc[3]:+.3f}")
+    de = delta_e2000(bc[:3], qc[:3])
+    ok = de <= DE_MAX and abs(bc[3] - qc[3]) <= FRAME_ALPHA_TOL
+    return _row(label, bv, qv, ok, f"dE2000={de:.2f}, d alpha={qc[3] - bc[3]:+.3f}")
+
+
+def compare_frame(b: dict, q: dict, probe_fn,
+                  frame_values: tuple[FrameValue, ...] = ()) -> list[dict]:
+    """Tier 2 pixel probes on one animation frame, plus interpolated values.
+
+    Both sides are probed at the reference's probe points; each declared
+    ``FrameValue`` compares the browser's computed value with Qt's.
     """
     bp = probe_fn(b["image"], b["style"])
     rows = _pixel_rows(b["image"], q["image"], bp, bp)
-    bcol = parse_colour(b["style"]["color"])
-    qv = q["values"]["color"]  # '#AARRGGBB'
-    qa = round(int(qv[1:3], 16) / 255, 3)
-    rows.append(_row("interpolated text alpha", bcol[3], qa, abs(bcol[3] - qa) <= 0.01,
-                     f"d={qa - bcol[3]:+.3f}"))
+    rows += [_frame_value_row(fv, b, q) for fv in frame_values]
     return rows

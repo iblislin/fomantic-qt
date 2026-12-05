@@ -118,6 +118,43 @@ class TransitionSample:
     to_state: str
 
 
+FRAME_KINDS = ("alpha", "colour", "px")
+
+
+@dataclass(frozen=True)
+class FrameValue:
+    """An interpolated value tier 3 compares on every sampled frame.
+
+    The browser value is the computed ``prop`` of ``part`` (None: the
+    specimen root); the Qt value is ``qt_frame_values(widget)[name]``
+    (a colour as '#AARRGGBB' or CSS text, a length as a number of px).
+    ``kind``: 'alpha' (colour alpha, +-0.01), 'colour' (dE2000 <= 1.0),
+    'px' (+-FRAME_PX_TOL px).
+    """
+    name: str
+    part: str | None
+    prop: str
+    kind: str
+
+    def __post_init__(self):
+        if self.kind not in FRAME_KINDS:
+            raise ValueError(f"frame value {self.name!r}: kind must be one of {FRAME_KINDS}")
+
+
+@dataclass(frozen=True)
+class BrowserState:
+    """How the reference page enters one tier 2/3 state of a specimen.
+
+    ``force``: (selector relative to the specimen root, or None for the
+    root itself; pseudo-classes forced through CDP). ``enter_js`` /
+    ``leave_js``: JavaScript statements over ``el`` (the specimen root) for
+    a state no pseudo-class reaches, such as a checked input.
+    """
+    force: tuple[tuple[str | None, tuple[str, ...]], ...] = ()
+    enter_js: str = ""
+    leave_js: str = ""
+
+
 @dataclass(frozen=True)
 class Mutation:
     """A deliberate bug that tier ``tier`` must catch (FAIL)."""
@@ -153,6 +190,10 @@ class Component:
     # runs once with ``$`` = jQuery, e.g. "$('.ui.checkbox').checkbox();".
     scripts: tuple[str, ...] = ()
     init_js: str = ""
+    # Tier 3: parts whose own transition list is compared too (the root
+    # always is), and the values interpolated per frame.
+    timing_parts: tuple[str, ...] = ()
+    frame_values: tuple[FrameValue, ...] = ()
 
     # -- gallery ----------------------------------------------------------
     def extract(self):
@@ -175,6 +216,19 @@ class Component:
     def pseudo_for(self, state: str) -> list[str]:
         """CSS pseudo-classes the browser forces for a state (CDP)."""
         return [] if state in ("default", "disabled") else [state]
+
+    def browser_state(self, state: str) -> BrowserState:
+        """How the reference enters ``state``; default: ``pseudo_for`` on the root."""
+        return BrowserState(force=((None, tuple(self.pseudo_for(state))),))
+
+    def timing_targets(self) -> list[str]:
+        """Specimens whose declared timing tier 3 compares, in first-seen order."""
+        out: list[str] = []
+        for s in ([self.timing_specimen] if self.timing_specimen else []) + \
+                 [t.specimen for t in self.transitions]:
+            if s not in out:
+                out.append(s)
+        return out
 
     def probe_points(self, img, style: dict) -> dict[str, tuple[int, int]]:
         raise NotImplementedError

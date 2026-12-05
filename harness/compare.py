@@ -373,7 +373,9 @@ def compare_frame(b: dict, q: dict, probe_fn,
     ``FrameValue`` compares the browser's computed value with Qt's.
     ``q['frame_parts']`` (``qt_frame_parts``) is compared with the browser's
     computed values of the same parts; a part or property the component does
-    not declare is an error (KeyError), never a silent skip.
+    not declare is an error (KeyError), never a silent skip. A part Qt reports
+    that the browser does not render in this frame (a menu that has finished
+    sliding out is `display: none`) is a failing row, not an error.
     """
     bp = probe_fn(b["image"], b["style"])
     rows = _pixel_rows(b["image"], q["image"], bp, bp)
@@ -381,11 +383,15 @@ def compare_frame(b: dict, q: dict, probe_fn,
     by_name = {p.name: p for p in parts}
     for name, props in sorted(q.get("frame_parts", {}).items()):
         part = by_name[name]
-        for prop, value in sorted(props.items()):
+        for prop in props:
             if prop not in part.declared and prop not in part.measured:
                 raise KeyError(f"part {name!r} does not declare {prop!r}")
+        if name not in b["parts"]:
+            rows.append(_row(f"{name} present in frame", False, True, False,
+                             "Qt reports the part, the browser does not render it"))
+            continue
+        for prop, value in sorted(props.items()):
             bv = b["parts"][name]["style"][prop]
             ok, detail = _interpolated_equal(bv, value)
             rows.append(_row(f"{name} interpolated {prop}", bv, value, ok, detail))
-    return rows
     return rows

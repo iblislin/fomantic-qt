@@ -315,6 +315,14 @@ class FramePartsTest(unittest.TestCase):
                 self.assertEqual(_failed(compare.compare_frame(b, q, _probes, parts=parts)),
                                  expected)
 
+    def test_a_part_only_qt_reports_is_a_failing_row_not_an_error(self):
+        """A menu that finished sliding out is not rendered in the browser; Qt, on a
+        slower animation, still reports it."""
+        b, q = self.sides({"opacity": "0.15"})
+        b["parts"] = {}
+        rows = compare.compare_frame(b, q, _probes, parts=self.parts)
+        self.assertEqual(_failed(rows), ["sheen present in frame"])
+
     def test_unknown_part_or_prop_is_an_error(self):
         b, q = self.sides({"height": "1px"})
         with self.assertRaises(KeyError):

@@ -114,6 +114,21 @@ in `coverage.yaml` (`reviewed: <date>`).
 6. A **self-test**: a deliberately wrong token/colour/duration must make the corresponding tier
    fail (each tier is mutation-tested before it is trusted).
 
+## 9b. Schema-driven forms (`fomantic_qt.forms`) — in scope, deliberately small
+
+Agreed 2026-12-05: generate a Fomantic-styled form from a **pydantic v2 model** (via its JSON
+Schema) plus UI hints on the fields. First consumer: WhisperWriter's settings window.
+
+In scope: type/metadata → widget per a rules table (toggle, button group, dropdown, editable
+combo, textarea, number input, list editor, path); nested models → sections/tabs; field order and
+`display_after`; `applies_when` as **data** (field ∈ values, combined with all/any — no expression
+language) with live greying; per-field validation errors + a form-level "has errors" signal;
+read/write the model instance; a **custom widget registry** for app-specific editors.
+
+Out of scope (Form.io / JSON Forms territory, not needed): visual form builder, expression or
+scripting language for logic, calculated fields, wizards/multi-page flows, remote data sources,
+submission backends, free-form layout beyond stacked + explicitly configured inline rows.
+
 ## 10. Open items (decide before or during implementation)
 
 - Project name: `semantic-qt` is a working name. Findings 2026-12-05: Fomantic-UI (MIT, repo has

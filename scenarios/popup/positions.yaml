@@ -1,0 +1,32 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Each popup opens on the side its `position` setting names (the window has
+# room on every side) and leaves again when the pointer leaves its target.
+component: popup
+fixture:
+  t: {specimen: pop-top}
+  b: {specimen: pop-bottom}
+  l: {specimen: pop-left}
+  r: {specimen: pop-right}
+steps:
+  - hover: {target: t, part: target}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: {t: shown, b: hidden, l: hidden, r: hidden}, position: {t: top center}}
+  - hover: {target: b, part: target}
+  - wait: 150
+  - wait_animation
+  - expect: {phase: {t: hidden, b: shown, l: hidden, r: hidden}, position: {b: bottom center}}
+  - hover: {target: l, part: target}
+  - wait: 150
+  - wait_animation
+  - expect: {phase: {t: hidden, b: hidden, l: shown, r: hidden}, position: {l: left center}}
+  - hover: {target: r, part: target}
+  - wait: 150
+  - wait_animation
+  - expect: {phase: {t: hidden, b: hidden, l: hidden, r: shown}, position: {r: right center}}
+  - hover: {target: r, part: away}
+  - wait: 150
+  - wait_animation
+  - expect: {phase: {r: hidden}}

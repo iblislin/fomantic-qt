@@ -1,0 +1,15 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The popup module's position search (`prefer: opposite`, boundary: the
+# window): this target is 26 px from the window's top, so a popup above it
+# (about 55 px tall with its distance) would leave the window; the module
+# tries the opposite side and shows the popup below the target.
+component: popup
+fixture:
+  e: {specimen: pop-edge}
+steps:
+  - hover: {target: e, part: target}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: shown, position: bottom center}

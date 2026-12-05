@@ -1,0 +1,30 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The popup module's hover behaviour with its default settings: the popup
+# appears 50 ms after the pointer enters the target (delay.show), animates in
+# (200 ms scale), and 70 ms after the pointer leaves (delay.hide) animates out.
+# `wait` lets real time pass on both sides, so each delay is observed from
+# both sides of its boundary: 20 ms is before the 50 ms show delay, 80 ms is
+# after it and well inside the 200 ms animation; 30 ms is before the 70 ms
+# hide delay, 120 ms after it.
+component: popup
+fixture:
+  s: {specimen: pop-top}
+steps:
+  - expect: {phase: hidden, hovered: null}
+  - hover: {target: s, part: target}
+  - expect: {hovered: s}
+  - wait: 20
+  - expect: {phase: hidden}
+  - wait: 80
+  - expect: {phase: in, position: top center}
+  - wait_animation
+  - expect: {phase: shown, position: top center}
+  - hover: {target: s, part: away}
+  - wait: 30
+  - expect: {phase: shown}
+  - wait: 90
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden}

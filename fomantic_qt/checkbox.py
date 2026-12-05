@@ -524,9 +524,8 @@ class Checkbox(QAbstractButton):
 
     # -- what the harness reads -------------------------------------------------
     def measure(self) -> dict:
-        """Declared root and part styles plus part boxes in parent coordinates."""
+        """Declared root and part styles plus part boxes in widget coordinates."""
         s = self.style_now()
-        g = self.geometry()
         root = {"backgroundColor": "rgba(0, 0, 0, 0)", "color": T["labelColor"],
                 "boxShadow": "none", "borderTopLeftRadius": "0px",
                 "paddingTop": "0px", "paddingRight": "0px", "paddingBottom": "0px",
@@ -538,8 +537,7 @@ class Checkbox(QAbstractButton):
             r = self.part_rect(part)
             if part == "mark" and s.lane:
                 r = QRectF(s.mark_left, r.y(), r.width(), r.height())
-            return {"x": g.x() + r.x(), "y": g.y() + r.y(), "width": r.width(),
-                    "height": r.height()}
+            return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}
 
         label = _css(s.label_color)
         parts = {

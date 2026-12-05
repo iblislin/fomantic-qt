@@ -178,5 +178,23 @@ class WaitAnimationOnButton(unittest.TestCase):
         self.assertEqual(after, 0)
 
 
+@unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+class SeekAbsoluteTime(unittest.TestCase):
+    """Tier 3 seeks every animation of a specimen to the SAME absolute time
+    (fraction x the longest duration), as the Qt side does; seeking each one
+    to a fraction of its own duration desynchronised an icon input's 300 ms
+    icon fade from its 100 ms border transition."""
+
+    def test_animations_of_different_durations(self):
+        from harness import browser_driver
+        from harness.components.input import COMPONENT
+        with browser_driver.open_gallery(COMPONENT) as drv:
+            frame = drv.capture_transition("input-icon", "focus", [0.25])[0]
+        anims = frame["animations"]
+        # four border-*-color longhands at 100 ms, the icon's opacity at 300 ms
+        self.assertEqual({a["duration"] for a in anims}, {100, 300})
+        self.assertEqual({round(a["time"] - (a["delay"] or 0)) for a in anims}, {75})
+
+
 if __name__ == "__main__":
     unittest.main()

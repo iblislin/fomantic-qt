@@ -1,0 +1,306 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Values derived from Fomantic-UI 2.9.4 theme variables (MIT); see NOTICE.
+"""Fomantic `.ui.progress`: the bar, its percentage text, the label below, the
+active sheen, and the success / error states.
+
+Behaviour follows the progress module's defaults: the percentage text is
+``{percent}%`` and ``autoSuccess`` turns a bar that reaches 100 % into the
+success state. ``set_percent`` animates the width as the CSS transition does.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from PySide6.QtCore import QPointF, QRectF, QSize, QVariantAnimation
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QWidget
+
+from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, rounded, text_width
+from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
+
+__all__ = ["Progress", "TOKENS", "TRANSITIONS", "resolve", "bar_width"]
+
+TOKENS: dict[str, str] = {
+    "emSize": "14px",
+    "defaultDuration": "100ms",
+    "defaultEasing": "ease",
+    "lineHeight": "19.999px",            # site @lineHeight 1.4285em (the label's line)
+    "background": "rgba(0, 0, 0, 0.1)",
+    "borderRadius": "4px",               # @defaultBorderRadius
+    "barHeight": "24.5px",               # 1.75em
+    "barBackground": "#888888",
+    "barTransitionDuration": "100ms",
+    "barTransitionEasing": "ease",
+    "barMinWidth": "35px",               # 2.5em
+    "progressSize": "13px",              # 0.92857143em
+    "progressRight": "7px",              # 0.5em (of the 13 px text: 6.5)
+    "progressColor": "rgba(255, 255, 255, 0.7)",
+    "progressFontWeight": "bold",
+    "labelColor": "rgba(0, 0, 0, 0.87)",
+    "labelFontWeight": "bold",
+    "labelOffset": "2.8px",              # 0.2em
+    "activePulseColor": "#ffffff",
+    "activePulseMaxOpacity": "0.3",
+    "activePulseDuration": "2000ms",
+    "successColor": "#21ba45",
+    "errorColor": "#db2828",
+    "successHeaderColor": "#1a531b",
+    "errorHeaderColor": "#912d2b",
+}
+
+# `.ui.progress .bar { transition: width, background-color }` (@barTransition).
+TRANSITIONS: list[dict] = [
+    {"property": p, "duration": "barTransitionDuration", "easing": "barTransitionEasing",
+     "delay_ms": 0.0}
+    for p in ("width", "background-color")
+]
+# `@keyframes progress-active`, run `2s ease infinite` (@activePulseDuration,
+# @defaultEasing): opacity max -> 0 and scale(0, 1) -> scale(1).
+SHEEN_EASING = "defaultEasing"
+STATES = ("default", "success", "error")
+
+
+@dataclass
+class Sheen:
+    colour: QColor
+    max_opacity: float
+    duration_ms: float
+    easing: str
+
+    def at(self, eased: float) -> tuple[float, float]:
+        """(opacity, horizontal scale) at an eased keyframe progress 0..1."""
+        return self.max_opacity * (1.0 - eased), eased
+
+
+@dataclass
+class ProgressStyle:
+    track: Box
+    bar: Box
+    bar_height: float
+    min_bar_width: float
+    percent_font_px: float
+    percent_weight: int
+    percent_color: QColor
+    percent_right: float
+    label: Box
+    label_offset: float
+    line_height: float
+    sheen: Sheen | None
+
+
+_WEIGHTS = {"bold": 700, "normal": 400}
+
+
+def resolve(state: str = "default", active: bool = False) -> ProgressStyle:
+    """progress.css for one state, flattened. success / error stop the sheen
+    (`.ui.ui.progress.success .bar::after { animation: none }`)."""
+    T = TOKENS
+    if state not in STATES:
+        raise ValueError(f"unknown progress state {state!r}")
+    r = px(T["borderRadius"])
+    em = px(T["emSize"])
+    track = Box(background=colour(T["background"]), color=colour(T["labelColor"]), radius=r,
+                font_px=em, font_weight=400)
+    bar_bg = {"default": T["barBackground"], "success": T["successColor"],
+              "error": T["errorColor"]}[state]
+    bar = Box(background=colour(bar_bg), color=colour(T["labelColor"]), radius=r, font_px=em,
+              font_weight=400)
+    label_colour = {"default": T["labelColor"], "success": T["successHeaderColor"],
+                    "error": T["errorHeaderColor"]}[state]
+    label = Box(background=QColor(0, 0, 0, 0), color=colour(label_colour), font_px=em,
+                font_weight=_WEIGHTS[T["labelFontWeight"]])
+    pfont = px(T["progressSize"])
+    sheen = None
+    if active and state == "default":
+        sheen = Sheen(colour(T["activePulseColor"]), float(T["activePulseMaxOpacity"]),
+                      ms(T["activePulseDuration"]), T[SHEEN_EASING])
+    return ProgressStyle(track, bar, px(T["barHeight"]), px(T["barMinWidth"]), pfont,
+                         _WEIGHTS[T["progressFontWeight"]], colour(T["progressColor"]),
+                         px(T["progressRight"]) * pfont / em, label,
+                         px(T["labelOffset"]), px(T["lineHeight"]), sheen)
+
+
+def bar_width(track_width: float, percent: float, min_width: float) -> float:
+    """The bar's used width: percent of the track, at least min-width (a bar
+    with its percentage text is not :empty), never wider than the track."""
+    return min(max(track_width * percent / 100.0, min_width), track_width)
+
+
+def _snap(v: float) -> float:
+    """Chromium paints a box edge at the nearest whole pixel (half up)."""
+    return float(math.floor(v + 0.5))
+
+
+class Progress(BoxWidget):
+    """`.ui.progress` with a percentage text in the bar and an optional label."""
+
+    def __init__(self, percent: float = 0.0, label: str = "", active: bool = False,
+                 state: str = "default", width: float = 300.0, show_percent: bool = True,
+                 auto_success: bool = True, parent: QWidget | None = None):
+        super().__init__(parent)
+        if state not in STATES:
+            raise ValueError(f"unknown progress state {state!r}")
+        self._percent, self.label_text, self.active = float(percent), label, active
+        self._state, self._width = state, width
+        self.show_percent, self.auto_success = show_percent, auto_success
+        s = self.style_now()
+        below = s.label_offset + round(s.line_height) if label else 0.0
+        self.margins = (0.0, 0.0, float(math.ceil(below)), 0.0)
+        self._tracks = {
+            "width": Track(self, "width", self._target_width(), ms(TOKENS[TRANSITIONS[0]["duration"]]),
+                           TOKENS[TRANSITIONS[0]["easing"]], self.update),
+            "background-color": Track(self, "background-color", s.bar.background,
+                                      ms(TOKENS[TRANSITIONS[1]["duration"]]),
+                                      TOKENS[TRANSITIONS[1]["easing"]], self.update),
+        }
+        self._sheen = QVariantAnimation(self)
+        self._sheen.setStartValue(0.0)
+        self._sheen.setEndValue(1.0)
+        self._sheen.setLoopCount(-1)
+        self._sheen.valueChanged.connect(lambda _: self.update())
+        self._sync_sheen()
+
+    # -- state / API --------------------------------------------------------
+    def state(self) -> str:
+        return self._state
+
+    def percent(self) -> float:
+        return self._percent
+
+    def percent_text(self) -> str:
+        return f"{round(self._percent)}%"
+
+    def style_now(self) -> ProgressStyle:
+        return resolve(self._state, self.active)
+
+    def set_percent(self, value: float) -> None:
+        """Move the bar (animated, as the width transition) and apply autoSuccess."""
+        self._percent = min(max(float(value), 0.0), 100.0)
+        if self.auto_success and self._percent >= 100.0 and self._state == "default":
+            self._state = "success"
+        s = self.style_now()
+        self._tracks["width"].retarget(self._target_width())
+        self._tracks["background-color"].retarget(s.bar.background)
+        self._sync_sheen()
+        self.update()
+
+    def set_state(self, state: str) -> None:
+        if state not in STATES:
+            raise ValueError(f"unknown progress state {state!r}")
+        self._state = state
+        self._tracks["background-color"].retarget(self.style_now().bar.background)
+        self._sync_sheen()
+        self.update()
+
+    def track(self, prop: str) -> Track:
+        return self._tracks[prop]
+
+    def sheen_animation(self) -> QVariantAnimation:
+        return self._sheen
+
+    def animations(self) -> list:
+        return [t.anim for t in self._tracks.values()] + [self._sheen]
+
+    def _sync_sheen(self) -> None:
+        sh = self.style_now().sheen
+        if sh is None:
+            self._sheen.stop()
+            return
+        self._sheen.setDuration(round(sh.duration_ms))
+        self._sheen.setEasingCurve(easing_curve(sh.easing))
+        if self._sheen.state() == QVariantAnimation.State.Stopped:
+            self._sheen.start()
+
+    def sheen_values(self) -> tuple[float, float] | None:
+        """(opacity, horizontal scale) of the sheen now, or None."""
+        sh = self.style_now().sheen
+        if sh is None:
+            return None
+        v = self._sheen.currentValue()
+        return sh.at(float(v) if v is not None else 0.0)
+
+    # -- geometry ---------------------------------------------------------
+    def _target_width(self) -> float:
+        s = self.style_now()
+        return bar_width(self._width, self._percent, s.min_bar_width)
+
+    def bar_rect(self) -> QRectF:
+        b = self.box_rect()
+        return QRectF(b.left(), b.top(), _snap(self._tracks["width"].value), b.height())
+
+    def percent_rect(self) -> QRectF:
+        s = self.style_now()
+        bar = self.bar_rect()
+        w = text_width(self.percent_text(), s.percent_font_px, s.percent_weight)
+        h = s.percent_font_px  # `.bar { line-height: 1 }`
+        return QRectF(bar.right() - s.percent_right - w,
+                      bar.top() + s.bar_height / 2 - s.percent_font_px / 2, w, h)
+
+    def label_rect(self) -> QRectF | None:
+        if not self.label_text:
+            return None
+        s = self.style_now()
+        return QRectF(0.0, s.bar_height + s.label_offset, self._width, round(s.line_height))
+
+    def sizeHint(self) -> QSize:
+        s = self.style_now()
+        return QSize(round(self._width), round(_snap(s.bar_height) + self.margins[2]))
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    # -- painting ---------------------------------------------------------
+    def paintEvent(self, event) -> None:
+        s = self.style_now()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        paint_box(p, self.box_rect(), s.track)
+        bar = self.bar_rect()
+        p.save()
+        p.setClipPath(rounded(bar, s.bar.radius))  # `.bar { overflow: hidden }`
+        paint_box(p, bar, s.bar, background=self._tracks["background-color"].value)
+        sv = self.sheen_values()
+        if sv is not None and sv[1] > 0:
+            opacity, scale = sv
+            p.save()
+            p.translate(bar.left(), 0.0)  # transform-origin: left
+            p.scale(scale, 1.0)
+            p.translate(-bar.left(), 0.0)
+            p.setOpacity(opacity)
+            p.fillPath(rounded(bar, s.bar.radius), s.sheen.colour)
+            p.restore()
+        p.restore()
+        if self.show_percent:
+            pr = self.percent_rect()
+            p.setFont(font(s.percent_font_px, s.percent_weight))
+            p.setPen(s.percent_color)
+            p.drawText(QPointF(pr.left(), baseline(pr.top(), pr.height(), s.percent_font_px,
+                                                   s.percent_weight)), self.percent_text())
+        lr = self.label_rect()
+        if lr is not None:
+            lb = s.label
+            p.setFont(font(lb.font_px, lb.font_weight))
+            p.setPen(lb.color)
+            w = text_width(self.label_text, lb.font_px, lb.font_weight)
+            p.drawText(QPointF(lr.center().x() - w / 2,
+                               baseline(lr.top(), lr.height(), lb.font_px, lb.font_weight)),
+                       self.label_text)
+        p.end()
+
+
+def declared_transitions(widget: Progress) -> list[dict]:
+    """The bar's transition timing, read back from the live animations."""
+    out = []
+    for spec in TRANSITIONS:
+        anim = widget.track(spec["property"]).anim
+        curve = anim.easingCurve()
+        out.append({"part": "bar", "property": spec["property"],
+                    "duration_ms": float(anim.duration()),
+                    "delay_ms": spec["delay_ms"], "easing_type": curve.type().name,
+                    "bezier": bezier_of(curve)})
+    return out

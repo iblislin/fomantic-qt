@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Keyboard reach of a `.ui.disabled.input`. The class does not disable the
+# <input>, so in the browser Tab still reaches it; the decided deviation
+# `disabled-follows-qt` makes the Qt input unfocusable, so the last
+# checkpoint skips exactly that deviation's keys. The members are the first
+# three gallery inputs in order, so both sides' Tab orders agree up to there.
+component: input
+fixture:
+  x: {specimen: input-default}
+  a: {specimen: input-error}
+  d: {specimen: input-disabled}
+steps:
+  - expect: {focused: null}
+  - press: Tab
+  - expect: {focused: x}
+  - press: Tab
+  - expect: {focused: a}
+  - press: Tab
+  - expect: {focused: d}
+    deviation: disabled-follows-qt

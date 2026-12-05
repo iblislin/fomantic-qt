@@ -33,6 +33,16 @@ class CompareTokensTest(unittest.TestCase):
         self.assertEqual(_failed(compare_tokens(SPECS, RESOLVED, QT, font_px=16.0)),
                          ["verticalPadding"])
 
+    def test_shadow_kind_compares_every_shadow(self):
+        specs = (TokenSpec("raisedBoxShadow", "shadow"),)
+        less = {"raisedBoxShadow": "0 2px 4px 0 rgba(34, 36, 38, 0.12), "
+                                   "0 2px 10px 0 rgba(34, 36, 38, 0.15)"}
+        same = {"raisedBoxShadow": "0px 2px 4px 0px rgba(34, 36, 38, 0.12), "
+                                   "0px 2px 10px 0px rgba(34, 36, 38, 0.15)"}
+        self.assertTrue(compare_tokens(specs, less, same)["pass"])
+        blur = {"raisedBoxShadow": same["raisedBoxShadow"].replace("10px", "11px")}
+        self.assertEqual(_failed(compare_tokens(specs, less, blur)), ["raisedBoxShadow"])
+
     def test_missing_and_extra_tokens_fail(self):
         qt = dict(QT)
         del qt["defaultEasing"]

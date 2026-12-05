@@ -183,8 +183,8 @@ def _capture(comp, env: dict):
 def _save(img_dir: Path, stem: str, b_img, q_img, compare, b, q, comp) -> None:
     b_img.save(img_dir / f"{stem}-browser.png")
     q_img.save(img_dir / f"{stem}-qt.png")
-    mb = compare.mask_rects(b_img, compare.icon_rects(b, comp.parts))
-    mq = compare.mask_rects(q_img, compare.icon_rects(q, comp.parts))
+    mb = compare.mask_rects(b_img, compare.icon_rects(b, comp.parts, comp.capture_outset))
+    mq = compare.mask_rects(q_img, compare.icon_rects(q, comp.parts, comp.capture_outset))
     compare.diff_image(mb, mq).save(img_dir / f"{stem}-diff.png")
 
 
@@ -192,13 +192,16 @@ def _tier2(comp, compare, b_states, q_states, img_dir: Path) -> dict:
     cases, ok = [], True
     for key in comp.plan():
         b, q = b_states[key], q_states[key]
-        rows = compare.compare_static(b, q, comp.probe_points, comp.parts)
+        rows = compare.compare_static(b, q, comp.probe_points, comp.parts,
+                                      comp.declared_extra)
         passed = all(r["pass"] for r in rows)
         ok &= passed
         stem = f"{key[0]}-{key[1]}"
         _save(img_dir, stem, b["image"], q["image"], compare, b, q, comp)
-        mb = compare.mask_rects(b["image"], compare.icon_rects(b, comp.parts))
-        mq = compare.mask_rects(q["image"], compare.icon_rects(q, comp.parts))
+        mb = compare.mask_rects(b["image"],
+                                compare.icon_rects(b, comp.parts, comp.capture_outset))
+        mq = compare.mask_rects(q["image"],
+                                compare.icon_rects(q, comp.parts, comp.capture_outset))
         cases.append({"specimen": key[0], "state": key[1], "pass": passed, "rows": rows,
                       "ssim": compare.ssim(mb, mq), "stem": stem})
     return _tier("PASS" if ok else "FAIL",
@@ -244,7 +247,8 @@ def _tier3(comp, compare, b_frames, q_frames, timing, img_dir: Path) -> dict:
     frames, frames_ok = [], True
     for key in b_frames:
         for bf, qf in zip(b_frames[key], q_frames[key], strict=True):
-            rows = compare.compare_frame(bf, qf, comp.probe_points, comp.frame_values)
+            rows = compare.compare_frame(bf, qf, comp.probe_points, comp.frame_values,
+                                         comp.parts)
             passed = all(r["pass"] for r in rows)
             frames_ok &= passed
             stem = f"{key[0]}-{key[1]}-{int(bf['fraction'] * 100):03d}"

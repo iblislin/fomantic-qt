@@ -10,7 +10,8 @@ Fomantic-UI 2.9.4  (https://github.com/fomantic/Fomantic-UI/)
 Released under the MIT license.
 
   Design values (colours, lengths, durations, easings) in fomantic_qt/tokens.py
-  and fomantic_qt/checkbox.py are derived from Fomantic-UI's LESS theme
+  and fomantic_qt/checkbox.py and the TOKENS tables of fomantic_qt/label.py, segment.py,
+  input.py, form.py and progress.py are derived from Fomantic-UI's LESS theme
   variables. The reference package itself is installed by npm under reference/
   and is not committed.
 
@@ -45,3 +46,11 @@ with Reserved Font Name Lato.
 Licensed under the SIL Open Font License, Version 1.1; the full licence text
 is in fonts/lato/LICENSE_Lato.txt. Copied unmodified from Fomantic-UI 2.9.4
 src/themes/default/assets/fonts/.
+
+------------------------------------------------------------------------------
+Phosphor Icons, @phosphor-icons/core 2.1.1  (https://phosphoricons.com/)
+Copyright (c) 2023 Phosphor Icons. Released under the MIT license; the full
+licence text is in fomantic_qt/icons/phosphor/LICENSE.
+
+  The SVG files under fomantic_qt/icons/phosphor/<weight>/ are copied
+  unmodified from the package's assets/<weight>/ folder.

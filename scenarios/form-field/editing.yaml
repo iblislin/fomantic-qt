@@ -1,0 +1,23 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A form field's behaviour is the browser's own <label> and <input> under
+# form.css (form validation is the `form` row, not this one). The label has
+# no `for`, so a click on it focuses nothing; Tab reaches the inputs in field
+# order, a click on an input focuses it, and typing edits the focused one.
+# The members are the first two gallery fields, so both Tab orders agree.
+component: form-field
+fixture:
+  a: {specimen: field-default}
+  r: {specimen: field-required}
+steps:
+  - click: {target: a, part: label}
+  - expect: {focused: null}
+  - press: Tab
+  - expect: {focused: a}
+  - type: "Ada"
+  - press: Tab
+  - expect: {focused: r, value: {a: "Ada", r: ""}}
+  - type: "Lovelace"
+  - click: {target: a, part: input}
+  - expect: {focused: a, value: {a: "Ada", r: "Lovelace"}}

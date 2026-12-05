@@ -226,14 +226,22 @@ try {{
 """
 
 
+def specimen_html(s) -> str:
+    """One specimen's root element: id, class, then ``s.attrs``."""
+    reserved = sorted(set(s.attrs) & {"id", "class"})
+    if reserved:
+        raise ValueError(f"{s.id}: attrs may not set {reserved}")
+    extra = "".join(f' {k}="{html.escape(v, quote=True)}"' for k, v in s.attrs.items())
+    return f'<{s.tag} id="{s.id}" class="{s.classes}"{extra}>{s.inner_html}</{s.tag}>'
+
+
 def render_page(component, specimens=None) -> str:
     """The gallery HTML for ``component`` (``specimens`` defaults to its own)."""
     dist = "../node_modules/fomantic-ui/dist/components"
     links = "\n".join(f'<link rel="stylesheet" href="{dist}/{c}.css">' for c in component.css)
     cells = []
     for s in (component.specimens() if specimens is None else specimens):
-        cells.append(f'<div class="cell"><{s.tag} id="{s.id}" class="{s.classes}">'
-                     f'{s.inner_html}</{s.tag}></div>')
+        cells.append(f'<div class="cell">{specimen_html(s)}</div>')
     scripts = (f", scripts: {', '.join(('jquery', *component.scripts))}"
                if component.scripts else "")
     return f"""<!DOCTYPE html>

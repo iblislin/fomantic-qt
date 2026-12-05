@@ -160,7 +160,6 @@ class ButtonGroupComponent(Component):
 
     def qt_measure(self, widget):
         from PySide6.QtGui import QColor
-        g = widget.geometry()
 
         def css(c: QColor) -> str:
             if c.alpha() == 255:
@@ -171,7 +170,8 @@ class ButtonGroupComponent(Component):
         for i, m in enumerate(widget.members()):
             s, mg = m.style_now(), m.geometry()
             parts[f"m{i + 1}"] = {
-                "rect": {"x": g.x() + mg.x(), "y": g.y() + mg.y(), "width": mg.width(),
+                # Widget-local, like every qt_measure rect: the driver maps it.
+                "rect": {"x": mg.x(), "y": mg.y(), "width": mg.width(),
                          "height": mg.height()},
                 "style": {"color": css(s.color), "backgroundColor": css(s.background),
                           "backgroundImage": "none", "borderTopWidth": "0px",

@@ -1,0 +1,363 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Values derived from Fomantic-UI 2.9.4 theme variables (MIT); see NOTICE.
+"""Fomantic `.ui.input`: default, focus, error, disabled, icon input (right
+icon) and labeled input (left label).
+
+The widget is the `.ui.input` wrapper. It paints the `<input>` box, the
+adjacent label and the icon itself, and hosts a frameless, transparent
+``QLineEdit`` (``field``) over the text area for editing, focus and the
+caret. Values come from ``TOKENS`` (input scope); the labeled input's label
+takes its colours and horizontal padding from ``fomantic_qt.label.TOKENS``.
+"""
+
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass
+
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPalette, QRawFont
+from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QWidget
+
+from fomantic_qt import icon as _icon
+from fomantic_qt import label as _label
+from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, text_width
+from fomantic_qt._css import Track, bezier_of, colour, ms, px
+
+__all__ = ["Input", "TOKENS", "TRANSITIONS", "resolve", "intrinsic_width"]
+
+TOKENS: dict[str, str] = {
+    "emSize": "14px",
+    "defaultDuration": "100ms",
+    "defaultEasing": "ease",
+    "verticalPadding": "11px",           # 0.78571429em
+    "horizontalPadding": "14px",         # 1em
+    "lineHeight": "17px",                # 1.21428571em
+    "background": "#ffffff",
+    "borderWidth": "1px",
+    "borderColor": "rgba(34, 36, 38, 0.15)",
+    "borderRadius": "4px",               # 0.28571429rem
+    "textColor": "rgba(0, 0, 0, 0.87)",
+    "iconWidth": "37.4px",               # 2 x verticalPadding + glyphWidth (1.1em)
+    "iconOpacity": "0.5",
+    "iconFocusOpacity": "1",
+    "focusBorderColor": "#85b7d9",
+    "focusBackground": "#ffffff",
+    "focusColor": "rgba(0, 0, 0, 0.8)",
+    "disabledOpacity": "0.45",
+    "negativeBackgroundColor": "#fff6f6",
+    "negativeBorderColor": "#e0b4b4",
+    "negativeTextColor": "#9f3a38",
+}
+
+# Tier 3 tables. `.ui.input > input { transition: box-shadow, border-color }`
+# and `.ui.icon.input > i.icon { transition: opacity 0.3s @defaultEasing }`
+# (0.3s is a literal in input.variables' @iconTransition).
+TRANSITIONS: list[dict] = [
+    {"property": "box-shadow", "duration": "defaultDuration", "easing": "defaultEasing",
+     "delay_ms": 0.0},
+    {"property": "border-color", "duration": "defaultDuration", "easing": "defaultEasing",
+     "delay_ms": 0.0},
+]
+ICON_TRANSITION = {"property": "opacity", "duration": "300ms", "easing": "defaultEasing",
+                   "delay_ms": 0.0}
+SIZE_ATTRIBUTE = 20  # an <input>'s default `size`
+
+
+@dataclass
+class InputStyle:
+    root: Box                 # the `.ui.input` wrapper
+    field: Box                # the <input>
+    line_height: float
+    icon_opacity: float | None
+    label: Box | None         # the labeled input's `.ui.label`
+
+
+def _t(name: str) -> str:
+    return TOKENS[name]
+
+
+def resolve(state: str = "default", error: bool = False, icon: str | None = None,
+            label: bool = False) -> InputStyle:
+    """input.css's cascade for one variant x state, flattened.
+
+    ``state``: default | focus | disabled. `.ui.input.error > input` comes
+    after `.ui.input > input:focus` in input.css with equal specificity, so
+    an error input keeps its error look when focused.
+    """
+    if state not in ("default", "focus", "disabled"):
+        raise ValueError(f"unknown input state {state!r}")
+    if icon is not None and icon not in _icon.PHOSPHOR:
+        raise ValueError(f"no Phosphor glyph mapped for icon {icon!r}")
+    text = colour(_t("textColor"))
+    em = px(_t("emSize"))
+    line = px(_t("lineHeight"))
+    vpad = px(_t("verticalPadding")) - (line - em) / 2
+    hpad = px(_t("horizontalPadding"))
+    bw = px(_t("borderWidth"))
+    bg, fg, border = colour(_t("background")), QColor(text), colour(_t("borderColor"))
+    if state == "focus":
+        bg, fg, border = (colour(_t("focusBackground")), colour(_t("focusColor")),
+                          colour(_t("focusBorderColor")))
+    if error:
+        bg, fg, border = (colour(_t("negativeBackgroundColor")),
+                          colour(_t("negativeTextColor")), colour(_t("negativeBorderColor")))
+    right_pad = px(_t("iconWidth")) if icon else hpad
+    field = Box(background=bg, color=fg, padding=(vpad, right_pad, vpad, hpad),
+                border_width=(bw,) * 4, border_color=border, radius=px(_t("borderRadius")),
+                font_px=em, font_weight=400)
+    lab = None
+    if label:
+        r = px(_t("borderRadius"))
+        field.radius = (0.0, r, r, 0.0)
+        # `.label:first-child + input` (0,6,1) / `... + input:focus` (0,7,1)
+        # outrank `.ui.input.error > input` (0,3,1): the left side is
+        # transparent, or the focus colour when focused, even in error.
+        left = colour(_t("focusBorderColor")) if state == "focus" else QColor(0, 0, 0, 0)
+        field.side_colors = (border, border, border, left)
+        L = _label.TOKENS
+        lhp = px(L["horizontalPadding"]) * em / px(L["medium"])  # .833em at 1em = 14px
+        lvp = px(_t("verticalPadding"))
+        lab = Box(background=colour(L["backgroundColor"]), color=colour(L["color"]),
+                  padding=(lvp, lhp, lvp, lhp), radius=(r, 0.0, 0.0, r), font_px=em,
+                  font_weight={"bold": 700, "normal": 400}[L["fontWeight"]],
+                  border_color=colour(L["color"]))
+    root = Box(background=QColor(0, 0, 0, 0), color=text, font_px=em, font_weight=400,
+               opacity=float(_t("disabledOpacity")) if state == "disabled" else 1.0)
+    icon_opacity = None
+    if icon:
+        icon_opacity = float(_t("iconFocusOpacity" if state == "focus" else "iconOpacity"))
+    return InputStyle(root, field, line, icon_opacity, lab)
+
+
+def intrinsic_width(font_px: float, size: int = SIZE_ATTRIBUTE) -> float:
+    """Content width Chromium gives `<input size=N>` in Lato Regular.
+
+    LayoutTextControlSingleLine: ceil(N x avgCharWidth) + maxCharWidth -
+    avgCharWidth, where avgCharWidth is the OS/2 xAvgCharWidth and
+    maxCharWidth the head-table bbox width, both rounded to whole pixels.
+    """
+    raw = QRawFont.fromFont(font(font_px, 400))
+    head, os2 = bytes(raw.fontTable("head")), bytes(raw.fontTable("OS/2"))
+    upem = struct.unpack(">H", head[18:20])[0]
+    x_min, _, x_max, _ = struct.unpack(">hhhh", head[36:44])
+    avg = round(struct.unpack(">h", os2[2:4])[0] * font_px / upem)
+    max_w = round((x_max - x_min) * font_px / upem)
+    return float(avg * size + max_w - avg)  # avg is whole, so the ceil is exact
+
+
+class _FocusWatch(QObject):
+    def __init__(self, owner: "Input"):
+        super().__init__(owner)
+        self.owner = owner
+
+    def eventFilter(self, obj, event) -> bool:
+        if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
+            self.owner._restyle()
+        elif event.type() == QEvent.Type.MouseButtonRelease:
+            self.owner.clicked.emit()
+        return False
+
+
+class Input(BoxWidget):
+    """`.ui.input`; ``icon`` (a Fomantic icon name) on the right, ``label``
+    text for a left labeled input."""
+
+    clicked = Signal()  # a pointer click on the text field (DOM `click`)
+
+    def __init__(self, icon: str | None = None, label: str | None = None,
+                 error: bool = False, disabled: bool = False,
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        self.icon, self.label_text, self.error = icon, label, error
+        resolve(icon=icon, label=bool(label))  # validate early
+        self.field = QLineEdit(self)
+        self.field.setFrame(False)
+        self.field.setFont(font(px(_t("emSize")), 400))
+        self.field.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
+        # Tab reaches the wrapper, which forwards focus to the editor (with
+        # NoFocus, Qt's tab chain skipped the proxied editor entirely:
+        # measured). No click focus: a click on the label must not focus.
+        # setFocusPolicy propagates to the focus proxy, so the editor's own
+        # policy is set after it.
+        self.setFocusProxy(self.field)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.field.installEventFilter(_FocusWatch(self))
+        s = self.style_now()
+        self._tracks = [
+            Track(self, t["property"], s.field.border_color if t["property"] == "border-color"
+                  else 0.0, ms(_t(t["duration"])), _t(t["easing"]), self.update)
+            for t in TRANSITIONS]
+        if icon:
+            self._tracks.append(Track(self, "opacity", s.icon_opacity,
+                                      ms(ICON_TRANSITION["duration"]),
+                                      _t(ICON_TRANSITION["easing"]), self.update))
+        if disabled:
+            self.setEnabled(False)
+        self._apply()
+
+    # -- state ------------------------------------------------------------
+    def state(self) -> str:
+        if not self.isEnabled():
+            return "disabled"
+        return "focus" if self.field.hasFocus() else "default"
+
+    def style_now(self) -> InputStyle:
+        return resolve(self.state(), self.error, self.icon, bool(self.label_text))
+
+    def value(self) -> str:
+        return self.field.text()
+
+    def tracks(self) -> list[Track]:
+        return list(self._tracks)
+
+    def _track(self, prop: str) -> Track:
+        return next(t for t in self._tracks if t.prop == prop)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange:
+            self._restyle()
+
+    def mousePressEvent(self, event) -> None:
+        # The editor covers only the text area: a press on the <input>'s
+        # padding or border focuses it too, as in the browser. A press on the
+        # label does not (a `div.ui.label` is not focusable).
+        if self.field_rect().contains(event.position()):
+            self.field.setFocus(Qt.FocusReason.MouseFocusReason)
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+    def _restyle(self) -> None:
+        s = self.style_now()
+        self._track("border-color").retarget(s.field.border_color)
+        if self.icon:
+            self._track("opacity").retarget(s.icon_opacity)
+        self._apply()
+
+    def _apply(self) -> None:
+        s = self.style_now()
+        pal = self.field.palette()
+        for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
+                      QPalette.ColorGroup.Disabled):
+            pal.setColor(group, QPalette.ColorRole.Text, s.field.color)
+            pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
+            pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
+        self.field.setPalette(pal)
+        if s.root.opacity < 1.0:
+            effect = QGraphicsOpacityEffect(self)
+            effect.setOpacity(s.root.opacity)
+            self.setGraphicsEffect(effect)
+        else:
+            self.setGraphicsEffect(None)
+        self._place_field()
+        self.update()
+
+    # -- geometry ---------------------------------------------------------
+    def label_width(self) -> float:
+        s = self.style_now()
+        if s.label is None:
+            return 0.0
+        b = s.label
+        return round(b.padding[3] + text_width(self.label_text, b.font_px, b.font_weight)
+                     + b.padding[1])
+
+    def field_size(self) -> tuple[float, float]:
+        s = self.style_now()
+        f = s.field
+        t, r, b, left = f.padding
+        w = 2 * f.border_width[1] + left + intrinsic_width(f.font_px) + r
+        h = 2 * f.border_width[0] + t + s.line_height + b
+        return w, h
+
+    def field_rect(self) -> QRectF:
+        w, h = self.field_size()
+        return QRectF(self.label_width(), 0.0, round(w), round(h))
+
+    def label_rect(self) -> QRectF | None:
+        if not self.label_text:
+            return None
+        return QRectF(0.0, 0.0, self.label_width(), self.field_rect().height())
+
+    def icon_rect(self) -> QRectF | None:
+        if not self.icon:
+            return None
+        fr, iw = self.field_rect(), px(_t("iconWidth"))
+        return QRectF(fr.right() - iw, fr.top(), iw, fr.height())
+
+    def text_rect(self) -> QRectF:
+        s = self.style_now()
+        f, fr = s.field, self.field_rect()
+        t, r, b, left = f.padding
+        bw = f.border_width
+        return QRectF(fr.left() + bw[3] + left, fr.top() + bw[0] + t,
+                      fr.width() - bw[3] - left - r - bw[1], s.line_height)
+
+    def _place_field(self) -> None:
+        # QLineEdit keeps a 2 px horizontal / 1 px vertical inner margin
+        # (QLineEditPrivate): widen the editor by it so the text starts at
+        # the CSS content edge.
+        tr = self.text_rect()
+        self.field.setGeometry(round(tr.left()) - 2, round(tr.top()) - 1,
+                               round(tr.width()) + 4, round(tr.height()) + 2)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._place_field()
+
+    def sizeHint(self) -> QSize:
+        fr = self.field_rect()
+        return QSize(round(fr.right()), round(fr.height()))
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def box_dict(self) -> dict:
+        return {"x": 0.0, "y": 0.0, "width": float(self.width()),
+                "height": float(self.height())}
+
+    # -- painting ---------------------------------------------------------
+    def paintEvent(self, event) -> None:
+        s = self.style_now()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        lr = self.label_rect()
+        if lr is not None:
+            b = s.label
+            paint_box(p, lr, b)
+            y = baseline(lr.top() + b.padding[0], b.font_px, b.font_px, b.font_weight)
+            # a stretched flex item: the line box sits at the top padding edge
+            p.setFont(font(b.font_px, b.font_weight))
+            p.setPen(b.color)
+            p.drawText(QPointF(lr.left() + b.padding[3], y), self.label_text)
+        paint_box(p, self.field_rect(), s.field, border=self._track("border-color").value)
+        ir = self.icon_rect()
+        if ir is not None:
+            size = round(s.field.font_px)
+            img = _icon.render(self.icon, size, s.root.color)
+            p.setOpacity(self._track("opacity").value)
+            p.drawImage(QPointF(round(ir.center().x() - size / 2),
+                                round(ir.center().y() - size / 2)), img)
+            p.setOpacity(1.0)
+        p.end()
+
+
+def declared_transitions(widget: Input) -> list[dict]:
+    """Timing read back from the live animations of the <input> (tier 3)."""
+    out = []
+    for spec in TRANSITIONS:
+        anim = widget._track(spec["property"]).anim
+        curve = anim.easingCurve()
+        out.append({"part": "field", "property": spec["property"],
+                    "duration_ms": float(anim.duration()),
+                    "delay_ms": spec["delay_ms"], "easing_type": curve.type().name,
+                    "bezier": bezier_of(curve)})
+    return out

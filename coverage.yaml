@@ -43,7 +43,17 @@ components:
   input:
     fomantic: elements/input
     milestone: 1
-    status: pending
+    status: in-progress
+    notes: >-
+      Default, focus, error (also focused), disabled, right icon input
+      (Phosphor magnifying-glass for `search`), left labeled input. The
+      <input> width is Chromium's intrinsic width for size=20, reproduced
+      from Lato's OS/2 and head tables. Pending: :active (down), loading,
+      left icon, right labeled, corner labels, action inputs, transparent,
+      inverted, fluid, sizes, the info/success/warning states and
+      placeholder colours. Platform difference not compared: clicking a
+      non-focusable area blurs the focused input in the browser but not in
+      Qt.
   checkbox:
     fomantic: modules/checkbox
     milestone: 1
@@ -61,16 +71,40 @@ components:
   form-field:
     fomantic: collections/form
     milestone: 1
-    status: pending
-    notes: "`.field` with label, input and the `.error` state; see also `form`."
+    status: in-progress
+    notes: >-
+      `.ui.form .field` with a label and a text input: plain, required (the
+      `*` mark), error (also focused) with its `basic red pointing prompt
+      label`. The form validation behaviour, other input types, textarea,
+      select, inline fields and `.fields` groups belong to the `form` row or
+      are pending.
   label:
     fomantic: elements/label
     milestone: 1
-    status: pending
+    status: in-progress
+    tiers:
+      4: "n/a: a label has no input behaviour; its only interactive styling (link hover) is a CSS :hover state, compared in tiers 2 and 3"
+    notes: >-
+      Default, link (`a.ui.label` hover), basic, 13 colours, basic red, 7
+      sizes, pointing above/below/left/right, basic pointing. Pending: tag,
+      ribbon, corner, image, detail, icon, circular, floating, attached,
+      inverted, groups (`.ui.labels`) and coloured/basic link hover. The
+      0.14285714em horizontal margin between adjacent labels is not modelled
+      (every gallery label is its cell's first and last child).
   segment:
     fomantic: elements/segment
     milestone: 1
-    status: pending
+    status: in-progress
+    tiers:
+      3: "n/a: segment.css declares no transition or animation for the ported variants (only the unported .loading state animates)"
+      4: "n/a: a segment is a static container with no input behaviour"
+    notes: >-
+      Default, basic, raised, stacked, padded, vertical (one line of text).
+      Vertical is the :first-child case in the gallery (no top border); the
+      Qt widget takes first=False for a later sibling. Pending: loading,
+      piled, tall stacked, very padded, compact, circular, attached,
+      inverted, colours, emphasis, fitted, floated, aligned, placeholder and
+      `.ui.segments` groups.
   menu:
     fomantic: collections/menu
     milestone: 1
@@ -88,7 +122,16 @@ components:
   progress:
     fomantic: modules/progress
     milestone: 1
-    status: pending
+    status: in-progress
+    tiers:
+      4: "n/a: the progress module has no pointer or keyboard behaviour; its behaviour is API-driven (set percent, autoSuccess), which tier 4's input steps cannot express. The Qt API is unit-tested (tests/test_progress.py), not compared with Fomantic's JS"
+    notes: >-
+      Bar with percentage text and label: 40 % plain and active (sheen
+      keyframes), success and error at 100 %. The gallery markup carries what
+      the JS module would write (data-percent, the bar's inline width).
+      Pending: indicating, warning, disabled, indeterminate, multiple bars,
+      attached, inverted, colours, sizes, right aligned, and a tier 4 that
+      drives Fomantic's progress JS.
 
   # -- Globals and behaviours ---------------------------------------------
   site:

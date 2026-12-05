@@ -51,18 +51,29 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   reference. Box, declared colour and vertical alignment are compared; glyph shape is reported
   `n/a: different icon set`, and icon areas are masked out of the diff image and SSIM.
 - Parts (`Part(name, selector)`) may be pseudo-elements (`label::before`); their box comes from
-  the computed style and is refused unless absolutely positioned and untransformed. Every
-  declared part style (colour, background colour and image, top border width/colour, top
+  the computed style and is refused unless absolutely positioned and untransformed (a
+  `Part(pseudo="::before"|"::after")` part has no rect, so its size goes through `measured`).
+  Every declared part style (colour, background colour and image, top border width/colour, top
   radii, visible box-shadows, opacity) is compared exactly whenever either side reports it, so
-  the Qt side reports all of them. A part rendered on neither side (`content: none`) agrees.
+  the Qt side reports all of them. A part rendered on neither side (`content: none`, or absent
+  on both) agrees; on one side only it fails.
+- More declared values: `declared_extra` (root properties such as borders and margins) and
+  a part's `declared` (exact) / `measured` (+-1 px) properties.
 - States the root's pseudo-classes cannot reach (`:hover` on a label, a checked input) come
   from `browser_state(state) -> BrowserState(force=((selector, pseudos), ...), enter_js,
-  leave_js)`; the default forces `pseudo_for(state)` on the root.
+  leave_js)`; the default forces `pseudo_for(state)` on the root. `state_selector` forces a
+  state on one descendant (an input wrapper's `<input>`); `capture_outset` widens both images
+  for paint outside the border box (outer shadows, arrows), with the Qt box reported as
+  `qt_measure()["box"]`; `Specimen.attrs` adds root attributes (`data-percent`).
 - Tier 3: declared timing (property set, duration, delay, exact cubic-bezier) for every
-  transition specimen, on the root and each of `timing_parts` (`transition: all 0s` is no
-  transition), plus Tier 2 probes and the declared `frame_values`
-  (`FrameValue(name, part, prop, kind)`) on frames sampled at the reference's absolute times;
-  every animation of a specimen is seeked to the same time.
+  transition specimen, on the root and each of `timing_parts` (names of `Part`s, so a
+  descendant such as an input's `<input>` is one; `transition: all 0s` is no transition; the Qt
+  declaration names its part with a `part` key), plus Tier 2 probes and the declared
+  `frame_values` (`FrameValue(name, part, prop, kind)`) on frames sampled at the reference's
+  absolute times; every animation of a specimen is seeked to the same absolute time (fraction
+  x the longest duration), on both sides. `qt_frame_parts` adds interpolated part values per
+  frame. An infinite animation is held paused at 0 for static captures and sought like any
+  other in tier 3.
 - Tier 4: `scenarios/<component>/*.yaml` run on Playwright and on QTest; every checkpoint must
   be equal on both sides and to its `expect`.
 
@@ -135,7 +146,9 @@ the deviation's `components` / `applies_when` is an error, not a skip.
    extract (`example` or `markup`, and `wanted`; see the markup policy), `specimens()` with
    their states, `probe_points`, `parts`, `token_specs`, `transitions` + `timing_specimen`,
    tier 4 `observables` / `scenario_parts`, the `qt_*` adapter methods, and `mutations` — at
-   least one per tier that is not n/a. `harness/components/button.py` is the worked example.
+   least one per tier that is not n/a. `harness/components/button.py` is the worked example;
+   `label.py` (pseudo part, outset), `input.py` (state selector, icon part, scenarios) and
+   `progress.py` (infinite animation, frame parts) show the other declarations.
 2. Add `scenarios/<name>/*.yaml`.
 3. Set the component's row in `coverage.yaml` to `in-progress` (and any tier n/a reasons).
 

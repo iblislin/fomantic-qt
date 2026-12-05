@@ -103,6 +103,8 @@ def normalise(text: str, kind: str):
         return parse_weight(text)
     if kind == "number":
         return round(float(text), 4)
+    if kind == "shadow":  # a box-shadow list, every shadow in order
+        return tuple(parse_box_shadow(text))
     raise ValueError(f"unknown kind {kind}")
 
 

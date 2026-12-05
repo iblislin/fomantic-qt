@@ -25,11 +25,13 @@ PART_PROPS = ["color", "backgroundColor", "backgroundImage", "borderTopWidth",
               "transitionProperty", "transitionDuration", "transitionTimingFunction",
               "transitionDelay"]
 
-# A part selector may end in ::before / ::after. A pseudo-element has no
-# getBoundingClientRect, so its box is computed from its own computed style,
-# which is only sound when it is absolutely positioned, untransformed and its
-# host is its containing block (positioned); anything else is an error
-# rather than a guessed rectangle.
+# A part is [name, host selector, pseudo-element or null, with rect, extra props]
+# (component.Part.target); "" selects the root itself. A part that has a rect:
+# a pseudo-element has no getBoundingClientRect, so its box is computed from its
+# own computed style, which is only sound when it is absolutely positioned,
+# untransformed and its host is its containing block (positioned); anything else
+# is an error rather than a guessed rectangle. A part without a rect (the
+# ``pseudo=`` spelling) is compared through its measured properties instead.
 _MEASURE_JS = """([id, props, parts, partProps]) => {
   const el = document.getElementById(id);
   const cs = getComputedStyle(el);
@@ -37,47 +39,53 @@ _MEASURE_JS = """([id, props, parts, partProps]) => {
   const style = {};
   for (const p of props) style[p] = cs[p];
   const out = {style, rect: {x: r.x, y: r.y, width: r.width, height: r.height}, parts: {}};
-  for (const [name, sel] of parts) {
-    const m = sel.match(/^(.*?)(::(?:before|after))?$/);
-    const hostSel = m[1].trim(), pseudo = m[2] || null;
+  for (const [name, hostSel, pseudo, withRect, extra] of parts) {
     const pe = hostSel ? el.querySelector(hostSel) : el;
     if (!pe) continue;
     const pcs = getComputedStyle(pe, pseudo);
-    let rect;
+    let rect = null;
     if (pseudo) {
-      if (pcs.content === 'none' || pcs.display === 'none') continue;
-      const hcs = getComputedStyle(pe);
-      if (pcs.position !== 'absolute' || hcs.position === 'static'
-          || pcs.transform !== 'none') {
-        throw new Error(`part ${name} (${sel}): only an absolutely positioned, `
-          + `untransformed pseudo-element of a positioned host can be measured `
-          + `(position=${pcs.position}, host=${hcs.position}, transform=${pcs.transform})`);
+      if (pcs.content === 'none' || pcs.display === 'none') continue;  // not rendered
+      if (withRect) {
+        const hcs = getComputedStyle(pe);
+        if (pcs.position !== 'absolute' || hcs.position === 'static'
+            || pcs.transform !== 'none') {
+          throw new Error(`part ${name} (${hostSel}${pseudo}): only an absolutely positioned, `
+            + `untransformed pseudo-element of a positioned host can be measured `
+            + `(position=${pcs.position}, host=${hcs.position}, transform=${pcs.transform})`);
+        }
+        const hr = pe.getBoundingClientRect();
+        const w = parseFloat(pcs.width), h = parseFloat(pcs.height);
+        const extraW = pcs.boxSizing === 'border-box' ? 0 : parseFloat(pcs.paddingLeft)
+          + parseFloat(pcs.paddingRight) + parseFloat(pcs.borderLeftWidth)
+          + parseFloat(pcs.borderRightWidth);
+        const extraH = pcs.boxSizing === 'border-box' ? 0 : parseFloat(pcs.paddingTop)
+          + parseFloat(pcs.paddingBottom) + parseFloat(pcs.borderTopWidth)
+          + parseFloat(pcs.borderBottomWidth);
+        const x = pcs.left !== 'auto'
+          ? hr.x + pe.clientLeft + parseFloat(pcs.left)
+          : hr.x + pe.clientLeft + pe.clientWidth - parseFloat(pcs.right) - (w + extraW);
+        const y = hr.y + pe.clientTop + parseFloat(pcs.top);
+        rect = {x, y, width: w + extraW, height: h + extraH};
       }
-      const hr = pe.getBoundingClientRect();
-      const w = parseFloat(pcs.width), h = parseFloat(pcs.height);
-      const extraW = pcs.boxSizing === 'border-box' ? 0 : parseFloat(pcs.paddingLeft)
-        + parseFloat(pcs.paddingRight) + parseFloat(pcs.borderLeftWidth)
-        + parseFloat(pcs.borderRightWidth);
-      const extraH = pcs.boxSizing === 'border-box' ? 0 : parseFloat(pcs.paddingTop)
-        + parseFloat(pcs.paddingBottom) + parseFloat(pcs.borderTopWidth)
-        + parseFloat(pcs.borderBottomWidth);
-      const x = pcs.left !== 'auto'
-        ? hr.x + pe.clientLeft + parseFloat(pcs.left)
-        : hr.x + pe.clientLeft + pe.clientWidth - parseFloat(pcs.right) - (w + extraW);
-      const y = hr.y + pe.clientTop + parseFloat(pcs.top);
-      rect = {x, y, width: w + extraW, height: h + extraH};
     } else {
       const pr = pe.getBoundingClientRect();
       rect = {x: pr.x, y: pr.y, width: pr.width, height: pr.height};
     }
     const ps = {};
-    for (const p of partProps) ps[p] = pcs[p];
-    out.parts[name] = {style: ps, rect};
+    for (const p of partProps.concat(extra)) ps[p] = pcs[p];
+    out.parts[name] = rect ? {style: ps, rect} : {style: ps};
   }
   return out;
 }"""
 
-_FINISH_JS = "() => document.getAnimations().forEach(a => a.finish())"
+# An infinite animation cannot be finished: hold it paused at time 0 (the Qt
+# driver does the same), so static captures are deterministic.
+_FINISH_JS = """() => document.getAnimations().forEach(a => {
+  if (a.effect && a.effect.getComputedTiming().endTime === Infinity) {
+    a.pause(); a.currentTime = 0;
+  } else { a.finish(); }
+})"""
 
 # Every animation on the specimen or inside it (descendants and their
 # ::before / ::after, whose effect target is the host element), all seeked to
@@ -97,6 +105,7 @@ _SEEK_JS = """([id, fraction]) => {
     const kf = a.effect.getKeyframes();
     out.push({property: a.transitionProperty || null, duration: t.duration,
               delay: t.delay, easing: t.easing, pseudo: a.effect.pseudoElement || null,
+              time: a.currentTime,
               keyframeEasing: kf.map(k => k.easing)});
   }
   return out;
@@ -162,15 +171,19 @@ class BrowserDriver:
         self.page.evaluate(_FINISH_JS)
 
     def measure(self, element_id: str) -> dict:
-        parts = [[p.name, p.selector] for p in self.component.parts]
-        return self.page.evaluate(_MEASURE_JS, [element_id, STYLE_PROPS, parts, PART_PROPS])
+        parts = [[p.name, *p.target()[:2], p.has_rect, list(p.declared) + list(p.measured)]
+                 for p in self.component.parts]
+        props = STYLE_PROPS + [p for p in self.component.declared_extra if p not in STYLE_PROPS]
+        return self.page.evaluate(_MEASURE_JS, [element_id, props, parts, PART_PROPS])
 
     def screenshot(self) -> Image.Image:
         return Image.open(io.BytesIO(self.page.screenshot(type="png"))).convert("RGB")
 
     def crop(self, img: Image.Image, rect: dict) -> Image.Image:
-        x, y = int(rect["x"]), int(rect["y"])
-        w, h = round(rect["width"]), round(rect["height"])
+        """The root's rect plus the component's capture_outset on every side."""
+        o = self.component.capture_outset
+        x, y = int(rect["x"]) - o, int(rect["y"]) - o
+        w, h = round(rect["width"]) + 2 * o, round(rect["height"]) + 2 * o
         return img.crop((x, y, x + w, y + h))
 
     def capture_state(self, element_id: str, state: str) -> dict:

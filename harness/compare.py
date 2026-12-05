@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 from harness.component import FrameValue, Part  # noqa: F401  (FrameValue re-exported)
-from harness.values import (delta_e2000, parse_box_shadow, parse_colour, parse_easing,
+from harness.values import (delta_e2000, is_colour, parse_box_shadow, parse_colour, parse_easing,
                             parse_ms, parse_px, parse_weight, split_top_level,
                             visible_shadows)
 
@@ -34,6 +34,44 @@ def _colour_equal(a: str, b: str) -> bool:
     return ca == cb
 
 
+def _declared_equal(a: str | None, b: str | None) -> bool:
+    """Exact comparison of a declared value of unknown kind.
+
+    Colours exactly (``_colour_equal``), lengths to 0.001 px, anything else as
+    text. A value missing on either side is never equal.
+    """
+    if a is None or b is None:
+        return False
+    if is_colour(a) and is_colour(b):
+        return _colour_equal(a, b)
+    try:
+        return round(parse_px(a), 3) == round(parse_px(b), 3)
+    except ValueError:
+        pass
+    try:
+        return round(float(a), 4) == round(float(b), 4)
+    except ValueError:
+        return a.strip() == b.strip()
+
+
+def _declared_rows(label: str, bst: dict, qst: dict, props) -> list[dict]:
+    return [_row(f"{label}declared {p}", bst.get(p), qst.get(p),
+                 _declared_equal(bst.get(p), qst.get(p)), "exact") for p in props]
+
+
+def _measured_rows(label: str, bst: dict, qst: dict, props) -> list[dict]:
+    rows = []
+    for p in props:
+        bv, qv = bst.get(p), qst.get(p)
+        try:
+            d = parse_px(qv) - parse_px(bv)
+            rows.append(_row(f"{label}{p}", bv, qv, abs(d) <= PX_TOL,
+                             f"measured, d={d:+.2f}px"))
+        except (TypeError, ValueError, AttributeError):
+            rows.append(_row(f"{label}{p}", bv, qv, False, "missing or not a length"))
+    return rows
+
+
 def _pixel_rows(b_img, q_img, bp, qp) -> list[dict]:
     rows = []
     for name in bp:
@@ -43,10 +81,12 @@ def _pixel_rows(b_img, q_img, bp, qp) -> list[dict]:
     return rows
 
 
-def compare_static(b: dict, q: dict, probe_fn, parts: tuple[Part, ...] = ()) -> list[dict]:
+def compare_static(b: dict, q: dict, probe_fn, parts: tuple[Part, ...] = (),
+                   declared_extra: tuple[str, ...] = ()) -> list[dict]:
     """Tier 2 metrics for one specimen x state.
 
-    ``probe_fn(img, style) -> {name: (x, y)}`` is the component's probe points.
+    ``probe_fn(img, style) -> {name: (x, y)}`` is the component's probe points;
+    ``declared_extra`` names further root properties compared exactly.
     """
     bs, qs = b["style"], q["style"]
     rows = _pixel_rows(b["image"], q["image"], probe_fn(b["image"], bs),
@@ -69,6 +109,7 @@ def compare_static(b: dict, q: dict, probe_fn, parts: tuple[Part, ...] = ()) -> 
                      parse_weight(bs["fontWeight"]) == parse_weight(qs["fontWeight"]), "exact"))
     rows.append(_row("opacity", bs["opacity"], qs["opacity"],
                      round(float(bs["opacity"]), 4) == round(float(qs["opacity"]), 4), "exact"))
+    rows += _declared_rows("", bs, qs, declared_extra)
     rows += compare_parts(b, q, parts)
     return rows
 
@@ -118,9 +159,20 @@ def compare_parts(b: dict, q: dict, parts: tuple[Part, ...]) -> list[dict]:
         n = part.name
         have_b, have_q = n in b.get("parts", {}), n in q.get("parts", {})
         if not (have_b and have_q):
-            # Not rendered on either side (a ::after with content: none) is
-            # agreement; rendered on one side only is a failure.
-            rows.append(_row(f"{n} present", have_b, have_q, have_b == have_q))
+            # Not rendered on either side (a ::after with content: none, a label
+            # without `pointing`) is agreement; rendered on one side only fails.
+            rows.append(_row(f"{n} present", have_b, have_q, have_b == have_q,
+                             "absent on both sides" if have_b == have_q else ""))
+            continue
+        bst, qst = b["parts"][n].get("style", {}), q["parts"][n].get("style", {})
+        if not part.has_rect:
+            rows.append(_row(f"{n} rect", "-", "-", True,
+                             "n/a: a pseudo-element has no DOM rect; its size is compared "
+                             "through the part's measured properties", na=True))
+            rows += _part_declared_rows(n, bst, qst)
+            rows += _declared_rows(f"{n} ", bst, qst,
+                                   [p for p in part.declared if p not in PART_DECLARED])
+            rows += _measured_rows(f"{n} ", bst, qst, part.measured)
             continue
         rb, rq = _rel(b, n), _rel(q, n)
         for key, label in (("x", "x"), ("y", "y"), ("width", "width"), ("height", "height")):
@@ -131,22 +183,38 @@ def compare_parts(b: dict, q: dict, parts: tuple[Part, ...]) -> list[dict]:
             qc = rq["y"] + rq["height"] / 2 - q["rect"]["height"] / 2
             rows.append(_row(f"{n} vertical centre", round(bc, 2), round(qc, 2),
                              abs(bc - qc) <= PX_TOL, "offset from root centre, measured"))
-        bst, qst = b["parts"][n].get("style", {}), q["parts"][n].get("style", {})
-        for prop in PART_DECLARED:
-            if prop in bst or prop in qst:
-                both = prop in bst and prop in qst
-                rows.append(_row(f"{n} declared {prop}", bst.get(prop), qst.get(prop),
-                                 both and _part_prop_equal(prop, bst, qst), "exact"))
+        rows += _part_declared_rows(n, bst, qst)
+        rows += _declared_rows(f"{n} ", bst, qst,
+                               [p for p in part.declared if p not in PART_DECLARED])
+        rows += _measured_rows(f"{n} ", bst, qst, part.measured)
         if part.kind == "icon":
             rows.append(_row(f"{n} glyph shape", "Font Awesome", "Phosphor", True,
                              "n/a: different icon set", na=True))
     return rows
 
 
-def icon_rects(side: dict, parts: tuple[Part, ...]) -> list[dict]:
-    """Icon part rects in the side's image coordinates (for masking)."""
-    return [_rel(side, p.name) for p in parts
-            if p.kind == "icon" and p.name in side.get("parts", {})]
+def _part_declared_rows(n: str, bst: dict, qst: dict) -> list[dict]:
+    """PART_DECLARED, exact, whenever either side reports the property."""
+    rows = []
+    for prop in PART_DECLARED:
+        if prop in bst or prop in qst:
+            both = prop in bst and prop in qst
+            rows.append(_row(f"{n} declared {prop}", bst.get(prop), qst.get(prop),
+                             both and _part_prop_equal(prop, bst, qst), "exact"))
+    return rows
+
+
+def icon_rects(side: dict, parts: tuple[Part, ...], outset: int = 0) -> list[dict]:
+    """Icon part rects in the side's image coordinates (for masking).
+
+    ``outset``: the image extends that many px beyond the root on each side.
+    """
+    out = []
+    for p in parts:
+        if p.kind == "icon" and p.name in side.get("parts", {}):
+            r = _rel(side, p.name)
+            out.append({**r, "x": r["x"] + outset, "y": r["y"] + outset})
+    return out
 
 
 def mask_rects(img: Image.Image, rects: list[dict], fill=(128, 128, 128)) -> Image.Image:
@@ -267,14 +335,55 @@ def _frame_value_row(fv: FrameValue, b: dict, q: dict) -> dict:
     return _row(label, bv, qv, ok, f"dE2000={de:.2f}, d alpha={qc[3] - bc[3]:+.3f}")
 
 
+FRAME_CHANNEL_TOL = 1    # interpolated part colour channel, 0-255
+# Interpolated part lengths: measured geometry, PX_TOL.
+
+
+def _matrix(text: str) -> list[float] | None:
+    m = re.fullmatch(r"\s*matrix\(([^)]*)\)\s*", text)
+    return [float(v) for v in m.group(1).split(",")] if m else None
+
+
+def _interpolated_equal(bv: str, qv: str) -> tuple[bool, str]:
+    mb, mq = _matrix(bv), _matrix(qv)
+    if mb is not None and mq is not None:  # a 2D transform: every coefficient
+        d = max(abs(x - y) for x, y in zip(mb, mq, strict=True))
+        return d <= FRAME_ALPHA_TOL, f"max coefficient d={d:.3f}"
+    if is_colour(bv) and is_colour(qv):
+        cb, cq = parse_colour(bv), parse_colour(qv)
+        ok = (all(abs(x - y) <= FRAME_CHANNEL_TOL for x, y in zip(cb[:3], cq[:3]))
+              and abs(cb[3] - cq[3]) <= FRAME_ALPHA_TOL) or (cb[3] == 0 and cq[3] == 0)
+        return ok, "channels +-1, alpha +-0.01"
+    try:
+        d = parse_px(qv) - parse_px(bv)
+        return abs(d) <= PX_TOL, f"d={d:+.2f}px"
+    except ValueError:
+        d = float(qv) - float(bv)
+        return abs(d) <= FRAME_ALPHA_TOL, f"d={d:+.3f}"
+
+
 def compare_frame(b: dict, q: dict, probe_fn,
-                  frame_values: tuple[FrameValue, ...] = ()) -> list[dict]:
+                  frame_values: tuple[FrameValue, ...] = (),
+                  parts: tuple[Part, ...] = ()) -> list[dict]:
     """Tier 2 pixel probes on one animation frame, plus interpolated values.
 
     Both sides are probed at the reference's probe points; each declared
     ``FrameValue`` compares the browser's computed value with Qt's.
+    ``q['frame_parts']`` (``qt_frame_parts``) is compared with the browser's
+    computed values of the same parts; a part or property the component does
+    not declare is an error (KeyError), never a silent skip.
     """
     bp = probe_fn(b["image"], b["style"])
     rows = _pixel_rows(b["image"], q["image"], bp, bp)
     rows += [_frame_value_row(fv, b, q) for fv in frame_values]
+    by_name = {p.name: p for p in parts}
+    for name, props in sorted(q.get("frame_parts", {}).items()):
+        part = by_name[name]
+        for prop, value in sorted(props.items()):
+            if prop not in part.declared and prop not in part.measured:
+                raise KeyError(f"part {name!r} does not declare {prop!r}")
+            bv = b["parts"][name]["style"][prop]
+            ok, detail = _interpolated_equal(bv, value)
+            rows.append(_row(f"{name} interpolated {prop}", bv, value, ok, detail))
+    return rows
     return rows

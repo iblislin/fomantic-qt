@@ -19,7 +19,8 @@ os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "0")
 
 from PIL import Image  # noqa: E402
 from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, QRect, Qt  # noqa: E402
-from PySide6.QtGui import QColor, QEnterEvent, QImage, QPalette  # noqa: E402
+from PySide6.QtGui import (QColor, QCursor, QEnterEvent, QGuiApplication, QImage,  # noqa: E402
+                           QPalette)
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
@@ -257,6 +258,13 @@ class ScenarioPage:
         specs = {s.id: s for s in component.specimens()}
         chosen = [specs[v["specimen"]] for v in fixture.values()]
         self.component = component
+        # The previous page left the pointer where its last step put it; a page
+        # large enough to cover that spot (a 900 px scene) would be shown under it
+        # and take an Enter that no later move undoes (measured: "start hovered"
+        # on the third component of a run). Park the pointer first, at the screen's
+        # far corner, which a page placed at the screen's origin rarely covers.
+        screen = QGuiApplication.primaryScreen().geometry()
+        QCursor.setPos(screen.right(), screen.bottom())
         self.page = Page(component, chosen)
         self.ids = {k: v["specimen"] for k, v in fixture.items()}
         self.names = {v: k for k, v in self.ids.items()}
@@ -271,10 +279,17 @@ class ScenarioPage:
         # outlives a page, and a page opened under it gets an Enter that a
         # later move never undoes (measured), so close() parks the pointer in
         # an empty corner and this checks the new page starts un-hovered.
-        self._corner = QPoint(self.page.width() - 1, self.page.height() - 1)
+        # A page taller or wider than the (800 x 600) offscreen screen has a corner
+        # no pointer can reach: a move there is ignored and the pointer stays over
+        # the previous page's last target. So the corner is the page's, clamped
+        # to the screen.
+        screen, origin = self.page.screen().geometry(), self.page.mapToGlobal(QPoint(0, 0))
+        self._corner = QPoint(min(self.page.width(), screen.right() - origin.x() + 1) - 1,
+                              min(self.page.height(), screen.bottom() - origin.y() + 1) - 1)
         if self.page.childAt(self._corner) is not None:
-            raise RuntimeError("the page's bottom-right corner is covered by a widget; "
-                               "enlarge the component's viewport")
+            raise RuntimeError("the page's bottom-right corner (or the screen's, for a page "
+                               "larger than the screen) is covered by a widget; enlarge the "
+                               "component's viewport or move the fixture's widgets")
         QTest.mouseMove(self.page, self._corner)
         app().processEvents()
         stale = [n for n, i in self.ids.items() if self.page.widgets[i].underMouse()]
@@ -330,6 +345,11 @@ class ScenarioPage:
             app().processEvents()
         raise RuntimeError("Qt animations still running after settling "
                            "(an infinite animation cannot be waited for)")
+
+    def wait(self, ms: float) -> None:
+        """Let ``ms`` of real time pass with the event loop running (QTimer delays,
+        running animations), as the browser driver does."""
+        QTest.qWait(round(ms))
 
     def _member_of(self, w) -> str | None:
         """The fixture member that is ``w`` or contains it."""

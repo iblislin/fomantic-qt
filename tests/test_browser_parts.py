@@ -71,5 +71,74 @@ class PseudoPartTest(unittest.TestCase):
         self.assertIn("untransformed", str(cm.exception))
 
 
+class CaptureTransitionOrderTest(unittest.TestCase):
+    """The animation is started, rendered, sought, rendered again (see capture_transition)."""
+
+    def test_frames_render_before_and_after_seeking(self):
+        from harness import browser_driver
+        calls = []
+
+        class Page:
+            def evaluate(self, js, *args):
+                calls.append("seek" if js is browser_driver._SEEK_JS else
+                             "frames" if js is browser_driver._FRAMES_JS else "other")
+                return []
+
+        drv = object.__new__(browser_driver.BrowserDriver)
+        drv.page = Page()
+        drv.leave = lambda *a: calls.append("leave")
+        drv.enter = lambda *a: calls.append("enter")
+        drv.finish_animations = lambda: calls.append("finish")
+        drv.measure = lambda *a: {"rect": {"x": 0, "y": 0, "width": 1, "height": 1}}
+        drv.screenshot = lambda: None
+        drv.crop = lambda *a: None
+        drv.capture_transition("x", "hover", [0.0])
+        self.assertEqual(calls[:7], ["leave", "finish", "enter", "frames", "seek", "frames",
+                                     "leave"])
+
+
+class CaptureStateOrderTest(unittest.TestCase):
+    """A static state is entered, finished, given frames for the module's end
+    events, finished again (what those events started), measured, then captured."""
+
+    def test_order(self):
+        from harness import browser_driver
+        calls = []
+        drv = object.__new__(browser_driver.BrowserDriver)
+        drv.enter = lambda *a: calls.append("enter")
+        drv.leave = lambda *a: calls.append("leave")
+        drv.finish_animations = lambda: calls.append("finish")
+        drv.settle_frames = lambda: calls.append("frames")
+        drv.measure = lambda *a: calls.append("measure") or {"rect": {}}
+        drv.stable_screenshot = lambda: calls.append("shot")
+        drv.crop = lambda *a: None
+        drv.capture_state("x", "open")
+        self.assertEqual(calls, ["enter", "finish", "frames", "finish", "measure", "shot",
+                                 "leave", "finish"])
+
+
+class StableScreenshotTest(unittest.TestCase):
+    def _driver(self, shots):
+        from PIL import Image
+
+        from harness import browser_driver
+        drv = object.__new__(browser_driver.BrowserDriver)
+        frames = []
+        images = iter(Image.new("RGB", (2, 1), c) for c in shots)
+        drv.screenshot = lambda: next(images)
+        drv.settle_frames = lambda: frames.append(1)
+        return drv, frames
+
+    def test_returns_the_first_image_that_repeats(self):
+        drv, frames = self._driver([(0, 0, 0), (9, 9, 9), (9, 9, 9), (1, 1, 1)])
+        self.assertEqual(drv.stable_screenshot().getpixel((0, 0)), (9, 9, 9))
+        self.assertEqual(len(frames), 2)  # one frame per comparison
+
+    def test_an_image_that_never_settles_is_an_error(self):
+        drv, _ = self._driver([(i, i, i) for i in range(30)])
+        with self.assertRaises(RuntimeError):
+            drv.stable_screenshot(max_tries=5)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -340,7 +340,10 @@ FRAME_CHANNEL_TOL = 1    # interpolated part colour channel, 0-255
 
 
 def _matrix(text: str) -> list[float] | None:
-    if text.strip() == "none":  # `transform: none` is the identity transform
+    # `transform: none` is the identity: a browser reports it once an animation is gone
+    # and the matrix while one is held at its end, and a frame sought to 100 % (or a
+    # finished animation) can be either.
+    if text.strip() == "none":
         return [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
     m = re.fullmatch(r"\s*matrix\(([^)]*)\)\s*", text)
     return [float(v) for v in m.group(1).split(",")] if m else None

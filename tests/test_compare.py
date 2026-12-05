@@ -323,6 +323,18 @@ class FramePartsTest(unittest.TestCase):
         rows = compare.compare_frame(b, q, _probes, parts=self.parts)
         self.assertEqual(_failed(rows), ["sheen present in frame"])
 
+    def test_none_is_the_identity_transform(self):
+        parts = (compare.Part("sheen", ".bar", pseudo="::after", declared=("transform",)),)
+        for browser, qt, ok in (("none", "matrix(1, 0, 0, 1, 0, 0)", True),
+                                ("matrix(1, 0, 0, 1, 0, 0)", "none", True),
+                                ("none", "none", True),
+                                ("none", "matrix(0.9, 0, 0, 0.9, 0, 0)", False)):
+            with self.subTest(browser=browser, qt=qt):
+                b, q = self.sides({"transform": qt})
+                b["parts"]["sheen"]["style"]["transform"] = browser
+                failed = _failed(compare.compare_frame(b, q, _probes, parts=parts))
+                self.assertEqual(failed, [] if ok else ["sheen interpolated transform"])
+
     def test_unknown_part_or_prop_is_an_error(self):
         b, q = self.sides({"height": "1px"})
         with self.assertRaises(KeyError):

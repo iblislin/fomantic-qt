@@ -38,6 +38,9 @@ class FakeDriver:
     def wait_animation(self):
         self.calls.append(("wait_animation",))
 
+    def wait(self, ms):
+        self.calls.append(("wait", ms))
+
     def observe(self, wants):
         self.calls.append(("observe", dict(wants)))
         return {k: v for k, v in self.state.items() if k in wants}
@@ -77,6 +80,14 @@ class InputStepTest(unittest.TestCase):
         for raw in ("wait_animation", {"wait_animation": None}, {"wait_animation": True}):
             with self.subTest(raw=raw):
                 self.assertEqual(_prep([raw])[0].op, "wait_animation")
+
+    def test_wait_takes_milliseconds(self):
+        step, = _prep([{"wait": 80}])
+        self.assertEqual((step.op, step.arg), ("wait", 80))
+        self.assertEqual(_prep([{"wait": 12.5}])[0].arg, 12.5)
+        for bad in (0, -5, 6000, "80", None, True):
+            with self.subTest(bad=bad), self.assertRaises(t4.ScenarioError):
+                _prep([{"wait": bad}])
 
     def test_click_and_hover_on_member_or_named_part(self):
         for op in ("click", "hover"):
@@ -147,13 +158,13 @@ class RunStepsTest(unittest.TestCase):
     def test_driver_receives_each_step_in_order(self):
         steps = _prep([{"hover": "c"}, {"click": {"target": "c", "part": "box"}},
                        {"press": "ArrowDown"}, {"type": "ab"}, "wait_animation",
-                       {"expect": {"checked": {"c": True}}}])
+                       {"wait": 30}, {"expect": {"checked": {"c": True}}}])
         drv = FakeDriver({"checked": {"c": True}})
         obs = t4.run_steps(drv, steps)
         self.assertEqual(drv.calls, [("hover", "c", None), ("click", "c", "box"),
                                      ("press", "Down"), ("type", "ab"), ("wait_animation",),
-                                     ("observe", {"checked": ("c",)})])
-        self.assertEqual(obs, [{"step": 5, "state": {"checked": {"c": True}}}])
+                                     ("wait", 30), ("observe", {"checked": ("c",)})])
+        self.assertEqual(obs, [{"step": 6, "state": {"checked": {"c": True}}}])
 
 
 class EvaluateTest(unittest.TestCase):

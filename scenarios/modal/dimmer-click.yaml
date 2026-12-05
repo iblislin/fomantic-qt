@@ -1,0 +1,25 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# With the default `closable: true`, a click on the dimmer closes the modal; a
+# click inside the modal (its header here) does not, and neither does a click
+# while it is still animating in (the dimmer's handler checks `is.active`).
+# A press on the dimmer or the header is a press on something unfocusable, so
+# focus leaves the Open button (a browser blurs it); the modal then saves "no
+# focus" and restores it, which is why nothing has focus once it is closed.
+component: modal
+fixture:
+  m: {specimen: modal-mini}
+steps:
+  - click: {target: m, part: open}
+  - wait: 100
+  - click: {target: m, part: backdrop}
+  - expect: {phase: in}
+  - wait_animation
+  - expect: {phase: shown}
+  - click: {target: m, part: header}
+  - expect: {phase: shown}
+  - click: {target: m, part: backdrop}
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden, focus: null}

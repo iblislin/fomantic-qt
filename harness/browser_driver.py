@@ -58,14 +58,17 @@ _SEEK_JS = """([id, fraction]) => {
   const el = document.getElementById(id);
   const anims = document.getAnimations().filter(a => a.effect && a.effect.target
                                                      && el.contains(a.effect.target));
+  // One absolute time for every animation: fraction x the longest duration
+  // (the Qt driver seeks to the same absolute times).
+  const span = Math.max(0, ...anims.map(a => a.effect.getTiming().duration));
   const out = [];
   for (const a of anims) {
     a.pause();
     const t = a.effect.getTiming();
-    a.currentTime = fraction * t.duration + (t.delay || 0);
+    a.currentTime = fraction * span + (t.delay || 0);
     const kf = a.effect.getKeyframes();
     out.push({property: a.transitionProperty || null, duration: t.duration,
-              delay: t.delay, easing: t.easing,
+              delay: t.delay, easing: t.easing, time: a.currentTime,
               keyframeEasing: kf.map(k => k.easing)});
   }
   return out;

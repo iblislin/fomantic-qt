@@ -1,0 +1,28 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Keyboard and pointer behaviour of `.ui.input` (no JS module: the reference
+# is the browser's own <input> under Fomantic's CSS). Tab and Shift+Tab move
+# focus between inputs, typing and Backspace edit the focused one, and a
+# click on an input focuses it and counts one activation (a DOM `click`).
+# The two members are adjacent in the gallery, so the browser's Tab order
+# (every gallery input) and the Qt page's (the fixture only) agree.
+component: input
+fixture:
+  a: {specimen: input-default}
+  b: {specimen: input-error}
+steps:
+  - expect: {focused: null, value: {a: "", b: ""}}
+  - press: Tab
+  - expect: {focused: a}
+  - type: "abc"
+  - expect: {value: {a: "abc", b: ""}}
+  - press: Tab
+  - expect: {focused: b}
+  - type: "xy"
+  - press: Backspace
+  - expect: {focused: b, value: {a: "abc", b: "x"}}
+  - press: Shift+Tab
+  - expect: {focused: a}
+  - click: b
+  - expect: {focused: b, clicks: {a: 0, b: 1}}

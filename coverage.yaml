@@ -38,7 +38,17 @@ components:
   input:
     fomantic: elements/input
     milestone: 1
-    status: pending
+    status: in-progress
+    notes: >-
+      Default, focus, error (also focused), disabled, right icon input
+      (Phosphor magnifying-glass for `search`), left labeled input. The
+      <input> width is Chromium's intrinsic width for size=20, reproduced
+      from Lato's OS/2 and head tables. Pending: :active (down), loading,
+      left icon, right labeled, corner labels, action inputs, transparent,
+      inverted, fluid, sizes, the info/success/warning states and
+      placeholder colours. Platform difference not compared: clicking a
+      non-focusable area blurs the focused input in the browser but not in
+      Qt.
   checkbox:
     fomantic: modules/checkbox
     milestone: 1

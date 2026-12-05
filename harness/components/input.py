@@ -1,0 +1,239 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+"""Harness plug-in for `.ui.input`: default, error, disabled, icon input
+(Phosphor `search` glyph) and labeled input.
+
+Own markup (harness.component's markup policy) from input.css / label.css /
+icon.css class names. The specimen root is the `.ui.input` wrapper; the
+`<input>` is the part ``field``, and focus is forced on it
+(``state_selector``), as are its transitions read (``timing_part``).
+"""
+
+from __future__ import annotations
+
+from harness.component import (Component, Mutation, Observable, Part, Specimen, TokenSpec,
+                               TransitionSample)
+
+VARIANTS = {
+    "default": ("ui input", '<input type="text">'),
+    "error": ("ui error input", '<input type="text">'),
+    "disabled": ("ui disabled input", '<input type="text">'),
+    "icon": ("ui icon input", '<input type="text"><i class="search icon"></i>'),
+    "labeled": ("ui labeled input", '<div class="ui label">http://</div><input type="text">'),
+}
+MARKUP = "\n".join(f'<div class="{cls}">{inner}</div>' for cls, inner in VARIANTS.values())
+STATES = {"default": ("default", "focus"), "error": ("default", "focus"),
+          "disabled": ("disabled",), "icon": ("default", "focus"),
+          "labeled": ("default", "focus")}
+QT_KWARGS = {"default": {}, "error": {"error": True}, "disabled": {"disabled": True},
+             "icon": {"icon": "search"}, "labeled": {"label": "http://"}}
+
+SIDES = ("Top", "Right", "Bottom", "Left")
+CORNERS = ("TopLeft", "TopRight", "BottomRight", "BottomLeft")
+PADDING = tuple(f"padding{s}" for s in SIDES)
+RADII = tuple(f"border{c}Radius" for c in CORNERS)
+FIELD_PROPS = (PADDING + tuple(f"border{s}Width" for s in SIDES)
+               + tuple(f"border{s}Color" for s in SIDES) + RADII
+               + ("lineHeight", "fontSize", "fontWeight", "boxShadow"))
+LABEL_PROPS = PADDING + RADII + ("fontSize", "fontWeight")
+
+TOKEN_SPECS: tuple[TokenSpec, ...] = (
+    TokenSpec("emSize", "length"),
+    TokenSpec("defaultDuration", "duration"),
+    TokenSpec("defaultEasing", "easing"),
+    TokenSpec("verticalPadding", "length"),
+    TokenSpec("horizontalPadding", "length"),
+    TokenSpec("lineHeight", "length"),
+    TokenSpec("background", "colour"),
+    TokenSpec("borderWidth", "length"),
+    TokenSpec("borderColor", "colour"),
+    TokenSpec("borderRadius", "length"),
+    TokenSpec("textColor", "colour"),
+    TokenSpec("iconWidth", "length"),
+    TokenSpec("iconOpacity", "number"),
+    TokenSpec("iconFocusOpacity", "number"),
+    TokenSpec("focusBorderColor", "colour"),
+    TokenSpec("focusBackground", "colour"),
+    TokenSpec("focusColor", "colour"),
+    TokenSpec("disabledOpacity", "number"),
+    TokenSpec("negativeBackgroundColor", "colour"),
+    TokenSpec("negativeBorderColor", "colour"),
+    TokenSpec("negativeTextColor", "colour"),
+)
+
+
+# -- mutations ---------------------------------------------------------------
+
+def _token(name: str, value: str):
+    def apply() -> str:
+        from fomantic_qt import input as fin
+        old = fin.TOKENS[name]
+        fin.TOKENS[name] = value
+        return f"input.TOKENS[{name!r}]: {old} -> {value}"
+    return apply
+
+
+def _focus_beats_error() -> str:
+    """The cascade inverted: focus overrides the error look."""
+    from fomantic_qt import input as fin
+    original = fin.resolve
+
+    def resolve(state="default", error=False, icon=None, label=False):
+        return original(state, error and state != "focus", icon, label)
+    fin.resolve = resolve
+    return "resolve: a focused error input loses its error colours"
+
+
+def _labeled_left_border_kept() -> str:
+    from fomantic_qt import input as fin
+    original = fin.resolve
+
+    def resolve(state="default", error=False, icon=None, label=False):
+        s = original(state, error, icon, label)
+        s.field.side_colors = None
+        return s
+    fin.resolve = resolve
+    return "resolve: the labeled input keeps its left border colour"
+
+
+def _icon_duration() -> str:
+    from fomantic_qt import input as fin
+    fin.ICON_TRANSITION["duration"] = "200ms"
+    return "ICON_TRANSITION['duration']: 300ms -> 200ms (only the frames can see it)"
+
+
+def _no_click_focus() -> str:
+    from PySide6.QtWidgets import QWidget
+
+    from fomantic_qt import input as fin
+    fin.Input.mousePressEvent = QWidget.mousePressEvent
+    return "Input.mousePressEvent: a click on the field's padding no longer focuses it"
+
+
+MUTATIONS = (
+    Mutation("token-colour", 1, _token("focusBorderColor", "#85b7da")),
+    Mutation("padding", 2, _token("horizontalPadding", "15px")),
+    Mutation("cascade", 2, _focus_beats_error, "error x focus specificity"),
+    Mutation("labeled-border", 2, _labeled_left_border_kept),
+    Mutation("duration", 3, _token("defaultDuration", "150ms")),
+    Mutation("icon-duration", 3, _icon_duration,
+             "the icon fade's duration is in no declared-timing row"),
+    Mutation("behaviour", 4, _no_click_focus),
+)
+
+
+class InputComponent(Component):
+    def specimens(self) -> list[Specimen]:
+        found = self.extract()
+        return [Specimen(id=f"input-{v}", variant=v, tag=el.tag, classes=self.wanted[v],
+                         inner_html=el.inner_html, text=el.text, states=STATES[v],
+                         disabled=v == "disabled")
+                for v, el in found.items()]
+
+    def probe_points(self, img, style):
+        """Field background (top-right padding), right and top border edges,
+        and a top-left point (the label of a labeled input, else the field's
+        padding)."""
+        w, h = img.size
+        return {"background": (w - 8, 4), "edge-right": (w - 1, h // 2),
+                "edge-top": (w - 30, 0), "left": (4, 4)}
+
+    def qt_tokens(self):
+        from fomantic_qt.input import TOKENS
+        return TOKENS
+
+    # -- Qt adapter -------------------------------------------------------
+    def qt_build(self, specimen, parent):
+        from fomantic_qt.input import Input
+        w = Input(parent=parent, **QT_KWARGS[specimen.variant])
+        w.resize(w.sizeHint())
+        return w
+
+    def qt_set_state(self, widget, state):
+        from harness import qt_driver
+        if state == "focus":
+            qt_driver.focus(widget)
+
+    def qt_state(self, widget):
+        return widget.state()
+
+    def qt_measure(self, widget):
+        from fomantic_qt._box import radii
+        from fomantic_qt._css import css_colour, fmt_px
+
+        def rect(r):
+            return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}
+
+        def corners(box):
+            return {k: fmt_px(v) for k, v in zip(RADII, radii(box.radius))}
+
+        s = widget.style_now()
+        f = s.field
+        field_style = {**f.css(), **f.border_css(), **corners(f),
+                       "lineHeight": fmt_px(s.line_height), "boxShadow": "none"}
+        parts = {"field": {"rect": rect(widget.field_rect()), "style": field_style}}
+        if s.icon_opacity is not None:
+            parts["icon"] = {"rect": rect(widget.icon_rect()),
+                             "style": {"color": css_colour(s.root.color),
+                                       "backgroundColor": "rgba(0, 0, 0, 0)",
+                                       "opacity": f"{s.icon_opacity:g}"}}
+        if s.label is not None:
+            parts["label"] = {"rect": rect(widget.label_rect()),
+                              "style": {**s.label.css(), **corners(s.label)}}
+        return {"style": s.root.css(), "parts": parts, "box": widget.box_dict()}
+
+    def qt_animations(self, widget):
+        return [t.anim for t in widget.tracks()]
+
+    def qt_declared_transitions(self, widget):
+        from fomantic_qt.input import declared_transitions
+        return declared_transitions(widget)
+
+    def qt_frame_values(self, widget):
+        from PySide6.QtGui import QColor
+        return {"color": widget.style_now().root.color.name(QColor.NameFormat.HexArgb)}
+
+    def qt_frame_parts(self, widget):
+        from fomantic_qt._css import css_colour
+        out = {"field": {"borderTopColor": css_colour(widget._track("border-color").value)}}
+        if widget.icon:
+            out["icon"] = {"opacity": f"{widget._track('opacity').value:.4f}"}
+        return out
+
+    def qt_activated(self, widget):
+        return widget.clicked
+
+    def qt_part_at(self, widget, part):
+        from PySide6.QtCore import QPoint
+        if part == "field":
+            return widget.field, QPoint(widget.field.width() // 2, widget.field.height() // 2)
+        if part == "label" and widget.label_rect() is not None:
+            c = widget.label_rect().center()
+            return widget, QPoint(round(c.x()), round(c.y()))
+        return super().qt_part_at(widget, part)
+
+    def qt_value(self, widget):
+        return widget.value()
+
+
+COMPONENT = InputComponent(
+    name="input",
+    fomantic_type="element",
+    fomantic_name="input",
+    markup=MARKUP,
+    wanted={v: cls for v, (cls, _) in VARIANTS.items()},
+    css=("reset", "site", "input", "icon", "label"),
+    viewport=(400, 32 + 60 * len(VARIANTS)),
+    token_specs=TOKEN_SPECS,
+    parts=(Part("field", "input", declared=FIELD_PROPS),
+           Part("icon", "i.icon", kind="icon", declared=("opacity",)),
+           Part("label", ".label", declared=LABEL_PROPS)),
+    state_selector={"focus": "input"},
+    timing_part="input",
+    transitions=(TransitionSample("input-default", "focus"),
+                 TransitionSample("input-icon", "focus")),
+    timing_specimen="input-default",
+    observables=(Observable("value", js="el.querySelector('input').value", qt="qt_value"),),
+    scenario_parts={"field": "input", "label": ".label"},
+    mutations=MUTATIONS,
+)

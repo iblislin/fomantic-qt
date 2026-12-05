@@ -13,8 +13,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QRectF
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath
+from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath,
+                           QPolygonF)
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._css import css_colour, fmt_px
@@ -44,7 +45,7 @@ class Box:
     padding: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # t r b l
     border_width: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
     border_color: QColor = field(default_factory=lambda: QColor(0, 0, 0, 0))
-    radius: float = 0.0
+    radius: float | tuple[float, float, float, float] = 0.0  # all, or tl tr br bl
     shadows: list[Shadow] = field(default_factory=list)
     opacity: float = 1.0
     font_px: float = 14.0
@@ -62,7 +63,7 @@ class Box:
         return {
             "backgroundColor": css_colour(self.background), "color": css_colour(self.color),
             "boxShadow": ", ".join(s.css() for s in self.shadows) or "none",
-            "borderTopLeftRadius": fmt_px(self.radius),
+            "borderTopLeftRadius": fmt_px(radii(self.radius)[0]),
             "paddingTop": fmt_px(t), "paddingRight": fmt_px(r),
             "paddingBottom": fmt_px(b), "paddingLeft": fmt_px(left),
             "fontSize": fmt_px(self.font_px), "fontWeight": str(self.font_weight),
@@ -113,12 +114,54 @@ def baseline(top: float, line_height: float, px_size: float, weight: int) -> flo
     return top + math.floor((line_height - (a + d)) / 2) + a
 
 
-def rounded(rect: QRectF, radius: float) -> QPainterPath:
+Radius = float | tuple[float, float, float, float]  # all, or tl tr br bl
+
+
+def radii(radius: Radius) -> tuple[float, float, float, float]:
+    return tuple(radius) if isinstance(radius, tuple) else (radius,) * 4
+
+
+def rounded(rect: QRectF, radius: Radius) -> QPainterPath:
+    """A rect with CSS border radii (one value, or top-left, top-right,
+    bottom-right, bottom-left)."""
+    tl, tr, br, bl = radii(radius)
     path = QPainterPath()
-    if radius > 0:
-        path.addRoundedRect(rect, radius, radius)
-    else:
-        path.addRect(rect)
+    if tl == tr == br == bl:
+        if tl > 0:
+            path.addRoundedRect(rect, tl, tl)
+        else:
+            path.addRect(rect)
+        return path
+    x0, y0, x1, y1 = rect.left(), rect.top(), rect.right(), rect.bottom()
+    path.moveTo(x0 + tl, y0)
+    path.lineTo(x1 - tr, y0)
+    if tr:
+        path.arcTo(QRectF(x1 - 2 * tr, y0, 2 * tr, 2 * tr), 90, -90)
+    path.lineTo(x1, y1 - br)
+    if br:
+        path.arcTo(QRectF(x1 - 2 * br, y1 - 2 * br, 2 * br, 2 * br), 0, -90)
+    path.lineTo(x0 + bl, y1)
+    if bl:
+        path.arcTo(QRectF(x0, y1 - 2 * bl, 2 * bl, 2 * bl), 270, -90)
+    path.lineTo(x0, y0 + tl)
+    if tl:
+        path.arcTo(QRectF(x0, y0, 2 * tl, 2 * tl), 180, -90)
+    path.closeSubpath()
+    return path
+
+
+def _side_region(rect: QRectF, widths, side: int) -> QPainterPath:
+    """The trapezoid CSS gives one border side: the corners are split along
+    the line from the outer corner to the inner (padding-box) corner."""
+    t, r, b, left = widths
+    o = (rect.topLeft(), rect.topRight(), rect.bottomRight(), rect.bottomLeft())
+    i = (QPointF(rect.left() + left, rect.top() + t), QPointF(rect.right() - r, rect.top() + t),
+         QPointF(rect.right() - r, rect.bottom() - b), QPointF(rect.left() + left,
+                                                               rect.bottom() - b))
+    a, c = side, (side + 1) % 4  # top: corners 0-1, right: 1-2, bottom: 2-3, left: 3-0
+    path = QPainterPath()
+    path.addPolygon(QPolygonF([o[a], o[c], i[c], i[a]]))
+    path.closeSubpath()
     return path
 
 
@@ -127,7 +170,7 @@ def paint_box(p: QPainter, rect: QRectF, box: Box, background: QColor | None = N
     """Outer shadows, background, then borders of one border box.
 
     ``background`` / ``border`` override the declared colours (a transition
-    in flight).
+    in flight; ``border`` replaces every non-transparent side).
     """
     outer = rounded(rect, box.radius)
     for sh in reversed(box.shadows):  # CSS paints the first shadow on top
@@ -137,22 +180,17 @@ def paint_box(p: QPainter, rect: QRectF, box: Box, background: QColor | None = N
     t, r, b, left = box.border_width
     if not any(w > 0 for w in box.border_width):
         return
-    painted = [c for c, w in zip(box.border_colors, box.border_width) if w > 0]
-    if border is None and any(c.rgba() != painted[0].rgba() for c in painted):
-        # Differently coloured sides: square bands (only radius 0 needs this).
-        if box.radius:
-            raise NotImplementedError("per-side border colours with a radius")
-        bands = (QRectF(rect.left(), rect.top(), rect.width(), t),
-                 QRectF(rect.right() - r, rect.top(), r, rect.height()),
-                 QRectF(rect.left(), rect.bottom() - b, rect.width(), b),
-                 QRectF(rect.left(), rect.top(), left, rect.height()))
-        for band, c, w in zip(bands, box.border_colors, box.border_width):
-            if w > 0:
-                p.fillRect(band, c)
-        return
     inner_rect = rect.adjusted(left, t, -r, -b)
-    inner = rounded(inner_rect, max(box.radius - max(box.border_width), 0.0))
-    p.fillPath(outer.subtracted(inner), border if border is not None else painted[0])
+    bw = max(box.border_width)
+    inner = rounded(inner_rect, tuple(max(x - bw, 0.0) for x in radii(box.radius)))
+    ring = outer.subtracted(inner)
+    colours = [c if (border is None or c.alpha() == 0) else border for c in box.border_colors]
+    if all(c.rgba() == colours[0].rgba() for c in colours):
+        p.fillPath(ring, colours[0])
+        return
+    for side, (c, w) in enumerate(zip(colours, box.border_width)):
+        if w > 0 and c.alpha() > 0:
+            p.fillPath(ring.intersected(_side_region(rect, box.border_width, side)), c)
 
 
 _SHADOW_CACHE: dict[tuple, tuple[QImage, int]] = {}
@@ -188,7 +226,8 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
     mp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     shape = QRectF(pad + sh.x - sh.spread, pad + sh.y - sh.spread,
                    w + 2 * sh.spread, h + 2 * sh.spread)
-    mp.fillPath(rounded(shape, max(radius + sh.spread, 0.0)), QColor(0, 0, 0, 255))
+    mp.fillPath(rounded(shape, tuple(max(r + sh.spread, 0.0) for r in radii(radius))),
+                QColor(0, 0, 0, 255))
     mp.end()
     a = np.frombuffer(bytes(mask.constBits()), dtype=np.uint8).reshape(
         H, mask.bytesPerLine() // 4, 4)

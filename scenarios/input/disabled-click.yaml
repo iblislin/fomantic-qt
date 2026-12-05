@@ -1,0 +1,14 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A pointer click on a `.ui.disabled.input`: its <input> has
+# pointer-events:none, so the click lands on the wrapper and focuses nothing,
+# as Qt ignores a click on a disabled widget. A separate file from the Tab
+# scenario because a click moves the browser's sequential-focus starting
+# point (measured: a Tab after this click went to the disabled input).
+component: input
+fixture:
+  d: {specimen: input-disabled}
+steps:
+  - click: d
+  - expect: {focused: null, value: ""}

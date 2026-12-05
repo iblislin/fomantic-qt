@@ -56,7 +56,16 @@ components:
   label:
     fomantic: elements/label
     milestone: 1
-    status: pending
+    status: in-progress
+    tiers:
+      4: "n/a: a label has no input behaviour; its only interactive styling (link hover) is a CSS :hover state, compared in tiers 2 and 3"
+    notes: >-
+      Default, link (`a.ui.label` hover), basic, 13 colours, basic red, 7
+      sizes, pointing above/below/left/right, basic pointing. Pending: tag,
+      ribbon, corner, image, detail, icon, circular, floating, attached,
+      inverted, groups (`.ui.labels`) and coloured/basic link hover. The
+      0.14285714em horizontal margin between adjacent labels is not modelled
+      (every gallery label is its cell's first and last child).
   segment:
     fomantic: elements/segment
     milestone: 1

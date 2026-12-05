@@ -1,0 +1,211 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+"""Painting a CSS box: outer shadows, background, borders, radius; plus the
+Lato font helpers the components share.
+
+A component widget may be larger than its CSS border box (its margin box,
+so a pointing label can paint its arrow or a segment its outer shadow):
+``BoxWidget.box_rect()`` is the border box inside the widget.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from PySide6.QtCore import QRectF
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath
+from PySide6.QtWidgets import QWidget
+
+from fomantic_qt._css import css_colour, fmt_px
+from fomantic_qt.fonts import load_fonts
+
+
+@dataclass
+class Shadow:
+    """One CSS box-shadow."""
+    x: float
+    y: float
+    blur: float
+    spread: float
+    colour: QColor
+    inset: bool = False
+
+    def css(self) -> str:
+        return (f"{'inset ' if self.inset else ''}{self.x:g}px {self.y:g}px "
+                f"{self.blur:g}px {self.spread:g}px {css_colour(self.colour)}")
+
+
+@dataclass
+class Box:
+    """Declared box values in CSS terms (lengths in px)."""
+    background: QColor
+    color: QColor
+    padding: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # t r b l
+    border_width: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    border_color: QColor = field(default_factory=lambda: QColor(0, 0, 0, 0))
+    radius: float = 0.0
+    shadows: list[Shadow] = field(default_factory=list)
+    opacity: float = 1.0
+    font_px: float = 14.0
+    font_weight: int = 400
+
+    def css(self) -> dict[str, str]:
+        """The tier 2 style dict (harness.compare.compare_static keys)."""
+        t, r, b, left = self.padding
+        return {
+            "backgroundColor": css_colour(self.background), "color": css_colour(self.color),
+            "boxShadow": ", ".join(s.css() for s in self.shadows) or "none",
+            "borderTopLeftRadius": fmt_px(self.radius),
+            "paddingTop": fmt_px(t), "paddingRight": fmt_px(r),
+            "paddingBottom": fmt_px(b), "paddingLeft": fmt_px(left),
+            "fontSize": fmt_px(self.font_px), "fontWeight": str(self.font_weight),
+            "opacity": f"{self.opacity:g}",
+        }
+
+    def border_css(self) -> dict[str, str]:
+        out = {}
+        for side, w in zip(("Top", "Right", "Bottom", "Left"), self.border_width):
+            out[f"border{side}Width"] = fmt_px(w)
+            # A zero-width border paints nothing; report it transparent-safe.
+            out[f"border{side}Color"] = css_colour(self.border_color)
+        return out
+
+
+def font(px_size: float, weight: int, hinting: bool = False) -> QFont:
+    """Lato at a CSS pixel size.
+
+    Painting uses unhinted outlines (closest to Chromium's rasterisation);
+    layout uses full hinting, whose integer advances match headless
+    Chromium's text layout (docs/spike-report.md).
+    """
+    f = QFont(load_fonts())
+    if float(px_size).is_integer():
+        f.setPixelSize(round(px_size))
+    else:  # fractional px: points at the harness's fixed 96 DPI
+        f.setPointSizeF(px_size * 72.0 / 96.0)
+    f.setWeight(QFont.Weight(weight))
+    f.setHintingPreference(QFont.HintingPreference.PreferFullHinting if hinting
+                           else QFont.HintingPreference.PreferNoHinting)
+    return f
+
+
+def text_width(text: str, px_size: float, weight: int) -> float:
+    return QFontMetricsF(font(px_size, weight, hinting=True)).horizontalAdvance(text)
+
+
+def baseline(top: float, line_height: float, px_size: float, weight: int) -> float:
+    """Baseline y of a line box, placed the way Chromium places it.
+
+    Chromium rounds the font's ascent and descent to whole pixels and floors
+    the (usually negative) half-leading; Qt's AlignVCenter centres the
+    fractional font height instead, which lands text up to 1 px off
+    (measured on labels at 9-24 px).
+    """
+    m = QFontMetricsF(font(px_size, weight))
+    a, d = round(m.ascent()), round(m.descent())
+    return top + math.floor((line_height - (a + d)) / 2) + a
+
+
+def rounded(rect: QRectF, radius: float) -> QPainterPath:
+    path = QPainterPath()
+    if radius > 0:
+        path.addRoundedRect(rect, radius, radius)
+    else:
+        path.addRect(rect)
+    return path
+
+
+def paint_box(p: QPainter, rect: QRectF, box: Box, background: QColor | None = None,
+              border: QColor | None = None) -> None:
+    """Outer shadows, background, then borders of one border box.
+
+    ``background`` / ``border`` override the declared colours (a transition
+    in flight).
+    """
+    outer = rounded(rect, box.radius)
+    for sh in reversed(box.shadows):  # CSS paints the first shadow on top
+        if not sh.inset:
+            _paint_outer_shadow(p, rect, box.radius, sh)
+    p.fillPath(outer, background if background is not None else box.background)
+    t, r, b, left = box.border_width
+    if any(w > 0 for w in box.border_width):
+        inner_rect = rect.adjusted(left, t, -r, -b)
+        inner = rounded(inner_rect, max(box.radius - max(box.border_width), 0.0))
+        p.fillPath(outer.subtracted(inner), border if border is not None else box.border_color)
+
+
+_SHADOW_CACHE: dict[tuple, tuple[QImage, int]] = {}
+
+
+def _paint_outer_shadow(p: QPainter, rect: QRectF, radius: float, sh: Shadow) -> None:
+    img, pad = outer_shadow(round(rect.width()), round(rect.height()), radius, sh)
+    p.save()
+    clip = QPainterPath()
+    clip.addRect(QRectF(rect.x() - pad, rect.y() - pad, img.width(), img.height()))
+    p.setClipPath(clip.subtracted(rounded(rect, radius)))  # never under the box
+    p.drawImage(round(rect.x()) - pad, round(rect.y()) - pad, img)
+    p.restore()
+
+
+def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int]:
+    """An outer box-shadow of a w x h box, per CSS Backgrounds 3: the
+    spread-grown, offset box shape, Gaussian-blurred with sigma = blur / 2.
+
+    Returns (image, pad): the image's top-left is (-pad, -pad) from the box.
+    """
+    key = (w, h, radius, sh.css())
+    if key in _SHADOW_CACHE:
+        return _SHADOW_CACHE[key]
+    import numpy as np
+
+    sigma = sh.blur / 2.0
+    pad = int(math.ceil(3 * sigma + abs(sh.x) + abs(sh.y) + max(sh.spread, 0))) + 1
+    W, H = w + 2 * pad, h + 2 * pad
+    mask = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
+    mask.fill(QColor(0, 0, 0, 0))
+    mp = QPainter(mask)
+    mp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    shape = QRectF(pad + sh.x - sh.spread, pad + sh.y - sh.spread,
+                   w + 2 * sh.spread, h + 2 * sh.spread)
+    mp.fillPath(rounded(shape, max(radius + sh.spread, 0.0)), QColor(0, 0, 0, 255))
+    mp.end()
+    a = np.frombuffer(bytes(mask.constBits()), dtype=np.uint8).reshape(
+        H, mask.bytesPerLine() // 4, 4)
+    alpha = a[:, :W, 3].astype(np.float64) / 255.0
+    if sigma > 0:
+        k = int(math.ceil(3 * sigma))
+        xs = np.arange(-k, k + 1)
+        g = np.exp(-(xs ** 2) / (2 * sigma ** 2))
+        g /= g.sum()
+        alpha = np.pad(alpha, k, mode="constant")
+        alpha = np.apply_along_axis(lambda v: np.convolve(v, g, mode="valid"), 1, alpha)
+        alpha = np.apply_along_axis(lambda v: np.convolve(v, g, mode="valid"), 0, alpha)
+    alpha = alpha * sh.colour.alphaF()
+    bgra = np.empty((H, W, 4), dtype=np.uint8)  # premultiplied ARGB32, little endian
+    bgra[..., 0] = np.round(sh.colour.blue() * alpha)
+    bgra[..., 1] = np.round(sh.colour.green() * alpha)
+    bgra[..., 2] = np.round(sh.colour.red() * alpha)
+    bgra[..., 3] = np.round(255 * alpha)
+    img = QImage(bgra.tobytes(), W, H, 4 * W, QImage.Format.Format_ARGB32_Premultiplied).copy()
+    _SHADOW_CACHE[key] = (img, pad)
+    return img, pad
+
+
+class BoxWidget(QWidget):
+    """A widget whose CSS border box sits inside its own rect at ``margins``.
+
+    ``margins`` (top, right, bottom, left, CSS order, whole px) model the CSS
+    margin box, so paint outside the border box (an arrow, an outer shadow)
+    stays inside the widget.
+    """
+
+    margins: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+
+    def box_rect(self) -> QRectF:
+        top, right, bottom, left = self.margins
+        return QRectF(left, top, self.width() - left - right, self.height() - top - bottom)
+
+    def box_dict(self) -> dict:
+        r = self.box_rect()
+        return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}

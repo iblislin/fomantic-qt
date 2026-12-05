@@ -83,6 +83,41 @@ class FakeComponentEndToEnd(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+class FomanticModuleJs(unittest.TestCase):
+    """The gallery runs Fomantic's real checkbox module when a component asks.
+
+    The fake checkbox's <label> has no `for`, so a click on it does nothing
+    in a plain page; Fomantic's module toggles the checkbox on a click
+    anywhere on `.ui.checkbox`. The same click, with and without the
+    module, separates "JS loaded and initialised" from "not loaded".
+    """
+
+    def _checked_after_label_click(self, **over):
+        from harness import browser_driver
+        from tests import fake_component
+        comp = fake_component.make(**over)
+        with browser_driver.open_gallery(comp) as drv:
+            drv.click("fake-check", "label")
+            return drv.read("fake-check", "el.querySelector('input').checked")
+
+    def test_without_the_module_a_label_click_does_nothing(self):
+        self.assertFalse(self._checked_after_label_click())
+
+    def test_with_the_module_a_label_click_toggles(self):
+        self.assertTrue(self._checked_after_label_click(
+            scripts=("checkbox",), init_js="$('.ui.checkbox').checkbox();"))
+
+    def test_a_failing_init_is_an_error_not_a_silent_page(self):
+        from harness import browser_driver
+        from tests import fake_component
+        comp = fake_component.make(scripts=("checkbox",), init_js="$('.ui.checkbox').nope();")
+        with self.assertRaises(RuntimeError) as cm:
+            with browser_driver.open_gallery(comp):
+                pass
+        self.assertIn("nope", str(cm.exception))
+
+
+@unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
 class WaitAnimationOnButton(unittest.TestCase):
     """hover starts the button's declared transition; wait_animation ends it."""
 

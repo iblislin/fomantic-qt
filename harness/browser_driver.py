@@ -227,6 +227,15 @@ _SETTLE_JS = """async () => {
 }"""
 
 
+def _wait_for_init(page, component) -> None:
+    """Block until the gallery's init script ran; raise if it threw."""
+    ready, err = f"window.{gallery.READY_FLAG}", f"window.{gallery.READY_ERROR}"
+    page.wait_for_function(f"() => {ready} === true || {err} !== undefined", timeout=10_000)
+    error = page.evaluate(f"() => {err} || null")
+    if error is not None:
+        raise RuntimeError(f"{component.name}: gallery init_js failed: {error}")
+
+
 @contextmanager
 def open_gallery(component):
     """Yield a BrowserDriver on a freshly generated gallery page."""
@@ -247,6 +256,8 @@ def open_gallery(component):
 
         page.route("**/*", _route)
         page.goto(f"file://{path}")
+        if component.scripts:
+            _wait_for_init(page, component)
         cdp = ctx.new_cdp_session(page)
         cdp.send("DOM.enable")
         cdp.send("CSS.enable")

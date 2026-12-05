@@ -44,6 +44,12 @@ its HTML is never copied. Gallery markup comes from either
    gallery refuses it if it uses a class that none of the component's
    ``css`` files mentions, so invented classes cannot slip in. Keep it
    minimal: the elements the CSS selectors need, nothing else.
+
+Module JS. A module component (checkbox, dropdown, ...) takes its reference
+behaviour from Fomantic's own jQuery module: ``scripts`` names the modules
+(``dist/components/<name>.js``), the gallery loads jQuery (MIT, from the
+pinned reference install) and then those files, and runs ``init_js`` once.
+The browser driver waits for it to finish and fails if it threw.
 """
 
 from __future__ import annotations
@@ -142,6 +148,11 @@ class Component:
     mutations: tuple[Mutation, ...] = field(default_factory=tuple)
     observables: tuple[Observable, ...] = ()
     scenario_parts: dict[str, str] = field(default_factory=dict)  # name -> selector
+    # Fomantic module JS for the gallery (see harness.gallery): module names
+    # in dist/components/<name>.js, loaded after jQuery, then ``init_js``
+    # runs once with ``$`` = jQuery, e.g. "$('.ui.checkbox').checkbox();".
+    scripts: tuple[str, ...] = ()
+    init_js: str = ""
 
     # -- gallery ----------------------------------------------------------
     def extract(self):
@@ -257,6 +268,9 @@ def validate(component: Component, tier_na: Callable[[int], str | None]) -> list
     if component.example and component.markup is not None:
         problems.append(f"{component.name}: declare one markup source, 'example' or 'markup', "
                         f"not both")
+    if component.init_js and not component.scripts:
+        problems.append(f"{component.name}: init_js without scripts; declare the Fomantic "
+                        f"modules it initialises in 'scripts'")
     names = [m.name for m in component.mutations]
     dupes = sorted({n for n in names if names.count(n) > 1})
     if dupes:

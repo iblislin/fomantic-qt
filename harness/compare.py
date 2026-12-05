@@ -76,7 +76,8 @@ def compare_static(b: dict, q: dict, probe_fn, parts: tuple[Part, ...] = ()) -> 
 # Declared part styles tier 2 compares exactly, whenever either side reports
 # them (the browser driver reports every one, so the Qt side must too).
 PART_DECLARED = ("color", "backgroundColor", "backgroundImage", "borderTopWidth",
-                 "borderTopColor", "borderTopLeftRadius", "boxShadow", "opacity")
+                 "borderTopColor", "borderTopLeftRadius", "borderTopRightRadius", "boxShadow",
+                 "opacity")
 
 
 def _part_prop_equal(prop: str, bst: dict, qst: dict) -> bool:
@@ -88,7 +89,7 @@ def _part_prop_equal(prop: str, bst: dict, qst: dict) -> bool:
         return _colour_equal(b, q)
     if prop in ("color", "backgroundColor"):
         return _colour_equal(b, q)
-    if prop in ("borderTopWidth", "borderTopLeftRadius"):
+    if prop in ("borderTopWidth", "borderTopLeftRadius", "borderTopRightRadius"):
         return round(parse_px(b), 3) == round(parse_px(q), 3)
     if prop == "boxShadow":
         return visible_shadows(parse_box_shadow(b)) == visible_shadows(parse_box_shadow(q))

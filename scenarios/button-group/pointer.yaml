@@ -1,0 +1,20 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Pointer behaviour of a button group: hovering a member hovers the group,
+# a click on a member is one activation and focuses the group. Which member
+# is `.active` after a click is the `button-group-selection` decision (in
+# the browser a click moves nothing), so those checkpoints skip `active`.
+component: button-group
+fixture:
+  g: {specimen: bg-group}
+steps:
+  - hover: {target: g, part: m1}
+  - expect: {hovered: g, focused: null, active: 1}
+  - click: {target: g, part: m3}
+  - wait_animation
+  - expect: {hovered: g, focused: g, clicks: 1, active: 2}
+    deviation: button-group-selection
+  - click: {target: g, part: m2}
+  - expect: {focused: g, clicks: 2, active: 1}
+    deviation: button-group-selection

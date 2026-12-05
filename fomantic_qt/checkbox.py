@@ -573,6 +573,8 @@ class Checkbox(QAbstractButton):
                          "borderTopColor": mark, "borderTopLeftRadius": "0px",
                          "boxShadow": "none", "opacity": opacity}
             parts["mark"] = {"rect": rect("mark"), "style": style}
+        for part in parts.values():  # every corner of every part is the same
+            part["style"]["borderTopRightRadius"] = part["style"]["borderTopLeftRadius"]
         return {"style": root, "parts": parts}
 
     def frame_values(self) -> dict:

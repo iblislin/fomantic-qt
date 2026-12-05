@@ -13,6 +13,7 @@ BOX_STYLE = {
     "color": "rgba(0, 0, 0, 0.87)", "backgroundColor": "rgb(255, 255, 255)",
     "backgroundImage": "none", "borderTopWidth": "1px",
     "borderTopColor": "rgb(212, 212, 213)", "borderTopLeftRadius": "3px",
+    "borderTopRightRadius": "3px",
     "boxShadow": "none", "opacity": "1",
 }
 
@@ -44,6 +45,7 @@ class DeclaredPartStyleTest(unittest.TestCase):
     def test_each_prop_is_exact(self):
         for prop, val in (("borderTopColor", "rgba(34, 36, 38, 0.35)"),
                           ("borderTopWidth", "2px"), ("borderTopLeftRadius", "4px"),
+                          ("borderTopRightRadius", "4px"),
                           ("opacity", "0.5"), ("backgroundColor", "rgb(249, 250, 251)"),
                           ("boxShadow", "rgba(34, 36, 38, 0.15) 0px 1px 2px 0px"),
                           ("backgroundImage",

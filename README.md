@@ -50,8 +50,19 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
 - Icon parts (`Part(kind="icon")`): Phosphor glyphs on the Qt side, Font Awesome in the
   reference. Box, declared colour and vertical alignment are compared; glyph shape is reported
   `n/a: different icon set`, and icon areas are masked out of the diff image and SSIM.
-- Tier 3: declared timing (property set, duration, delay, exact cubic-bezier) plus Tier 2
-  probes on frames sampled at the reference's absolute times.
+- Parts (`Part(name, selector)`) may be pseudo-elements (`label::before`); their box comes from
+  the computed style and is refused unless absolutely positioned and untransformed. Every
+  declared part style (colour, background colour and image, top border width/colour, top
+  radii, visible box-shadows, opacity) is compared exactly whenever either side reports it, so
+  the Qt side reports all of them. A part rendered on neither side (`content: none`) agrees.
+- States the root's pseudo-classes cannot reach (`:hover` on a label, a checked input) come
+  from `browser_state(state) -> BrowserState(force=((selector, pseudos), ...), enter_js,
+  leave_js)`; the default forces `pseudo_for(state)` on the root.
+- Tier 3: declared timing (property set, duration, delay, exact cubic-bezier) for every
+  transition specimen, on the root and each of `timing_parts` (`transition: all 0s` is no
+  transition), plus Tier 2 probes and the declared `frame_values`
+  (`FrameValue(name, part, prop, kind)`) on frames sampled at the reference's absolute times;
+  every animation of a specimen is seeked to the same time.
 - Tier 4: `scenarios/<component>/*.yaml` run on Playwright and on QTest; every checkpoint must
   be equal on both sides and to its `expect`.
 
@@ -94,6 +105,20 @@ component takes its gallery markup from exactly one of:
 
 `specimens()` gets the extracted elements from `self.extract()` either way; the generated page's
 header comment records which source was used.
+
+### Fomantic module JS
+
+A module component takes its reference behaviour from Fomantic's own jQuery module:
+
+```python
+COMPONENT = CheckboxComponent(..., scripts=("checkbox",),
+                              init_js="$('.ui.checkbox').checkbox();")
+```
+
+`scripts` names `dist/components/<name>.js` files of the pinned package; the gallery loads jQuery
+(`reference/node_modules/jquery`, MIT) first, then those files, then runs `init_js` once. The
+browser driver waits for it and fails if it threw; a module the package lacks, or `init_js`
+without `scripts`, is refused.
 
 ### Deliberate deviations
 

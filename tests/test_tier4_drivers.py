@@ -117,6 +117,23 @@ class FomanticModuleJs(unittest.TestCase):
         self.assertIn("nope", str(cm.exception))
 
 
+class HoverAfterAPressedCapture(unittest.TestCase):
+    """Tier 2 leaves no mouse grab behind: a captured pressed state used to
+    keep Qt's implicit grab, and tier 4 hover then reached nothing."""
+
+    def test_hover_reaches_a_child_member_after_capturing_a_press(self):
+        from harness import qt_driver
+        from harness.components.button_group import COMPONENT
+        qt_driver.app()
+        qt_driver.capture_states(COMPONENT, [("bg-group", "pressed")])
+        page = qt_driver.ScenarioPage(COMPONENT, {"g": {"specimen": "bg-group"}})
+        try:
+            page.hover("g", "m1")
+            self.assertEqual(page.observe({"hovered": None}), {"hovered": "g"})
+        finally:
+            page.close()
+
+
 @unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
 class WaitAnimationOnButton(unittest.TestCase):
     """hover starts the button's declared transition; wait_animation ends it."""

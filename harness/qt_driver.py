@@ -123,6 +123,23 @@ def measure(component, widget) -> dict:
     return m
 
 
+def _discard(page) -> None:
+    """Close a capture page, first releasing a mouse button a state pressed.
+
+    A press (the `active` state) left held keeps Qt's implicit mouse grab on
+    a widget of the closed page, and every later pointer move is then a drag
+    that delivers no Enter / Leave anywhere (measured: tier 4 `hover` failed
+    after tier 2 had captured a pressed state). Released outside every
+    widget, so nothing is clicked.
+    """
+    if QApplication.mouseButtons() != Qt.MouseButton.NoButton:
+        QTest.mouseRelease(page, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                           QPoint(page.width() - 1, page.height() - 1))
+        app().processEvents()
+    page.close()
+    page.deleteLater()
+
+
 def capture_states(component, plan: list[tuple[str, str]]) -> dict:
     """plan = [(specimen_id, state)] -> {(id, state): metrics + image}."""
     specs = component.specimens()
@@ -136,8 +153,7 @@ def capture_states(component, plan: list[tuple[str, str]]) -> dict:
         m = measure(component, w)
         m["image"] = page.grab_widget(element_id)
         out[(element_id, state)] = m
-        page.close()
-        page.deleteLater()
+        _discard(page)
     return out
 
 
@@ -166,8 +182,7 @@ def capture_transition(component, element_id: str, to_state: str,
         m["declared"] = component.qt_declared_transitions(w)
         m["values"] = component.qt_frame_values(w)
         frames.append(m)
-        page.close()
-        page.deleteLater()
+        _discard(page)
     return frames
 
 

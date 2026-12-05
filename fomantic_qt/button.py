@@ -110,9 +110,22 @@ class Style:
 VARIANTS = ("default", "primary", "basic")
 
 
-def resolve_style(variant: str, state: str) -> Style:
-    """Fomantic's cascade for the spike's variants and states, flattened."""
+def resolve_style(variant: str, state: str, active: bool = False) -> Style:
+    """Fomantic's cascade for the spike's variants and states, flattened.
+
+    ``active`` is Fomantic's `.active` class (the selected member of a
+    `.ui.buttons` group); only the default variant supports it so far.
+    """
     transparent = QColor(0, 0, 0, 0)
+    if active and state != "disabled":
+        if variant != "default":
+            raise ValueError(f"an active {variant} button is not implemented")
+        # `.ui.active.button` beats :hover and :focus; pressed, the
+        # background stays (`.ui.active.button:active`) and the colour is
+        # the down colour (`.ui.button:active, .ui.active.button:active`).
+        fg = "downColor" if state == "active" else "activeColor"
+        return Style(colour(T["activeBackgroundColor"]), colour(T[fg]),
+                     font_weight=_weight("fontWeight"))
     if variant == "default":
         bg = {"default": "backgroundColor", "hover": "hoverBackgroundColor",
               "focus": "focusBackgroundColor", "active": "downBackgroundColor",
@@ -224,6 +237,10 @@ class Button(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self._hovered = False
+        self.active = False      # Fomantic's `.active` class
+        # Rounded corners (top-left, top-right, bottom-right, bottom-left);
+        # a `.ui.buttons` member rounds only the group's outer corners.
+        self.corners: tuple[bool, bool, bool, bool] = (True, True, True, True)
         font = QFont(load_fonts())
         font.setPixelSize(round(_px("medium")))
         # Painting uses unhinted outlines (closest to Chromium's glyph
@@ -253,7 +270,19 @@ class Button(QAbstractButton):
 
     def style_now(self) -> Style:
         """Declared style for the current state (what Tier 2 compares)."""
-        return resolve_style(self.variant, self.state())
+        return resolve_style(self.variant, self.state(), self.active)
+
+    def set_active(self, active: bool) -> None:
+        self.active = bool(active)
+        self._restyle()
+
+    def set_corners(self, corners: tuple[bool, bool, bool, bool]) -> None:
+        self.corners = tuple(bool(c) for c in corners)
+        self.update()
+
+    def corner_radius(self, corner: int) -> float:
+        """Declared radius of one corner (0 tl, 1 tr, 2 br, 3 bl)."""
+        return _px("borderRadius") if self.corners[corner] else 0.0
 
     def tracks(self) -> list[_Track]:
         return [self._bg, self._fg, self._ring, self._opacity]
@@ -339,8 +368,7 @@ class Button(QAbstractButton):
         p.setOpacity(self._opacity.value)
         r = QRectF(self.rect())
         radius = _px("borderRadius")
-        outer = QPainterPath()
-        outer.addRoundedRect(r, radius, radius)
+        outer = rounded_path(r, [self.corner_radius(i) for i in range(4)])
         p.fillPath(outer, self._bg.value)
 
         # Inset shadows, last listed painted first (CSS paints the first on
@@ -367,6 +395,31 @@ class Button(QAbstractButton):
         p.setPen(self._fg.value)
         p.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, self.text())
         p.end()
+
+
+def rounded_path(r: QRectF, radii: list[float]) -> QPainterPath:
+    """A rectangle with per-corner radii (top-left, top-right, bottom-right,
+    bottom-left). Equal radii give exactly ``addRoundedRect``'s path."""
+    path = QPainterPath()
+    if len(set(radii)) == 1:
+        path.addRoundedRect(r, radii[0], radii[0])
+        return path
+    tl, tr, br, bl = radii
+    path.moveTo(r.left() + tl, r.top())
+    path.lineTo(r.right() - tr, r.top())
+    if tr:
+        path.arcTo(QRectF(r.right() - 2 * tr, r.top(), 2 * tr, 2 * tr), 90, -90)
+    path.lineTo(r.right(), r.bottom() - br)
+    if br:
+        path.arcTo(QRectF(r.right() - 2 * br, r.bottom() - 2 * br, 2 * br, 2 * br), 0, -90)
+    path.lineTo(r.left() + bl, r.bottom())
+    if bl:
+        path.arcTo(QRectF(r.left(), r.bottom() - 2 * bl, 2 * bl, 2 * bl), 270, -90)
+    path.lineTo(r.left(), r.top() + tl)
+    if tl:
+        path.arcTo(QRectF(r.left(), r.top(), 2 * tl, 2 * tl), 180, -90)
+    path.closeSubpath()
+    return path
 
 
 _SHADOW_CACHE: dict[tuple, QImage] = {}

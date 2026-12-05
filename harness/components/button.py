@@ -39,6 +39,8 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("focusColor", "colour"),
     TokenSpec("downBackgroundColor", "colour"),
     TokenSpec("downColor", "colour"),
+    TokenSpec("activeBackgroundColor", "colour"),
+    TokenSpec("activeColor", "colour"),
     TokenSpec("invertedTextColor", "colour"),
     TokenSpec("primaryTextColor", "colour"),
     TokenSpec("basicFontWeight", "weight"),
@@ -82,8 +84,8 @@ def _basic_disabled_ring_dropped() -> str:
     from fomantic_qt import button
     original = button.resolve_style
 
-    def resolve_style(variant, state):
-        s = original(variant, state)
+    def resolve_style(variant, state, active=False):
+        s = original(variant, state, active)
         if variant == "basic" and state == "disabled":
             s.shadows = []
         return s

@@ -20,7 +20,8 @@ STYLE_PROPS = ["backgroundColor", "color", "boxShadow", "borderTopLeftRadius",
 # Every declared part style tier 2 compares (compare.PART_DECLARED), plus
 # what tier 3 reads from parts: their transition lists and `left`.
 PART_PROPS = ["color", "backgroundColor", "backgroundImage", "borderTopWidth",
-              "borderTopColor", "borderTopLeftRadius", "boxShadow", "opacity", "left",
+              "borderTopColor", "borderTopLeftRadius", "borderTopRightRadius", "boxShadow",
+              "opacity", "left",
               "transitionProperty", "transitionDuration", "transitionTimingFunction",
               "transitionDelay"]
 

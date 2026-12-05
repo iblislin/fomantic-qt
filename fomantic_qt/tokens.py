@@ -46,6 +46,8 @@ TOKENS: dict[str, str] = {
     "focusColor": "rgba(0, 0, 0, 0.8)",
     "downBackgroundColor": "#babbbc",
     "downColor": "rgba(0, 0, 0, 0.9)",
+    "activeBackgroundColor": "#c0c1c2",
+    "activeColor": "rgba(0, 0, 0, 0.95)",
     "invertedTextColor": "#ffffff",
     "primaryTextColor": "#ffffff",
     "basicFontWeight": "normal",

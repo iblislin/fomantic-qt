@@ -33,8 +33,13 @@ components:
   button-group:
     fomantic: elements/button
     milestone: 1
-    status: pending
-    notes: "`.ui.buttons` container (attached radius, dividers)."
+    status: in-progress
+    notes: >-
+      Standard `.ui.buttons` of default buttons with one `.active` member:
+      default, member hover, active-member hover, member pressed. Selection
+      behaviour (click selects, one tab stop, Left/Right) is the
+      `button-group-selection` decision. Pending: `or` divider, icon,
+      vertical, attached, basic/coloured groups, disabled members, sizes.
   input:
     fomantic: elements/input
     milestone: 1

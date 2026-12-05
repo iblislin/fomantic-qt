@@ -49,8 +49,11 @@ indeterminate` — whichever apply to the component.
 - **Metrics compared:** background colour, border colour/width per side, border radius, padding,
   outer width/height (for fixed-size variants), font size/weight, text colour, box shadow
   (colour, offsets, blur — compared as declared values), opacity.
-- **Pass:** colours equal (ΔE2000 ≤ 1.0 to absorb sampling at anti-aliased edges), lengths within
-  **±1 px**, declared values (shadow, radius) equal.
+- **Pass (tightened after the button spike, 2026-12-05):** **declared values are compared
+  exactly** — colours, paddings, radii, shadows, font sizes as resolved CSS values vs the Qt
+  declaration; **ΔE2000 ≤ 1.0 applies only to sampled pixels** and **±1 px only to measured
+  geometry**. (A 1-unit colour error and a 1 px one-side padding error both slipped through the
+  loose rule in the spike.)
 - **Advisory:** whole-image SSIM per state, written to the report; regressions in SSIM fail CI
   only once a baseline exists (a drop larger than 0.02 against the last accepted run).
 

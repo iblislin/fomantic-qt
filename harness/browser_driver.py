@@ -234,13 +234,15 @@ class BrowserDriver:
             self.leave(element_id, to_state)
             self.finish_animations()
             self.enter(element_id, to_state)
-            # Let the animation start and render before it is sought: an opacity
-            # or transform animation paused at 0 in the same task that started
-            # it was screenshotted one frame in (opacity ~0.07 instead of 0) in
-            # about 1 capture in 7 (measured, 25-30 trials per variant; seeking
-            # after two rendered frames: 0 of 30).
+            # Frames render before AND after the seek (measured, 20-30 trials per
+            # variant): an opacity or transform animation paused at 0 in the task
+            # that started it was screenshotted one frame in (opacity ~0.07, not
+            # 0) in about 1 capture in 7 unless it had rendered first; but with
+            # frames before the seek only, a main-thread animation (a label's
+            # background) was screenshotted at its pre-seek frame.
             self.settle_frames()
             anims = self.page.evaluate(_SEEK_JS, [element_id, f])
+            self.settle_frames()
             m = self.measure(element_id)
             m["image"] = self.crop(self.screenshot(), m["rect"])
             m["fraction"], m["animations"] = f, anims

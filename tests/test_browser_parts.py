@@ -71,14 +71,10 @@ class PseudoPartTest(unittest.TestCase):
         self.assertIn("untransformed", str(cm.exception))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CaptureTransitionOrderTest(unittest.TestCase):
-    """The animation is started, rendered, THEN sought (see capture_transition)."""
+    """The animation is started, rendered, sought, rendered again (see capture_transition)."""
 
-    def test_frames_render_between_starting_and_seeking(self):
+    def test_frames_render_before_and_after_seeking(self):
         from harness import browser_driver
         calls = []
 
@@ -97,7 +93,8 @@ class CaptureTransitionOrderTest(unittest.TestCase):
         drv.screenshot = lambda: None
         drv.crop = lambda *a: None
         drv.capture_transition("x", "hover", [0.0])
-        self.assertEqual(calls[:6], ["leave", "finish", "enter", "frames", "seek", "leave"])
+        self.assertEqual(calls[:7], ["leave", "finish", "enter", "frames", "seek", "frames",
+                                     "leave"])
 
 
 class CaptureStateOrderTest(unittest.TestCase):
@@ -141,3 +138,7 @@ class StableScreenshotTest(unittest.TestCase):
         drv, _ = self._driver([(i, i, i) for i in range(30)])
         with self.assertRaises(RuntimeError):
             drv.stable_screenshot(max_tries=5)
+
+
+if __name__ == "__main__":
+    unittest.main()

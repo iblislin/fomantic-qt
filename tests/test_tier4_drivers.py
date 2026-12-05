@@ -196,6 +196,33 @@ class SeekAbsoluteTime(unittest.TestCase):
         self.assertEqual({round(a["time"] - (a["delay"] or 0)) for a in anims}, {75})
 
 
+class PointerLeftOverAnotherPage(unittest.TestCase):
+    """A new page larger than the previous one can cover the spot where the
+    previous page left the pointer: it must still start un-hovered (a 900 px
+    modal scene on the third component of `--all` raised "start hovered")."""
+
+    def test_page_opens_unhovered_over_a_stale_pointer(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication, QWidget
+
+        from harness import qt_driver
+        from harness.components.modal import COMPONENT
+        qt_driver.app()
+        old = QWidget()
+        old.resize(500, 400)
+        old.show()
+        QApplication.processEvents()
+        QTest.mouseMove(old, QPoint(399, 331))      # inside the modal scene of the next page
+        QApplication.processEvents()
+        old.close()
+        page = qt_driver.ScenarioPage(COMPONENT, {"m": {"specimen": "modal-tiny"}})
+        try:
+            self.assertEqual(page.observe({"hovered": None}), {"hovered": None})
+        finally:
+            page.close()
+
+
 class WaitStepOnTheRealDrivers(unittest.TestCase):
     """`wait: <ms>` lets real time pass on each side, so a timer set by the
     previous step fires (a module's setTimeout delay, a QTimer)."""

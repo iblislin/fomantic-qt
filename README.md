@@ -78,7 +78,7 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   absolute times; every animation of a specimen is seeked to the same absolute time (fraction
   x the longest duration), on both sides. `qt_frame_parts` adds interpolated part values per
   frame. An infinite animation is held paused at 0 for static captures and sought like any
-  other in tier 3. A transition is started and given two rendered frames before it is sought
+  other in tier 3. A transition is started and given two rendered frames before and after it is sought
   (an opacity animation paused in the task that started it was screenshotted a frame in).
 - Tier 4: `scenarios/<component>/*.yaml` run on Playwright and on QTest; every checkpoint must
   be equal on both sides and to its `expect`.

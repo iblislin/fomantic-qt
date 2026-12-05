@@ -11,8 +11,9 @@ Released under the MIT license.
 
   Design values (colours, lengths, durations, easings) in fomantic_qt/tokens.py
   and fomantic_qt/checkbox.py and the TOKENS tables of fomantic_qt/label.py, segment.py,
-  input.py, form.py and progress.py are derived from Fomantic-UI's LESS theme
-  variables. The reference package itself is installed by npm under reference/
+  input.py, form.py and progress.py, and of fomantic_qt/popup.py and modal.py (with the
+  popup, modal and dimmer modules' default settings), are derived from Fomantic-UI's LESS
+  theme variables and module JS. The reference package itself is installed by npm under reference/
   and is not committed.
 
   fonts/fomantic/Checkbox.woff is the "Checkbox" icon font (check and dash

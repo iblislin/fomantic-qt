@@ -127,8 +127,21 @@ components:
   modal:
     fomantic: modules/modal
     milestone: 1
-    status: pending
-    notes: Depends on dimmer and transition for its backdrop and animation.
+    status: in-progress
+    notes: >-
+      mini, tiny and small modals with a header, a content line and actions (a
+      basic and a primary button) on their dimmer, in a `.dimmable` context
+      (`context:` setting) 900 px wide inside a 1000 px page, so modal.css's
+      `computer` widths apply. Tier 2 compares the open modal, tier 3 the 500 ms
+      dimmer fade and scale-in sampled at five times, tier 4 the open / close
+      lifecycle (Escape only once shown, focus to the first action, focus
+      restored), the Tab and Shift+Tab trap and click-on-dimmer closing.
+      Pending: the close icon, fullscreen, basic, inverted, aligned and
+      scrolling modals, the larger sizes, approve / deny actions, the scale-out
+      frames, text that wraps in the header or content, and the tablet and
+      mobile widths (the px widths are tier 1 tokens; the percentages are
+      constants no tier compares) and the dimmer's own tokens, which no
+      component's tier 1 owns until the `dimmer` row exists.
   progress:
     fomantic: modules/progress
     milestone: 1

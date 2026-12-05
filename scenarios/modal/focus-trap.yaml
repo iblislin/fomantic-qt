@@ -1,0 +1,24 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# modal.js moves focus from the last input back to the first on Tab, and from
+# the first to the last on Shift+Tab, so focus never leaves an open modal.
+component: modal
+fixture:
+  m: {specimen: modal-small}
+steps:
+  - click: {target: m, part: open}
+  - wait_animation
+  - expect: {phase: shown, focus: cancel}
+  - press: Tab
+  - expect: {focus: ok}
+  - press: Tab
+  - expect: {focus: cancel}
+  - press: Shift+Tab
+  - expect: {focus: ok}
+  - press: Shift+Tab
+  - expect: {focus: cancel}
+  - press: Tab
+  - press: Tab
+  - press: Tab
+  - expect: {focus: ok, focused: m}

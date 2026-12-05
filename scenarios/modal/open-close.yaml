@@ -1,0 +1,31 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The modal module's lifecycle with its default settings. `Open` is attached
+# to `modal('show')`: the dimmer fades in and the modal scales in over 500 ms;
+# when that has finished, focus moves to the first action; Escape closes the
+# modal and focus goes back to the element that had it (the Open button the
+# click focused). Escape is a keyboard shortcut that exists only once the
+# modal has finished animating in: pressed 100 ms in, it does nothing.
+component: modal
+fixture:
+  m: {specimen: modal-tiny}
+steps:
+  - expect: {phase: hidden, focus: null}
+  - click: {target: m, part: open}
+  - expect: {phase: in, focus: open}
+  - wait: 100
+  - press: Escape
+  - expect: {phase: in}
+  - wait_animation
+  - expect: {phase: shown, focus: cancel, focused: m}
+  - press: Escape
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden, focus: open}
+  - click: {target: m, part: open}
+  - wait_animation
+  - expect: {phase: shown, focus: cancel}
+  - press: Escape
+  - wait_animation
+  - expect: {phase: hidden, focus: open}

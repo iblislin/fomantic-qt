@@ -10,8 +10,13 @@ Fomantic-UI 2.9.4  (https://github.com/fomantic/Fomantic-UI/)
 Released under the MIT license.
 
   Design values (colours, lengths, durations, easings) in fomantic_qt/tokens.py
-  are derived from Fomantic-UI's LESS theme variables. The reference package
-  itself is installed by npm under reference/ and is not committed.
+  and fomantic_qt/checkbox.py are derived from Fomantic-UI's LESS theme
+  variables. The reference package itself is installed by npm under reference/
+  and is not committed.
+
+  fonts/fomantic/Checkbox.woff is the "Checkbox" icon font (check and dash
+  glyphs) that Fomantic-UI 2.9.4 embeds as a data URI in
+  dist/components/checkbox.css, decoded and stored unmodified.
 
   The MIT License
 

@@ -34,3 +34,19 @@ deviations:
       (setEnabled(False)). Fomantic's class-only `disabled` stays Tab-focusable
       and Enter-activatable in the browser (spike finding F8). Appearance stays
       one-to-one, so tiers 1-3 still compare the disabled state.
+
+  button-group-selection:
+    # Date of the dispatch that recorded it (B2b); the decision itself was
+    # taken by the user before that.
+    decided: 2026-12-06
+    tiers: [4]
+    components: [button-group]
+    checks: [active]
+    decision: >-
+      A `.ui.buttons` group is a single-selection control in Qt: one member
+      is `.active`, a click selects that member, the group is ONE tab stop
+      and Left / Right move the selection (wrapping, as Fomantic's radio
+      keydown does). Fomantic's button group is CSS only, so in the browser
+      nothing moves `.active` and Tab visits each member. Focus and
+      activation counts stay compared; tests/test_button_group_qt.py pins
+      the Qt selection behaviour.

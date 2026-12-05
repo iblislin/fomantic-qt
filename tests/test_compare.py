@@ -164,12 +164,13 @@ class FrameTest(unittest.TestCase):
         b, q = _side(), _side()
         b["style"]["color"] = "rgba(0, 0, 0, 0.7)"
         q["values"] = {"color": "#B3000000"}  # 179/255 = 0.702
-        rows = compare.compare_frame(b, q, _probes)
+        fvs = (compare.FrameValue("color", None, "color", "alpha"),)
+        rows = compare.compare_frame(b, q, _probes, fvs)
         self.assertEqual(_failed(rows), [])
         q2 = copy.deepcopy(q)
         q2["values"] = {"color": "#CC000000"}  # 0.8
-        self.assertEqual(_failed(compare.compare_frame(b, q2, _probes)),
-                         ["interpolated text alpha"])
+        self.assertEqual(_failed(compare.compare_frame(b, q2, _probes, fvs)),
+                         ["interpolated color (alpha)"])
 
 
 if __name__ == "__main__":

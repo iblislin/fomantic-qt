@@ -160,7 +160,12 @@ def _capture(comp, env: dict):
         b_frames = {(s.specimen, s.to_state): drv.capture_transition(s.specimen, s.to_state,
                                                                      FRACTIONS)
                     for s in comp.transitions}
-        timing = drv.measure(comp.timing_specimen)["style"] if comp.timing_specimen else None
+        timing = {}  # specimen -> {part or None: computed style holding transitions}
+        for sid in comp.timing_targets():
+            m = drv.measure(sid)
+            timing[sid] = {None: m["style"],
+                           **{p: m["parts"][p]["style"] for p in comp.timing_parts
+                              if p in m["parts"]}}
         env["blocked_requests"] = drv.blocked
     qt_driver.app()
     env.update({"qt": qt_driver.environment()["qt"]})
@@ -201,13 +206,45 @@ def _tier2(comp, compare, b_states, q_states, img_dir: Path) -> dict:
                  cases=cases)
 
 
+def declared_timing_rows(comp, compare, timing: dict, q_declared: dict) -> list[dict]:
+    """Declared timing per timing specimen and per element (root + timing_parts).
+
+    ``q_declared[specimen]`` is the Qt declaration list; an entry's optional
+    ``part`` key names the part it animates (absent: the root). A part the
+    browser does not render on a specimen (``content: none``) must have no
+    Qt declaration either.
+    """
+    rows = []
+    for sid, per_part in timing.items():
+        decl = q_declared[sid]
+        known = {None, *comp.timing_parts}
+        for d in decl:
+            if d.get("part") not in known:
+                rows.append({"metric": f"{sid}: Qt declares part {d.get('part')!r}",
+                             "browser": "-", "qt": str(d), "pass": False,
+                             "detail": "not in timing_parts", "na": False})
+        for part in (None, *comp.timing_parts):
+            mine = [d for d in decl if d.get("part") == part]
+            if part not in per_part:
+                if mine:
+                    rows.append({"metric": f"{sid} {part}: not rendered in the browser",
+                                 "browser": "absent", "qt": str(mine), "pass": False,
+                                 "detail": "", "na": False})
+                continue
+            where = f"{sid} {part or 'root'}: "
+            for r in compare.compare_declared_timing(per_part[part], mine):
+                rows.append({**r, "metric": where + r["metric"]})
+    return rows
+
+
 def _tier3(comp, compare, b_frames, q_frames, timing, img_dir: Path) -> dict:
-    first = q_frames[(comp.transitions[0].specimen, comp.transitions[0].to_state)][0]
-    declared = compare.compare_declared_timing(timing, first["declared"])
+    from harness import qt_driver
+    q_declared = {sid: qt_driver.declared_transitions(comp, sid) for sid in timing}
+    declared = declared_timing_rows(comp, compare, timing, q_declared)
     frames, frames_ok = [], True
     for key in b_frames:
         for bf, qf in zip(b_frames[key], q_frames[key], strict=True):
-            rows = compare.compare_frame(bf, qf, comp.probe_points)
+            rows = compare.compare_frame(bf, qf, comp.probe_points, comp.frame_values)
             passed = all(r["pass"] for r in rows)
             frames_ok &= passed
             stem = f"{key[0]}-{key[1]}-{int(bf['fraction'] * 100):03d}"

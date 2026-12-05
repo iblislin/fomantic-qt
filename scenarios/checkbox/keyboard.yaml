@@ -1,0 +1,38 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Keyboard behaviour of Fomantic's checkbox module (checkbox.js keydown):
+# Tab reaches the input; Space and Enter (enableEnterKey) toggle it without a
+# click event; Escape blurs it; on a toggle, Right checks and Left unchecks
+# (each only from the opposite value). Up/Down do nothing on a checkbox.
+component: checkbox
+fixture:
+  a: {specimen: cb-checkbox}
+  t: {specimen: cb-toggle}
+steps:
+  - press: Tab
+  - expect: {focused: a, checked: {a: false}}
+  - press: Space
+  - expect: {focused: a, checked: {a: true}, clicks: {a: 0}}
+  - press: Enter
+  - expect: {checked: {a: false}, clicks: {a: 0}}
+  - press: Down
+  - press: Right
+  - expect: {focused: a, checked: {a: false}}
+  - press: Tab
+  - expect: {focused: t, checked: {t: false}}
+  - press: Left
+  - expect: {checked: {t: false}}
+  - press: Right
+  - wait_animation
+  - expect: {checked: {t: true}}
+  - press: Right
+  - expect: {checked: {t: true}}
+  - press: Left
+  - wait_animation
+  - expect: {checked: {t: false}, clicks: {t: 0}}
+  - press: Space
+  - wait_animation
+  - expect: {checked: {t: true}, focused: t}
+  - press: Escape
+  - expect: {focused: null, checked: {a: false, t: true}, clicks: {a: 0, t: 0}}

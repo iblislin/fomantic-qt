@@ -14,11 +14,22 @@ from harness import gallery
 
 STYLE_PROPS = ["backgroundColor", "color", "boxShadow", "borderTopLeftRadius",
                "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
-               "fontSize", "fontWeight", "fontFamily", "opacity", "lineHeight",
+               "fontSize", "fontWeight", "fontFamily", "opacity", "lineHeight", "minHeight",
                "transitionProperty", "transitionDuration",
                "transitionTimingFunction", "transitionDelay"]
-PART_PROPS = ["color", "backgroundColor"]
+# Every declared part style tier 2 compares (compare.PART_DECLARED), plus
+# what tier 3 reads from parts: their transition lists and `left`.
+PART_PROPS = ["color", "backgroundColor", "backgroundImage", "borderTopWidth",
+              "borderTopColor", "borderTopLeftRadius", "borderTopRightRadius", "boxShadow",
+              "opacity", "left",
+              "transitionProperty", "transitionDuration", "transitionTimingFunction",
+              "transitionDelay"]
 
+# A part selector may end in ::before / ::after. A pseudo-element has no
+# getBoundingClientRect, so its box is computed from its own computed style,
+# which is only sound when it is absolutely positioned, untransformed and its
+# host is its containing block (positioned); anything else is an error
+# rather than a guessed rectangle.
 _MEASURE_JS = """([id, props, parts, partProps]) => {
   const el = document.getElementById(id);
   const cs = getComputedStyle(el);
@@ -27,30 +38,65 @@ _MEASURE_JS = """([id, props, parts, partProps]) => {
   for (const p of props) style[p] = cs[p];
   const out = {style, rect: {x: r.x, y: r.y, width: r.width, height: r.height}, parts: {}};
   for (const [name, sel] of parts) {
-    const pe = el.querySelector(sel);
+    const m = sel.match(/^(.*?)(::(?:before|after))?$/);
+    const hostSel = m[1].trim(), pseudo = m[2] || null;
+    const pe = hostSel ? el.querySelector(hostSel) : el;
     if (!pe) continue;
-    const pcs = getComputedStyle(pe);
-    const pr = pe.getBoundingClientRect();
+    const pcs = getComputedStyle(pe, pseudo);
+    let rect;
+    if (pseudo) {
+      if (pcs.content === 'none' || pcs.display === 'none') continue;
+      const hcs = getComputedStyle(pe);
+      if (pcs.position !== 'absolute' || hcs.position === 'static'
+          || pcs.transform !== 'none') {
+        throw new Error(`part ${name} (${sel}): only an absolutely positioned, `
+          + `untransformed pseudo-element of a positioned host can be measured `
+          + `(position=${pcs.position}, host=${hcs.position}, transform=${pcs.transform})`);
+      }
+      const hr = pe.getBoundingClientRect();
+      const w = parseFloat(pcs.width), h = parseFloat(pcs.height);
+      const extraW = pcs.boxSizing === 'border-box' ? 0 : parseFloat(pcs.paddingLeft)
+        + parseFloat(pcs.paddingRight) + parseFloat(pcs.borderLeftWidth)
+        + parseFloat(pcs.borderRightWidth);
+      const extraH = pcs.boxSizing === 'border-box' ? 0 : parseFloat(pcs.paddingTop)
+        + parseFloat(pcs.paddingBottom) + parseFloat(pcs.borderTopWidth)
+        + parseFloat(pcs.borderBottomWidth);
+      const x = pcs.left !== 'auto'
+        ? hr.x + pe.clientLeft + parseFloat(pcs.left)
+        : hr.x + pe.clientLeft + pe.clientWidth - parseFloat(pcs.right) - (w + extraW);
+      const y = hr.y + pe.clientTop + parseFloat(pcs.top);
+      rect = {x, y, width: w + extraW, height: h + extraH};
+    } else {
+      const pr = pe.getBoundingClientRect();
+      rect = {x: pr.x, y: pr.y, width: pr.width, height: pr.height};
+    }
     const ps = {};
     for (const p of partProps) ps[p] = pcs[p];
-    out.parts[name] = {style: ps, rect: {x: pr.x, y: pr.y, width: pr.width, height: pr.height}};
+    out.parts[name] = {style: ps, rect};
   }
   return out;
 }"""
 
 _FINISH_JS = "() => document.getAnimations().forEach(a => a.finish())"
 
+# Every animation on the specimen or inside it (descendants and their
+# ::before / ::after, whose effect target is the host element), all seeked to
+# the SAME absolute time: `fraction` of the longest duration. Seeking each to
+# a fraction of its own duration would put a 100 ms colour fade and a 300 ms
+# slide at different moments, unlike Qt, which runs them on one clock.
 _SEEK_JS = """([id, fraction]) => {
   const el = document.getElementById(id);
-  const anims = document.getAnimations().filter(a => a.effect && a.effect.target === el);
+  const anims = document.getAnimations().filter(
+    a => a.effect && a.effect.target && el.contains(a.effect.target));
+  const longest = Math.max(0, ...anims.map(a => a.effect.getTiming().duration));
   const out = [];
   for (const a of anims) {
     a.pause();
     const t = a.effect.getTiming();
-    a.currentTime = fraction * t.duration + (t.delay || 0);
+    a.currentTime = fraction * longest + (t.delay || 0);
     const kf = a.effect.getKeyframes();
     out.push({property: a.transitionProperty || null, duration: t.duration,
-              delay: t.delay, easing: t.easing,
+              delay: t.delay, easing: t.easing, pseudo: a.effect.pseudoElement || null,
               keyframeEasing: kf.map(k => k.easing)});
   }
   return out;
@@ -66,17 +112,22 @@ class BrowserDriver:
         self._forced: dict[str, list[str]] = {}
 
     # -- setup ------------------------------------------------------------
-    def _node_id(self, element_id: str) -> int:
+    def _node_id(self, element_id: str, selector: str | None = None) -> int:
         # Fetch the document once: every DOM.getDocument call re-binds node
         # ids, and a pseudo state forced through an old id can then no longer
         # be cleared (measured: the forced :hover survived a clear).
         if not hasattr(self, "_root"):
             self._root = self.cdp.send("DOM.getDocument", {"depth": 0})["root"]["nodeId"]
-            self._ids: dict[str, int] = {}
-        if element_id not in self._ids:
-            self._ids[element_id] = self.cdp.send("DOM.querySelector", {
-                "nodeId": self._root, "selector": f"#{element_id}"})["nodeId"]
-        return self._ids[element_id]
+            self._ids: dict[tuple, int] = {}
+        key = (element_id, selector)
+        if key not in self._ids:
+            css = f"#{element_id}" + (f" {selector}" if selector else "")
+            node = self.cdp.send("DOM.querySelector", {"nodeId": self._root,
+                                                       "selector": css})["nodeId"]
+            if not node:
+                raise RuntimeError(f"no element matches {css!r}")
+            self._ids[key] = node
+        return self._ids[key]
 
     def fonts_loaded(self) -> list[str]:
         self.page.evaluate("document.fonts.ready.then(() => true)")
@@ -85,11 +136,27 @@ class BrowserDriver:
             ".map(f => `${f.family} ${f.weight} ${f.style}`)")
 
     # -- states -----------------------------------------------------------
-    def force(self, element_id: str, pseudo: list[str]) -> None:
-        """CSS.forcePseudoState; [] clears."""
+    def force(self, element_id: str, pseudo: list[str], selector: str | None = None) -> None:
+        """CSS.forcePseudoState on the specimen (or a descendant); [] clears."""
         self.cdp.send("CSS.forcePseudoState", {
-            "nodeId": self._node_id(element_id), "forcedPseudoClasses": pseudo})
-        self._forced[element_id] = pseudo
+            "nodeId": self._node_id(element_id, selector), "forcedPseudoClasses": list(pseudo)})
+        self._forced[(element_id, selector)] = list(pseudo)
+
+    def enter(self, element_id: str, state: str) -> None:
+        """Put a specimen in a tier 2/3 state (component.browser_state)."""
+        bs = self.component.browser_state(state)
+        if bs.enter_js:
+            self.page.locator(f"#{element_id}").evaluate(f"(el) => {{ {bs.enter_js} }}")
+        for selector, pseudo in bs.force:
+            self.force(element_id, list(pseudo), selector)
+
+    def leave(self, element_id: str, state: str) -> None:
+        """Undo ``enter``: clear every forced pseudo-class, then run leave_js."""
+        bs = self.component.browser_state(state)
+        for selector, _ in bs.force:
+            self.force(element_id, [], selector)
+        if bs.leave_js:
+            self.page.locator(f"#{element_id}").evaluate(f"(el) => {{ {bs.leave_js} }}")
 
     def finish_animations(self) -> None:
         self.page.evaluate(_FINISH_JS)
@@ -108,11 +175,11 @@ class BrowserDriver:
 
     def capture_state(self, element_id: str, state: str) -> dict:
         """Put one specimen in a static state and return metrics + image."""
-        self.force(element_id, self.component.pseudo_for(state))
+        self.enter(element_id, state)
         self.finish_animations()
         m = self.measure(element_id)
         m["image"] = self.crop(self.screenshot(), m["rect"])
-        self.force(element_id, [])
+        self.leave(element_id, state)
         self.finish_animations()
         return m
 
@@ -121,15 +188,15 @@ class BrowserDriver:
         """Seek the default -> to_state transition to each fraction."""
         frames = []
         for f in fractions:
-            self.force(element_id, [])
+            self.leave(element_id, to_state)
             self.finish_animations()
-            self.force(element_id, self.component.pseudo_for(to_state))
+            self.enter(element_id, to_state)
             anims = self.page.evaluate(_SEEK_JS, [element_id, f])
             m = self.measure(element_id)
             m["image"] = self.crop(self.screenshot(), m["rect"])
             m["fraction"], m["animations"] = f, anims
             frames.append(m)
-        self.force(element_id, [])
+        self.leave(element_id, to_state)
         self.finish_animations()
         return frames
 
@@ -227,6 +294,15 @@ _SETTLE_JS = """async () => {
 }"""
 
 
+def _wait_for_init(page, component) -> None:
+    """Block until the gallery's init script ran; raise if it threw."""
+    ready, err = f"window.{gallery.READY_FLAG}", f"window.{gallery.READY_ERROR}"
+    page.wait_for_function(f"() => {ready} === true || {err} !== undefined", timeout=10_000)
+    error = page.evaluate(f"() => {err} || null")
+    if error is not None:
+        raise RuntimeError(f"{component.name}: gallery init_js failed: {error}")
+
+
 @contextmanager
 def open_gallery(component):
     """Yield a BrowserDriver on a freshly generated gallery page."""
@@ -247,6 +323,8 @@ def open_gallery(component):
 
         page.route("**/*", _route)
         page.goto(f"file://{path}")
+        if component.scripts:
+            _wait_for_init(page, component)
         cdp = ctx.new_cdp_session(page)
         cdp.send("DOM.enable")
         cdp.send("CSS.enable")

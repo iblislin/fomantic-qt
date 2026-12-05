@@ -91,5 +91,54 @@ class OwnMarkupTest(unittest.TestCase):
         self.assertEqual(set(found), {"check", "text"})
 
 
+class ScriptsTest(unittest.TestCase):
+    """A component may load Fomantic's module JS (with jQuery) into its gallery."""
+
+    def _page(self, **over):
+        from harness.component import Specimen
+        from tests import fake_component
+        comp = fake_component.make(**over)
+        spec = Specimen(id="s", variant="check", tag="div", classes="ui checkbox",
+                        inner_html="<input type=\"checkbox\"><label>L</label>", text="L",
+                        states=("default",))
+        return gallery.render_page(comp, specimens=[spec])
+
+    def test_no_scripts_means_no_script_tags(self):
+        self.assertNotIn("<script", self._page())
+
+    def test_jquery_loads_before_the_modules_then_init_runs(self):
+        page = self._page(scripts=("checkbox", "transition"),
+                          init_js="$('.ui.checkbox').checkbox();")
+        jq = page.index("node_modules/jquery/dist/jquery.js")
+        cb = page.index("fomantic-ui/dist/components/checkbox.js")
+        tr = page.index("fomantic-ui/dist/components/transition.js")
+        init = page.index("$('.ui.checkbox').checkbox();")
+        self.assertLess(jq, cb)
+        self.assertLess(cb, tr)
+        self.assertLess(tr, init)
+        self.assertIn(gallery.READY_FLAG, page[init:])
+
+    def test_header_records_the_scripts(self):
+        page = self._page(scripts=("checkbox",), init_js="$('.ui.checkbox').checkbox();")
+        header = page.splitlines()[1]
+        self.assertIn("scripts: jquery, checkbox", header)
+
+    @unittest.skipUnless(paths.FOMANTIC.exists(), "reference/node_modules not installed")
+    def test_unknown_module_is_refused(self):
+        from tests import fake_component
+        comp = fake_component.make(scripts=("nosuchmodule",), init_js="1;")
+        with self.assertRaises(gallery.ScriptError) as cm:
+            gallery.script_sources(comp)
+        self.assertIn("nosuchmodule", str(cm.exception))
+
+    def test_init_without_scripts_is_a_contract_problem(self):
+        from harness.component import validate
+        from tests import fake_component
+        problems = [p for p in validate(fake_component.make(init_js="x();"),
+                                        lambda t: "n/a: test") if "mutation" not in p]
+        self.assertEqual(len(problems), 1)
+        self.assertIn("init_js", problems[0])
+
+
 if __name__ == "__main__":
     unittest.main()

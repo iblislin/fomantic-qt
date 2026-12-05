@@ -44,6 +44,12 @@ its HTML is never copied. Gallery markup comes from either
    gallery refuses it if it uses a class that none of the component's
    ``css`` files mentions, so invented classes cannot slip in. Keep it
    minimal: the elements the CSS selectors need, nothing else.
+
+Module JS. A module component (checkbox, dropdown, ...) takes its reference
+behaviour from Fomantic's own jQuery module: ``scripts`` names the modules
+(``dist/components/<name>.js``), the gallery loads jQuery (MIT, from the
+pinned reference install) and then those files, and runs ``init_js`` once.
+The browser driver waits for it to finish and fails if it threw.
 """
 
 from __future__ import annotations
@@ -112,6 +118,43 @@ class TransitionSample:
     to_state: str
 
 
+FRAME_KINDS = ("alpha", "colour", "px")
+
+
+@dataclass(frozen=True)
+class FrameValue:
+    """An interpolated value tier 3 compares on every sampled frame.
+
+    The browser value is the computed ``prop`` of ``part`` (None: the
+    specimen root); the Qt value is ``qt_frame_values(widget)[name]``
+    (a colour as '#AARRGGBB' or CSS text, a length as a number of px).
+    ``kind``: 'alpha' (colour alpha, +-0.01), 'colour' (dE2000 <= 1.0),
+    'px' (+-FRAME_PX_TOL px).
+    """
+    name: str
+    part: str | None
+    prop: str
+    kind: str
+
+    def __post_init__(self):
+        if self.kind not in FRAME_KINDS:
+            raise ValueError(f"frame value {self.name!r}: kind must be one of {FRAME_KINDS}")
+
+
+@dataclass(frozen=True)
+class BrowserState:
+    """How the reference page enters one tier 2/3 state of a specimen.
+
+    ``force``: (selector relative to the specimen root, or None for the
+    root itself; pseudo-classes forced through CDP). ``enter_js`` /
+    ``leave_js``: JavaScript statements over ``el`` (the specimen root) for
+    a state no pseudo-class reaches, such as a checked input.
+    """
+    force: tuple[tuple[str | None, tuple[str, ...]], ...] = ()
+    enter_js: str = ""
+    leave_js: str = ""
+
+
 @dataclass(frozen=True)
 class Mutation:
     """A deliberate bug that tier ``tier`` must catch (FAIL)."""
@@ -142,6 +185,15 @@ class Component:
     mutations: tuple[Mutation, ...] = field(default_factory=tuple)
     observables: tuple[Observable, ...] = ()
     scenario_parts: dict[str, str] = field(default_factory=dict)  # name -> selector
+    # Fomantic module JS for the gallery (see harness.gallery): module names
+    # in dist/components/<name>.js, loaded after jQuery, then ``init_js``
+    # runs once with ``$`` = jQuery, e.g. "$('.ui.checkbox').checkbox();".
+    scripts: tuple[str, ...] = ()
+    init_js: str = ""
+    # Tier 3: parts whose own transition list is compared too (the root
+    # always is), and the values interpolated per frame.
+    timing_parts: tuple[str, ...] = ()
+    frame_values: tuple[FrameValue, ...] = ()
 
     # -- gallery ----------------------------------------------------------
     def extract(self):
@@ -164,6 +216,19 @@ class Component:
     def pseudo_for(self, state: str) -> list[str]:
         """CSS pseudo-classes the browser forces for a state (CDP)."""
         return [] if state in ("default", "disabled") else [state]
+
+    def browser_state(self, state: str) -> BrowserState:
+        """How the reference enters ``state``; default: ``pseudo_for`` on the root."""
+        return BrowserState(force=((None, tuple(self.pseudo_for(state))),))
+
+    def timing_targets(self) -> list[str]:
+        """Specimens whose declared timing tier 3 compares, in first-seen order."""
+        out: list[str] = []
+        for s in ([self.timing_specimen] if self.timing_specimen else []) + \
+                 [t.specimen for t in self.transitions]:
+            if s not in out:
+                out.append(s)
+        return out
 
     def probe_points(self, img, style: dict) -> dict[str, tuple[int, int]]:
         raise NotImplementedError
@@ -257,6 +322,9 @@ def validate(component: Component, tier_na: Callable[[int], str | None]) -> list
     if component.example and component.markup is not None:
         problems.append(f"{component.name}: declare one markup source, 'example' or 'markup', "
                         f"not both")
+    if component.init_js and not component.scripts:
+        problems.append(f"{component.name}: init_js without scripts; declare the Fomantic "
+                        f"modules it initialises in 'scripts'")
     names = [m.name for m in component.mutations]
     dupes = sorted({n for n in names if names.count(n) > 1})
     if dupes:

@@ -33,8 +33,13 @@ components:
   button-group:
     fomantic: elements/button
     milestone: 1
-    status: pending
-    notes: "`.ui.buttons` container (attached radius, dividers)."
+    status: in-progress
+    notes: >-
+      Standard `.ui.buttons` of default buttons with one `.active` member:
+      default, member hover, active-member hover, member pressed. Selection
+      behaviour (click selects, one tab stop, Left/Right) is the
+      `button-group-selection` decision. Pending: `or` divider, icon,
+      vertical, attached, basic/coloured groups, disabled members, sizes.
   input:
     fomantic: elements/input
     milestone: 1
@@ -42,8 +47,13 @@ components:
   checkbox:
     fomantic: modules/checkbox
     milestone: 1
-    status: pending
-    notes: Includes the toggle and radio variants and the checkbox JS module.
+    status: in-progress
+    notes: >-
+      Checkbox and toggle variants x unchecked, checked, indeterminate
+      (checkbox only) x default, hover, focus, active, disabled; reference
+      behaviour from Fomantic's checkbox module JS. Pending: radio, slider,
+      right aligned, fitted, inverted, read-only, sizes, the indeterminate
+      toggle.
   dropdown:
     fomantic: modules/dropdown
     milestone: 1

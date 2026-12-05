@@ -4,7 +4,8 @@
 
 from __future__ import annotations
 
-from harness.component import Component, Mutation, Specimen, TokenSpec, TransitionSample
+from harness.component import (Component, FrameValue, Mutation, Specimen, TokenSpec,
+                               TransitionSample)
 
 STATES = ("default", "hover", "focus", "active")
 
@@ -38,6 +39,8 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("focusColor", "colour"),
     TokenSpec("downBackgroundColor", "colour"),
     TokenSpec("downColor", "colour"),
+    TokenSpec("activeBackgroundColor", "colour"),
+    TokenSpec("activeColor", "colour"),
     TokenSpec("invertedTextColor", "colour"),
     TokenSpec("primaryTextColor", "colour"),
     TokenSpec("basicFontWeight", "weight"),
@@ -81,8 +84,8 @@ def _basic_disabled_ring_dropped() -> str:
     from fomantic_qt import button
     original = button.resolve_style
 
-    def resolve_style(variant, state):
-        s = original(variant, state)
+    def resolve_style(variant, state, active=False):
+        s = original(variant, state, active)
         if variant == "basic" and state == "disabled":
             s.shadows = []
         return s
@@ -204,5 +207,6 @@ COMPONENT = ButtonComponent(
     transitions=tuple(TransitionSample(s, "hover")
                       for s in ("btn-default", "btn-primary", "btn-basic")),
     timing_specimen="btn-default",
+    frame_values=(FrameValue("color", None, "color", "alpha"),),
     mutations=MUTATIONS,
 )

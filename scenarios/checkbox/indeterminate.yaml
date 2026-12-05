@@ -1,0 +1,17 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# An indeterminate checkbox (set through the module's `set indeterminate`)
+# becomes checked on the next toggle, by pointer or by keyboard, and leaves
+# the indeterminate value for good.
+component: checkbox
+fixture:
+  i: {specimen: cb-checkbox-indeterminate}
+steps:
+  - expect: {checked: false, indeterminate: true, focused: null}
+  - click: i
+  - expect: {checked: true, indeterminate: false, focused: i, clicks: 1}
+  - press: Space
+  - expect: {checked: false, indeterminate: false, clicks: 1}
+  - press: Space
+  - expect: {checked: true, indeterminate: false}

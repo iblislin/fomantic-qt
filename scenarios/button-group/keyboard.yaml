@@ -1,0 +1,28 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Keyboard reach of a button group. Both sides: Tab puts focus inside the
+# group, arrows are not activations, Enter and Space are. The selection the
+# arrows move is the `button-group-selection` decision (the browser's group
+# has no selection behaviour), so those checkpoints skip `active` only and
+# still compare focus and activations.
+component: button-group
+fixture:
+  g: {specimen: bg-group}
+steps:
+  - expect: {focused: null, active: 1, clicks: 0}
+  - press: Tab
+  - expect: {focused: g, active: 1, clicks: 0}
+  - press: Right
+  - expect: {focused: g, active: 2, clicks: 0}
+    deviation: button-group-selection
+  - press: Right
+  - expect: {focused: g, active: 0, clicks: 0}
+    deviation: button-group-selection
+  - press: Left
+  - expect: {focused: g, active: 2, clicks: 0}
+    deviation: button-group-selection
+  - press: Enter
+  - expect: {focused: g, clicks: 1}
+  - press: Space
+  - expect: {focused: g, clicks: 2}

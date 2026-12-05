@@ -290,6 +290,15 @@ class FramePartsTest(unittest.TestCase):
         self.assertEqual(_failed(compare.compare_frame(b, q, _probes, self.parts)),
                          ["sheen interpolated opacity", "sheen interpolated width"])
 
+    def test_transform_matrix_within_tolerance(self):
+        parts = (compare.Part("sheen", ".bar", pseudo="::after", declared=("transform",)),)
+        b, q = self.sides({"transform": "matrix(0.254, 0, 0, 1, 0, 0)"})
+        b["parts"]["sheen"]["style"]["transform"] = "matrix(0.25, 0, 0, 1, 0, 0)"
+        self.assertEqual(_failed(compare.compare_frame(b, q, _probes, parts)), [])
+        q["frame_parts"]["sheen"]["transform"] = "matrix(0.3, 0, 0, 1, 0, 0)"
+        self.assertEqual(_failed(compare.compare_frame(b, q, _probes, parts)),
+                         ["sheen interpolated transform"])
+
     def test_unknown_part_or_prop_is_an_error(self):
         b, q = self.sides({"height": "1px"})
         with self.assertRaises(KeyError):

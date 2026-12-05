@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from PIL import Image
 
@@ -268,7 +270,16 @@ FRAME_CHANNEL_TOL = 1    # interpolated colour channel, 0-255
 # Interpolated lengths: measured geometry, PX_TOL.
 
 
+def _matrix(text: str) -> list[float] | None:
+    m = re.fullmatch(r"\s*matrix\(([^)]*)\)\s*", text)
+    return [float(v) for v in m.group(1).split(",")] if m else None
+
+
 def _interpolated_equal(bv: str, qv: str) -> tuple[bool, str]:
+    mb, mq = _matrix(bv), _matrix(qv)
+    if mb is not None and mq is not None:  # a 2D transform: every coefficient
+        d = max(abs(x - y) for x, y in zip(mb, mq, strict=True))
+        return d <= FRAME_ALPHA_TOL, f"max coefficient d={d:.3f}"
     if is_colour(bv) and is_colour(qv):
         cb, cq = parse_colour(bv), parse_colour(qv)
         ok = (all(abs(x - y) <= FRAME_CHANNEL_TOL for x, y in zip(cb[:3], cq[:3]))

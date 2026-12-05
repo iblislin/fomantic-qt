@@ -72,6 +72,9 @@ class Specimen:
     text: str
     states: tuple[str, ...]
     disabled: bool = False
+    # Extra attributes of the root element (e.g. {"data-percent": "40"}),
+    # rendered by the gallery after id and class.
+    attrs: dict[str, str] = field(default_factory=dict, hash=False, compare=False)
 
 
 @dataclass(frozen=True)

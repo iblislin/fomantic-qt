@@ -47,6 +47,32 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(got["primary"].tag, "button")
 
 
+class SpecimenHtmlTest(unittest.TestCase):
+    def test_root_attributes_are_rendered(self):
+        # e.g. `data-percent`, which progress.css selects on and the
+        # progress module would have written
+        from harness.component import Specimen
+        s = Specimen(id="p", variant="v", tag="div", classes="ui progress",
+                     inner_html='<div class="bar"></div>', text="", states=("default",),
+                     attrs={"data-percent": "40"})
+        self.assertEqual(gallery.specimen_html(s),
+                         '<div id="p" class="ui progress" data-percent="40">'
+                         '<div class="bar"></div></div>')
+
+    def test_attribute_values_are_escaped(self):
+        from harness.component import Specimen
+        s = Specimen(id="p", variant="v", tag="a", classes="ui label", inner_html="x",
+                     text="x", states=("default",), attrs={"title": 'say "hi"'})
+        self.assertIn('title="say &quot;hi&quot;"', gallery.specimen_html(s))
+
+    def test_reserved_attributes_are_refused(self):
+        from harness.component import Specimen
+        s = Specimen(id="p", variant="v", tag="a", classes="ui label", inner_html="x",
+                     text="x", states=("default",), attrs={"class": "other"})
+        with self.assertRaises(ValueError):
+            gallery.specimen_html(s)
+
+
 class OwnMarkupTest(unittest.TestCase):
     CSS = ".ui.checkbox input.hidden{z-index:-1}\n.ui.toggle.checkbox label{x:1}\n"
 

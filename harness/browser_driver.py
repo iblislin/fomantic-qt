@@ -1,0 +1,181 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+"""Reference driver: headless Chromium (Playwright) over the gallery page."""
+
+from __future__ import annotations
+
+import io
+from contextlib import contextmanager
+
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+from harness import gallery
+
+VIEWPORT = {"width": 400, "height": 420}
+
+STYLE_PROPS = ["backgroundColor", "color", "boxShadow", "borderTopLeftRadius",
+               "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+               "fontSize", "fontWeight", "fontFamily", "opacity", "lineHeight",
+               "transitionProperty", "transitionDuration",
+               "transitionTimingFunction", "transitionDelay"]
+
+_MEASURE_JS = """([id, props]) => {
+  const el = document.getElementById(id);
+  const cs = getComputedStyle(el);
+  const r = el.getBoundingClientRect();
+  const style = {};
+  for (const p of props) style[p] = cs[p];
+  return {style, rect: {x: r.x, y: r.y, width: r.width, height: r.height}};
+}"""
+
+_FINISH_JS = "() => document.getAnimations().forEach(a => a.finish())"
+
+_SEEK_JS = """([id, fraction]) => {
+  const el = document.getElementById(id);
+  const anims = document.getAnimations().filter(a => a.effect && a.effect.target === el);
+  const out = [];
+  for (const a of anims) {
+    a.pause();
+    const t = a.effect.getTiming();
+    a.currentTime = fraction * t.duration + (t.delay || 0);
+    const kf = a.effect.getKeyframes();
+    out.push({property: a.transitionProperty || null, duration: t.duration,
+              delay: t.delay, easing: t.easing,
+              keyframeEasing: kf.map(k => k.easing)});
+  }
+  return out;
+}"""
+
+
+class BrowserDriver:
+    """One Chromium page on the generated gallery, with a CDP session."""
+
+    def __init__(self, page, cdp):
+        self.page, self.cdp = page, cdp
+        self.blocked: list[str] = []
+        self._forced: dict[str, list[str]] = {}
+
+    # -- setup ------------------------------------------------------------
+    def _node_id(self, element_id: str) -> int:
+        # Fetch the document once: every DOM.getDocument call re-binds node
+        # ids, and a pseudo state forced through an old id can then no longer
+        # be cleared (measured: the forced :hover survived a clear).
+        if not hasattr(self, "_root"):
+            self._root = self.cdp.send("DOM.getDocument", {"depth": 0})["root"]["nodeId"]
+            self._ids: dict[str, int] = {}
+        if element_id not in self._ids:
+            self._ids[element_id] = self.cdp.send("DOM.querySelector", {
+                "nodeId": self._root, "selector": f"#{element_id}"})["nodeId"]
+        return self._ids[element_id]
+
+    def fonts_loaded(self) -> list[str]:
+        self.page.evaluate("document.fonts.ready.then(() => true)")
+        return self.page.evaluate(
+            "[...document.fonts].filter(f => f.status === 'loaded')"
+            ".map(f => `${f.family} ${f.weight} ${f.style}`)")
+
+    # -- states -----------------------------------------------------------
+    def force(self, element_id: str, pseudo: list[str]) -> None:
+        """CSS.forcePseudoState; [] clears. Running transitions are finished."""
+        self.cdp.send("CSS.forcePseudoState", {
+            "nodeId": self._node_id(element_id), "forcedPseudoClasses": pseudo})
+        self._forced[element_id] = pseudo
+
+    def finish_animations(self) -> None:
+        self.page.evaluate(_FINISH_JS)
+
+    def measure(self, element_id: str) -> dict:
+        return self.page.evaluate(_MEASURE_JS, [element_id, STYLE_PROPS])
+
+    def screenshot(self) -> Image.Image:
+        return Image.open(io.BytesIO(self.page.screenshot(type="png"))).convert("RGB")
+
+    def crop(self, img: Image.Image, rect: dict) -> Image.Image:
+        x, y = int(rect["x"]), int(rect["y"])
+        w, h = round(rect["width"]), round(rect["height"])
+        return img.crop((x, y, x + w, y + h))
+
+    def capture_state(self, element_id: str, state: str) -> dict:
+        """Put one specimen in a static state and return metrics + image."""
+        pseudo = [] if state in ("default", "disabled") else [state]
+        self.force(element_id, pseudo)
+        self.finish_animations()
+        m = self.measure(element_id)
+        m["image"] = self.crop(self.screenshot(), m["rect"])
+        self.force(element_id, [])
+        self.finish_animations()
+        return m
+
+    def capture_transition(self, element_id: str, to_state: str,
+                           fractions: list[float]) -> list[dict]:
+        """Seek the default -> to_state transition to each fraction."""
+        frames = []
+        for f in fractions:
+            self.force(element_id, [])
+            self.finish_animations()
+            self.force(element_id, [to_state])
+            anims = self.page.evaluate(_SEEK_JS, [element_id, f])
+            m = self.measure(element_id)
+            m["image"] = self.crop(self.screenshot(), m["rect"])
+            m["fraction"], m["animations"] = f, anims
+            frames.append(m)
+        self.force(element_id, [])
+        self.finish_animations()
+        return frames
+
+    # -- behaviour (Tier 4) ----------------------------------------------
+    def install_click_counters(self, ids: list[str]) -> None:
+        self.page.evaluate("""(ids) => {
+          window.__fqtClicks = {};
+          for (const id of ids) {
+            window.__fqtClicks[id] = 0;
+            document.getElementById(id).addEventListener('click',
+              () => { window.__fqtClicks[id] += 1; });
+          }
+        }""", ids)
+
+    def press(self, key: str) -> None:
+        self.page.keyboard.press(key)
+
+    def click(self, element_id: str) -> None:
+        # Raw mouse at the element centre: page.click() would refuse an
+        # element with pointer-events:none, which is exactly the state we test.
+        r = self.measure(element_id)["rect"]
+        self.page.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+
+    def observe(self) -> dict:
+        return self.page.evaluate("""() => ({
+          focused: document.activeElement && document.activeElement !== document.body
+                   ? document.activeElement.id : null,
+          clicks: window.__fqtClicks})""")
+
+
+@contextmanager
+def open_gallery():
+    """Yield a BrowserDriver on a freshly generated gallery page."""
+    path = gallery.write_gallery()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        ctx = browser.new_context(viewport=VIEWPORT, device_scale_factor=1)
+        page = ctx.new_page()
+        drv = BrowserDriver(page, None)
+
+        def _route(route):
+            if route.request.url.startswith("file://"):
+                route.continue_()
+            else:  # no network: fonts and CSS must come from the repo
+                drv.blocked.append(route.request.url)
+                route.abort()
+
+        page.route("**/*", _route)
+        page.goto(f"file://{path}")
+        cdp = ctx.new_cdp_session(page)
+        cdp.send("DOM.enable")
+        cdp.send("CSS.enable")
+        drv.cdp = cdp
+        drv.version = browser.version
+        try:
+            yield drv
+        finally:
+            browser.close()

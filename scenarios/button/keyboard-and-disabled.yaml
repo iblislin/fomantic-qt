@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Behaviour of a native <button class="ui button"> as Fomantic documents it:
+# Tab focuses it, Space and Enter activate it, and a `disabled` button ignores
+# a pointer click. Fomantic's button has no JS module, so the reference
+# behaviour is the browser's own <button> plus Fomantic's CSS
+# (`.ui.disabled.button { pointer-events: none }`).
+component: button
+fixture:
+  a: {specimen: btn-default}
+  b: {specimen: btn-default-disabled}
+steps:
+  - expect: {focused: null, clicks: {a: 0, b: 0}}
+  - press: Tab
+  - expect: {focused: a, clicks: {a: 0, b: 0}}
+  - press: Space
+  - expect: {focused: a, clicks: {a: 1, b: 0}}
+  - press: Enter
+  - expect: {focused: a, clicks: {a: 2, b: 0}}
+  - click: b
+  - expect: {clicks: {a: 2, b: 0}}

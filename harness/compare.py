@@ -72,9 +72,21 @@ def _measured_rows(label: str, bst: dict, qst: dict, props) -> list[dict]:
     return rows
 
 
+def _inside(img, point) -> bool:
+    x, y = point
+    return 0 <= x < img.width and 0 <= y < img.height
+
+
 def _pixel_rows(b_img, q_img, bp, qp) -> list[dict]:
     rows = []
     for name in bp:
+        # A probe that falls outside either capture (e.g. a mutated layout moved the part
+        # it was derived from) is a failing row, never an exception: an exception makes the
+        # tier ERROR, which a mutation run cannot count as caught.
+        if name not in qp or not _inside(b_img, bp[name]) or not _inside(q_img, qp[name]):
+            rows.append(_row(f"pixel {name}", bp.get(name), qp.get(name), False,
+                             "probe outside the capture"))
+            continue
         bc, qc = b_img.getpixel(bp[name]), q_img.getpixel(qp[name])
         de = delta_e2000(bc, qc)
         rows.append(_row(f"pixel {name}", bc, qc, de <= DE_MAX, f"dE2000={de:.2f}"))

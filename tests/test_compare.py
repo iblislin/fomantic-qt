@@ -355,5 +355,25 @@ class FrameTest(unittest.TestCase):
                          ["interpolated color (alpha)"])
 
 
+class PixelProbeOutsideCapture(unittest.TestCase):
+    """A probe outside a capture is a failing row, not an exception (which would make the
+    tier ERROR and a mutation uncountable as caught)."""
+
+    def test_probe_outside_either_capture_fails_without_raising(self):
+        img = Image.new("RGB", (10, 10), (255, 255, 255))
+        rows = compare._pixel_rows(img, img, {"a": (2, 2), "b": (12, 3), "c": (3, 3)},
+                                   {"a": (2, 2), "b": (2, 2), "c": (3, 40)})
+        by = {r["metric"]: r for r in rows}
+        self.assertTrue(by["pixel a"]["pass"])
+        self.assertFalse(by["pixel b"]["pass"])
+        self.assertFalse(by["pixel c"]["pass"])
+        self.assertEqual(by["pixel b"]["detail"], "probe outside the capture")
+
+    def test_probe_missing_on_the_qt_side_fails(self):
+        img = Image.new("RGB", (10, 10), (255, 255, 255))
+        rows = compare._pixel_rows(img, img, {"a": (2, 2)}, {})
+        self.assertFalse(rows[0]["pass"])
+
+
 if __name__ == "__main__":
     unittest.main()

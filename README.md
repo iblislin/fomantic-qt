@@ -55,8 +55,11 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   `Part(pseudo="::before"|"::after")` part has no rect, so its size goes through `measured`).
   Every declared part style (colour, background colour and image, top border width/colour, top
   radii, visible box-shadows, opacity) is compared exactly whenever either side reports it, so
-  the Qt side reports all of them. A part rendered on neither side (`content: none`, or absent
-  on both) agrees; on one side only it fails.
+  the Qt side reports all of them (a percentage radius such as the slider thumb's `100%` is
+  compared as text). A part rendered on neither side (`content: none`, or absent
+  on both) agrees; on one side only it fails. A `display: none` element still has a (zero) rect
+  in the browser, so a part that must be "absent" while hidden needs a selector that only
+  matches while it is shown (accordion's `.content:is(.active, .animating)`).
 - More declared values: `declared_extra` (root properties such as borders and margins) and
   a part's `declared` (exact) / `measured` (+-1 px) properties.
 - States the root's pseudo-classes cannot reach (`:hover` on a label, a checked input) come
@@ -90,8 +93,11 @@ fixture: {c: {specimen: fake-check}, t: {specimen: fake-text}}
 steps:
   - hover: c                        # pointer to a member's centre ...
   - click: {target: c, part: box}   # ... or to a named part (scenario_parts / parts)
+  - drag: {target: c, part: box, by: [40, 0]}  # press on the part, move 40 px right in 4
+                                    # pointer moves, release (dx, dy in px; a part is required)
   - press: Down                     # Tab Shift+Tab Space Enter Escape Up Down Left Right
-                                    # Home End Backspace (aliases ArrowDown, Esc, Return)
+                                    # Home End PageUp PageDown Backspace
+                                    # (aliases ArrowDown, Esc, Return)
   - type: "abc"                     # into the focused element
   - wait_animation                  # finish every running animation on both sides
   - wait: 80                        # let 80 ms of REAL time pass on both sides (a module's
@@ -148,6 +154,12 @@ completes with a fail-safe timer (Fomantic's transition module, 100 ms after the
 have it turned off in `init_js` (`$.fn.transition.settings.useFailSafe = false;`), or the timer
 finishes an animation tier 3 has paused. A state whose entry is asynchronous returns a Promise
 from `BrowserState.enter_js` (dropdown's `closing` waits 350 ms, then hides).
+
+A module that animates with jQuery (`accordion`'s `slideDown`, `toast`'s `hide`) has no Web
+Animation to seek. Its `init_js` may define `window.__fqtSeek(ms)`; the tier 3 seek calls it with
+the same absolute time the Web Animations were seeked to. `accordion.py`'s harness module shows
+the pattern: `Date.now` (which jQuery's effects read) is frozen when the state is entered and each
+frame advances it and calls `jQuery.fx.tick()`.
 
 A Qt page parks nothing but resets hover: every child the leftover offscreen pointer is "over"
 when the page is shown is sent a Leave, so each page starts un-hovered.

@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The module listens for keys on the whole document: with the pointer over the
+# slider and the slider not focused, the first movement key focuses it and takes
+# its first step. Other keys (Home, End, Enter) do not.
+component: slider
+fixture:
+  s: {specimen: sl-slider}
+steps:
+  - press: Right
+  - expect: {value: 3, focused: null}
+  - hover: {target: s, part: track}
+  - press: Home
+  - press: End
+  - press: Enter
+  - expect: {value: 3, focused: null}
+  - press: Right
+  - wait_animation
+  - expect: {value: 4, focused: s, lit: true}
+  - press: PageDown
+  - expect: {value: 2, focused: s}

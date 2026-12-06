@@ -299,6 +299,16 @@ class BrowserDriver:
     def hover(self, element_id: str, selector: str | None = None) -> None:
         self.page.mouse.move(*self.point(element_id, selector))
 
+    DRAG_STEPS = 4  # the same number of intermediate pointer moves on both sides
+
+    def drag(self, element_id: str, selector: str | None, dx: float, dy: float) -> None:
+        """Press on the element (or part), move (dx, dy) px in DRAG_STEPS moves, release."""
+        x, y = self.point(element_id, selector)
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        self.page.mouse.move(x + dx, y + dy, steps=self.DRAG_STEPS)
+        self.page.mouse.up()
+
     def wait_animation(self) -> None:
         """Finish every running animation and let its end events run."""
         rounds = self.page.evaluate(_SETTLE_JS)

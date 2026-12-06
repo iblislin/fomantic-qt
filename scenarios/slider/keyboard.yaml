@@ -1,0 +1,45 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The focused slider: ArrowRight / ArrowUp step up, ArrowLeft / ArrowDown step
+# down, PageUp / PageDown take `pageMultiplier` (2) steps, the value stops at
+# the range's ends, and Home and End do nothing (the module defines neither).
+component: slider
+fixture:
+  s: {specimen: sl-slider}
+steps:
+  - expect: {value: 3, focused: null, lit: false}
+  - press: Tab
+  - wait_animation
+  - expect: {focused: s, value: 3, lit: true}
+  - press: Right
+  - expect: {value: 4}
+  - press: Up
+  - expect: {value: 5}
+  - press: Left
+  - expect: {value: 4}
+  - press: Down
+  - expect: {value: 3}
+  - press: PageUp
+  - expect: {value: 5}
+  - press: PageDown
+  - expect: {value: 3}
+  - press: Home
+  - expect: {value: 3}
+  - press: End
+  - expect: {value: 3}
+  - press: PageDown
+  - expect: {value: 1}
+  - press: PageDown
+  - expect: {value: 0}
+  - press: Left
+  - expect: {value: 0}
+  - press: PageUp
+  - press: PageUp
+  - press: PageUp
+  - press: PageUp
+  - press: PageUp
+  - expect: {value: 10}
+  - press: Right
+  - press: PageUp
+  - expect: {value: 10, focused: s}

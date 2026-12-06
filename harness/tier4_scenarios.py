@@ -11,6 +11,7 @@ Scenario file (``scenarios/<component>/*.yaml``)::
       - type: "ab"                      # text into the focused element
       - hover: a                        # pointer to the centre of a fixture member ...
       - click: {target: a, part: icon}  # ... or of one of its named parts
+      - drag: {target: a, part: thumb, by: [40, 0]}  # press on the part, travel (dx, dy) px, release
       - wait_animation                  # settle every running animation
       - wait: 80                        # let 80 ms of real time pass (timers, delays)
       - expect: {focused: a, clicks: {a: 0}, open: {a: true}}
@@ -43,12 +44,13 @@ from harness import deviations as _dev
 # same names to Qt; a test keeps the two sets equal.
 KEYS = {"Tab": "Tab", "Shift+Tab": "Shift+Tab", "Space": "Space", "Enter": "Enter",
         "Escape": "Escape", "Up": "ArrowUp", "Down": "ArrowDown", "Left": "ArrowLeft",
-        "Right": "ArrowRight", "Home": "Home", "End": "End", "Backspace": "Backspace"}
+        "Right": "ArrowRight", "Home": "Home", "End": "End", "Backspace": "Backspace",
+        "PageUp": "PageUp", "PageDown": "PageDown"}
 KEY_ALIASES = {"ArrowUp": "Up", "ArrowDown": "Down", "ArrowLeft": "Left",
                "ArrowRight": "Right", "Esc": "Escape", "Return": "Enter"}
 BUILTIN_OBSERVABLES = ("focused", "hovered", "clicks")
 _MEMBER_SCALAR = ("focused", "hovered")  # value: a member name or null
-OPS = ("press", "type", "click", "hover", "wait_animation", "wait", "expect")
+OPS = ("press", "type", "click", "hover", "drag", "wait_animation", "wait", "expect")
 
 
 class ScenarioError(ValueError):
@@ -60,8 +62,9 @@ class Step:
     index: int
     op: str
     arg: Any = None             # key | text | member name | normalised expect
-    part: str | None = None     # click / hover on a named part
+    part: str | None = None     # click / hover / drag on a named part
     deviation: str | None = None
+    by: tuple[float, float] | None = None   # drag: pointer travel in px (dx, dy)
 
 
 # -- parsing and validation (before anything runs) ----------------------------
@@ -139,6 +142,18 @@ def prepare(component, sc: dict, where: str) -> list[Step]:
         elif op in ("click", "hover"):
             name, part = _target(component, names, arg, at)
             steps.append(Step(i, op, name, part))
+        elif op == "drag":
+            by = arg.get("by") if isinstance(arg, dict) else None
+            if (not isinstance(arg, dict) or set(arg) != {"target", "part", "by"}
+                    or not isinstance(by, (list, tuple)) or len(by) != 2
+                    or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in by)):
+                raise ScenarioError(f"{at}: drag needs {{target: <member>, part: <part>, "
+                                    f"by: [dx, dy]}} (px the pointer travels), got {arg!r}")
+            name, part = _target(component, names, {"target": arg["target"],
+                                                    "part": arg["part"]}, at)
+            if part is None:
+                raise ScenarioError(f"{at}: drag needs a part to grab, got {arg!r}")
+            steps.append(Step(i, op, name, part, by=(float(by[0]), float(by[1]))))
         elif op == "wait_animation":
             steps.append(Step(i, op))
         elif op == "wait":
@@ -171,6 +186,8 @@ def run_steps(driver, steps: list[Step]) -> list[dict]:
             driver.click(st.arg, st.part)
         elif st.op == "hover":
             driver.hover(st.arg, st.part)
+        elif st.op == "drag":
+            driver.drag(st.arg, st.part, *st.by)
         elif st.op == "wait_animation":
             driver.wait_animation()
         elif st.op == "wait":
@@ -245,6 +262,9 @@ class _BrowserAdapter:
 
     def hover(self, name, part=None):
         self.drv.hover(self.ids[name], self._sel(part))
+
+    def drag(self, name, part, dx, dy):
+        self.drv.drag(self.ids[name], self._sel(part), dx, dy)
 
     def wait_animation(self):
         self.drv.wait_animation()

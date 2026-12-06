@@ -1,0 +1,35 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The pointer. A click on the track jumps the value there (the module sets it
+# on the release) without focusing the slider (its mousedown calls
+# preventDefault); a drag follows the pointer in whole steps and sets the value
+# again on the release; a pointer dragged beyond either end of the track gives
+# the minimum or maximum; the thumb lightens only while the pointer is over it.
+component: slider
+fixture:
+  s: {specimen: sl-slider}
+steps:
+  - hover: {target: s, part: track}
+  - wait_animation
+  - expect: {hovered: s, lit: false, value: 3}
+  - hover: {target: s, part: thumb}
+  - wait_animation
+  - expect: {hovered: s, lit: true, value: 3, focused: null}
+  - click: {target: s, part: track}
+  - expect: {value: 5, focused: null, clicks: 1}
+  - click: {target: s, part: thumb}
+  - expect: {value: 5, clicks: 2}
+  - drag: {target: s, part: thumb, by: [100, 0]}
+  - expect: {value: 8, focused: null, clicks: 3}
+  - drag: {target: s, part: thumb, by: [-40, 0]}
+  - expect: {value: 7, clicks: 4}
+  - drag: {target: s, part: thumb, by: [0, 30]}
+  - expect: {value: 7}
+  - drag: {target: s, part: thumb, by: [-400, 0]}
+  - expect: {value: 0}
+  - drag: {target: s, part: thumb, by: [500, 0]}
+  - expect: {value: 10}
+  - hover: {target: s, part: track}
+  - wait_animation
+  - expect: {lit: false, hovered: s}

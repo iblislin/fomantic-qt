@@ -1,0 +1,154 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+"""fomantic_qt.slider: geometry, value mapping and the module's input rules."""
+
+import unittest
+
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+
+from fomantic_qt import slider
+from harness import qt_driver
+
+LABELS = ((0, "0"), (5, "5"), (10, "10"))
+
+
+def build(**kw):
+    qt_driver.app()
+    w = slider.Slider(0, 10, 3, 1, width=368, **kw)
+    w.resize(w.sizeHint())
+    w.show()
+    return w
+
+
+class Geometry(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        qt_driver.app()
+
+    def test_the_numbers_chromium_gives(self):
+        g = slider.layout(368, 0, 10, 3, margin=0)
+        self.assertEqual(g.box.height(), 49.0)                      # 1em + 21 + 1em
+        self.assertEqual((g.inner.x(), g.inner.y(), g.inner.width()), (7.0, 14.0, 354.0))
+        self.assertAlmostEqual(g.track.y() - g.inner.y(), 7.6875)   # .55em in 1/64 px
+        self.assertAlmostEqual(g.track.height(), 5.59375)
+        self.assertAlmostEqual(g.fill.width(), 106.203125)          # 354 - 70%
+        self.assertAlmostEqual(g.thumb.x(), 7 + 95.6875)            # calc(30% - 10.5px)
+        self.assertEqual(g.thumb.width(), 21.0)
+
+    def test_thumb_overhangs_the_ends(self):
+        lo = slider.layout(368, 0, 10, 0, margin=0).thumb
+        hi = slider.layout(368, 0, 10, 10, margin=0).thumb
+        self.assertEqual(lo.x(), 7 - 10.5)
+        self.assertEqual(hi.right(), 7 + 354 + 10.5)
+
+    def test_labels_sit_over_the_track_and_ticks_hang_into_it(self):
+        g = slider.layout(368, 0, 10, 3, LABELS, margin=0)
+        mid = g.labels[1]
+        self.assertAlmostEqual(mid.rect.center().x(), 7 + 354 * 0.5)
+        self.assertAlmostEqual(mid.rect.bottom(), g.inner.y())      # translateY(-100%)
+        self.assertAlmostEqual(mid.rect.height(), 25.59375)
+        self.assertEqual((mid.tick.width(), mid.tick.height()), (1.0, 21.0))
+        self.assertAlmostEqual(mid.tick.top(), g.inner.y())
+        self.assertAlmostEqual(mid.tick.x(), mid.rect.center().x())
+
+
+class ValueFromPosition(unittest.TestCase):
+    def v(self, x, step=1):
+        return slider.value_from_position(x, 23.0, 354.0, 0, 10, step)
+
+    def test_rounds_to_the_closest_step_and_halves_go_up(self):
+        self.assertEqual(self.v(23 + 354 * 0.34), 3)
+        self.assertEqual(self.v(23 + 354 * 0.351), 4)
+        self.assertEqual(slider.value_from_position(20.0, 0.0, 40.0, 0, 10, 5), 5)  # 2.5/5 = 0.5 -> 1 step
+        self.assertEqual(self.v(23 + 354 * 0.45), 5)
+
+    def test_beyond_the_track_is_an_end_value(self):
+        self.assertEqual(self.v(-100), 0)
+        self.assertEqual(self.v(23 - 0.01), 0)
+        self.assertEqual(self.v(23 + 354 + 0.01), 10)
+        self.assertEqual(self.v(10_000), 10)
+
+    def test_step_zero_does_not_round(self):
+        self.assertAlmostEqual(self.v(23 + 354 * 0.123, step=0), 1.23)
+
+
+class Input(unittest.TestCase):
+    def key(self, w, k):
+        QTest.keyClick(w, k)
+
+    def test_arrow_and_page_keys_step_and_clamp_and_home_end_do_nothing(self):
+        w = build()
+        w.setFocus()
+        for k, want in ((Qt.Key.Key_Right, 4), (Qt.Key.Key_Up, 5), (Qt.Key.Key_Left, 4),
+                        (Qt.Key.Key_Down, 3), (Qt.Key.Key_PageUp, 5), (Qt.Key.Key_PageDown, 3),
+                        (Qt.Key.Key_Home, 3), (Qt.Key.Key_End, 3), (Qt.Key.Key_PageDown, 1),
+                        (Qt.Key.Key_PageDown, 0), (Qt.Key.Key_Left, 0)):
+            self.key(w, k)
+            self.assertEqual(w.value(), want, k)
+
+    def test_a_press_neither_moves_nor_focuses_but_the_release_sets_the_value(self):
+        w = build()
+        g = w.layout()
+        at = QPoint(round(g.track.right() - 1), round(g.track.center().y()))
+        QTest.mousePress(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at)
+        self.assertEqual(w.value(), 3)
+        self.assertFalse(w.hasFocus())
+        QTest.mouseRelease(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at)
+        self.assertEqual(w.value(), 10)
+        self.assertFalse(w.hasFocus())
+
+    def test_disabled_ignores_everything(self):
+        w = build()
+        w.setEnabled(False)
+        self.assertEqual(w.state(), "disabled")
+        self.assertFalse(w.isEnabled())
+        w.setFocus()
+        self.assertFalse(w.hasFocus())
+
+    def test_tab_focuses_it_a_click_does_not(self):
+        self.assertEqual(build().focusPolicy(), Qt.FocusPolicy.TabFocus)
+
+    def test_the_thumb_is_hovered_only_inside_its_circle(self):
+        w = build()
+        c = w.thumb_rect().center()
+        self.assertTrue(w._over_thumb(c))
+        corner = w.thumb_rect().topLeft()
+        self.assertFalse(w._over_thumb(corner))     # inside the square, outside the circle
+
+
+class DragStepOnTheRealDriver(unittest.TestCase):
+    """The `drag` step through harness.qt_driver.ScenarioPage."""
+
+    def page(self):
+        from harness.components.slider import COMPONENT
+        return qt_driver.ScenarioPage(COMPONENT, {"s": {"specimen": "sl-slider"}})
+
+    def test_drag_follows_the_pointer_in_whole_steps(self):
+        p = self.page()
+        try:
+            p.drag("s", "thumb", 100, 0)       # 100 px of a 354 px track: 2.82 steps from 3
+            self.assertEqual(p.observe({"value": ("s",)})["value"]["s"], 6)
+            p.drag("s", "thumb", -1000, 0)     # beyond the left end: the minimum
+            self.assertEqual(p.observe({"value": ("s",)})["value"]["s"], 0)
+            p.drag("s", "thumb", 0, 40)        # only vertical: unchanged
+            self.assertEqual(p.observe({"value": ("s",)})["value"]["s"], 0)
+        finally:
+            p.close()
+
+    def test_a_movement_key_over_the_slider_focuses_it_and_steps(self):
+        p = self.page()
+        try:
+            p.hover("s", "track")
+            p.press("Home")
+            self.assertEqual(p.observe({"focused": None, "value": ("s",)}),
+                             {"focused": None, "value": {"s": 3}})
+            p.press("Right")
+            self.assertEqual(p.observe({"focused": None, "value": ("s",)}),
+                             {"focused": "s", "value": {"s": 4}})
+        finally:
+            p.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

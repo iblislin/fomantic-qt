@@ -131,6 +131,8 @@ def _part_prop_equal(prop: str, bst: dict, qst: dict) -> bool:
     if prop in ("color", "backgroundColor"):
         return _colour_equal(b, q)
     if prop in ("borderTopWidth", "borderTopLeftRadius", "borderTopRightRadius"):
+        if "%" in b or "%" in q:  # `border-radius: 100%` stays a percentage when computed
+            return b.strip() == q.strip()
         return round(parse_px(b), 3) == round(parse_px(q), 3)
     if prop == "boxShadow":
         return visible_shadows(parse_box_shadow(b)) == visible_shadows(parse_box_shadow(q))

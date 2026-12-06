@@ -260,7 +260,22 @@ components:
   search: {fomantic: modules/search, status: pending}
   shape: {fomantic: modules/shape, status: pending}
   sidebar: {fomantic: modules/sidebar, status: pending}
-  slider: {fomantic: modules/slider, status: pending}
+  slider:
+    fomantic: modules/slider
+    milestone: 2
+    status: in-progress
+    notes: >-
+      Horizontal `.ui.slider` (range 0..10, thumb at 3), `.ui.labeled.ticked.slider`
+      with six custom labels and their ticks, and `.ui.disabled.slider` x default,
+      thumb hover, focus, thumb at either end, disabled. Tier 3: the thumb's 0.3 s
+      background fade. Tier 4: ArrowLeft/Right/Up/Down steps, PageUp/PageDown take
+      two steps, Home and End do nothing (the module defines neither), a click
+      jumps without focusing (mousedown preventDefault), drag follows in whole
+      steps and clamps beyond the track, the module's document-level keydown
+      (pointer over the slider + a movement key focuses it and steps), and the
+      disabled slider (`disabled-follows-qt`: not focusable in Qt). Pending:
+      vertical, reversed, range, inverted, coloured, sizes, `hover`, auto labels,
+      `smooth`, tooltips.
   sticky:
     fomantic: modules/sticky
     status: "n/a: browser-only page-scroll positioning"

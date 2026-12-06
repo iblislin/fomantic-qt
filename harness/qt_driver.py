@@ -246,7 +246,8 @@ QT_KEYS = {"Tab": (Qt.Key.Key_Tab, _NO),
            "Escape": (Qt.Key.Key_Escape, _NO), "Up": (Qt.Key.Key_Up, _NO),
            "Down": (Qt.Key.Key_Down, _NO), "Left": (Qt.Key.Key_Left, _NO),
            "Right": (Qt.Key.Key_Right, _NO), "Home": (Qt.Key.Key_Home, _NO),
-           "End": (Qt.Key.Key_End, _NO), "Backspace": (Qt.Key.Key_Backspace, _NO)}
+           "End": (Qt.Key.Key_End, _NO), "Backspace": (Qt.Key.Key_Backspace, _NO),
+           "PageUp": (Qt.Key.Key_PageUp, _NO), "PageDown": (Qt.Key.Key_PageDown, _NO)}
 _SETTLE_ROUNDS = 20
 
 
@@ -330,6 +331,27 @@ class ScenarioPage:
         # new widget, so underMouse() and hover styling follow it.
         w, at = self._at(name, part)
         QTest.mouseMove(w, at)
+        app().processEvents()
+
+    def drag(self, name: str, part: str, dx: float, dy: float) -> None:
+        """Press on the part, move (dx, dy) px in the browser driver's number of moves, release.
+
+        The moves are real pointer moves with the button held (Qt's implicit grab keeps
+        delivering them to the pressed widget, as the document-level listeners of a
+        browser page keep receiving them).
+        """
+        from harness.browser_driver import BrowserDriver
+        w, at = self._at(name, part)
+        QTest.mouseMove(w, at)
+        app().processEvents()
+        QTest.mousePress(w, Qt.MouseButton.LeftButton, _NO, at)
+        app().processEvents()
+        n = BrowserDriver.DRAG_STEPS
+        for i in range(1, n + 1):
+            QTest.mouseMove(w, QPoint(round(at.x() + dx * i / n), round(at.y() + dy * i / n)))
+            app().processEvents()
+        QTest.mouseRelease(w, Qt.MouseButton.LeftButton, _NO,
+                           QPoint(round(at.x() + dx), round(at.y() + dy)))
         app().processEvents()
 
     def wait_animation(self) -> None:

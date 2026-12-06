@@ -133,8 +133,9 @@ _SEEK_JS = """async ([id, fraction]) => {
 class BrowserDriver:
     """One Chromium page on a component's gallery, with a CDP session."""
 
-    def __init__(self, page, cdp, component):
+    def __init__(self, page, cdp, component, scale: int = 1):
         self.page, self.cdp, self.component = page, cdp, component
+        self.scale = scale  # the context's deviceScaleFactor: screenshots are scale x CSS px
         self.blocked: list[str] = []
         self._forced: dict[str, list[str]] = {}
 
@@ -222,32 +223,46 @@ class BrowserDriver:
         props = STYLE_PROPS + [p for p in self.component.declared_extra if p not in STYLE_PROPS]
         return self.page.evaluate(_MEASURE_JS, [element_id, props, parts, PART_PROPS])
 
-    def screenshot(self) -> Image.Image:
-        return Image.open(io.BytesIO(self.page.screenshot(type="png"))).convert("RGB")
+    def screenshot(self, **clip) -> Image.Image:
+        """The viewport, or with ``clip=`` (CSS px) that area only, at the deviceScaleFactor."""
+        return Image.open(io.BytesIO(self.page.screenshot(type="png", **clip))).convert("RGB")
 
-    def stable_screenshot(self, max_tries: int = 20) -> Image.Image:
+    def stable_screenshot(self, max_tries: int = 20, **clip) -> Image.Image:
         """A screenshot that two frames later is pixel-identical.
 
         Right after an element's animation ends, Chromium re-rasterises the
         element for a few frames (measured: a popup that had just finished its
         scale-in was painted 1 px shorter for 1 to 3 frames, then settled);
         a screenshot in that window is not the settled state."""
-        prev = self.screenshot()
+        prev = self.screenshot(**clip)
         for _ in range(max_tries):
             self.settle_frames()
-            cur = self.screenshot()
+            cur = self.screenshot(**clip)
             if ImageChops.difference(prev, cur).getbbox() is None:
                 return cur
             prev = cur
         raise RuntimeError(f"the page was still changing after {max_tries} frames; "
                            f"a static state must settle")
 
-    def crop(self, img: Image.Image, rect: dict) -> Image.Image:
-        """The root's rect plus the component's capture_outset on every side."""
+    def capture_area(self, rect: dict) -> dict:
+        """The CSS area a capture covers: the root's rect (its x, y truncated, its size
+        rounded) plus the component's capture_outset on every side."""
         o = self.component.capture_outset
-        x, y = int(rect["x"]) - o, int(rect["y"]) - o
-        w, h = round(rect["width"]) + 2 * o, round(rect["height"]) + 2 * o
-        return img.crop((x, y, x + w, y + h))
+        return {"x": int(rect["x"]) - o, "y": int(rect["y"]) - o,
+                "width": round(rect["width"]) + 2 * o, "height": round(rect["height"]) + 2 * o}
+
+    def crop(self, img: Image.Image, rect: dict) -> Image.Image:
+        """``capture_area`` cut from a 1x viewport screenshot."""
+        a = self.capture_area(rect)
+        return img.crop((a["x"], a["y"], a["x"] + a["width"], a["y"] + a["height"]))
+
+    def _settled_image(self, rect: dict) -> Image.Image:
+        """The settled capture of ``capture_area``: cut from the viewport at 1x; at a
+        deviceScaleFactor above 1, screenshotted as a clip of that area (the same CSS area
+        at ``scale`` x the pixels, without encoding a viewport ``scale``^2 times larger)."""
+        if getattr(self, "scale", 1) == 1:
+            return self.crop(self.stable_screenshot(), rect)
+        return self.stable_screenshot(clip=self.capture_area(rect))
 
     def capture_state(self, element_id: str, state: str) -> dict:
         """Put one specimen in a static state and return metrics + image."""
@@ -260,7 +275,7 @@ class BrowserDriver:
         self.settle_frames()
         self.finish_animations()
         m = self.measure(element_id)
-        m["image"] = self.crop(self.stable_screenshot(), m["rect"])
+        m["image"] = self._settled_image(m["rect"])
         self.leave(element_id, state)
         self.finish_animations()
         return m
@@ -421,15 +436,17 @@ CHROMIUM_ARGS = ["--disable-threaded-animation"]
 
 
 @contextmanager
-def open_gallery(component):
-    """Yield a BrowserDriver on a freshly generated gallery page."""
+def open_gallery(component, scale: int = 1):
+    """Yield a BrowserDriver on a freshly generated gallery page; ``scale`` is the
+    deviceScaleFactor (layout in CSS px is unchanged, the raster is ``scale`` x finer)."""
     path = gallery.write_gallery(component)
     w, h = component.viewport
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, args=CHROMIUM_ARGS)
-        ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=1)
+        ctx = browser.new_context(viewport={"width": w, "height": h},
+                                  device_scale_factor=scale)
         page = ctx.new_page()
-        drv = BrowserDriver(page, None, component)
+        drv = BrowserDriver(page, None, component, scale)
 
         def _route(route):
             if route.request.url.startswith("file://"):

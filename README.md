@@ -78,6 +78,22 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   1 px lines, curved edges and soft shadows, whose anti-aliasing a re-rasterised layer in the
   browser and a resampled one in Qt render differently (the reference image is passed, so it may
   pick the flat areas of that frame); the default calls `probe_points_for`.
+- Small-text pixels (spec, decided 2026-12-07): where Chromium and Qt cannot agree on a fully
+  covered pixel at 1x (regular text under ~14 px, a thin `/`, a sharp vertex), the probe is
+  not skipped and no tolerance is loosened: the component names a device pixel ratio per
+  specimen, `probe_scales_for(specimen_id) -> (4,)`, and both sides capture that specimen's
+  tier 2 states again at that ratio (Chromium: a page with that `deviceScaleFactor`, the 1x
+  capture's CSS area screenshotted as a clip; Qt: the same page area rendered into a pixmap
+  of that device pixel ratio). `scaled_probe_points_for(specimen_id, scale, img, style)`
+  places probes in the scaled image's device pixels, and they are compared with the same
+  dE2000 <= 1.0 as every other probe (rows `pixel @4x <name>`; the images are saved as
+  `<stem>@4x-browser.png` / `-qt.png`). A scale captured on one side only, or a scale with no
+  probe, fails. Pick the smallest scale whose pixels agree and record it next to the probe.
+  Chromium lays the page out again at that ratio and snaps text to the finer grid, while Qt
+  renders its 1x layout finer, so a glyph can sit up to 1 CSS px (vertically) to 2 CSS px
+  (along a run) away from where the 1x layout put it: scaled probes compare paint, not
+  position (`_ink.scaled_run_probes`: a run's solid ink pixel and the mean colour of its
+  padded box); position stays with the 1x rects and probes.
 - Tier 3: declared timing (property set, duration, delay, exact cubic-bezier) for every
   transition specimen, on the root and each of `timing_parts` (names of `Part`s, so a
   descendant such as an input's `<input>` is one; `transition: all 0s` is no transition; the Qt

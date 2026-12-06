@@ -67,6 +67,61 @@ def probe_flags(px_: float, weight: int, thin: bool = False) -> str:
     return "i" if px_ >= 14 else ""
 
 
+def solid_ink(img, box, ref):
+    """(x, y) of the pixel farthest from ``ref`` in ``box`` among those whose 3 x 3
+    neighbourhood is flat (every channel within 2 levels): a stroke's interior, its painted
+    colour. Where two glyphs overlap, Chromium composites each glyph on its own and the overlap
+    is darker than the colour, a thin seam Qt does not paint; flatness leaves it out. A box with
+    no flat inked pixel (a scale too small for its stems) falls back to the darkest pixel, so
+    the row is compared, never dropped."""
+    import numpy as np
+    a = np.asarray(img.convert("RGB"), dtype=np.int16)
+    h, w = a.shape[:2]
+    left, top = max(box[0], 1), max(box[1], 1)
+    right, bottom = min(box[2], w - 1), min(box[3], h - 1)
+    if right <= left or bottom <= top:
+        return darkest(img, box, ref)
+    c = a[top:bottom, left:right]
+    flat = np.ones(c.shape[:2], dtype=bool)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            n = a[top + dy:bottom + dy, left + dx:right + dx]
+            flat &= (np.abs(n - c) <= 2).all(axis=2)
+    d = np.abs(c - np.asarray(ref, dtype=np.int16)).sum(axis=2)
+    if not (flat & (d > 0)).any():
+        return darkest(img, box, ref)
+    d = np.where(flat, d, -1)
+    y, x = np.unravel_index(int(np.argmax(d)), d.shape)
+    return int(left + x), int(top + y)
+
+
+# How far a scaled run's box reaches beyond the run's text box, in CSS px: Chromium lays a
+# page out again at its deviceScaleFactor and snaps text to that finer grid, while Qt renders
+# the 1x layout finer, so a glyph lands up to 1 CSS px away vertically and up to ~2 CSS px
+# along a run (measured on breadcrumb at 3x and 4x); the box holds it on both sides.
+SCALED_PAD_X, SCALED_PAD_Y = 2.0, 1.0
+
+
+def scaled_run_probes(img, runs, scale, ref=None, prefix="", select=None):
+    """{name: point or region} for ``runs`` ([(font px, text width, x, baseline)], CSS px in the
+    1x capture's coordinates) on a capture at ``scale`` x: per run ``ink-<i>`` (``solid_ink``,
+    the painted colour) and ``cover-<i>`` (the mean colour of the run's padded box: how much ink the
+    run lays down, so a heavier or larger run reads darker, wherever its glyphs sit in it).
+    ``select``: the indices of the runs probed (default: all); names keep the run's index."""
+    ref = img.getpixel((0, 0)) if ref is None else ref
+    pts = {}
+    for i, (px_, tw, x, base, *_) in enumerate(runs):
+        if select is not None and i not in select:
+            continue
+        box = (int((x - SCALED_PAD_X) * scale), int((base - 0.8 * px_ - SCALED_PAD_Y) * scale),
+               int((x + tw + SCALED_PAD_X) * scale) + 1,
+               int((base + 0.25 * px_ + SCALED_PAD_Y) * scale) + 1)
+        pts[f"{prefix}ink-{i}"] = solid_ink(img, box, ref)
+        pts[f"{prefix}cover-{i}"] =(max(box[0], 0), max(box[1], 0), min(box[2], img.width),
+                                      min(box[3], img.height))
+    return pts
+
+
 def run_probes(img, runs, ref=None, prefix=""):
     """{name: (x, y)} for ``runs``: [(font px, text width, x, baseline, flags)] in the image's
     own coordinates (the root's border box at (0, 0)); ``flags`` as ``probe_flags``."""

@@ -21,7 +21,7 @@ from PIL import Image  # noqa: E402
 from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QPoint,  # noqa: E402
                             QPointF, QRect, Qt)
 from PySide6.QtGui import (QColor, QCursor, QEnterEvent, QGuiApplication, QImage,  # noqa: E402
-                           QPalette)
+                           QPalette, QPixmap, QRegion)
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
@@ -106,15 +106,27 @@ class Page(QWidget):
                 QApplication.sendEvent(child, QEvent(QEvent.Type.Leave))
         app().processEvents()
 
-    def grab_widget(self, element_id: str, rect: dict | None = None) -> Image.Image:
-        """The page area of ``rect`` (default: the widget) plus the outset."""
+    def grab_widget(self, element_id: str, rect: dict | None = None,
+                    scale: int = 1) -> Image.Image:
+        """The page area of ``rect`` (default: the widget) plus the outset.
+
+        ``scale`` > 1 renders the same area into a pixmap of that device pixel ratio (what
+        ``QWidget.grab`` does with the widget's own ratio): the widgets paint in logical px
+        and Qt rasterises them ``scale`` x finer, as a high-DPI screen would."""
         o = self.component.capture_outset
         if rect is None:
             g = self.widgets[element_id].geometry()
             rect = {"x": g.x(), "y": g.y(), "width": g.width(), "height": g.height()}
         area = QRect(round(rect["x"]) - o, round(rect["y"]) - o,
                      round(rect["width"]) + 2 * o, round(rect["height"]) + 2 * o)
-        return to_pil(self.grab(area).toImage())
+        if scale == 1:
+            return to_pil(self.grab(area).toImage())
+        pm = QPixmap(area.size() * scale)
+        pm.setDevicePixelRatio(scale)
+        pm.fill(Qt.GlobalColor.transparent)
+        self.render(pm, QPoint(), QRegion(area),
+                    QWidget.RenderFlag.DrawWindowBackground | QWidget.RenderFlag.DrawChildren)
+        return to_pil(pm.toImage())
 
 
 def settle(component, widget) -> None:
@@ -193,7 +205,9 @@ def dispose(page) -> None:
 
 
 def capture_states(component, plan: list[tuple[str, str]]) -> dict:
-    """plan = [(specimen_id, state)] -> {(id, state): metrics + image}."""
+    """plan = [(specimen_id, state)] -> {(id, state): metrics + image}; a specimen with
+    ``probe_scales_for`` also gets ``scaled`` = {scale: image of the same area at that
+    device pixel ratio}, rendered from the same page in the same state."""
     specs = component.specimens()
     out = {}
     for element_id, state in plan:
@@ -204,6 +218,9 @@ def capture_states(component, plan: list[tuple[str, str]]) -> dict:
         settle(component, w)
         m = measure(component, w)
         m["image"] = page.grab_widget(element_id, m["rect"])
+        scales = component.probe_scales_for(element_id)
+        if scales:
+            m["scaled"] = {s: page.grab_widget(element_id, m["rect"], s) for s in scales}
         out[(element_id, state)] = m
         _discard(page)
     return out

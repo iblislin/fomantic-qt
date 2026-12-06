@@ -92,19 +92,44 @@ def _sample(img, point) -> tuple:
     return img.getpixel(point)
 
 
-def _pixel_rows(b_img, q_img, bp, qp) -> list[dict]:
+def _pixel_rows(b_img, q_img, bp, qp, label: str = "pixel") -> list[dict]:
     rows = []
     for name in bp:
         # A probe that falls outside either capture (e.g. a mutated layout moved the part
         # it was derived from) is a failing row, never an exception: an exception makes the
         # tier ERROR, which a mutation run cannot count as caught.
         if name not in qp or not _inside(b_img, bp[name]) or not _inside(q_img, qp[name]):
-            rows.append(_row(f"pixel {name}", bp.get(name), qp.get(name), False,
+            rows.append(_row(f"{label} {name}", bp.get(name), qp.get(name), False,
                              "probe outside the capture"))
             continue
         bc, qc = _sample(b_img, bp[name]), _sample(q_img, qp[name])
         de = delta_e2000(bc, qc)
-        rows.append(_row(f"pixel {name}", bc, qc, de <= DE_MAX, f"dE2000={de:.2f}"))
+        rows.append(_row(f"{label} {name}", bc, qc, de <= DE_MAX, f"dE2000={de:.2f}"))
+    return rows
+
+
+def compare_scaled(b: dict, q: dict, scales, probe_fn) -> list[dict]:
+    """Pixel probes on the captures at a larger device pixel ratio (spec: small-text pixels).
+
+    ``b['scaled']`` / ``q['scaled']`` map a scale to that side's image of the same area;
+    ``probe_fn(scale, img, style) -> {name: point}`` is the component's
+    ``scaled_probe_points_for``, called on each side's own image. Same DE_MAX as every other
+    probe; a scale captured on one side only, or a scale with no probe at all (the browser
+    side's probe set is empty, so nothing would be compared), is a failing row.
+    """
+    rows = []
+    for s in scales:
+        bi, qi = b.get("scaled", {}).get(s), q.get("scaled", {}).get(s)
+        if bi is None or qi is None:
+            rows.append(_row(f"capture @{s}x", bi is not None, qi is not None, False,
+                             "the scaled capture is missing on a side"))
+            continue
+        bp, qp = probe_fn(s, bi, b["style"]), probe_fn(s, qi, q["style"])
+        if not bp:
+            rows.append(_row(f"probes @{s}x", 0, len(qp), False,
+                             "a declared scale with no probe compares nothing"))
+            continue
+        rows += _pixel_rows(bi, qi, bp, qp, label=f"pixel @{s}x")
     return rows
 
 

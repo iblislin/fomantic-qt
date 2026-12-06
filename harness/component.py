@@ -310,6 +310,21 @@ class Component:
         differently; the flat areas stay."""
         return self.probe_points_for(specimen_id, img, style)
 
+    # -- tier 2 at a larger device pixel ratio (spec: small-text pixels) ---------
+    def probe_scales_for(self, specimen_id: str) -> tuple[int, ...]:
+        """The device pixel ratios (integers > 1) at which a specimen is captured AGAIN, on
+        both sides, for probes whose pixels the two rasterisers cannot agree on at 1x
+        (regular text under ~14 px, a thin diagonal, a sharp vertex). Default: none."""
+        return ()
+
+    def scaled_probe_points_for(self, specimen_id: str, scale: int, img,
+                                style: dict) -> dict[str, tuple]:
+        """Probe points on the ``scale``-x capture of a specimen, in that image's own device
+        pixels (the 1x capture's area times ``scale``). Compared with the same dE2000 as
+        every other probe. Called once per scale ``probe_scales_for`` names."""
+        raise NotImplementedError(f"{self.name}: probe_scales_for names a scale but "
+                                  f"scaled_probe_points_for is not implemented")
+
     # -- tier 1 -------------------------------------------------------------
     def qt_tokens(self) -> dict[str, str]:
         raise NotImplementedError

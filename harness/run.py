@@ -71,6 +71,19 @@ def mutation_line(component: str, name: str, tier: int, was_caught: bool,
     return f"{verdict}  {component}/{name} (tier {tier}): TIER {tier}: {status or 'no result'}"
 
 
+def scaled_plan(comp, plan: list[tuple[str, str]]) -> dict[int, list[tuple[str, str]]]:
+    """scale -> the (specimen, state) keys of ``plan`` captured again at that device pixel
+    ratio (``comp.probe_scales_for``), in plan order; a scale must be an integer above 1."""
+    out: dict[int, list[tuple[str, str]]] = {}
+    for key in plan:
+        for s in comp.probe_scales_for(key[0]):
+            if not isinstance(s, int) or s < 2:
+                raise ValueError(f"{comp.name}: probe scale {s!r} of {key[0]} is not an "
+                                 f"integer above 1")
+            out.setdefault(s, []).append(key)
+    return dict(sorted(out.items()))
+
+
 def sample_fractions(comp) -> dict[tuple[str, str], list[float]]:
     """(specimen, to_state) -> the fractions of the animation tier 3 samples."""
     return {(s.specimen, s.to_state): list(s.fractions or FRACTIONS) for s in comp.transitions}
@@ -172,6 +185,15 @@ def _capture(comp, env: dict):
                            **{p: m["parts"][p]["style"] for p in comp.timing_parts
                               if p in m["parts"]}}
         env["blocked_requests"] = drv.blocked
+    # Small-text probes: the same states again at a larger deviceScaleFactor, in a page of
+    # their own (the Qt side renders its larger images in capture_states). The application
+    # exists first: a component's probe_scales_for may measure text with the library.
+    qt_driver.app()
+    for s, keys in scaled_plan(comp, plan).items():
+        with browser_driver.open_gallery(comp, scale=s) as drv:
+            for key in keys:
+                b_states[key].setdefault("scaled", {})[s] = drv.capture_state(*key)["image"]
+            env["blocked_requests"] += drv.blocked
     qt_driver.app()
     env.update({"qt": qt_driver.environment()["qt"]})
     q_states = qt_driver.capture_states(comp, plan)
@@ -199,10 +221,20 @@ def _tier2(comp, compare, b_states, q_states, img_dir: Path) -> dict:
         b, q = b_states[key], q_states[key]
         rows = compare.compare_static(b, q, _probes(comp, key[0]), comp.parts,
                                       comp.declared_extra)
+        scales = comp.probe_scales_for(key[0])
+        if scales:
+            rows += compare.compare_scaled(
+                b, q, scales,
+                lambda s, img, style, sid=key[0]: comp.scaled_probe_points_for(sid, s, img,
+                                                                                style))
         passed = all(r["pass"] for r in rows)
         ok &= passed
         stem = f"{key[0]}-{key[1]}"
         _save(img_dir, stem, b["image"], q["image"], compare, b, q, comp)
+        for s in scales:
+            for side, src in (("browser", b), ("qt", q)):
+                if s in src.get("scaled", {}):
+                    src["scaled"][s].save(img_dir / f"{stem}@{s}x-{side}.png")
         mb = compare.mask_rects(b["image"],
                                 compare.icon_rects(b, comp.parts, comp.capture_outset))
         mq = compare.mask_rects(q["image"],

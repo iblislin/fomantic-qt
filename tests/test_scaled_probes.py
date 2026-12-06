@@ -211,5 +211,43 @@ class InkTest(unittest.TestCase):
                          ["cover-0", "cover-1", "ink-0", "ink-1"])
 
 
+class PaintTextMutationTest(unittest.TestCase):
+    """The shared paint mutation lightens or embolden the selected runs only, through the
+    module's ``font`` and QPainter's pen, and leaves the declared colour alone."""
+
+    def _ink(self, widget):
+        from harness import qt_driver
+        import numpy as np
+        a = np.asarray(qt_driver.to_pil(widget.grab().toImage()).convert("L"), dtype=int)
+        return int(a.min()), int((255 - a).sum())
+
+    def test_lighter_and_bolder_on_selected_runs_only(self):
+        from PySide6.QtGui import QPainter
+
+        from fomantic_qt import text
+        from harness import qt_driver
+        from harness.components._ink import paint_text_mutation
+        qt_driver.app()
+        saved = (text.font, QPainter.setPen, QPainter.drawText)
+
+        def restore():
+            text.font, QPainter.setPen, QPainter.drawText = saved
+        self.addCleanup(restore)
+        w = text.Text("Text", size="huge")
+        w.resize(w.sizeHint())
+        dark, ink = self._ink(w)
+        declared = w.style_now().color.name()
+
+        paint_text_mutation("text", select=lambda px_, wt: px_ < 20, lighter=40)()
+        self.assertEqual(self._ink(w)[0], dark, "a 42 px run is not selected")
+        restore()
+        paint_text_mutation("text", select=lambda px_, wt: True, lighter=40)()
+        self.assertGreater(self._ink(w)[0], dark + 25)   # 40 levels under the text's alpha
+        self.assertEqual(w.style_now().color.name(), declared)
+        restore()
+        paint_text_mutation("text", select=lambda px_, wt: True, weight=700)()
+        self.assertGreater(self._ink(w)[1], ink * 1.1)
+
+
 if __name__ == "__main__":
     unittest.main()

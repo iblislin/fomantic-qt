@@ -117,9 +117,46 @@ def scaled_run_probes(img, runs, scale, ref=None, prefix="", select=None):
                int((x + tw + SCALED_PAD_X) * scale) + 1,
                int((base + 0.25 * px_ + SCALED_PAD_Y) * scale) + 1)
         pts[f"{prefix}ink-{i}"] = solid_ink(img, box, ref)
-        pts[f"{prefix}cover-{i}"] =(max(box[0], 0), max(box[1], 0), min(box[2], img.width),
-                                      min(box[3], img.height))
+        pts[f"{prefix}cover-{i}"] = (max(box[0], 0), max(box[1], 0), min(box[2], img.width),
+                                     min(box[3], img.height))
     return pts
+
+
+def paint_text_mutation(module: str, lighter: int = 0, weight: int | None = None,
+                        select=lambda px_, w: w < 600):
+    """A paint-only mutation of ``fomantic_qt.<module>``'s text: every run ``select(px, weight)``
+    picks (default: the regular ones) is painted with a pen ``lighter`` levels lighter, or at
+    ``weight``. It wraps the module's ``font`` (what the paint code calls per run) and
+    QPainter's pen; layout, declared values and boxes are untouched, so only pixel probes on
+    those runs can see it. Mutations run in a process of their own, so patching QPainter is
+    contained."""
+    def apply() -> str:
+        import importlib
+
+        from PySide6.QtGui import QColor, QPainter
+        mod = importlib.import_module(f"fomantic_qt.{module}")
+        original_font = mod.font
+        set_pen, draw_text = QPainter.setPen, QPainter.drawText
+        state = {"on": False}
+
+        def font(px_, w, *a, **k):
+            state["on"] = select(px_, w)
+            return original_font(px_, (weight or w) if state["on"] else w, *a, **k)
+
+        def setPen(self, c):  # noqa: N802
+            if lighter and state["on"] and isinstance(c, QColor):
+                c = QColor(c)
+                c.setRgb(*(min(255, v + lighter) for v in (c.red(), c.green(), c.blue())),
+                         c.alpha())
+            set_pen(self, c)
+
+        def drawText(self, *a):  # noqa: N802
+            draw_text(self, *a)
+            state["on"] = False
+        mod.font, QPainter.setPen, QPainter.drawText = font, setPen, drawText
+        what = f"a pen {lighter} levels lighter" if lighter else f"weight {weight}"
+        return f"{module}: the selected text runs are painted with {what}"
+    return apply
 
 
 def run_probes(img, runs, ref=None, prefix=""):

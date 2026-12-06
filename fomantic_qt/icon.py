@@ -41,6 +41,8 @@ PHOSPHOR: dict[str, str] = {
     "folder": "folder",
     "file": "file",
     "plane": "airplane",
+    "chevron left": "caret-left",
+    "chevron right": "caret-right",
 }
 
 # Advance width, in em, of the Font Awesome glyph Fomantic's `icons` font draws

@@ -534,7 +534,30 @@ components:
       content, and that no key does anything (a `div.title` is not focusable).
       Pending: nested, compact, menu, tree, inverted, basic, right-aligned icon
       and the HTML5 `details` accordion.
-  calendar: {fomantic: modules/calendar, status: pending}
+  calendar:
+    fomantic: modules/calendar
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Seven inline calendars (`inline: true`, today pinned to 6 December 2026 in both the
+      browser, through a `Date` constructor that returns it, and Qt, through
+      `Options.today`; 15 December 2026 selected): the day view, one with `minDate` /
+      `maxDate` (disabled days and chevrons), the month and year views, the hour and minute
+      views of a `datetime` calendar and the hour view with 24-hour cells
+      (`cellTime: 'HH:mm'`), and a popup calendar on an `.ui.input` x closed and open
+      (input focused, so the focus ring shows). Parts: the table, header, weekday row,
+      chevron icons (Phosphor caret-left / caret-right), an active, today, disabled and
+      plain cell, and for the popup the input and the `.ui.popup`. Tier 3: the popup's
+      200 ms scale in sampled at five times and the input's declared timing. Tier 4:
+      cell clicks, the prev / next links, header clicks through year -> month -> day,
+      `minDate` / `maxDate`, disabled and adjacent days, the arrow / Enter keys, the
+      `datetime` day -> hour -> minute chain, and the popup (a click on the input opens
+      and closes it, a click elsewhere, Escape and Tab close it, Up / Down open it, a
+      selection writes the input, typed text moves the selection).
+      Pending: sizes, `inverted`, range calendars, `multiMonth`, week numbers, the today
+      button, event / disabled date tooltips, `enabledDates`, the `time` type, RTL,
+      free-form date parsing beyond `M/D/YYYY`, `YYYY-MM-DD` and `Month D, YYYY`, and the
+      `focus` / `hover` triggers. n/a proposals (pending user): none.
   dimmer:
     fomantic: modules/dimmer
     milestone: 2

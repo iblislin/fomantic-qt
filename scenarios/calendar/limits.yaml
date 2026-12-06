@@ -1,0 +1,40 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `minDate` 3 December and `maxDate` 26 December 2026: the days outside are disabled and a click
+# on one does nothing, both chevrons are disabled (the neighbouring months are wholly out of
+# range) and the arrow keys stop at the limits.
+component: calendar
+fixture:
+  c: {specimen: cal-limits}
+steps:
+  - expect: {date: "2026-12-15 00:00", title: "December 2026"}
+  - click: {target: c, part: r1c3}
+  - expect: {date: "2026-12-15 00:00"}
+  - click: {target: c, part: r5c3}
+  - expect: {date: "2026-12-15 00:00"}
+  - click: {target: c, part: prev}
+  - expect: {title: "December 2026"}
+  - click: {target: c, part: next}
+  - expect: {title: "December 2026"}
+  - click: {target: c, part: r1c5}
+  - expect: {date: "2026-12-03 00:00", focusdate: "2026-12-03"}
+  - hover: {target: c, part: title}
+  - wait: 100
+  - press: Up
+  - expect: {focusdate: "2026-12-03"}
+  - press: Left
+  - expect: {focusdate: "2026-12-03"}
+  - press: Down
+  - expect: {focusdate: "2026-12-10"}
+  - press: Enter
+  - expect: {date: "2026-12-10 00:00"}
+  - press: Down
+  - press: Down
+  - expect: {focusdate: "2026-12-24"}
+  - press: Down
+  - expect: {focusdate: "2026-12-24"}
+  - press: Right
+  - press: Right
+  - press: Right
+  - expect: {focusdate: "2026-12-26"}

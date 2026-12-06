@@ -95,6 +95,12 @@ Released under the MIT license.
   and the flyout module's default settings and behaviour (flyout.js: autofocus, the Tab trap,
   the Escape shortcut, approve / deny actions, focus save and restore).
 
+  The TOKENS and the cascade of fomantic_qt/calendar.py are derived from calendar.variables,
+  calendar.css, table.css and table.variables (the cell, header and rule colours and sizes,
+  the table widths), and the date arithmetic, cell rules, view headers, token language of
+  `dateFormat`, and key and click handling from the calendar module (calendar.js); the popup
+  around it follows popup.css and the popup module through fomantic_qt/popup.py.
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.
@@ -134,7 +140,8 @@ licence text is in fomantic_qt/icons/phosphor/LICENSE.
 
   The SVG files under fomantic_qt/icons/phosphor/<weight>/ are copied
   unmodified from the package's assets/<weight>/ folder (magnifying-glass, house,
-  caret-down, caret-right, tray, x, gear, circle-notch, folder and file, regular and thin;
+  caret-down, caret-left, caret-right, tray, x, gear, circle-notch, folder and file, regular and
+  thin;
   fomantic_qt/icon.py maps the Fomantic names search, home, dropdown, inbox, close,
-  settings, notched circle, folder and file onto them, and caret-right is the
-  accordion's arrow).
+  settings, notched circle, folder and file, chevron left and chevron right onto them, and
+  caret-right is the accordion's arrow).

@@ -10,10 +10,11 @@ fixture:
   s: {specimen: sb-left-scale-down}
 steps:
   - click: {target: s, part: open}
+  - wait: 100
   - wait_animation
   - expect: {phase: shown, dimmed: true}
   - click: {target: s, part: bare}
-  - wait: 50
+  - wait: 100
   - expect: {phase: out, dimmed: true}
   - wait_animation
   - expect: {phase: hidden, dimmed: false}
@@ -21,7 +22,7 @@ steps:
   - wait: 200
   - expect: {phase: in, dimmed: true}
   - click: {target: s, part: page}
-  - wait: 50
+  - wait: 100
   - expect: {phase: out, dimmed: true}
   - wait_animation
   - expect: {phase: hidden, dimmed: false}

@@ -31,7 +31,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QRegion
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._box import Box, Shadow, paint_box
 from fomantic_qt._css import EASINGS
@@ -39,7 +39,7 @@ from fomantic_qt.transition import CubicBezier
 
 __all__ = ["Context", "Panel", "DIRECTIONS", "TRANSITIONS", "OUTSET", "SCALE_DOWN",
            "hidden_fraction", "pusher_end", "panel_above_page", "transform_css", "snap_px",
-           "panel_rect", "pusher_rect", "parse_shadow"]
+           "panel_rect", "pusher_rect", "parse_shadow", "blur"]
 
 DIRECTIONS = ("left", "right", "top", "bottom")
 TRANSITIONS = ("overlay", "push", "uncover", "slide along", "slide out", "scale down")
@@ -132,6 +132,13 @@ def pusher_rect(direction: str, transition: str, ctx_w: float, ctx_h: float, ext
     return QRectF(0, 0, ctx_w, ctx_h)
 
 
+def blur() -> None:
+    """A browser blurs the focused element when a non-focusable one is pressed."""
+    w = QApplication.focusWidget()
+    if w is not None:
+        w.clearFocus()
+
+
 class Panel(QWidget):
     """A sliding panel: a box that is ``OUTSET`` px smaller than the widget on every side
     (room for its shadow). The context places it; a subclass paints and sizes itself."""
@@ -167,6 +174,7 @@ class Panel(QWidget):
         return None
 
     def mousePressEvent(self, event) -> None:  # a click on the panel is not a click on the page
+        blur()
         event.accept()
 
     def mouseReleaseEvent(self, event) -> None:
@@ -205,6 +213,7 @@ class _Dimmer(QWidget):
 
     def mousePressEvent(self, event) -> None:
         self._ctx._down_on_page = True
+        blur()
         event.accept()
 
     def mouseReleaseEvent(self, event) -> None:
@@ -442,6 +451,7 @@ class Context(QWidget):
 
     def mousePressEvent(self, event) -> None:
         self._down_on_context = True
+        blur()
         event.accept()
 
     def mouseReleaseEvent(self, event) -> None:

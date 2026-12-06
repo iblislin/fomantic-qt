@@ -1,0 +1,43 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The module's own methods, as the app's code calls them: `show` on a visible flyout and `hide`
+# on a hidden one do nothing, `toggle` switches; a flyout hidden while it is still sliding in
+# turns round, and a click on the page mid-slide hides it (the clickaway is bound in the first
+# frame).
+component: flyout
+fixture:
+  f: {specimen: fl-bottom}
+steps:
+  - act: {target: f, name: hide}
+  - wait: 100
+  - expect: {phase: hidden, dimmed: false}
+  - act: {target: f, name: show}
+  - wait: 100
+  - expect: {phase: in, dimmed: true}
+  - act: {target: f, name: show}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: shown, dimmed: true}
+  - act: {target: f, name: show}
+  - wait: 100
+  - expect: {phase: shown}
+  - act: {target: f, name: toggle}
+  - wait: 100
+  - expect: {phase: out, dimmed: true}
+  - wait_animation
+  - expect: {phase: hidden, dimmed: false}
+  - act: {target: f, name: toggle}
+  - wait: 200
+  - act: {target: f, name: hide}
+  - wait: 100
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden, dimmed: false}
+  - act: {target: f, name: show}
+  - wait: 200
+  - click: {target: f, part: page}
+  - wait: 100
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden, dimmed: false}

@@ -13,21 +13,22 @@ fixture:
 steps:
   - expect: {phase: hidden, dimmed: false}
   - click: {target: s, part: open}
-  - wait: 50
+  - wait: 100
   - expect: {phase: in, dimmed: true}
   - wait_animation
   - expect: {phase: shown, dimmed: true}
   - press: Escape
-  - wait: 50
+  - wait: 100
   - expect: {phase: shown, dimmed: true}
   - click: {target: s, part: sidebar}
-  - wait: 50
+  - wait: 100
   - expect: {phase: shown, dimmed: true}
   - click: {target: s, part: page}
-  - wait: 50
+  - wait: 100
   - expect: {phase: out, dimmed: true}
   - wait_animation
   - expect: {phase: hidden, dimmed: false}
   - click: {target: s, part: open}
+  - wait: 100
   - wait_animation
   - expect: {phase: shown, dimmed: true}

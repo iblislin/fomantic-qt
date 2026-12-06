@@ -9,26 +9,26 @@ fixture:
   s: {specimen: sb-top-overlay}
 steps:
   - act: {target: s, name: hide}
-  - wait: 50
+  - wait: 100
   - expect: {phase: hidden, dimmed: false}
   - act: {target: s, name: show}
-  - wait: 50
+  - wait: 100
   - expect: {phase: in, dimmed: true}
   - act: {target: s, name: show}
   - wait_animation
   - expect: {phase: shown, dimmed: true}
   - act: {target: s, name: show}
-  - wait: 50
+  - wait: 100
   - expect: {phase: shown, dimmed: true}
   - act: {target: s, name: toggle}
-  - wait: 50
+  - wait: 100
   - expect: {phase: out, dimmed: true}
   - wait_animation
   - expect: {phase: hidden, dimmed: false}
   - act: {target: s, name: toggle}
   - wait: 200
   - act: {target: s, name: hide}
-  - wait: 50
+  - wait: 100
   - expect: {phase: out, dimmed: true}
   - wait_animation
   - expect: {phase: hidden, dimmed: false}

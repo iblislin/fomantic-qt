@@ -90,6 +90,11 @@ Released under the MIT license.
   dimmer, the 500 ms `ease` timing and the module's show / hide / clickaway logic) are derived
   from sidebar.variables, sidebar.css and the sidebar module (sidebar.js).
 
+  The TOKENS and SETTINGS of fomantic_qt/flyout.py are derived from flyout.variables,
+  flyout.css (the header, content, actions and close icon rules and the `overlay` transition)
+  and the flyout module's default settings and behaviour (flyout.js: autofocus, the Tab trap,
+  the Escape shortcut, approve / deny actions, focus save and restore).
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.

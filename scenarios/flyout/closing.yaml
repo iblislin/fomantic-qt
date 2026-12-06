@@ -1,0 +1,47 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Ways to close a flyout with the default `closable: true`: the close icon, an action marked
+# `approve` / `deny` and a click on the dimmed page hide it; a click inside the flyout (its
+# header) does not. A press on the header, which is not focusable, blurs the first action; the
+# module saved "Open" as the element to restore, so focus returns there.
+component: flyout
+fixture:
+  f: {specimen: fl-top}
+steps:
+  - click: {target: f, part: open}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: shown, focus: cancel}
+  - click: {target: f, part: header}
+  - wait: 100
+  - expect: {phase: shown, focus: null}
+  - click: {target: f, part: close}
+  - wait: 100
+  - expect: {phase: out, dimmed: true}
+  - wait_animation
+  - expect: {phase: hidden, dimmed: false, focus: open}
+  - click: {target: f, part: open}
+  - wait: 100
+  - wait_animation
+  - click: {target: f, part: ok}
+  - wait: 100
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden, focus: open}
+  - click: {target: f, part: open}
+  - wait: 100
+  - wait_animation
+  - click: {target: f, part: cancel}
+  - wait: 100
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden}
+  - click: {target: f, part: open}
+  - wait: 100
+  - wait_animation
+  - click: {target: f, part: page}
+  - wait: 100
+  - expect: {phase: out, dimmed: true}
+  - wait_animation
+  - expect: {phase: hidden, dimmed: false}

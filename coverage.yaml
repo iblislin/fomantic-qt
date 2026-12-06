@@ -558,7 +558,29 @@ components:
   embed:
     fomantic: modules/embed
     status: "n/a: embeds third-party web players (YouTube, Vimeo) in an iframe"
-  flyout: {fomantic: modules/flyout, status: pending}
+  flyout:
+    fomantic: modules/flyout
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Four `.pushable` scenes (480 x 260, the module's `context:` setting), one flyout
+      each, left, right, top and bottom, with a close icon, a `.ui.header`, a content line
+      and Cancel (`deny`) / OK (`approve`) actions, and an Open button
+      (`attach events`) in the `.pusher` x hidden, visible (focus on the first action)
+      and close-icon hover (the flyout, header, content, actions, close icon and buttons:
+      rects, paddings, fonts, rules, transform; the pusher and its `::after` dimmer; the
+      layering by pixel probes). Tier 3: the 500 ms `ease` slide sampled at five times
+      per scene (flyout offset, the page never moves, dimmer opacity) and the declared
+      timing of a hidden page (the pusher's `transform`, the dimmer's `all`, the close
+      icon's 100 ms opacity). Tier 4: the lifecycle (Escape only once shown, focus to
+      the first action and back), Tab and Shift+Tab staying inside, closing by the close
+      icon, an action or a click on the page (not on the header), the API, and a
+      reversal mid-slide.
+      Pending: `inverted`, `fullscreen`, `thin` / `wide` / `very` / column widths on the
+      harness side (the library has the pixel widths), `scrolling` content, `basic` /
+      `centered` / `left` actions, blurring, several flyouts (`exclusive`), `scrollLock`,
+      `returnScroll`, `closable: false`, visible-on-load, the templates (`alert`,
+      `confirm`, `prompt`) and a flyout created from settings.
   nag: {fomantic: modules/nag, status: pending}
   rating: {fomantic: modules/rating, status: pending}
   search: {fomantic: modules/search, status: pending}

@@ -1,0 +1,40 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Losing focus hides the box (Tab moves to the next search); focusing a prompt that holds text
+# queries again (`searchOnFocus`) and shows the box with a fresh render, so the active mark is
+# gone; a click on a result blurs the prompt (the press lands on a non-focusable element),
+# selects the result and hides the box.
+component: search
+fixture:
+  a: {specimen: se-live}
+  b: {specimen: se-other}
+steps:
+  - click: {target: a, part: prompt}
+  - type: "ar"
+  - wait: 450
+  - press: Down
+  - expect: {open: {a: true, b: false}, active: {a: 0}, focus: {a: true, b: false},
+             queries: {a: 1, b: 0}, focused: a}
+  - press: Tab
+  - wait_animation
+  - expect: {open: {a: false, b: false}, focus: {a: false, b: true}, focused: b,
+             prompt-focused: {a: false, b: true}}
+  - press: Shift+Tab
+  - wait: 80
+  - expect: {open: {a: true}, queries: {a: 2}, active: {a: -1}, focus: {a: true, b: false},
+             focused: a}
+  - wait_animation
+  - hover: {target: a, part: r2}
+  - expect: {hovered: a}
+  - click: {target: a, part: r2}
+  - expect: {selected: {a: "Armenia"}, value: {a: "Armenia"}, prompt-focused: {a: false},
+             focused: null}
+  - wait_animation
+  - expect: {open: {a: false}, queries: {a: 2}}
+  - click: {target: a, part: prompt}
+  - wait: 80
+  - expect: {prompt-focused: {a: true}, open: {a: true}, queries: {a: 3}, count: {a: 1}}
+  - click: {target: b, part: prompt}
+  - wait_animation
+  - expect: {open: {a: false, b: false}, prompt-focused: {a: false, b: true}}

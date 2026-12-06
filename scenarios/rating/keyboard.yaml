@@ -1,0 +1,19 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The rating module has no keyboard handling and its icons are `<i>` elements without a tab
+# index: nothing in a rating is focusable and no key changes the rating.
+component: rating
+fixture:
+  r: {specimen: rt-plain}
+steps:
+  - press: Tab
+  - expect: {focused: null, active: 1}
+  - press: Right
+  - press: Enter
+  - press: Space
+  - expect: {focused: null, active: 1, selected: 0, rates: ""}
+  - hover: {target: r, part: i3}
+  - press: Enter
+  - press: Right
+  - expect: {focused: null, active: 1, selected: 3, rates: "", clicks: 0}

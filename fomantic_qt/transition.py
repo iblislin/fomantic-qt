@@ -408,6 +408,9 @@ class Transition(QObject):
         self._effect: _Effect | None = None
         self._opacity = 1.0
         self._xform = IDENTITY
+        # A component whose CSS sets its own `transform-origin` (in px of the widget) can
+        # name it here: a callable returning (x, y).
+        self._origin_override: Callable[[], tuple[float, float]] | None = None
         if "hidden" in self._classes:
             widget.hide()
 
@@ -536,7 +539,10 @@ class Transition(QObject):
             self._effect = _Effect()
             self._w.setGraphicsEffect(self._effect)
         w, h = float(self._w.width()), float(self._w.height())
-        origin = QPointF(run.preset.origin[0] * w, run.preset.origin[1] * h)
+        if self._origin_override is not None:
+            origin = QPointF(*self._origin_override())
+        else:
+            origin = QPointF(run.preset.origin[0] * w, run.preset.origin[1] * h)
         self._effect.set_state(self._opacity, self._xform.matrix(w, h), origin)
 
     def _drop_effect(self) -> None:
@@ -597,6 +603,8 @@ class Transition(QObject):
 
     def origin(self) -> tuple[float, float]:
         """``transform-origin`` in px of the widget's own box."""
+        if self._origin_override is not None:
+            return self._origin_override()
         fx, fy = self._run.preset.origin if self._run else (0.5, 0.5)
         return fx * self._w.width(), fy * self._w.height()
 

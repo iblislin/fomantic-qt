@@ -1,0 +1,42 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Typing queries only after the 200 ms `searchDelay` (and only while the prompt has focus), a
+# new query renders the results again (the active mark is lost) and shows the box with the
+# 200 ms `scale in`; a query shorter than `minCharacters` hides it; nothing matching shows
+# the "No Results" message; Enter with the box closed queries at once (and the pending
+# `searchDelay` timer of the typing still fires its own query afterwards).
+component: search
+fixture:
+  s: {specimen: se-live}
+steps:
+  - click: {target: s, part: prompt}
+  - expect: {prompt-focused: true, focus: true, open: false, queries: 0, count: 0, focused: s}
+  - type: "a"
+  - wait: 60
+  - expect: {open: false, queries: 0, count: 0, value: "a"}
+  - wait: 450
+  - expect: {open: true, queries: 1, count: 5, active: -1, message: "", animating: false}
+  - type: "r"
+  - wait: 60
+  - expect: {queries: 1, count: 5, value: "ar"}
+  - wait: 450
+  - expect: {open: true, queries: 2, count: 2, active: -1}
+  - type: "zq"
+  - wait: 450
+  - expect: {open: true, queries: 3, count: 0, message: "No Results", value: "arzq"}
+  - press: Backspace
+  - press: Backspace
+  - press: Backspace
+  - press: Backspace
+  - wait: 450
+  - expect: {open: false, value: "", queries: 3}
+  - wait_animation
+  - expect: {open: false, animating: false}
+  - press: Enter
+  - expect: {open: false, queries: 3, value: ""}
+  - type: "can"
+  - press: Enter
+  - expect: {open: true, queries: 4, count: 2, value: "can"}
+  - wait: 450
+  - expect: {queries: 5, count: 2}

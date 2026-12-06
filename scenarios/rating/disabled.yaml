@@ -1,0 +1,23 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A `ui disabled rating` sets `pointer-events: none` on its icons: hovering marks nothing and a
+# click rates nothing, on either side.
+#
+# The click lands on the rating itself in the browser (the icons let it through), which the
+# page counts; Qt's disabled widget takes no click at all. That count is the
+# `disabled-follows-qt` decision, skipped by its `clicks` key on the tagged checkpoint.
+component: rating
+fixture:
+  x: {specimen: rt-disabled}
+  r: {specimen: rt-plain}
+steps:
+  - expect: {active: {x: 3, r: 1}, disabled: {x: true, r: false}}
+  - hover: {target: x, part: i2}
+  - expect: {selected: {x: 0}}
+  - click: {target: x, part: i4}
+  - expect: {active: {x: 3}, selected: {x: 0}, rates: {x: ""}}
+  - expect: {clicks: {x: 0, r: 0}}
+    deviation: disabled-follows-qt
+  - click: {target: r, part: i2}
+  - expect: {active: {x: 3, r: 2}, rates: {x: "", r: "2"}}

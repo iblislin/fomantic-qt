@@ -1,0 +1,47 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A flip turns the shape for 600 ms against the real clock: the shape is `animating` and the
+# leaving side is still the `active` one until the turn ends, when the next side becomes active
+# and `onChange` fires; `onBeforeChange` fired at the start. The next side is the following one
+# (the first after the last) unless `set next side` names another, and which way it turns does
+# not change that. (A short wait before each `wait_animation` lets the module's own
+# requestAnimationFrame run first: finished at once, a turn ends before that frame and the frame
+# then puts `animating` back, which is the module racing the harness, not a behaviour.)
+component: shape
+fixture:
+  s: {specimen: sh-cube}
+steps:
+  - expect: {active: 0, animating: false, changes: "", befores: ""}
+  - act: {target: s, name: flip-up}
+  - expect: {active: 0, animating: true, changes: "", befores: "1"}
+  - wait: 300
+  - expect: {active: 0, animating: true, changes: ""}
+  - wait: 450
+  - expect: {active: 1, animating: false, changes: "1", befores: "1"}
+  - act: {target: s, name: next-3}
+  - act: {target: s, name: flip-left}
+  - expect: {active: 1, animating: true, befores: "1,2"}
+  - wait: 60
+  - wait_animation
+  - expect: {active: 2, animating: false, changes: "1,2"}
+  - act: {target: s, name: flip-over}
+  - wait: 60
+  - wait_animation
+  - expect: {active: 0, animating: false, changes: "1,2,0", befores: "1,2,0"}
+  - act: {target: s, name: flip-back}
+  - wait: 60
+  - wait_animation
+  - expect: {active: 1, changes: "1,2,0,1"}
+  - act: {target: s, name: flip-down}
+  - wait: 60
+  - wait_animation
+  - act: {target: s, name: flip-right}
+  - wait: 60
+  - wait_animation
+  - expect: {active: 0, animating: false, changes: "1,2,0,1,2,0"}
+  - act: {target: s, name: next-2}
+  - act: {target: s, name: flip-up}
+  - wait: 60
+  - wait_animation
+  - expect: {active: 1, changes: "1,2,0,1,2,0,1"}

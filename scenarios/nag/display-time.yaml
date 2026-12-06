@@ -1,0 +1,17 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `displayTime` hides the nag that long after the module is initialised (here: re-initialised
+# with 300 ms): the hide starts at 300 ms and the 500 ms slide up ends at 800 ms, against the
+# real clock on both sides.
+component: nag
+fixture:
+  t: {specimen: nag-timed}
+steps:
+  - wait_animation
+  - expect: {visible: true, animating: false}
+  - act: {target: t, name: timer}
+  - wait: 100
+  - expect: {visible: true, animating: false}
+  - wait: 1300
+  - expect: {visible: false, animating: false}

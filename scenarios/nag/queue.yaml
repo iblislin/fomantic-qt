@@ -1,0 +1,37 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The module's effects (jQuery's fadeOut / fadeIn for this nag) run one after another: a hide
+# asked while a show is running waits for it, so the nag is displayed and animating until
+# both are done. A show is ignored while the nag is displayed.
+component: nag
+fixture:
+  f: {specimen: nag-fade}
+steps:
+  - wait_animation
+  - expect: {visible: true, animating: false}
+  - act: {target: f, name: show}
+  - expect: {visible: true, animating: false}
+  - act: {target: f, name: hide}
+  - expect: {visible: true, animating: true}
+  - wait_animation
+  - expect: {visible: false, animating: false}
+  - act: {target: f, name: show}
+  - act: {target: f, name: hide}
+  - expect: {visible: true, animating: true}
+  - wait_animation
+  - expect: {visible: false, animating: false}
+  - act: {target: f, name: show}
+  - expect: {visible: true, animating: true}
+  - wait_animation
+  - expect: {visible: true, animating: false}
+  # the queue against the real clock: the show ends at 500 ms and the hide it was asked behind
+  # runs from 500 to 1000 ms; a hide that interrupted the show would be over at 500 ms
+  - act: {target: f, name: hide}
+  - wait_animation
+  - act: {target: f, name: show}
+  - act: {target: f, name: hide}
+  - wait: 750
+  - expect: {visible: true, animating: true}
+  - wait: 700
+  - expect: {visible: false, animating: false}

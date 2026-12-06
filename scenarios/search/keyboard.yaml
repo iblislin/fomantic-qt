@@ -1,0 +1,52 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Down picks the first result when none is active and then moves one at a time without wrapping;
+# Up does nothing while no result is active; Enter on the active result selects it (onSelect,
+# the box hides, the prompt takes the title; the prompt keeps focus); Escape hides the box and
+# keeps it hidden while typing until the prompt blurs, and blurs the prompt when it is closed.
+component: search
+fixture:
+  s: {specimen: se-live}
+steps:
+  - click: {target: s, part: prompt}
+  - expect: {prompt-focused: true, focus: true}
+  - type: "ar"
+  - wait: 450
+  - expect: {open: true, count: 2, active: -1, queries: 1}
+  - press: Up
+  - expect: {active: -1}
+  - press: Down
+  - expect: {active: 0}
+  - press: Down
+  - expect: {active: 1}
+  - press: Down
+  - expect: {active: 1}
+  - press: Up
+  - expect: {active: 0}
+  - press: Up
+  - expect: {active: 0}
+  - press: Down
+  - press: Enter
+  - expect: {selected: "Armenia", value: "Armenia", open: true, animating: true,
+             prompt-focused: true}
+  - wait_animation
+  - expect: {open: false, animating: false, queries: 1}
+  - press: Enter
+  - expect: {open: true, queries: 2, count: 1, active: -1}
+  - press: Down
+  - expect: {active: 0}
+  - press: Escape
+  - expect: {open: true, animating: true, prompt-focused: true}
+  - wait_animation
+  - expect: {open: false, active: 0, prompt-focused: true}
+  - type: "x"
+  - wait: 450
+  - expect: {open: false, queries: 3, count: 0, message: "No Results", value: "Armeniax"}
+  - press: Escape
+  - expect: {prompt-focused: false, focused: null}
+  # the module blurs the prompt first and sets `resultsDismissed` after, so refocusing queries
+  # but shows nothing
+  - click: {target: s, part: prompt}
+  - wait: 450
+  - expect: {prompt-focused: true, open: false, queries: 4, count: 0, message: "No Results"}

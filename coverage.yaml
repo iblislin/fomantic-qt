@@ -650,10 +650,72 @@ components:
     fomantic: modules/embed
     status: "n/a: embeds third-party web players (YouTube, Vimeo) in an iframe"
   flyout: {fomantic: modules/flyout, status: pending}
-  nag: {fomantic: modules/nag, status: pending}
-  rating: {fomantic: modules/rating, status: pending}
-  search: {fomantic: modules/search, status: pending}
-  shape: {fomantic: modules/shape, status: pending}
+  nag:
+    fomantic: modules/nag
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `.ui.nag` (368 px wide, a title and a close icon) x default, hover and close icon
+      hover; the 15 colours and their inverted forms, `inverted`, `bottom` and the sizes
+      mini to massive (default). Tier 3: the module's 500 ms `slideDown` / `slideUp`
+      (height and vertical padding, easeOutQuad, through the frozen-clock seek the accordion
+      uses), the `fadeIn` opacity, and the close icon's 0.2 s opacity fade. Tier 4: the
+      close icon hides the nag and stores the dismissal (a stored nag does not show again
+      until `clear`; `persist` ignores it) and is not a click on the nag, a hide asked
+      during a show waits for it, `displayTime` hides it. Persistence goes through an
+      in-memory store in Qt (a throwaway `localStorage` in the reference page); the
+      module's cookie / sessionStorage choices have no Qt counterpart. Pending: `overlay`
+      and `fixed` (page-level positioning), `nags` groups, `detachable` and `context`.
+  rating:
+    fomantic: modules/rating
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Star and heart ratings (Phosphor fill glyphs; shape n/a as for icons), partially
+      active icons, a disabled rating, the 15 colour variants (a full, a partial and an
+      inactive icon each) and sizes mini to massive x default and the hover marks
+      (`selected`); declared icon colour, text-shadow and text-stroke, the gradient of a
+      partial icon, and a pixel probe inside every glyph. Tier 3: the icons' 0.1 s colour
+      fades on hover. Tier 4: hover marks, click, clearable (and `auto` on a single icon),
+      initial rating, the `set rating` / `clear rating` / `disable` / `enable` API and
+      the `onRate` calls; the module has no keyboard handling, which a scenario pins.
+      Pending: icon names other than star and heart, the `loading` class.
+  search:
+    fomantic: modules/search
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `.ui.search` over a LOCAL `source` (never `apiSettings`): the prompt of an
+      `ui icon input` x default and focus, the results box (a standard box of two
+      results, the "No Results" message, a `fluid` one, a `category` one with a result per
+      category) x open, the prompt focused, an active result (`.active`, as the Down key
+      sets it) and a hovered result; `loading` (the ring on the icon, which replaces the
+      glyph). Tier 3: the 200 ms `scale in` of the box about its top centre, the prompt's
+      0.1 s border fade and the icon's 0.3 s opacity fade, the loading ring's 0.6 s
+      rotation. Tier 4: typing queries after the 200 ms `searchDelay`, `minCharacters`,
+      Down / Up / Enter / Escape, selecting a result (onSelect, the box hides, the prompt
+      takes the title), focus and blur, the `searchOnFocus` re-query, the result cache
+      (the active mark goes with a re-render) and the category `.active`. Pending: sizes,
+      `scrolling` / `short` / `long`, `left` / `right aligned`, result images and prices,
+      the `action` row, `highlightMatches`, the other `fullTextSearch` modes, the clearable
+      `remove` icon, `selectFirstResult`.
+  shape:
+    fomantic: modules/shape
+    milestone: 3
+    status: in-progress
+    notes: >-
+      A `ui cube shape` of three 15 em sides and a `ui text shape` of three words of
+      different widths, at rest (the first side shown: its box, shadow, padding and centred
+      text). Tier 3: the 600 ms `ease-in-out` turn for all six flips on the cube (`up`,
+      `down`, `left`, `right`, `over`, `back`) and two on the text shape, compared by what is on
+      the screen (the 3D rendering through the shape's `perspective: 2000px`: pixel probes on
+      the reference image's flat areas, since the anti-aliasing of a re-rasterised 3D layer and
+      of a warped picture differ at edges), the leaving side's opacity fade to 0.6, and the
+      shape's declared transition list. Tier 4: the sides come round in order, `set next side`,
+      `onBeforeChange` / `onChange` order and timing against the real clock, a flip asked during
+      a flip is queued, a text shape takes the width of its new side, one side does nothing.
+      Pending: `allowRepeats`, the `width` / `height` / `jitter` / `duration` settings, `loading`,
+      nested shapes.
   sidebar: {fomantic: modules/sidebar, status: pending}
   slider:
     fomantic: modules/slider

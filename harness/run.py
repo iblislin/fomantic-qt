@@ -214,9 +214,11 @@ def _tier2(comp, compare, b_states, q_states, img_dir: Path) -> dict:
                  cases=cases)
 
 
-def _probes(comp, specimen_id: str):
-    """``comp.probe_points_for`` bound to one specimen, as compare_* call it."""
-    return lambda img, style: comp.probe_points_for(specimen_id, img, style)
+def _probes(comp, specimen_id: str, frames: bool = False):
+    """``comp.probe_points_for`` (``frame_probe_points_for`` for a tier 3 frame) bound to one
+    specimen, as compare_* call it."""
+    pick = comp.frame_probe_points_for if frames else comp.probe_points_for
+    return lambda img, style: pick(specimen_id, img, style)
 
 
 def declared_timing_rows(comp, compare, timing: dict, q_declared: dict) -> list[dict]:
@@ -257,7 +259,7 @@ def _tier3(comp, compare, b_frames, q_frames, timing, img_dir: Path) -> dict:
     frames, frames_ok = [], True
     for key in b_frames:
         for bf, qf in zip(b_frames[key], q_frames[key], strict=True):
-            rows = compare.compare_frame(bf, qf, _probes(comp, key[0]), comp.frame_values,
+            rows = compare.compare_frame(bf, qf, _probes(comp, key[0], frames=True), comp.frame_values,
                                          comp.parts)
             passed = all(r["pass"] for r in rows)
             frames_ok &= passed

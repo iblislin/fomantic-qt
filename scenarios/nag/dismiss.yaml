@@ -1,0 +1,39 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A click on the close icon hides the nag (a 500 ms slide up: it is still displayed, and
+# animating, right after the click) AND stores the dismissal; that click is not a click on
+# the nag (the module stops it). A stored nag does not show again until `clear`; a nag with
+# `persist` shows regardless. A click anywhere else on the nag is a click on it.
+component: nag
+fixture:
+  n: {specimen: nag-store}
+  p: {specimen: nag-persist}
+steps:
+  - wait_animation
+  - expect: {visible: {n: true, p: true}, stored: {n: null, p: null},
+             animating: {n: false, p: false}, clicks: {n: 0, p: 0}}
+  - click: {target: n, part: close}
+  - expect: {visible: {n: true}, animating: {n: true}, stored: {n: dismiss, p: null},
+             clicks: {n: 0, p: 0}}
+  - wait_animation
+  - expect: {visible: {n: false, p: true}, animating: {n: false}}
+  - act: {target: n, name: show}
+  - wait_animation
+  - expect: {visible: {n: false}, stored: {n: dismiss}}
+  - act: {target: n, name: clear}
+  - expect: {stored: {n: null}, visible: {n: false}}
+  - act: {target: n, name: show}
+  - expect: {visible: {n: true}, animating: {n: true}}
+  - wait_animation
+  - expect: {visible: {n: true}, animating: {n: false}}
+  - click: {target: n, part: title}
+  - expect: {visible: {n: true}, stored: {n: null}, clicks: {n: 1, p: 0}}
+  - click: {target: p, part: close}
+  - wait_animation
+  - expect: {visible: {p: false}, stored: {p: dismiss}}
+  - act: {target: p, name: show}
+  - expect: {visible: {p: true}, animating: {p: true}}
+  - wait_animation
+  - act: {target: n, name: dismiss}
+  - expect: {stored: {n: dismiss}, animating: {n: true}}

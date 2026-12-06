@@ -1,0 +1,26 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A flip asked while one is running is queued (one queue entry per call) and runs when the turn
+# ends, in order; only the first shows `onBeforeChange` at once. A shape with one side has nothing
+# to turn to: the flip does nothing (no turn, no callbacks).
+component: shape
+fixture:
+  s: {specimen: sh-cube}
+  o: {specimen: sh-one}
+steps:
+  - act: {target: s, name: flip-up}
+  - act: {target: s, name: flip-down}
+  - act: {target: s, name: flip-left}
+  - expect: {active: {s: 0}, animating: {s: true}, befores: {s: "1"}}
+  - wait: 700
+  - expect: {active: {s: 1}, animating: {s: true}, changes: {s: "1"}, befores: {s: "1,2"}}
+  - wait: 650
+  - expect: {active: {s: 2}, animating: {s: true}, changes: {s: "1,2"}, befores: {s: "1,2,0"}}
+  - wait: 60
+  - wait_animation
+  - expect: {active: {s: 0}, animating: {s: false}, changes: {s: "1,2,0"}}
+  - act: {target: o, name: flip-up}
+  - act: {target: o, name: flip-over}
+  - wait: 100
+  - expect: {active: {o: 0}, animating: {o: false}, changes: {o: ""}, befores: {o: ""}}

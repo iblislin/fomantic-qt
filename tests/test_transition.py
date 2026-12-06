@@ -456,6 +456,23 @@ class HarnessComponent(QtCleanup):
                                                         if s.id == "tr-stack").inner_html)
 
 
+class OriginOverride(QtCleanup):
+    """A component whose CSS sets its own `transform-origin` names it on the helper."""
+
+    def test_the_override_replaces_the_presets_origin(self):
+        qt_driver.app()
+        box = T.TransitionBox(100, 50)
+        self.shown(box)
+        self.assertEqual(box.transition.origin(), (50.0, 25.0))      # `scale`: the centre
+        box.transition._origin_override = lambda: (50.0, 0.0)         # `transform-origin: center top`
+        self.assertEqual(box.transition.origin(), (50.0, 0.0))
+        box.transition.animate("scale in", 200)
+        box.transition.animations()[0].pause()
+        box.transition.animations()[0].setCurrentTime(0)               # scale 0.8, about the top
+        r = box.transition.mapped_rect()
+        self.assertAlmostEqual(r.top(), box.geometry().y())     # the top edge stays put
+        self.assertAlmostEqual(r.height(), 40.0)
+
 
 if __name__ == "__main__":
     unittest.main()

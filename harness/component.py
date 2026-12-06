@@ -302,6 +302,14 @@ class Component:
         differently (a popup around its target) overrides this one."""
         return self.probe_points(img, style)
 
+    def frame_probe_points_for(self, specimen_id: str, img, style: dict) -> dict[str, tuple[int, int]]:
+        """The probe points of one specimen on a tier 3 frame. Default: the static ones. A
+        component whose animation is a transform (a box scaling in) overrides it to leave out
+        the points on 1 px lines, curved edges and soft shadows, whose anti-aliasing a
+        re-rasterised scaled layer in the browser and a resampled pixmap in Qt render
+        differently; the flat areas stay."""
+        return self.probe_points_for(specimen_id, img, style)
+
     # -- tier 1 -------------------------------------------------------------
     def qt_tokens(self) -> dict[str, str]:
         raise NotImplementedError

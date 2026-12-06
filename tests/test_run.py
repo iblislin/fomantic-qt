@@ -118,3 +118,21 @@ class ProbePointsForTest(unittest.TestCase):
 
         c = C(name="x", fomantic_type="element", fomantic_name="button")
         self.assertEqual(run._probes(c, "spec-7")(None, {}), {"spec-7": (1, 2)})
+
+    def test_frames_use_the_static_probes_unless_overridden(self):
+        from harness import run
+        from harness.component import Component
+
+        class Plain(Component):
+            def probe_points_for(self, specimen_id, img, style):
+                return {"static": (1, 1)}
+
+        class Split(Plain):
+            def frame_probe_points_for(self, specimen_id, img, style):
+                return {"frame": (2, 2)}
+
+        a = Plain(name="x", fomantic_type="element", fomantic_name="button")
+        b = Split(name="x", fomantic_type="element", fomantic_name="button")
+        self.assertEqual(run._probes(a, "s", frames=True)(None, {}), {"static": (1, 1)})
+        self.assertEqual(run._probes(b, "s", frames=True)(None, {}), {"frame": (2, 2)})
+        self.assertEqual(run._probes(b, "s")(None, {}), {"static": (1, 1)})

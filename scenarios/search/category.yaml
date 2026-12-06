@@ -1,0 +1,24 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A `category` search groups the results; the Down and Up keys walk the results in document order
+# across categories, and the category holding the active result is `.active` too. Clicking a
+# result selects it.
+component: search
+fixture:
+  c: {specimen: se-cat}
+steps:
+  - click: {target: c, part: prompt}
+  - type: "ar"
+  - wait: 450
+  - expect: {open: true, count: 2, active: -1, category-active: "", queries: 1}
+  - press: Down
+  - expect: {active: 0, category-active: "Countries"}
+  - press: Down
+  - expect: {active: 1, category-active: "Cities"}
+  - press: Up
+  - expect: {active: 0, category-active: "Countries"}
+  - click: {target: c, part: cr2}
+  - expect: {selected: "Paris", value: "Paris", prompt-focused: false}
+  - wait_animation
+  - expect: {open: false}

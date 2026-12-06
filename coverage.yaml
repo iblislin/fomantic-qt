@@ -559,7 +559,22 @@ components:
     fomantic: modules/embed
     status: "n/a: embeds third-party web players (YouTube, Vimeo) in an iframe"
   flyout: {fomantic: modules/flyout, status: pending}
-  nag: {fomantic: modules/nag, status: pending}
+  nag:
+    fomantic: modules/nag
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `.ui.nag` (368 px wide, a title and a close icon) x default, hover and close icon
+      hover; the 15 colours and their inverted forms, `inverted`, `bottom` and the sizes
+      mini to massive (default). Tier 3: the module's 500 ms `slideDown` / `slideUp`
+      (height and vertical padding, easeOutQuad, through the frozen-clock seek the accordion
+      uses), the `fadeIn` opacity, and the close icon's 0.2 s opacity fade. Tier 4: the
+      close icon hides the nag and stores the dismissal (a stored nag does not show again
+      until `clear`; `persist` ignores it) and is not a click on the nag, a hide asked
+      during a show waits for it, `displayTime` hides it. Persistence goes through an
+      in-memory store in Qt (a throwaway `localStorage` in the reference page); the
+      module's cookie / sessionStorage choices have no Qt counterpart. Pending: `overlay`
+      and `fixed` (page-level positioning), `nags` groups, `detachable` and `context`.
   rating:
     fomantic: modules/rating
     milestone: 3

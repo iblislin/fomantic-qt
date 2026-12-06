@@ -90,6 +90,11 @@ Released under the MIT license.
   rating module (dist/components/rating.js: its class bookkeeping, `selected` marks, clearing
   rule and `onRate`).
 
+  The TOKENS, TRANSITIONS and SLIDE of fomantic_qt/nag.py are derived from nag.variables,
+  nag.css (colours with their light variants and the very dark `black`, inverted, sizes,
+  hover) and the nag module (dist/components/nag.js: its default settings, 500 ms duration
+  and easeOutQuad easing, jQuery's effects queue, the dismissal key, value and expiry).
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.

@@ -35,6 +35,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import baseline, font, rounded, text_width
 from fomantic_qt._css import colour, easing_curve, ms, px
+from fomantic_qt.segment import TOKENS as SEGMENT_TOKENS
 from fomantic_qt.segment import Segment
 
 __all__ = ["Dimmer", "DimmableSegment", "TOKENS", "SETTINGS", "PHASES"]
@@ -250,14 +251,10 @@ class DimmableSegment(Segment):
     def __init__(self, text: str = "", content: str = "", inverted: bool = False,
                  width: float = 300.0, on: str | None = "hover", parent: QWidget | None = None):
         super().__init__(text, "default", width=width, first=True, parent=parent)
+        # `.ui.segment > .ui.dimmer:not(.page) { border-radius: inherit }`
         self.dimmer = Dimmer(self, content, inverted,
-                             radius=px(self.style_now_tokens()["borderRadius"]), on=on)
+                             radius=px(SEGMENT_TOKENS["borderRadius"]), on=on)
         self._place()
-
-    @staticmethod
-    def style_now_tokens() -> dict[str, str]:
-        from fomantic_qt.segment import TOKENS as SEGMENT_TOKENS
-        return SEGMENT_TOKENS
 
     def _area(self) -> QRectF:
         bw = self.style_now().box.border_width

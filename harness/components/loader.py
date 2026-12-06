@@ -24,6 +24,9 @@ from __future__ import annotations
 
 import math
 
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QWidget
+
 from harness.component import (Component, Mutation, Part, Specimen, TokenSpec,
                                TransitionSample)
 
@@ -277,12 +280,10 @@ def _matrix(deg: float) -> str:
     """CSS `rotate(deg)` as the matrix a browser reports (rounded so 0 is `0`, not `-0`)."""
     a = math.radians(deg)
     c, s = math.cos(a), math.sin(a)
-    n = lambda v: f"{round(v, 6) + 0.0:g}"   # noqa: E731
+
+    def n(v: float) -> str:
+        return f"{round(v, 6) + 0.0:g}"
     return f"matrix({n(c)}, {n(s)}, {n(-s)}, {n(c)}, 0, 0)"
-
-
-from PySide6.QtCore import Signal  # noqa: E402
-from PySide6.QtWidgets import QWidget  # noqa: E402
 
 
 class _Scene(QWidget):

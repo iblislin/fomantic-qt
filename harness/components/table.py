@@ -227,7 +227,10 @@ class TableComponent(Component):
         for i, row in enumerate(lay.rows):
             pts[f"r{i + 1}-pad"] = (f(x2) + 3, f(row.bottom()) - 3)
             pts[f"r{i + 1}-edge"] = (f(lay.col_x[0]) + 2, f(row.bottom()) - 3)
-        return pts
+        # The points come from the library's layout; a library whose layout is wrong (a
+        # mutation) must make the pixels differ, not fall off the reference's image.
+        iw, ih = img.size
+        return {k: (min(max(x, 0), iw - 1), min(max(y, 0), ih - 1)) for k, (x, y) in pts.items()}
 
     def probe_points(self, img, style):
         raise NotImplementedError("table probes depend on the specimen: probe_points_for")

@@ -68,6 +68,9 @@ TOKENS: dict[str, str] = {
 BORDER_WIDTH = 1.0
 BORDER_COLOUR = "rgba(0, 0, 0, 0.1)"
 STRUT = 20.0   # a line of 14 px text: `line-height: 1.4285em`, which an `images` group inherits
+# A `middle`-aligned inline-block of this height or more has its top above the line's strut
+# (measured: 28 px and 37.5 px sit at the line top, 8.75 px 7 px below it); shorter ones are refused.
+MIN_INLINE_BLOCK = 24.0
 
 _OK = {"ui", "image", "images", "rounded", "circular", "bordered", "fluid", "avatar",
        "spaced", "left", "right", "floated", "centered", "disabled", "hidden", "transition",
@@ -256,7 +259,7 @@ def _element(cls: str, kind: str, natural: tuple[int, int], available: float, y:
     if st.auto_margins:
         ml = mr = lu_floor((available - w) / 2)
     x = available - w - mr if st.float_ == "right" else ml
-    if st.display == "inline-block" and st.vertical_align == "middle" and h < STRUT + 4:
+    if st.display == "inline-block" and st.vertical_align == "middle" and h < MIN_INLINE_BLOCK:
         raise ValueError(f"an inline-block image {h:g} px tall sits inside the 20 px line box: "
                          f"where depends on the font's x-height (not ported)")
     if inner is not None:

@@ -1,0 +1,45 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# form.js on its defaults (`on: submit`, message list): nothing is checked before the first
+# submit, a failed submit flags every invalid field, lists the prompts in the error message and
+# focuses the first one, after which each field is checked again on blur and (200 ms after the
+# last keystroke) on change, the list is rebuilt on every check, and a form with no error left
+# turns `success` (showing the success message) without calling `onSuccess`; only a submit does.
+component: form
+fixture:
+  v: {specimen: form-validate}
+steps:
+  - expect: {classes: initial, errors: "", messages: "", focus: null, submits: 0, failures: 0}
+  # a blur before the first submit checks nothing
+  - click: {target: v, part: name}
+  - press: Tab
+  - expect: {focus: email, classes: initial, errors: ""}
+  - click: {target: v, part: submit}
+  - expect:
+      classes: error
+      errors: "name,email"
+      messages: "error:Name must have a value;Email must be a valid e-mail"
+      focus: name
+      submits: 0
+      failures: 1
+  - type: "Ada"
+  - wait: 300
+  - expect:
+      classes: error
+      errors: email
+      messages: "error:Email must be a valid e-mail"
+      values: {v: {name: "Ada", email: ""}}
+  # a blur re-checks the field and rebuilds the list
+  - press: Tab
+  - expect: {focus: email, errors: email, messages: "error:Email must be a valid e-mail"}
+  - type: "ada@example.com"
+  - wait: 300
+  - expect:
+      classes: success
+      errors: ""
+      messages: "success:Form Completed"
+      values: {v: {name: "Ada", email: "ada@example.com"}}
+      submits: 0
+  - click: {target: v, part: submit}
+  - expect: {classes: success, submits: 1, failures: 1, focus: button}

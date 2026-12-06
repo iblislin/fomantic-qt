@@ -1,0 +1,30 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# keyboardShortcuts: Enter in an input submits the form, Escape blurs the field. A failed
+# submit moves focus to the first invalid field, whichever field Enter was pressed in. (The
+# second Enter is pressed in that first field: form.js remembers the Enter key as held until
+# the *keyup* of the field it was pressed in, so a failure that moved focus elsewhere would
+# leave every later Enter ignored.)
+component: form
+fixture:
+  v: {specimen: form-validate}
+steps:
+  - click: {target: v, part: name}
+  - press: Enter
+  - expect:
+      classes: error
+      errors: "name,email"
+      messages: "error:Name must have a value;Email must be a valid e-mail"
+      focus: name
+      failures: 1
+  - press: Escape
+  - expect: {focus: null}
+  - click: {target: v, part: email}
+  - type: "ada@example.com"
+  - wait: 300
+  - expect: {errors: name, messages: "error:Name must have a value"}
+  - click: {target: v, part: name}
+  - type: "Ada"
+  - press: Enter
+  - expect: {classes: success, errors: "", submits: 1, failures: 1, focus: name}

@@ -1,0 +1,24 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `on: change`: the first input event, 200 ms after it settles, validates the whole form without a
+# submit (taking `initial` off); the form turns `success` when the last field is valid.
+component: form
+fixture:
+  v: {specimen: form-change}
+steps:
+  - expect: {classes: initial, errors: "", messages: ""}
+  - click: {target: v, part: name}
+  - type: "A"
+  - expect: {classes: initial, errors: ""}
+  - wait: 300
+  - expect:
+      classes: error
+      errors: email
+      messages: "error:Email must be a valid e-mail"
+      submits: 0
+      failures: 0
+  - press: Tab
+  - type: "a@b.co"
+  - wait: 300
+  - expect: {classes: success, errors: "", messages: "success:Form Completed"}

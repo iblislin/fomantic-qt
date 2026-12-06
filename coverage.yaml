@@ -211,8 +211,31 @@ components:
       basic and coloured buttons (the button's own pending list).
   form:
     fomantic: [collections/form, behaviors/form]
-    status: pending
-    notes: Form layout and the form validation behaviour beyond `form-field`.
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Layout and validation beyond `form-field`, in an 800 px page (form.css stacks
+      `.fields` rows below 768 px; see the report's n/a proposals). Static: stacked
+      fields (one `required`), `two fields` (the -0.5em gutters, 100% / count widths),
+      `inline fields` of two `eight wide` fields (label, 0.857em gap, input, centred),
+      `loading` (dimmer plus a ring that is, with loader.css loaded, a 90 degree arc on
+      a faint track), `success` / `error` (a message list) / `warning` forms with their
+      messages (hidden ones take no room), and three form.js forms with a submit
+      button; margins collapse as in block flow and are compared (field, row, message,
+      button rects). Tier 3: the input focus fade, the ring's rotation sampled at
+      five times of its 0.6 s turn, and the inline prompt's 200 ms `scale in` (scale
+      and opacity as numbers; the prompt is white on white, and its anti-aliased
+      moving border is not probed). Tier 4: submit, Enter / Escape, blur and change
+      revalidation (200 ms debounce), `inline` prompts and the message list, `on:
+      change`, `errorFocus`, success without `onSuccess`. Rules ported from form.js:
+      notEmpty, email, url, regExp, integer, decimal, number, minValue (with its upstream
+      defect), maxValue, is / not, contains, the length rules, size, match, different.
+      Pending: `success` / `warning` / `info` fields and `.field.error` input colours
+      beyond the error one, a plain `inline field` (its input width is the browser's
+      `size` width), `grouped` / `equal width` / `unstackable` / sizes / `inverted`,
+      checkbox, dropdown, textarea and calendar fields (`checked`, `minCount` ... rules),
+      a prompt that lists several errors, `clear` / `reset` and dirty tracking, a `.fields`
+      row that is not counted, tier 3 of the prompt's scale-out.
 
   # -- Collections --------------------------------------------------------
   breadcrumb: {fomantic: collections/breadcrumb, status: pending}

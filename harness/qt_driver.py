@@ -18,7 +18,8 @@ os.environ.setdefault("QT_SCALE_FACTOR", "1")
 os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "0")
 
 from PIL import Image  # noqa: E402
-from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, QRect, Qt  # noqa: E402
+from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QPoint,  # noqa: E402
+                            QPointF, QRect, Qt)
 from PySide6.QtGui import (QColor, QCursor, QEnterEvent, QGuiApplication, QImage,  # noqa: E402
                            QPalette)
 from PySide6.QtTest import QTest  # noqa: E402
@@ -173,8 +174,22 @@ def _discard(page) -> None:
         QTest.mouseRelease(page, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
                            QPoint(page.width() - 1, page.height() - 1))
         app().processEvents()
+    dispose(page)
+
+
+def dispose(page) -> None:
+    """Close a page and destroy it now, not at the next event-loop spin.
+
+    ``deleteLater`` alone leaves every page of the run alive until the first
+    event processing of a later tier 4 scenario, whose ``wait`` step then pays
+    for tearing them all down (measured: a 100 ms wait took 561 ms once a
+    dozen components' pages had piled up, so a modal's 500 ms animation ran
+    out inside it). Flushing the deferred deletes here puts that cost in the
+    capture, where nothing is timed.
+    """
     page.close()
     page.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def capture_states(component, plan: list[tuple[str, str]]) -> dict:
@@ -232,8 +247,7 @@ def declared_transitions(component, element_id: str) -> list[dict]:
     try:
         return component.qt_declared_transitions(page.widgets[element_id])
     finally:
-        page.close()
-        page.deleteLater()
+        dispose(page)
 
 
 # -- behaviour (Tier 4) -----------------------------------------------------
@@ -404,5 +418,4 @@ class ScenarioPage:
     def close(self) -> None:
         QTest.mouseMove(self.page, self._corner)  # leave every widget (see __init__)
         app().processEvents()
-        self.page.close()
-        self.page.deleteLater()
+        dispose(self.page)

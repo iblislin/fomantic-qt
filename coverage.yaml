@@ -254,21 +254,64 @@ components:
 
   # -- Elements -----------------------------------------------------------
   container: {fomantic: elements/container, status: pending}
-  divider: {fomantic: elements/divider, status: pending}
+  divider:
+    fomantic: elements/divider
+    milestone: 2
+    status: in-progress
+    tiers:
+      3: "n/a: divider.css declares no transition or animation"
+      4: "n/a: a divider is a static rule with no input behaviour"
+    notes: >-
+      Plain, hidden, section, horizontal with text (Fomantic's own 1440 x 2
+      line image, decoded unmodified into images/fomantic/, in the two outer
+      table cells) and vertical (in a `position: relative` box with no
+      class, the gallery's own stand-in for a grid column; its text and the
+      two 2 px lines above and below it are parts). Pending: icon dividers,
+      left / right aligned horizontal, inverted, fitted, clearing, the six
+      sizes, a divider inside a `ui grid` and the stackable grid's
+      mobile layout (browser-only, responsive).
   emoji:
     fomantic: elements/emoji
     status: pending
     notes: Licensing of the emoji image set not yet reviewed.
   flag: {fomantic: elements/flag, status: pending}
-  header: {fomantic: elements/header, status: pending}
+  header:
+    fomantic: elements/header
+    milestone: 2
+    status: in-progress
+    tiers:
+      3: "n/a: header.css declares no transition or animation for the ported variants (only the unported link header colours change on hover, without a transition)"
+      4: "n/a: a header is static text with no input behaviour"
+    notes: >-
+      Page headers h1 to h5, the content sizes mini to massive, dividing,
+      the standalone `sub header`, a header with an icon and content (alone
+      and with a `sub header` inside the content) and disabled, every header
+      its cell's only child (header.css's first / last child margins). The
+      icon header is a two-cell table: its icon cell is as wide as the Font
+      Awesome glyph's advance when that exceeds 1.18em (icon.ADVANCE_EM, a
+      measured per-glyph constant). Pending: h6, a header holding an image
+      or a label, centered / aligned / floated, `ui icon header` (stacked),
+      block, attached, colours, inverted, link headers, fitted, `sub header`
+      beside text, and text that wraps over several lines.
   icon:
     fomantic: elements/icon
-    status: pending
+    milestone: 2
+    status: in-progress
+    tiers:
+      4: "n/a: an icon has no input behaviour; its only interactive styling (link hover) is a CSS :hover state, compared in tiers 2 and 3"
     notes: >-
       Phosphor glyphs (@phosphor-icons/core 2.1.1) behind Fomantic icon names;
-      glyph shape is n/a in tier 2, box/colour/alignment are compared.
+      glyph shape is n/a in tier 2, box/colour/alignment are compared. Ported:
+      the search glyph at the 8 sizes (mini to massive), disabled, the 13
+      colours, circular, bordered, inverted circular, link (opacity fade on
+      hover, tier 3) and loading (the notched circle spinning, `loader`
+      keyframes, tier 3 samples the rotation). Each icon is a whole-box icon
+      part; the glyph itself is masked out of the diff image. Pending: the
+      other glyph names (a name needs a Phosphor mapping), flipped, rotated,
+      fitted, emphasized, inverted colours, coloured circular / bordered
+      (`colored`), inverted bordered, `i.icons` groups and corner icons,
+      brand and outline icon fonts.
   image: {fomantic: elements/image, status: pending}
-  list: {fomantic: elements/list, status: pending}
   loader:
     fomantic: elements/loader
     milestone: 2
@@ -295,6 +338,23 @@ components:
       for a child). Pending: `fast` / `slow`, `indeterminate`, `elastic`, `double`,
       `centered inline`, the colours and inverted colours, and the `loading` state of
       buttons, segments, inputs and forms.
+  list:
+    fomantic: elements/list
+    milestone: 2
+    status: in-progress
+    tiers:
+      4: "n/a: a list is static markup with no input behaviour; the selection list's item hover and pressed look is a CSS :hover / :active state, compared in tiers 2 and 3"
+    notes: >-
+      `div.ui.list` of three text items: plain, bulleted, ordered, divided,
+      relaxed and selection (the second item `.active`; the first item hovered
+      and pressed, its colour / background / padding-left transition sampled in
+      tier 3), plus a list of two items with an icon and a content block
+      (header + description). Bulleted and ordered markers are the items'
+      `::before`, compared through declared values and one pixel probe on the
+      dot. Pending: `ul` / `ol` / `li` markup, horizontal, celled, animated,
+      link, inverted, fitted, sizes, floated, aligned, very relaxed, nested
+      lists, linked items (`a.item`), disabled items, images, and the
+      suffixed / valued ordered counters.
   placeholder: {fomantic: elements/placeholder, status: pending}
   rail: {fomantic: elements/rail, status: pending}
   reveal: {fomantic: elements/reveal, status: pending}

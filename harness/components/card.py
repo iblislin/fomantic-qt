@@ -697,10 +697,12 @@ def _measure(widget):
             parts[f"image{sfx}"] = {"rect": _rect(lay.image, ox, oy), "style": plain_part({
                 "color": text, "display": "block",
                 "backgroundColor": css_colour(colour(T["imageBackground"])),
-                "borderTopLeftRadius": _px(first_radius), "borderTopRightRadius": _px(first_radius)})}
+                "borderTopLeftRadius": _px(first_radius),
+                "borderTopRightRadius": _px(first_radius)})}
             parts[f"img{sfx}"] = {"rect": _rect(lay.image, ox, oy), "style": plain_part({
                 "color": text, "display": "block", "width": _px(lay.image.width()),
-                "borderTopLeftRadius": _px(first_radius), "borderTopRightRadius": _px(first_radius)})}
+                "borderTopLeftRadius": _px(first_radius),
+                "borderTopRightRadius": _px(first_radius)})}
         if lay.content is not None:
             top_r = first_radius if first == "content" else 0.0
             style = {"color": text, "display": "block", "paddingTop": _px(K.length(

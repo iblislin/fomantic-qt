@@ -28,8 +28,8 @@ import io
 from PIL import Image
 from PySide6.QtCore import QPoint
 
-from harness.component import (BrowserState, Component, FrameValue, Mutation, Observable, Part,
-                               Specimen, TokenSpec, TransitionSample)
+from harness.component import (BrowserState, Component, Mutation, Observable, Part, Specimen,
+                               TokenSpec, TransitionSample)
 
 VIEWPORT_W = 1000
 PAGE_PAD = 100
@@ -590,11 +590,9 @@ def _measure(widget):
         if name not in PATHS:
             continue
         e = lay.font_px
-        lh = K.line_height(float(T["commentLineHeight"]), e)
         # computed (not LayoutUnit) lengths
         lh_c = _px(float(K.f32(K.f32(float(T["commentLineHeight"])) * K.f32(e))))
         first = lay.first
-        spec = lay.spec
         parts[name] = {"rect": _rect(lay.rect), "style": plain_part({
             "color": text, "display": "block", "lineHeight": lh_c, "position": "relative",
             "marginTop": "0px" if first else _computed("0.5em", e),
@@ -631,7 +629,6 @@ def _measure(widget):
             "display": "block"})}
         if lay.actions is not None:
             apx = float(K.f32(K.f32(0.875) * K.f32(e)))
-            ac = css_colour(colour(T["actionLinkColor"]))
             parts[f"{name}-actions"] = {"rect": _rect(lay.actions), "style": plain_part({
                 "color": text, "fontSize": _px(apx),
                 "lineHeight": _px(float(K.f32(K.f32(1.2) * K.f32(apx)))), "display": "block",
@@ -640,7 +637,6 @@ def _measure(widget):
             parts[f"{name}-alink"] = {"rect": _rect(lay.action_links[0]), "style": plain_part({
                 "color": css_colour(widget.action_colour(i, 0)), "display": "inline-block",
                 "marginRight": _computed("0.75em", apx) if len(lay.action_links) > 1 else "0px"})}
-            del ac
         if lay.nested is not None:
             nm = K.box4(T["threadedCommentMargin" if widget.threaded else "nestedCommentsMargin"],
                         e)
@@ -660,10 +656,6 @@ def _measure(widget):
     return {"style": style, "parts": parts}
 
 
-def _frame_values() -> tuple[FrameValue, ...]:
-    return ()
-
-
 COMPONENT = CommentComponent(
     name="comment",
     fomantic_type="view",
@@ -680,7 +672,6 @@ COMPONENT = CommentComponent(
     transitions=(TransitionSample("comment-minimal", "hover-content"),),
     timing_specimen="comment-minimal",
     timing_parts=("c1-actions", "c2-actions"),
-    frame_values=_frame_values(),
     observables=(
         Observable("hover-comment",
                    "[...el.querySelectorAll('.comment > .content')].findIndex("

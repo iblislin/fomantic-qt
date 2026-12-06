@@ -466,7 +466,27 @@ components:
       link, inverted, fitted, sizes, floated, aligned, very relaxed, nested
       lists, linked items (`a.item`), disabled items, images, and the
       suffixed / valued ordered counters.
-  placeholder: {fomantic: elements/placeholder, status: pending}
+  placeholder:
+    fomantic: elements/placeholder
+    milestone: 3
+    status: in-progress
+    tiers:
+      4: "n/a: PENDING USER: a placeholder is static markup with no input behaviour; its only dynamics is the shimmer animation, compared in tier 3"
+    notes: >-
+      Paragraph, header + paragraph, image header + paragraph, card (image, header,
+      paragraph), paragraph + image, `square` and `rectangular` images (inline
+      `max-width: 160px`), the six line lengths as bare lines, `fluid`, `inverted` and
+      a stack of three consecutive placeholders (2rem apart, animation delays 0 / 0.15 /
+      0.3 s). A small block layout engine does what Chromium does with these rules:
+      margin collapsing (also through the paragraph's empty first line), block formatting
+      contexts, 1/64 px LayoutUnits and pixel-snapped backgrounds; tier 2 compares every
+      line, header, paragraph, image and line pseudo-element box, margins and heights, the
+      root's animation properties and a pixel profile of every row. Tier 3 seeks the
+      2 s linear shimmer (paragraph, fluid, inverted) to five absolute times and compares
+      the interpolated background position and the pixels. Pending: `hidden`, a
+      placeholder inside other content, and the stack's animation delays in tier 3 (a
+      delay has no counterpart in the harness's Qt seek: only the declared
+      `animation-delay` is compared).
   rail: {fomantic: elements/rail, status: pending}
   reveal: {fomantic: elements/reveal, status: pending}
   step: {fomantic: elements/step, status: pending}
@@ -622,5 +642,46 @@ components:
   card: {fomantic: views/card, status: pending}
   comment: {fomantic: views/comment, status: pending}
   feed: {fomantic: views/feed, status: pending}
-  item: {fomantic: views/item, status: pending}
-  statistic: {fomantic: views/statistic, status: pending}
+  item:
+    fomantic: views/item
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui items` on a 1000 px viewport (the desktop layout: a 175 px image; the tablet
+      150 px image and the stacked mobile item are media queries, proposed n/a): an item
+      with an image, header, meta spans, a two-paragraph description (wrapped at the
+      content's width) and an extra line; one without an image; two items (margins
+      collapse); `divided`, `relaxed`, `very relaxed` and `relaxed divided` stacks (rules,
+      padding, margins, first / last child exceptions); `ui link items` (the hovered
+      item's header turns `#1e70bf` at once; a click is one activation) and an
+      `a.header` (hover colour fades in 0.1 s, `box-shadow` and `.extra` `color` declared
+      0.1 s ease). Images are generated 175 x 90 PNGs shown at their natural size. Tier 2
+      compares every box (item, image, content, header, meta, description, first
+      paragraph, extra), margins, padding, rules, text declarations and colours and pixel
+      probes on each text run, the image's bands and the rules. Pending: sizes, `inverted`,
+      `disabled`, `unstackable`, aligned content, floated and avatar images, `favorite` /
+      `like` icons, a header of its own size, content links (`a:not(.ui)`), `a.item`,
+      meta links, wrapped headers, a content taller than the image and an image taller
+      than the content in a column of several items.
+  statistic:
+    fomantic: views/statistic
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: statistic.css declares no transition or animation"
+      4: "n/a: PENDING USER: a statistic is static markup with no input behaviour"
+    notes: >-
+      A value over a label, a label over a value, a text value (`<br>`), `horizontal`
+      (also with a text value, where the text rule's size wins), the sizes mini to
+      massive, the 15 colours and their `inverted` forms (on an inline dark background
+      of the element), `inverted`, a Phosphor icon (default, tiny and horizontal) or a
+      generated 42 px image in the value, left and right `floated`, and `ui statistics`
+      groups (plain, and `ui three statistics`). The layout is the flex column / row of
+      two items, the value's line box (strut, icon and image baselines, the icon font's
+      0.875 / 0.125 em metrics) and the group's wrapping row with its negative margins;
+      tier 2 compares every box (root, value, label, icon, image, group items), margins,
+      font declarations and pixel probes on each text run (ink colour, stem foot, the
+      pixel below the baseline). Pending: the other count groups (one, two, four to ten),
+      `fluid`, `stackable` (a media query), `ui statistics` with a colour, size or
+      `horizontal` class of its own, a value that wraps onto two lines by width, and the
+      `+` sibling margins of standalone statistics (unit-tested against the css only).

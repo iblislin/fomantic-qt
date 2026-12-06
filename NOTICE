@@ -61,6 +61,10 @@ Released under the MIT license.
   and container.css (the media query breakpoints and widths; the paragraph in a container
   follows site.css's `p`).
 
+  The TOKENS of fomantic_qt/placeholder.py are derived from placeholder.variables and
+  placeholder.css (the line and spacing sizes, outdents, the glow gradients and the
+  `placeholderShimmer` animation); its block layout follows the rules of that file.
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.

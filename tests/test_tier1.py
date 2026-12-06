@@ -43,6 +43,21 @@ class CompareTokensTest(unittest.TestCase):
         blur = {"raisedBoxShadow": same["raisedBoxShadow"].replace("10px", "11px")}
         self.assertEqual(_failed(compare_tokens(specs, less, blur)), ["raisedBoxShadow"])
 
+    def test_percent_kind_takes_a_percentage_or_a_bare_zero(self):
+        specs = (TokenSpec("outdent", "percent"), TokenSpec("none", "percent"))
+        self.assertTrue(compare_tokens(specs, {"outdent": "20%", "none": "0"},
+                                       {"outdent": "20%", "none": "0%"})["pass"])
+        self.assertEqual(_failed(compare_tokens(specs, {"outdent": "20%", "none": "0"},
+                                                {"outdent": "21%", "none": "0"})), ["outdent"])
+
+    def test_text_kind_folds_whitespace_and_compares_the_rest_as_written(self):
+        specs = (TokenSpec("gradient", "text"),)
+        less = {"gradient": "linear-gradient(to right, rgba(0, 0, 0, 0.08) 0, rgba(0, 0, 0, 0.15) 15%)"}
+        spaced = {"gradient": "linear-gradient(to right,  rgba(0, 0, 0, 0.08) 0,\n rgba(0, 0, 0, 0.15) 15%)"}
+        self.assertTrue(compare_tokens(specs, less, spaced)["pass"])
+        wrong = {"gradient": less["gradient"].replace("0.15", "0.16")}
+        self.assertEqual(_failed(compare_tokens(specs, less, wrong)), ["gradient"])
+
     def test_missing_and_extra_tokens_fail(self):
         qt = dict(QT)
         del qt["defaultEasing"]

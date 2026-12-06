@@ -411,7 +411,27 @@ components:
       link, inverted, fitted, sizes, floated, aligned, very relaxed, nested
       lists, linked items (`a.item`), disabled items, images, and the
       suffixed / valued ordered counters.
-  placeholder: {fomantic: elements/placeholder, status: pending}
+  placeholder:
+    fomantic: elements/placeholder
+    milestone: 3
+    status: in-progress
+    tiers:
+      4: "n/a: PENDING USER: a placeholder is static markup with no input behaviour; its only dynamics is the shimmer animation, compared in tier 3"
+    notes: >-
+      Paragraph, header + paragraph, image header + paragraph, card (image, header,
+      paragraph), paragraph + image, `square` and `rectangular` images (inline
+      `max-width: 160px`), the six line lengths as bare lines, `fluid`, `inverted` and
+      a stack of three consecutive placeholders (2rem apart, animation delays 0 / 0.15 /
+      0.3 s). A small block layout engine does what Chromium does with these rules:
+      margin collapsing (also through the paragraph's empty first line), block formatting
+      contexts, 1/64 px LayoutUnits and pixel-snapped backgrounds; tier 2 compares every
+      line, header, paragraph, image and line pseudo-element box, margins and heights, the
+      root's animation properties and a pixel profile of every row. Tier 3 seeks the
+      2 s linear shimmer (paragraph, fluid, inverted) to five absolute times and compares
+      the interpolated background position and the pixels. Pending: `hidden`, a
+      placeholder inside other content, and the stack's animation delays in tier 3 (a
+      delay has no counterpart in the harness's Qt seek: only the declared
+      `animation-delay` is compared).
   rail: {fomantic: elements/rail, status: pending}
   reveal: {fomantic: elements/reveal, status: pending}
   step: {fomantic: elements/step, status: pending}

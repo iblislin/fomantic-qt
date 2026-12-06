@@ -253,7 +253,26 @@ components:
       hover colours.
 
   # -- Elements -----------------------------------------------------------
-  container: {fomantic: elements/container, status: pending}
+  container:
+    fomantic: elements/container
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: container.css declares no transition or animation"
+      4: "n/a: PENDING USER: a container is static with no input behaviour"
+    notes: >-
+      Large-monitor layout only (the harness page is 1401 px wide): plain, fluid,
+      wide, text container, and the left / center / right aligned and justified
+      text containers, each around one five-line paragraph whose third word is
+      a `<span>` (its rect shows where the alignment and the justification put the
+      line). A container paints nothing of its own, so tier 2 compares its used width
+      and centring margins exactly, the box, paragraph and word rects, the declared
+      text properties and blank-strip pixel probes. Ported and pinned against
+      container.css by tests/test_container.py but NOT compared with the browser:
+      the mobile, tablet and small-monitor breakpoints (PENDING USER: proposed n/a,
+      a harness page has one viewport width). Pending: grid containers (relaxed,
+      very relaxed), scrolling containers (short, long, resizable), hyphenation of
+      a justified container with a `lang`.
   divider:
     fomantic: elements/divider
     milestone: 2

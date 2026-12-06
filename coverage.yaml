@@ -359,7 +359,24 @@ components:
   rail: {fomantic: elements/rail, status: pending}
   reveal: {fomantic: elements/reveal, status: pending}
   step: {fomantic: elements/step, status: pending}
-  text: {fomantic: elements/text, status: pending}
+  text:
+    fomantic: elements/text
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: text.css declares no transition or animation"
+      4: "n/a: PENDING USER: a text span is static with no input behaviour"
+    notes: >-
+      Every rule of text.css: the plain 14 px span, the sizes mini to massive, the
+      15 text colours and their `inverted` forms and the error / info / success /
+      warning states (all at `big`, 28 px, so a stem holds a fully covered pixel and
+      the pixel probes compare the painted ink colour exactly), a plain `red`, and
+      `disabled` at 14 px and `big`. The specimen is the inline `<span>`: its box is
+      the text's advance by the font's rounded hhea ascent plus descent (Qt's own
+      metrics are a pixel off at 10.5 px). Inverted colours are compared on the white
+      page (the span paints no background). Sizes are em of the page's 14 px only; a
+      span inside another font size, and a state combined with a colour, are
+      covered by tests/test_text.py but not by a gallery specimen.
 
   # -- Modules ------------------------------------------------------------
   accordion:

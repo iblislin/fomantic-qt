@@ -41,6 +41,9 @@ Released under the MIT license.
   background of a horizontal divider's two outer cells), decoded and stored
   unmodified.
 
+  The TOKENS table of fomantic_qt/text.py is derived from text.variables, text.css and the
+  site.variables colours it names.
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.

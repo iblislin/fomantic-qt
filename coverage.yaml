@@ -220,10 +220,22 @@ components:
   header: {fomantic: elements/header, status: pending}
   icon:
     fomantic: elements/icon
-    status: pending
+    milestone: 2
+    status: in-progress
+    tiers:
+      4: "n/a: an icon has no input behaviour; its only interactive styling (link hover) is a CSS :hover state, compared in tiers 2 and 3"
     notes: >-
       Phosphor glyphs (@phosphor-icons/core 2.1.1) behind Fomantic icon names;
-      glyph shape is n/a in tier 2, box/colour/alignment are compared.
+      glyph shape is n/a in tier 2, box/colour/alignment are compared. Ported:
+      the search glyph at the 8 sizes (mini to massive), disabled, the 13
+      colours, circular, bordered, inverted circular, link (opacity fade on
+      hover, tier 3) and loading (the notched circle spinning, `loader`
+      keyframes, tier 3 samples the rotation). Each icon is a whole-box icon
+      part; the glyph itself is masked out of the diff image. Pending: the
+      other glyph names (a name needs a Phosphor mapping), flipped, rotated,
+      fitted, emphasized, inverted colours, coloured circular / bordered
+      (`colored`), inverted bordered, `i.icons` groups and corner icons,
+      brand and outline icon fonts.
   image: {fomantic: elements/image, status: pending}
   list: {fomantic: elements/list, status: pending}
   loader: {fomantic: elements/loader, status: pending}

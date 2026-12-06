@@ -254,8 +254,10 @@ components:
       sections' baseline and the line box grows (massive: 35.28 px); an icon divider is `1em`
       high with the icons font's 0.875 / 0.125 em metrics. Tier 2 compares the root and every
       child's box, font, margins, colour and opacity, and pixel probes on every text run where
-      both rasterisers paint a fully covered pixel (regular text under 14 px and a small `/`
-      get none: Skia darkens partly covered pixels of a thin stroke). Tier 4: the pointer over
+      both rasterisers paint a fully covered pixel at 1x; regular text under 14 px and a small
+      `/` (where Skia darkens partly covered pixels of a thin stroke) are probed at 4x instead
+      (spec, small-text pixels: each run's solid ink and its padded box's mean colour; 3x left
+      a 12 px stem without a flat pixel). Tier 4: the pointer over
       a link turns it `#1e70bf` at once (a plain or active section and a divider never change)
       and a click anywhere is one activation. Pending: `.ui.breadcrumb.segment` (loose
       coupling), icon dividers other than the two caret ones, wrapping onto a second line, a

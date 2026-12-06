@@ -14,7 +14,8 @@ Compared: the root's box, display, vertical alignment, line height; every child'
 n-th child that is not an icon is part ``c<n>``, the n-th icon divider is ``i<n>``, whose
 glyph shape is not compared: Phosphor against Font Awesome), font size, weight, margins,
 colour and opacity; and pixel probes on every text run (the darkest pixel inside it, a stem's
-foot and the pixel under the baseline).
+foot and the pixel under the baseline), the runs too small for a fully covered pixel at 1x
+probed at 4x (``probe_scales_for``).
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from __future__ import annotations
 import dataclasses
 
 from harness.component import (Component, Mutation, Observable, Part, Specimen, TokenSpec)
-from harness.components._ink import probe_flags, run_probes
+from harness.components._ink import probe_flags, run_probes, scaled_run_probes
 
 VIEWPORT_W = 480
 PAGE_PAD = 40
@@ -182,6 +183,42 @@ def _divider_not_faded() -> str:
     return "paint_breadcrumb: the dividers are painted at full opacity"
 
 
+def _small_paint(colour=None, weight=None, grow=0.0):
+    """Paint-only bug on text under 14 px (the runs only the scaled probes see): the pen
+    colour, the weight or the size is off while the declared values, the layout and the
+    boxes stay right."""
+    def apply() -> str:
+        from fomantic_qt import breadcrumb
+        original_font, original_colour = breadcrumb.font, breadcrumb.section_colour
+        original_paint = breadcrumb.paint_breadcrumb
+
+        def font(px_, w, *a, **k):
+            if px_ < 14:
+                px_, w = px_ + grow, (weight or w)
+            return original_font(px_, w, *a, **k)
+
+        def section_colour(style, s, hover=False):
+            c = original_colour(style, s, hover)
+            if colour and style.font_px < 14 and not s.active:   # regular runs only
+                from PySide6.QtGui import QColor
+                c = QColor(c)
+                c.setRgb(*(min(255, v + colour) for v in (c.red(), c.green(), c.blue())),
+                         c.alpha())
+            return c
+
+        def paint(*a, **k):   # the pen alone: what qt_measure reports stays right
+            breadcrumb.section_colour = section_colour
+            try:
+                original_paint(*a, **k)
+            finally:
+                breadcrumb.section_colour = original_colour
+        breadcrumb.font, breadcrumb.paint_breadcrumb = font, paint
+        what = (f"pen +{colour} levels" if colour else f"weight {weight}" if weight
+                else f"size +{grow} px")
+        return f"breadcrumb.font / section_colour: text under 14 px is painted with {what}"
+    return apply
+
+
 def _no_hover() -> str:
     from fomantic_qt import breadcrumb
     breadcrumb.Breadcrumb.mouseMoveEvent = lambda self, event: None
@@ -227,6 +264,12 @@ MUTATIONS = (
              "boxes and declared values are right: only the baseline probes see it"),
     Mutation("paint-divider-opacity", 2, _divider_not_faded,
              "the declared opacity is right: only the pixels under a divider see it"),
+    Mutation("paint-small-colour", 2, _small_paint(colour=12),
+             "small sections painted 12 levels lighter: only the @4x probes see it"),
+    Mutation("paint-small-weight", 2, _small_paint(weight=700),
+             "text under 14 px painted bold: only the @4x probes see it"),
+    Mutation("paint-small-size", 2, _small_paint(grow=1.0),
+             "text under 14 px painted 1 px larger: only the @4x probes see it"),
     Mutation("hover-ignored", 4, _no_hover, "a link never turns the hover colour"),
     Mutation("click-ignored", 4, _no_activation, "a click is no activation"),
     Mutation("hover-everything", 4, _hover_everything,
@@ -280,6 +323,24 @@ class BreadcrumbComponent(Component):
 
     def probe_points(self, img, style):
         raise NotImplementedError("breadcrumb probes depend on the specimen: probe_points_for")
+
+    # Small-text pixels (spec, decided 2026-12-07): the runs that get no ink probe at 1x (regular
+    # text under 14 px, a small `/`) are probed at SMALL_TEXT_SCALE x instead. 4 is the smallest
+    # that agrees: at 3x a 12 px regular stem (`tiny`) has no flat inked pixel in Chromium
+    # (measured: the probe fell on the background), at 4x every run's ink is equal and the
+    # runs' mean colours are within dE2000 0.28.
+    SMALL_TEXT_SCALE = 4
+
+    def _small_runs(self, v: str) -> set[int]:
+        return {i for i, r in enumerate(_runs(v)) if "i" not in r[4]}
+
+    def probe_scales_for(self, specimen_id):
+        v = specimen_id.removeprefix("breadcrumb-")
+        return (self.SMALL_TEXT_SCALE,) if self._small_runs(v) else ()
+
+    def scaled_probe_points_for(self, specimen_id, scale, img, style):
+        v = specimen_id.removeprefix("breadcrumb-")
+        return scaled_run_probes(img, _runs(v), scale, select=self._small_runs(v))
 
     def qt_tokens(self):
         from fomantic_qt.breadcrumb import TOKENS

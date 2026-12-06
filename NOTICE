@@ -84,6 +84,12 @@ Released under the MIT license.
   item.css (the item, image, content, header, meta, description and extra sizes, the
   relaxed and divided spacing, the link colours and the 0.1 s transitions).
 
+  The TOKENS and TRANSITIONS of fomantic_qt/step.py are derived from step.variables and
+  step.css (the paddings, the arrow, the icon, title and description sizes, the state colours
+  and the 0.1 s transitions); the Phosphor `truck`, `credit-card`, `info` and `check` glyphs
+  (regular and thin) it draws for the `truck`, `credit card`, `info` and completed-step icons
+  are copied unmodified from @phosphor-icons/core 2.1.1.
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.
@@ -123,7 +129,8 @@ licence text is in fomantic_qt/icons/phosphor/LICENSE.
 
   The SVG files under fomantic_qt/icons/phosphor/<weight>/ are copied
   unmodified from the package's assets/<weight>/ folder (magnifying-glass, house,
-  caret-down, caret-right, tray, x, gear, circle-notch, folder and file, regular and thin;
-  fomantic_qt/icon.py maps the Fomantic names search, home, dropdown, inbox, close,
-  settings, notched circle, folder and file onto them, and caret-right is the
-  accordion's arrow).
+  caret-down, caret-right, tray, x, gear, circle-notch, folder, file, truck, credit-card,
+  info and check, regular and thin; fomantic_qt/icon.py maps the Fomantic names search,
+  home, dropdown, inbox, close, settings, notched circle, folder, file, truck, credit card,
+  info and check onto them, and caret-right is the accordion's arrow and the breadcrumb's
+  `right angle` and `right chevron` dividers).

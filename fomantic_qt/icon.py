@@ -44,6 +44,11 @@ PHOSPHOR: dict[str, str] = {
     # breadcrumb icon dividers (`right angle icon divider`)
     "right angle": "caret-right",
     "right chevron": "caret-right",
+    # step icons (`truck`, `credit card`, `info`) and a completed step's check mark
+    "truck": "truck",
+    "credit card": "credit-card",
+    "info": "info",
+    "check": "check",
 }
 
 # Advance width, in em, of the Font Awesome glyph Fomantic's `icons` font draws
@@ -54,6 +59,7 @@ PHOSPHOR: dict[str, str] = {
 ADVANCE_EM: dict[str, float] = {
     "search": 1.0, "home": 1.125, "dropdown": 0.625, "settings": 1.25,
     "notched circle": 1.0, "folder": 1.0, "file": 0.75, "plane": 1.125,
+    "truck": 1.25, "credit card": 1.125, "info": 0.375,
 }
 
 

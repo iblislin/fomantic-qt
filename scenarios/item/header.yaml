@@ -1,0 +1,16 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# An item whose header is a link (`a.header`) in a list that is NOT a link list: only the
+# header itself reacts to the pointer; its colour fades to the hover colour in 0.1 s and back.
+component: item
+fixture:
+  h: {specimen: item-link-header}
+steps:
+  - expect: {hover-item: -1, header-colours: "0,0,0,0.85"}
+  - hover: {target: h, part: header1}
+  - wait_animation
+  - expect: {hover-item: 0, header-colours: "30,112,191,1"}
+  - hover: {target: h, part: item1}
+  - wait_animation
+  - expect: {hover-item: 0, header-colours: "0,0,0,0.85"}

@@ -587,7 +587,27 @@ components:
   card: {fomantic: views/card, status: pending}
   comment: {fomantic: views/comment, status: pending}
   feed: {fomantic: views/feed, status: pending}
-  item: {fomantic: views/item, status: pending}
+  item:
+    fomantic: views/item
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui items` on a 1000 px viewport (the desktop layout: a 175 px image; the tablet
+      150 px image and the stacked mobile item are media queries, proposed n/a): an item
+      with an image, header, meta spans, a two-paragraph description (wrapped at the
+      content's width) and an extra line; one without an image; two items (margins
+      collapse); `divided`, `relaxed`, `very relaxed` and `relaxed divided` stacks (rules,
+      padding, margins, first / last child exceptions); `ui link items` (the hovered
+      item's header turns `#1e70bf` at once; a click is one activation) and an
+      `a.header` (hover colour fades in 0.1 s, `box-shadow` and `.extra` `color` declared
+      0.1 s ease). Images are generated 175 x 90 PNGs shown at their natural size. Tier 2
+      compares every box (item, image, content, header, meta, description, first
+      paragraph, extra), margins, padding, rules, text declarations and colours and pixel
+      probes on each text run, the image's bands and the rules. Pending: sizes, `inverted`,
+      `disabled`, `unstackable`, aligned content, floated and avatar images, `favorite` /
+      `like` icons, a header of its own size, content links (`a:not(.ui)`), `a.item`,
+      meta links, wrapped headers, a content taller than the image and an image taller
+      than the content in a column of several items.
   statistic:
     fomantic: views/statistic
     milestone: 3

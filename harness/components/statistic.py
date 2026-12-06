@@ -215,18 +215,19 @@ def _inverted_label_dark() -> str:
 
 
 def _baseline_one_low() -> str:
-    """Paint-only bug: every run is drawn 1 px low; declared values and boxes are unchanged."""
+    """Paint-only bug: the widget draws every run 1 px low; declared values, boxes and the layout
+    function the probes use are unchanged."""
     from fomantic_qt import statistic
-    original = statistic.layout
+    original = statistic.Statistic.layout_now
 
-    def layout(*a, **kw):
-        lay = original(*a, **kw)
+    def layout_now(self):
+        lay = original(self)
         for r in lay.value_runs:
             r.baseline += 1
         lay.label_run.baseline += 1
         return lay
-    statistic.layout = layout
-    return "layout: the text is drawn 1 px lower than its boxes say"
+    statistic.Statistic.layout_now = layout_now
+    return "Statistic.layout_now: the text is drawn 1 px lower than its boxes say"
 
 
 def _label_not_centred() -> str:

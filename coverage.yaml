@@ -206,8 +206,16 @@ components:
     fomantic: collections/grid
     status: pending
     notes: Responsive breakpoint variants are expected to be n/a (browser-only).
-  message: {fomantic: collections/message, status: pending}
-  table: {fomantic: collections/table, status: pending}
+  message:
+    fomantic: collections/message
+    milestone: 2
+    status: pending
+    notes: PLACEHOLDER
+  table:
+    fomantic: collections/table
+    milestone: 2
+    status: pending
+    notes: PLACEHOLDER
 
   # -- Elements -----------------------------------------------------------
   container: {fomantic: elements/container, status: pending}
@@ -226,7 +234,13 @@ components:
       glyph shape is n/a in tier 2, box/colour/alignment are compared.
   image: {fomantic: elements/image, status: pending}
   list: {fomantic: elements/list, status: pending}
-  loader: {fomantic: elements/loader, status: pending}
+  loader:
+    fomantic: elements/loader
+    milestone: 2
+    status: pending
+    tiers:
+      4: "n/a: a loader has no input behaviour; its only behaviour is the endless rotation, sampled in tier 3"
+    notes: PLACEHOLDER
   placeholder: {fomantic: elements/placeholder, status: pending}
   rail: {fomantic: elements/rail, status: pending}
   reveal: {fomantic: elements/reveal, status: pending}
@@ -236,7 +250,26 @@ components:
   # -- Modules ------------------------------------------------------------
   accordion: {fomantic: modules/accordion, status: pending}
   calendar: {fomantic: modules/calendar, status: pending}
-  dimmer: {fomantic: modules/dimmer, status: pending}
+  dimmer:
+    fomantic: modules/dimmer
+    milestone: 2
+    status: in-progress
+    notes: >-
+      `.ui.dimmer` and `.ui.inverted.dimmer` on a segment with a `.content` line,
+      the dimmer module initialised with `on: 'hover'`: inactive and active
+      (colour, the dimmer covering the padding box with the segment's radius,
+      centred content, padding, opacity), the 500 ms `fade in` sampled at five
+      times (tier 3), and in tier 4 the hover trigger, `dimmed` on the dimmable
+      and the transition module's rule that a new fade completes the one in
+      flight first. The page dimmer behind a modal is covered by the modal
+      row (its colour, padding and fade are compared there; the Modal widget
+      reads its colour and padding from this module's tokens). Declared timing
+      compares the segment (no transition); the dimmer's own
+      `transition: all 0.5s linear` is not what fades it and the port has no
+      counterpart. Pending: page dimmers, blurring, simple (CSS-only), partially
+      covering `top` / `center` / `bottom` dimmers, the shades, disabled, the
+      `click` trigger and a loader created by the module (a Loader inside a
+      dimmer is compared by the loader row).
   embed:
     fomantic: modules/embed
     status: "n/a: embeds third-party web players (YouTube, Vimeo) in an iframe"

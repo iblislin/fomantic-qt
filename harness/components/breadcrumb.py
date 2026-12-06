@@ -326,9 +326,11 @@ class BreadcrumbComponent(Component):
 
     # Small-text pixels (spec, decided 2026-12-07): the runs that get no ink probe at 1x (regular
     # text under 14 px, a small `/`) are probed at SMALL_TEXT_SCALE x instead. 4 is the smallest
-    # that agrees: at 3x a 12 px regular stem (`tiny`) has no flat inked pixel in Chromium
-    # (measured: the probe fell on the background), at 4x every run's ink is equal and the
-    # runs' mean colours are within dE2000 0.28.
+    # at which every section's box holds a flat inked pixel on both sides (at 3x `tiny`'s 12 px
+    # stems hold none in Chromium; measured at 3x and 4x) and every probe agrees (ink equal
+    # within dE2000 0.93, an inverted divider's alpha rounding; means within 0.3). A `/` never
+    # holds a flat pixel at these scales (a diagonal 3 to 4 device px across): its ink probe is
+    # the darkest pixel, which from 3x on is the divider's full colour on both sides.
     SMALL_TEXT_SCALE = 4
 
     def _small_runs(self, v: str) -> set[int]:

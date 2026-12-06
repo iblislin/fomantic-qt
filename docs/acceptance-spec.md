@@ -143,6 +143,17 @@ submission backends, free-form layout beyond stacked + explicitly configured inl
   Fomantic-name → Phosphor-glyph mapping table; Tier 2 compares icon box metrics, colour and
   baseline alignment, while **glyph shape is `n/a: different icon set`**. In the reference pages
   icons are masked out of pixel comparison.
+- Emoji and flags — DECIDED 2026-12-06: Fomantic's `emoji.css` (3808 images) and `flag.css`
+  (264) are MIT but carry no images: every one is a `url()` to Twemoji on a CDN at `@latest`
+  (graphics CC-BY 4.0, unpinned, fetched at run time). fomantic-qt does not use them. Instead,
+  as with the icons: **emoji** draw from **Noto Emoji, monochrome** (line glyphs that follow
+  the text colour, the closest match to Phosphor), **flags** from **Noto Color Emoji's flags**
+  (a flag needs its colours). Both pinned to one version and bundled (only what is used), never
+  fetched at run time. Before any implementation, verify the licence of each part used (the
+  noto-emoji images, the font, and the flag images, which come from a separate project) and
+  record it in NOTICE. Tier 2 compares box metrics, alignment and colour; **glyph shape is
+  `n/a: different emoji set`**, and the reference pages mask the Twemoji images. Scheduled
+  after milestone 3's third batch, as a batch of its own.
 - Name — DECIDED 2026-12-05: **fomantic-qt** (Python package `fomantic_qt`); ask the Fomantic
   maintainers before publishing and describe it as unofficial.
 - Licence: library code Apache-2.0; bundled Fomantic-derived values and any copied assets keep

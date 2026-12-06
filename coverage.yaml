@@ -329,8 +329,17 @@ components:
   emoji:
     fomantic: elements/emoji
     status: pending
-    notes: Licensing of the emoji image set not yet reviewed.
-  flag: {fomantic: elements/flag, status: pending}
+    notes: >-
+      Decided 2026-12-06 (docs/acceptance-spec.md): Noto Emoji monochrome instead of the
+      Twemoji CDN images; licence of each part to be verified before implementation.
+      Scheduled after milestone 3's third batch.
+  flag:
+    fomantic: elements/flag
+    status: pending
+    notes: >-
+      Decided 2026-12-06 (docs/acceptance-spec.md): Noto Color Emoji's flags instead of the
+      Twemoji CDN images; licence (the flag images come from a separate project) to be
+      verified before implementation. Scheduled after milestone 3's third batch.
   header:
     fomantic: elements/header
     milestone: 2

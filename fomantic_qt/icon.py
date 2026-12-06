@@ -262,8 +262,18 @@ class Icon(BoxWidget):
         self._spin.setDuration(round(ms(TOKENS["loadingDuration"])))
         self._spin.setLoopCount(-1)
         self._spin.valueChanged.connect(lambda _: self.update())
-        if loading:
+
+    # A spinning icon turns only while it is on screen: an infinite animation on a
+    # widget nobody can see would keep ticking for the life of the process.
+    def showEvent(self, event) -> None:
+        if self.loading and self._spin.state() == QVariantAnimation.State.Stopped:
             self._spin.start()
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:
+        if self.loading:
+            self._spin.stop()
+        super().hideEvent(event)
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:

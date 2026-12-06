@@ -1,0 +1,19 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A single `ui link card` is the specimen root: the pointer over it lifts it 3 px, a click is
+# one activation. A plain `ui card` beside it ignores the pointer.
+component: card
+fixture:
+  l: {specimen: card-link}
+  p: {specimen: card-no-image}
+steps:
+  - expect: {hover-card: {l: -1, p: -1}, lifts: {l: "0", p: "0"}, clicks: {l: 0, p: 0}}
+  - hover: {target: p, part: b1}
+  - wait_animation
+  - expect: {hover-card: {l: -1, p: 0}, lifts: {l: "0", p: "0"}}
+  - hover: {target: l, part: b1}
+  - wait_animation
+  - expect: {hovered: l, hover-card: {l: 0, p: -1}, lifts: {l: "-3", p: "0"}}
+  - click: {target: l, part: b1}
+  - expect: {lifts: {l: "-3", p: "0"}, clicks: {l: 1, p: 0}}

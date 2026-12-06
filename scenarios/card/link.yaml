@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `ui link cards`: the pointer over a card lifts THAT card 3 px (translateY(-3px), 0.1 s), moving
+# to the other card lowers the first and lifts the second, and a click is one activation of
+# the group.
+component: card
+fixture:
+  l: {specimen: card-link-fade}
+steps:
+  - expect: {hover-card: -1, lifts: "0|0", clicks: {l: 0}}
+  - hover: {target: l, part: c1}
+  - wait_animation
+  - expect: {hovered: l, hover-card: 0, lifts: "-3|0"}
+  - hover: {target: l, part: c2}
+  - wait_animation
+  - expect: {hover-card: 1, lifts: "0|-3"}
+  - click: {target: l, part: c2}
+  - expect: {hover-card: 1, lifts: "0|-3", clicks: {l: 1}}
+  - click: {target: l, part: c1}
+  - wait_animation
+  - expect: {hover-card: 0, lifts: "-3|0", clicks: {l: 2}}

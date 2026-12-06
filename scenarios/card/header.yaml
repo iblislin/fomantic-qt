@@ -1,0 +1,17 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A card whose header is a link (`a.header`) in a card that is NOT a link card: only the header
+# reacts to the pointer; its colour fades to the hover colour in 0.1 s and back, and the card
+# does not lift.
+component: card
+fixture:
+  h: {specimen: card-header-link}
+steps:
+  - expect: {hover-card: -1, lifts: "0", header-colours: "0,0,0,0.85"}
+  - hover: {target: h, part: h1}
+  - wait_animation
+  - expect: {hover-card: 0, lifts: "0", header-colours: "30,112,191,1"}
+  - hover: {target: h, part: b1}
+  - wait_animation
+  - expect: {hover-card: 0, lifts: "0", header-colours: "0,0,0,0.85"}

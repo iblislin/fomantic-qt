@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from harness.component import Component, Mutation, Part, Specimen, TokenSpec
 
-from fomantic_qt import divider as _divider
 
 TEXT = "Or"
 VARIANTS = {"plain": "ui divider", "hidden": "ui hidden divider",

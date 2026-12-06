@@ -22,12 +22,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, text_width
+from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._textflow import lu_floor, lu_round
 

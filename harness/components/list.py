@@ -25,7 +25,6 @@ import re
 from harness.component import (BrowserState, Component, FrameValue, Mutation, Part, Specimen,
                                TokenSpec, TransitionSample)
 
-from fomantic_qt import list as _list
 
 ITEMS = ("Apples", "Pears", "Oranges")
 ICON_ITEMS = (("folder", "src", "Source files"), ("file", "README", "Docs"))

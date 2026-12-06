@@ -699,7 +699,32 @@ components:
       opacity (the delay is waited by a timer in the widget, the harness skips it). Pending:
       `inverted`, `disabled`, the reply form, a metadata or action list that wraps, a
       `collapsed` nested `.comments`, `.active` action links and the `+` sibling rules.
-  feed: {fomantic: views/feed, status: pending}
+  feed:
+    fomantic: views/feed
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui feed` on a 1000 px viewport (800 px wide): events with a generated 35 px image
+      label (round) or a Phosphor icon label (the `file` glyph, 1.5em, padded 0.25em), a
+      summary line of bold text, links, a `.user` inline-block and an inline `.date` (an
+      inline-block of 0.857em, 0.5em after the text, baseline-aligned), a block `.date`
+      (pulled up by -0.5rem), `.extra.text` (500 px wide, wrapped) and `.extra.images` (6em
+      generated images, 0.25em apart in a line as tall as the images), and a `.meta`
+      inline-block holding the `.like` link and its heart (the `like` icon, Phosphor
+      `heart`, whose advance is 1.0 em); no label; the sizes mini to massive (a line stays 20
+      px: the page's inherited 19.999 px). The layout is the flex row of label and content,
+      the label's own line box (image or icon baseline, 5 px of the strut below) deciding the
+      height of a short event, and the content's anonymous line for the meta (26 px high: 6
+      px of margin above the baseline). Tier 2 compares every box (event, label, image, icon,
+      content, date, summary, user, inline date, extra text, images, meta, like, heart),
+      margins, padding, text declarations and colours and pixel probes on the label image's
+      and the extra images' bands, the bold summary (darkest pixel and a flat stem's foot)
+      and strips above and below the baseline of every regular run. Tier 3: the like link's
+      declared colour fade (0.2 s ease) and its interpolated colour. Pending: `connected`,
+      `divided`, `ordered`, coloured and `basic` labels, `data-text` labels, `inverted`,
+      `disabled`, a summary or extra line that wraps, more than one meta item, `.user img`
+      and summary images (10em tall), `.ui.label` in a label, `.active.like` and the `+`
+      sibling rules.
   item:
     fomantic: views/item
     milestone: 3

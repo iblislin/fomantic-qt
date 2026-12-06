@@ -333,6 +333,11 @@ class ScenarioPage:
         QTest.mouseMove(w, at)
         app().processEvents()
 
+    def act(self, name: str, action: str) -> None:
+        """The component's own implementation of one of its ``actions``."""
+        self.component.qt_act(self.page.widgets[self.ids[name]], action)
+        app().processEvents()
+
     def drag(self, name: str, part: str, dx: float, dy: float) -> None:
         """Press on the part, move (dx, dy) px in the browser driver's number of moves, release.
 

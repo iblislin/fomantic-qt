@@ -9,15 +9,15 @@ from PySide6.QtTest import QTest
 
 from fomantic_qt import slider
 from harness import qt_driver
+from tests.qt_cleanup import QtCleanup
 
 LABELS = ((0, "0"), (5, "5"), (10, "10"))
 
 
-def build(**kw):
+def make(**kw):
     qt_driver.app()
     w = slider.Slider(0, 10, 3, 1, width=368, **kw)
     w.resize(w.sizeHint())
-    w.show()
     return w
 
 
@@ -73,12 +73,15 @@ class ValueFromPosition(unittest.TestCase):
         self.assertAlmostEqual(self.v(23 + 354 * 0.123, step=0), 1.23)
 
 
-class Input(unittest.TestCase):
+class Input(QtCleanup):
+    def build(self, **kw):
+        return self.shown(make(**kw))
+
     def key(self, w, k):
         QTest.keyClick(w, k)
 
     def test_arrow_and_page_keys_step_and_clamp_and_home_end_do_nothing(self):
-        w = build()
+        w = self.build()
         w.setFocus()
         for k, want in ((Qt.Key.Key_Right, 4), (Qt.Key.Key_Up, 5), (Qt.Key.Key_Left, 4),
                         (Qt.Key.Key_Down, 3), (Qt.Key.Key_PageUp, 5), (Qt.Key.Key_PageDown, 3),
@@ -88,7 +91,7 @@ class Input(unittest.TestCase):
             self.assertEqual(w.value(), want, k)
 
     def test_a_press_neither_moves_nor_focuses_but_the_release_sets_the_value(self):
-        w = build()
+        w = self.build()
         g = w.layout()
         at = QPoint(round(g.track.right() - 1), round(g.track.center().y()))
         QTest.mousePress(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at)
@@ -99,7 +102,7 @@ class Input(unittest.TestCase):
         self.assertFalse(w.hasFocus())
 
     def test_disabled_ignores_everything(self):
-        w = build()
+        w = self.build()
         w.setEnabled(False)
         self.assertEqual(w.state(), "disabled")
         self.assertFalse(w.isEnabled())
@@ -107,17 +110,17 @@ class Input(unittest.TestCase):
         self.assertFalse(w.hasFocus())
 
     def test_tab_focuses_it_a_click_does_not(self):
-        self.assertEqual(build().focusPolicy(), Qt.FocusPolicy.TabFocus)
+        self.assertEqual(self.build().focusPolicy(), Qt.FocusPolicy.TabFocus)
 
     def test_the_thumb_is_hovered_only_inside_its_circle(self):
-        w = build()
+        w = self.build()
         c = w.thumb_rect().center()
         self.assertTrue(w._over_thumb(c))
         corner = w.thumb_rect().topLeft()
         self.assertFalse(w._over_thumb(corner))     # inside the square, outside the circle
 
 
-class DragStepOnTheRealDriver(unittest.TestCase):
+class DragStepOnTheRealDriver(QtCleanup):
     """The `drag` step through harness.qt_driver.ScenarioPage."""
 
     def page(self):

@@ -45,5 +45,47 @@ class SeekHook(unittest.TestCase):
         self.assertEqual(self._seeks(no_hook, [0.0, 0.5, 1.0]), [])
 
 
+@unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+class ForcedStateOnAnElementTheStateCreates(unittest.TestCase):
+    """A state whose enter_js creates the element a pseudo-class is forced on (a toast's
+    close icon): leaving before it exists, and entering again after leave_js removed it,
+    must not use a stale node id."""
+
+    def comp(self):
+        from harness.component import BrowserState
+        from tests import fake_component
+
+        class Comp(fake_component.FakeComponent):
+            def browser_state(self, state):
+                return BrowserState(
+                    force=(("b.made", ("hover",)),),
+                    enter_js="const b = document.createElement('b'); b.className = 'made'; "
+                             "b.textContent = 'x'; el.appendChild(b);",
+                    leave_js="el.querySelectorAll('b.made').forEach(b => b.remove());")
+
+        return Comp(**fake_component.make().__dict__)
+
+    def test_leave_before_enter_and_enter_leave_enter_all_work(self):
+        from harness import browser_driver
+        comp = self.comp()
+        with browser_driver.open_gallery(comp) as drv:
+            drv.leave("fake-check", "x")    # nothing there yet: nothing to clear
+            for _ in range(2):
+                drv.enter("fake-check", "x")
+                self.assertTrue(drv.page.evaluate(
+                    "() => document.querySelector('#fake-check b.made').matches(':hover')"))
+                drv.leave("fake-check", "x")
+                self.assertIsNone(drv.page.evaluate(
+                    "() => document.querySelector('#fake-check b.made')"))
+
+    def test_only_clearing_is_tolerant_forcing_a_missing_element_is_an_error(self):
+        from harness import browser_driver
+        comp = self.comp()
+        with browser_driver.open_gallery(comp) as drv:
+            drv.force("fake-check", [], "b.made")           # absent: nothing to clear
+            with self.assertRaises(RuntimeError):
+                drv.force("fake-check", ["hover"], "b.made")  # absent: forcing it is a bug
+
+
 if __name__ == "__main__":
     unittest.main()

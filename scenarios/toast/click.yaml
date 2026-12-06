@@ -1,0 +1,28 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `closeOnClick` is true by default, so a click on a toast closes it; but a toast
+# with a close icon sets it to false, and then only the icon closes it. A click is
+# counted on the host either way. (No `wait_animation` here: it would also finish
+# the other toast's 3000 ms display timer and close that one.) A closed toast
+# leaves the DOM 1 s after the click: the 500 ms scale out and the 500 ms collapse.
+component: toast
+fixture:
+  plain: {specimen: ts-success}
+  icon: {specimen: ts-info}
+steps:
+  - act: {target: plain, name: show}
+  - act: {target: icon, name: show}
+  - expect: {open: {plain: true, icon: true}, boxes: {plain: 1, icon: 1}}
+  - click: {target: icon, part: toast}
+  - expect: {open: {plain: true, icon: true}, boxes: {icon: 1}, clicks: {plain: 0, icon: 1}}
+  - click: {target: plain, part: toast}
+  - expect: {open: {plain: false, icon: true}, boxes: {plain: 1}, clicks: {plain: 1, icon: 1}}
+  - wait: 1300
+  - expect: {open: {plain: false, icon: true}, boxes: {plain: 0, icon: 1}}
+  - click: {target: icon, part: close}
+  - expect: {open: {icon: false}, boxes: {icon: 1}, clicks: {icon: 2}}
+  - wait: 1300
+  - expect: {open: {plain: false, icon: false}, boxes: {plain: 0, icon: 0}}
+  - act: {target: plain, name: show}
+  - expect: {open: {plain: true}, boxes: {plain: 1}}

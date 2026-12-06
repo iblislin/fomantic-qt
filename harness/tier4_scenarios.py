@@ -12,6 +12,7 @@ Scenario file (``scenarios/<component>/*.yaml``)::
       - hover: a                        # pointer to the centre of a fixture member ...
       - click: {target: a, part: icon}  # ... or of one of its named parts
       - drag: {target: a, part: thumb, by: [40, 0]}  # press on the part, travel (dx, dy) px, release
+      - act: {target: a, name: show}    # one of the component's `actions` (an API call)
       - wait_animation                  # settle every running animation
       - wait: 80                        # let 80 ms of real time pass (timers, delays)
       - expect: {focused: a, clicks: {a: 0}, open: {a: true}}
@@ -50,7 +51,7 @@ KEY_ALIASES = {"ArrowUp": "Up", "ArrowDown": "Down", "ArrowLeft": "Left",
                "ArrowRight": "Right", "Esc": "Escape", "Return": "Enter"}
 BUILTIN_OBSERVABLES = ("focused", "hovered", "clicks")
 _MEMBER_SCALAR = ("focused", "hovered")  # value: a member name or null
-OPS = ("press", "type", "click", "hover", "drag", "wait_animation", "wait", "expect")
+OPS = ("press", "type", "click", "hover", "drag", "act", "wait_animation", "wait", "expect")
 
 
 class ScenarioError(ValueError):
@@ -65,6 +66,7 @@ class Step:
     part: str | None = None     # click / hover / drag on a named part
     deviation: str | None = None
     by: tuple[float, float] | None = None   # drag: pointer travel in px (dx, dy)
+    action: str | None = None   # act: the component's action name
 
 
 # -- parsing and validation (before anything runs) ----------------------------
@@ -154,6 +156,16 @@ def prepare(component, sc: dict, where: str) -> list[Step]:
             if part is None:
                 raise ScenarioError(f"{at}: drag needs a part to grab, got {arg!r}")
             steps.append(Step(i, op, name, part, by=(float(by[0]), float(by[1]))))
+        elif op == "act":
+            if (not isinstance(arg, dict) or set(arg) != {"target", "name"}
+                    or not isinstance(arg["name"], str)):
+                raise ScenarioError(f"{at}: act needs {{target: <member>, name: <action>}}, "
+                                    f"got {arg!r}")
+            name, _ = _target(component, names, arg["target"], at)
+            if arg["name"] not in component.actions:
+                raise ScenarioError(f"{at}: {component.name} declares no action {arg['name']!r} "
+                                    f"(known: {sorted(component.actions)})")
+            steps.append(Step(i, op, name, action=arg["name"]))
         elif op == "wait_animation":
             steps.append(Step(i, op))
         elif op == "wait":
@@ -188,6 +200,8 @@ def run_steps(driver, steps: list[Step]) -> list[dict]:
             driver.hover(st.arg, st.part)
         elif st.op == "drag":
             driver.drag(st.arg, st.part, *st.by)
+        elif st.op == "act":
+            driver.act(st.arg, st.action)
         elif st.op == "wait_animation":
             driver.wait_animation()
         elif st.op == "wait":
@@ -265,6 +279,9 @@ class _BrowserAdapter:
 
     def drag(self, name, part, dx, dy):
         self.drv.drag(self.ids[name], self._sel(part), dx, dy)
+
+    def act(self, name, action):
+        self.drv.act(self.ids[name], self.component.actions[action])
 
     def wait_animation(self):
         self.drv.wait_animation()

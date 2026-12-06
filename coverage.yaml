@@ -293,7 +293,26 @@ components:
       compares that Tab reaches nothing and no key changes the tab. Pending:
       history, remote content (`auto`), loading panes, bottom and vertical tabular
       menus, nested tabs, panes of arbitrary content.
-  toast: {fomantic: modules/toast, status: pending}
+  toast:
+    fomantic: modules/toast
+    milestone: 2
+    status: in-progress
+    notes: >-
+      `$.toast({...})` in four hosts (a context element, so the container is
+      `absolute` in it): info / success / warning / error, top right and bottom
+      right, title + message, a close icon on two of them, 350 px compact box
+      (viewport above the 420 px mobile breakpoint) x default, shown, close icon
+      hover. Tier 3: the 500 ms `scale in` (0.8 -> 1 with opacity), the `scale out`
+      (1 -> 0.9), the close icon's 0.1 s fade and the default 3000 ms display timer
+      (the invisible `progressWait` span, opacity 1 -> 0 linear, sampled over the
+      whole 3 s; Fomantic shows no progress bar by default). Tier 4, through the
+      new `act` step (an app's API call): the lifecycle against the real clock
+      (visible through the 3 s, then the scale out, then the 500 ms wrapper
+      collapse before the box leaves the DOM), click closes (only the icon, when
+      there is one), hover pauses the timer and it resumes with its remaining
+      time. Pending: left / center / centered positions, horizontal and attached
+      containers, progress bars, icons, images, actions, several toasts in one
+      container (the collapse stacks the others up), inverted, the other colours.
   transition:
     fomantic: modules/transition
     status: pending

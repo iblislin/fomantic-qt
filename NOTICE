@@ -24,7 +24,11 @@ Released under the MIT license.
   follows the tab module and the attached rules of segment.css and menu.css (its pane's
   values are site.variables'; the menu row reuses fomantic_qt/menu.py). The TOKENS and
   SETTINGS of fomantic_qt/slider.py are derived from slider.variables, slider.css and the
-  slider module's default settings (page multiplier, key handling, value rounding).
+  slider module's default settings (page multiplier, key handling, value rounding). The
+  TOKENS, SETTINGS and TRANSITIONS of fomantic_qt/toast.py are derived from toast.variables,
+  toast.css, the toast module's default settings (3000 ms display time, 500 ms scale in /
+  out and wrapper collapse, pauseOnHover, closeOnClick) and the transition module's `scale`
+  keyframes.
 
   fonts/fomantic/Checkbox.woff is the "Checkbox" icon font (check and dash
   glyphs) that Fomantic-UI 2.9.4 embeds as a data URI in

@@ -164,16 +164,39 @@ class BrowserDriver:
 
     # -- states -----------------------------------------------------------
     def force(self, element_id: str, pseudo: list[str], selector: str | None = None) -> None:
-        """CSS.forcePseudoState on the specimen (or a descendant); [] clears."""
-        self.cdp.send("CSS.forcePseudoState", {
-            "nodeId": self._node_id(element_id, selector), "forcedPseudoClasses": list(pseudo)})
-        self._forced[(element_id, selector)] = list(pseudo)
+        """CSS.forcePseudoState on the specimen (or a descendant); [] clears.
+
+        Clearing an element that is gone (a toast that leave_js removed, or one not
+        created yet) is not an error: nothing is forced on it any more."""
+        key = (element_id, selector)
+        if pseudo:
+            self.cdp.send("CSS.forcePseudoState", {
+                "nodeId": self._node_id(element_id, selector),
+                "forcedPseudoClasses": list(pseudo)})
+        else:
+            try:
+                self.cdp.send("CSS.forcePseudoState", {
+                    "nodeId": self._node_id(element_id, selector), "forcedPseudoClasses": []})
+            except RuntimeError:  # _node_id: no element matches
+                self._ids.pop(key, None)
+            except Exception as e:  # noqa: BLE001 - a CDP error for a node that was removed
+                if "Could not find node" not in str(e):
+                    raise
+                self._ids.pop(key, None)
+        self._forced[key] = list(pseudo)
+
+    def _forget_nodes(self, element_id: str) -> None:
+        """The specimen's DOM may have changed (enter_js / leave_js): its cached node ids
+        may be stale, and an element created again is a different node."""
+        if hasattr(self, "_ids"):
+            self._ids = {k: v for k, v in self._ids.items() if k[0] != element_id}
 
     def enter(self, element_id: str, state: str) -> None:
         """Put a specimen in a tier 2/3 state (component.browser_state)."""
         bs = self.component.browser_state(state)
         if bs.enter_js:
             self.page.locator(f"#{element_id}").evaluate(f"(el) => {{ {bs.enter_js} }}")
+            self._forget_nodes(element_id)
         for selector, pseudo in bs.force:
             self.force(element_id, list(pseudo), selector)
 
@@ -184,6 +207,7 @@ class BrowserDriver:
             self.force(element_id, [], selector)
         if bs.leave_js:
             self.page.locator(f"#{element_id}").evaluate(f"(el) => {{ {bs.leave_js} }}")
+            self._forget_nodes(element_id)
 
     def finish_animations(self) -> None:
         self.page.evaluate(_FINISH_JS)
@@ -298,6 +322,10 @@ class BrowserDriver:
 
     def hover(self, element_id: str, selector: str | None = None) -> None:
         self.page.mouse.move(*self.point(element_id, selector))
+
+    def act(self, element_id: str, js: str) -> None:
+        """Run a component action's JavaScript over the element (``el``)."""
+        self.page.locator(f"#{element_id}").evaluate(f"(el) => {{ {js} }}")
 
     DRAG_STEPS = 4  # the same number of intermediate pointer moves on both sides
 

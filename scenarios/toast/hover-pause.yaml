@@ -1,0 +1,23 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `pauseOnHover`: while the pointer is over the box the display timer is paused,
+# so the toast outlives its 3000 ms; when the pointer leaves, the timer goes on
+# with the time it had left (about 3 s here, because the pointer arrived at once).
+component: toast
+fixture:
+  t: {specimen: ts-success}
+  away: {specimen: ts-warning}
+steps:
+  - act: {target: t, name: show}
+  - hover: {target: t, part: box}
+  - wait: 3300
+  - expect: {open: {t: true}, boxes: {t: 1}, hovered: t}
+  - hover: away
+  - expect: {hovered: away, open: {t: true}}
+  - wait: 2500
+  - expect: {open: {t: true}, boxes: {t: 1}}
+  - wait: 800
+  - expect: {open: {t: false}, boxes: {t: 1}}
+  - wait: 1200
+  - expect: {open: {t: false}, boxes: {t: 0}}

@@ -226,6 +226,10 @@ class Component:
     mutations: tuple[Mutation, ...] = field(default_factory=tuple)
     observables: tuple[Observable, ...] = ()
     scenario_parts: dict[str, str] = field(default_factory=dict)  # name -> selector
+    # Tier 4 ``act`` steps: name -> JavaScript over ``el`` (the member's root element) that
+    # does what the app's code does (a toast is shown by an API call, not by the
+    # pointer); the Qt side implements the same names in ``qt_act``.
+    actions: dict[str, str] = field(default_factory=dict)
     # Fomantic module JS for the gallery (see harness.gallery): module names
     # in dist/components/<name>.js, loaded after jQuery, then ``init_js``
     # runs once with ``$`` = jQuery, e.g. "$('.ui.checkbox').checkbox();".
@@ -356,6 +360,11 @@ class Component:
         """(QWidget, QPoint in its coordinates) where a click/hover on ``part`` lands."""
         raise NotImplementedError(f"{self.name}: no Qt location for part {part!r} "
                                   f"(implement qt_part_at)")
+
+    def qt_act(self, widget, name: str) -> None:
+        """Do what the browser side's ``actions[name]`` does, to ``widget``."""
+        raise NotImplementedError(f"{self.name}: no Qt implementation of action {name!r} "
+                                  f"(implement qt_act)")
 
     def observable(self, name: str) -> Observable:
         return next(o for o in self.observables if o.name == name)

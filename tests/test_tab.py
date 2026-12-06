@@ -9,15 +9,15 @@ from PySide6.QtTest import QTest
 
 from fomantic_qt import menu, tab
 from harness import qt_driver
+from tests.qt_cleanup import QtCleanup
 
 TABS = (("One", "first pane"), ("Two", "second pane"), ("Three", "third pane"))
 
 
-def build():
+def make():
     qt_driver.app()
     w = tab.Tab(TABS, width=368)
     w.resize(w.sizeHint())
-    w.show()
     return w
 
 
@@ -62,9 +62,12 @@ class AttachedMenu(unittest.TestCase):
         self.assertEqual(w2._bg[1].value.alpha(), 0)              # not yet
 
 
-class TabWidget(unittest.TestCase):
+class TabWidget(QtCleanup):
+    def build(self):
+        return self.shown(make())
+
     def test_a_click_on_an_item_shows_its_pane_and_activates_it(self):
-        w = build()
+        w = self.build()
         c = w.menu.item_rect(2).center()
         QTest.mouseClick(w.menu, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
                          QPoint(round(c.x()), round(c.y())))
@@ -72,7 +75,7 @@ class TabWidget(unittest.TestCase):
         self.assertEqual(w.state(), "tab-3-hover-3")
 
     def test_clicks_on_the_menu_and_on_the_pane_are_both_counted_once(self):
-        w = build()
+        w = self.build()
         seen = []
         w.clicked.connect(lambda: seen.append(1))
         c = w.menu.item_rect(1).center()
@@ -85,7 +88,7 @@ class TabWidget(unittest.TestCase):
         self.assertEqual(w.active_index(), 1)   # the pane click changed nothing
 
     def test_not_focusable(self):
-        w = build()
+        w = self.build()
         self.assertEqual(w.focusPolicy(), Qt.FocusPolicy.NoFocus)
         self.assertEqual(w.menu.focusPolicy(), Qt.FocusPolicy.NoFocus)
 
@@ -103,7 +106,7 @@ class TabWidget(unittest.TestCase):
         self.assertEqual(box.height(), 43.0 + tab.pane_height())
 
     def test_state_names(self):
-        w = build()
+        w = self.build()
         self.assertEqual(w.state(), "default")
         w.set_active(1)
         self.assertEqual(w.state(), "tab-2")

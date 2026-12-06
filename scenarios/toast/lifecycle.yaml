@@ -1,0 +1,25 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A toast with the module's defaults. `.visible` is set the moment it is shown
+# and removed when it starts to close; it closes by itself after `displayTime`
+# (3000 ms); the box then scales out for 500 ms and its wrapper collapses for
+# another 500 ms before it leaves the DOM. The `wait` steps compare the TIMING
+# against the real clock, with 200-300 ms of slack either side of each boundary:
+# 2.5 s (still shown), 3.3 s (closing), 3.8 s (still in the DOM, collapsing),
+# 4.3 s (gone).
+component: toast
+fixture:
+  t: {specimen: ts-success}
+steps:
+  - expect: {open: false, boxes: 0, clicks: 0}
+  - act: {target: t, name: show}
+  - expect: {open: true, boxes: 1}
+  - wait: 2500
+  - expect: {open: true, boxes: 1}
+  - wait: 800
+  - expect: {open: false, boxes: 1}
+  - wait: 500
+  - expect: {open: false, boxes: 1}
+  - wait: 500
+  - expect: {open: false, boxes: 0}

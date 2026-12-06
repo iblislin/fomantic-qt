@@ -95,6 +95,10 @@ steps:
   - click: {target: c, part: box}   # ... or to a named part (scenario_parts / parts)
   - drag: {target: c, part: box, by: [40, 0]}  # press on the part, move 40 px right in 4
                                     # pointer moves, release (dx, dy in px; a part is required)
+  - act: {target: c, name: show}    # one of the component's `actions`: JavaScript over the
+                                    # member's element in the browser, `qt_act(widget, name)` in
+                                    # Qt (what the app's own code does: a toast is shown by an
+                                    # API call, not by the pointer)
   - press: Down                     # Tab Shift+Tab Space Enter Escape Up Down Left Right
                                     # Home End PageUp PageDown Backspace
                                     # (aliases ArrowDown, Esc, Return)

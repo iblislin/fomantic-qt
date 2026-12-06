@@ -1,0 +1,18 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `ui minimal comments`: the actions are invisible until the pointer is over their comment's
+# content; they fade in (0.2 s ease) after a 0.1 s delay, and the previous comment's fade out.
+component: comment
+fixture:
+  m: {specimen: comment-minimal}
+steps:
+  - expect: {hover-comment: -1, actions-opacity: "0|0"}
+  - hover: {target: m, part: k1}
+  - wait: 60
+  - expect: {hover-comment: 0, actions-opacity: "0|0"}      # still inside the 0.1 s delay
+  - wait: 450
+  - expect: {actions-opacity: "1|0"}
+  - hover: {target: m, part: k2}
+  - wait: 450
+  - expect: {hover-comment: 1, actions-opacity: "0|1"}

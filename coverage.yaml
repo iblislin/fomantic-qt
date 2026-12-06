@@ -675,7 +675,30 @@ components:
       icons, content links (`a:not(.ui)`), a link in the extra content, floated and
       aligned content, avatars, images scaled to the card, and the `+` sibling margin
       between consecutive groups.
-  comment: {fomantic: views/comment, status: pending}
+  comment:
+    fomantic: views/comment
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui comments` on a 1000 px viewport (a root is 650 px wide whatever the room): a
+      comment with a generated 35 px avatar, an author, one or two metadata spans, a text
+      (wrapped at the content's width) and actions; a reply nested two deep; a comment
+      without an avatar; `threaded` replies (negative margins, 3em / 2.25em padding and the
+      1 px line, including the next comment pulled up by the -1em margin); `collapsed`
+      comments (`display: none`, still counting as `:first-child`); `minimal` actions (out
+      of the flow, opacity 0 until the pointer is over the content, 0.2 s ease after 0.1 s,
+      the text's bottom margin collapsing out); the sizes mini to massive; the author and an
+      action link under the pointer (they change colour at once). Line heights are the
+      number 1.2 / 1.3 times the font size, truncated to 1/64 px. Tier 2 compares every
+      comment's box, margins, padding, line height, avatar, img, content, author, metadata,
+      text, actions, first action link and nested `.comments` (including `box-shadow`),
+      text declarations and colours, and pixel probes on the avatar's bands and corner, the
+      threaded line and the pixels beside it, the author (darkest pixel and a flat stem's
+      foot) and strips above and below the baseline of every regular run. Tier 3: the
+      `minimal` actions' declared opacity timing (0.2 s, delay 0.1 s) and the interpolated
+      opacity (the delay is waited by a timer in the widget, the harness skips it). Pending:
+      `inverted`, `disabled`, the reply form, a metadata or action list that wraps, a
+      `collapsed` nested `.comments`, `.active` action links and the `+` sibling rules.
   feed: {fomantic: views/feed, status: pending}
   item:
     fomantic: views/item

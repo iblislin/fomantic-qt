@@ -102,6 +102,12 @@ Released under the MIT license.
   scope's values of fomantic_qt/input.py for the icon input it contains. The column widths of a
   category's table follow Chromium's auto table layout, measured.
 
+  The TOKENS and TRANSITIONS of fomantic_qt/shape.py are derived from shape.variables and shape.css
+  (the cube and text sides, the 2000 px perspective, the 600 ms ease-in-out transition, the faded
+  side) and the shape module (dist/components/shape.js: the transforms its `stage` and
+  `get.transform` set for each of the six flips, which fomantic_qt/shape.py recomputes as 4x4
+  matrices, and its queue and next-side rules).
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.

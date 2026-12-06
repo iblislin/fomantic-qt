@@ -1,0 +1,26 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A text shape is as wide as its active side's text (Hello, Fantastic and Go are three widths).
+# It keeps the old width while it turns and takes the new side's width when the turn ends.
+component: shape
+fixture:
+  t: {specimen: sh-text}
+steps:
+  - expect: {active: 0, width: 32, animating: false}
+  - act: {target: t, name: flip-up}
+  - wait: 300
+  - expect: {active: 0, width: 32, animating: true}
+  - wait: 60
+  - wait_animation
+  - expect: {active: 1, width: 56, animating: false, changes: "1"}
+  - act: {target: t, name: flip-right}
+  - wait: 300
+  - expect: {active: 1, width: 56, animating: true}
+  - wait: 60
+  - wait_animation
+  - expect: {active: 2, width: 18, changes: "1,2"}
+  - act: {target: t, name: flip-over}
+  - wait: 60
+  - wait_animation
+  - expect: {active: 0, width: 32, changes: "1,2,0"}

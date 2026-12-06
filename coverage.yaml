@@ -608,7 +608,23 @@ components:
       `scrolling` / `short` / `long`, `left` / `right aligned`, result images and prices,
       the `action` row, `highlightMatches`, the other `fullTextSearch` modes, the clearable
       `remove` icon, `selectFirstResult`.
-  shape: {fomantic: modules/shape, status: pending}
+  shape:
+    fomantic: modules/shape
+    milestone: 3
+    status: in-progress
+    notes: >-
+      A `ui cube shape` of three 15 em sides and a `ui text shape` of three words of
+      different widths, at rest (the first side shown: its box, shadow, padding and centred
+      text). Tier 3: the 600 ms `ease-in-out` turn for all six flips on the cube (`up`,
+      `down`, `left`, `right`, `over`, `back`) and two on the text shape, compared by what is on
+      the screen (the 3D rendering through the shape's `perspective: 2000px`: pixel probes on
+      the reference image's flat areas, since the anti-aliasing of a re-rasterised 3D layer and
+      of a warped picture differ at edges), the leaving side's opacity fade to 0.6, and the
+      shape's declared transition list. Tier 4: the sides come round in order, `set next side`,
+      `onBeforeChange` / `onChange` order and timing against the real clock, a flip asked during
+      a flip is queued, a text shape takes the width of its new side, one side does nothing.
+      Pending: `allowRepeats`, the `width` / `height` / `jitter` / `duration` settings, `loading`,
+      nested shapes.
   sidebar: {fomantic: modules/sidebar, status: pending}
   slider:
     fomantic: modules/slider

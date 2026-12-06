@@ -14,7 +14,10 @@ padding, rule, background and colour; its icon (the box; the glyph is Phosphor, 
 Awesome), content, title and description boxes and fonts; the `::after` arrow (declared size,
 transform, background and rules) and the `::before` counter of an ordered step (declared font,
 measured size); and pixel probes on the steps' backgrounds, rules, the root's border, the
-arrows' interior and every run of text that both rasterisers paint a fully covered pixel of.
+arrows' interior and every run of text that both rasterisers paint a fully covered pixel of;
+the smaller runs and each arrow's point are probed at 3x (``probe_scales_for``). The point
+fails there today: the library leaves the corner where the two rules overlap out (an odd-even
+union in ``fomantic_qt.step.arrow_shape``), see the ``paint-arrow-point`` mutation.
 Tier 3: the declared timing of every step and arrow and every frame of the hover fade.
 """
 
@@ -24,7 +27,7 @@ import math
 
 from harness.component import (BrowserState, Component, Mutation, Observable, Part, Specimen,
                                TokenSpec, TransitionSample)
-from harness.components._ink import probe_flags, run_probes
+from harness.components._ink import probe_flags, run_probes, scaled_run_probes
 
 VIEWPORT_W = 1000
 PAGE_PAD = 40
@@ -274,6 +277,68 @@ def _arrow_dark() -> str:
     return "paint_arrow: the arrow is always white"
 
 
+def _small_paint(lighter=0, weight=None):
+    """Paint-only bug on regular text under 14 px (the runs only the scaled probes see): the pen
+    is ``lighter`` levels lighter, or the weight is ``weight``; declared values stay right."""
+    def apply() -> str:
+        from PySide6.QtGui import QColor
+
+        from fomantic_qt import step
+        original_font, original_paint = step.font, step.paint_steps
+        last = {"small": False}
+
+        def font(px_, w, *a, **k):
+            last["small"] = px_ < 14 and w < 700
+            if last["small"] and weight:
+                w = weight
+            return original_font(px_, w, *a, **k)
+
+        class Pen:   # the painter, with the pen of a small run lightened
+            def __init__(self, p):
+                self._p = p
+
+            def __getattr__(self, name):
+                return getattr(self._p, name)
+
+            def setPen(self, c):
+                if lighter and last["small"] and isinstance(c, QColor):
+                    c = QColor(c)
+                    c.setRgb(*(min(255, v + lighter) for v in (c.red(), c.green(), c.blue())),
+                             c.alpha())
+                self._p.setPen(c)
+
+        def paint(p, lay, specs, origin, widget=None):
+            original_paint(Pen(p), lay, specs, origin, widget)
+        step.font, step.paint_steps = font, paint
+        what = f"pen +{lighter} levels" if lighter else f"weight {weight}"
+        return f"paint_steps: regular text under 14 px is painted with {what}"
+    return apply
+
+
+def _arrow_notch() -> str:
+    """Paint-only bug: the square where the arrow's two rules overlap at its point is left out
+    (an odd-even union of the two rule rectangles); the 1x probes beside the rules cannot see
+    it. NOTE: the library has exactly this bug today (fomantic_qt.step.arrow_shape builds the
+    ring with QPainterPath's default OddEvenFill), so tier 2 fails without the mutation and the
+    mutation is VOID until the library is fixed."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QPainterPath
+
+    from fomantic_qt import step
+
+    def arrow_shape(a):
+        hw, hh = a.width / 2, a.height / 2
+        fill = QPainterPath()
+        fill.addRect(QRectF(-hw, -hh, a.width, a.height))
+        _, r, b, _ = a.border
+        ring = QPainterPath()   # OddEvenFill: the overlap is a hole
+        ring.addRect(QRectF(hw - r, -hh, r, a.height))
+        ring.addRect(QRectF(-hw, hh - b, a.width, b))
+        return fill, ring.simplified()
+    step.arrow_shape = arrow_shape
+    return "arrow_shape: the corner where the two rules meet is a hole"
+
+
 def _no_hover() -> str:
     from fomantic_qt import step
     step.Steps.mouseMoveEvent = lambda self, event: None
@@ -329,6 +394,13 @@ MUTATIONS = (
              "boxes and declared values are right: only the baseline probes see it"),
     Mutation("paint-arrow", 2, _arrow_dark,
              "boxes are right: only the pixels in an arrow over a coloured step see it"),
+    Mutation("paint-small-colour", 2, _small_paint(lighter=12),
+             "small regular text painted 12 levels lighter: only the @3x probes see it"),
+    Mutation("paint-small-weight", 2, _small_paint(weight=700),
+             "small regular text painted bold: only the @3x probes see it"),
+    Mutation("paint-arrow-point", 2, _arrow_notch,
+             "the rules' corner at the point is a hole: only the @3x point probe sees it "
+             "(VOID while the library has this bug)"),
     Mutation("duration", 3, _slow_fade, "the fade is 0.2 s, not 0.1 s"),
     Mutation("easing", 3, _token("defaultEasing", "linear")),
     Mutation("hover-ignored", 4, _no_hover, "a link step never takes the hover colours"),
@@ -423,6 +495,45 @@ class StepComponent(Component):
 
     def probe_points(self, img, style):
         raise NotImplementedError("step probes depend on the specimen: probe_points_for")
+
+    # Small-text pixels (spec, decided 2026-12-07): what has no pixel both rasterisers agree on
+    # at 1x is probed at SMALL_TEXT_SCALE x instead: every text run the 1x ink probes skip
+    # (regular text under 14 px: the 13 px descriptions) and each arrow's point, where its two
+    # rules meet. 3 is the smallest that agrees (measured at 3x and 4x): every run's box holds
+    # a flat inked pixel on both sides, text probes within dE2000 1, and the point probe within
+    # 0.89 once the arrow's corner is painted (see the paint-arrow-point mutation: today Qt
+    # leaves that corner out, which is what "Qt covers a sharp vertex less" was at 1x).
+    SMALL_TEXT_SCALE = 3
+
+    def _small(self, v: str):
+        """(text runs [(px, width, x, baseline)] whose 1x flags have no ink probe, arrows
+        [(k, centre x, centre y, tip distance)]), in the 1x capture's coordinates."""
+        from fomantic_qt._box import text_width
+        o, runs, arrows = OUTSET, [], []
+        for k, st in enumerate(_layout(v).steps):
+            if st.arrow is not None:
+                arrows.append((k, o + st.arrow.centre.x(), o + st.arrow.centre.y(),
+                               st.arrow.size * math.sqrt(0.5)))
+            for run in (st.runs if v != "fade" else ()):
+                if "i" not in probe_flags(run.px, run.weight):
+                    runs.append((run.px, text_width(run.text, run.px, run.weight),
+                                 o + run.x, o + _round(run.baseline)))
+        return runs, arrows
+
+    def probe_scales_for(self, specimen_id):
+        runs, arrows = self._small(specimen_id.removeprefix("steps-"))
+        return (self.SMALL_TEXT_SCALE,) if runs or arrows else ()
+
+    def scaled_probe_points_for(self, specimen_id, scale, img, style):
+        """``_ink.scaled_run_probes`` on the small runs, and on each arrow the centre of the
+        square where its two 1 px rules overlap at the point: 0.7 px inside the tip on the
+        axis, solid rule colour on both sides at 3x, background if the point is blunt."""
+        runs, arrows = self._small(specimen_id.removeprefix("steps-"))
+        pts = scaled_run_probes(img, runs, scale, ref=img.getpixel((0, 0)))
+        for k, cx, cy, tip in arrows:
+            pts[f"arrow-{k}-point"] = (math.floor((cx + tip - 0.7071) * scale),
+                                       math.floor(cy * scale))
+        return pts
 
     def qt_tokens(self):
         from fomantic_qt.step import TOKENS

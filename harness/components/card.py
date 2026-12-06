@@ -266,12 +266,12 @@ def _no_wrap() -> str:
     original = card.arrange
 
     def arrange(specs, **kw):
-        kw["avail"] = kw["avail"] * 10
+        kw["avail"] = kw["avail"] * 2
         a = original(specs, **kw)
-        a.box.setWidth(kw["avail"] / 10)
+        a.box.setWidth(kw["avail"] / 2)
         return a
     card.arrange = arrange
-    return "arrange: the container is ten times wider, so nothing wraps"
+    return "arrange: the container is twice as wide, so a row of three does not wrap"
 
 
 def _percent_float32() -> str:

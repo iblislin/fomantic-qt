@@ -604,7 +604,10 @@ components:
       15 text colours and their `inverted` forms and the error / info / success /
       warning states (all at `big`, 28 px, so a stem holds a fully covered pixel and
       the pixel probes compare the painted ink colour exactly), a plain `red`, and
-      `disabled` at 14 px and `big`. The specimen is the inline `<span>`: its box is
+      `disabled` at 14 px and `big`. Specimens under 28 px are probed at 4x (spec,
+      small-text pixels: solid ink and the box's mean colour); `mini` fails there because
+      Qt draws its 5.6 px as 6 px (the font engine rounds fractional pixel sizes; 10.5 px
+      `small` is drawn as 11 px and passes at dE 1.0). The specimen is the inline `<span>`: its box is
       the text's advance by the font's rounded hhea ascent plus descent (Qt's own
       metrics are a pixel off at 10.5 px). Inverted colours are compared on the white
       page (the span paints no background). Sizes are em of the page's 14 px only; a

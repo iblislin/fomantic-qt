@@ -14,7 +14,12 @@ The colour variants carry `big` (28 px) as well, so that their stems are wide
 enough to hold a fully covered pixel: the pixel probes then compare the
 painted ink colour of every colour (exact, since a covered pixel is the colour
 itself), not only the declared one. A plain 14 px `ui text` and a plain
-`ui red text` cover the colour rule on its own.
+`ui red text` cover the colour rule on its own. Specimens under 28 px are
+probed at 4x (``probe_scales_for``, spec: small-text pixels): their solid ink
+and the mean colour of their box. `mini` (5.6 px) FAILS there: Qt's font
+engine rounds a fractional pixel size to whole pixels (5.6 px is drawn as
+6 px, 10.5 px as 11 px, measured with QFontInfo and by ink at 1x and 4x), so
+its glyphs are 7 % larger than Chromium's; a library defect, left failing.
 
 A 112 px `massive` line box (and the 134 px content area its rect covers) is
 taller than a 60 px gallery cell, so the cells are ``CELL_PX`` tall.
@@ -23,6 +28,7 @@ taller than a 60 px gallery cell, so the cells are ``CELL_PX`` tall.
 from __future__ import annotations
 
 from harness.component import Component, Mutation, Specimen, TokenSpec
+from harness.components._ink import scaled_run_probes
 
 from fomantic_qt import text as _text
 
@@ -146,8 +152,45 @@ def _baseline_one_low() -> str:
     return "Text.paintEvent: the baseline is 1 px lower"
 
 
+def _small_paint(lighter=0, weight=None, grow=0.0):
+    """Paint-only bug on the specimens under INK_MIN_PX (the ones only the 4x probes see): the
+    pen colour, the weight or the size is off; declared values and the box stay right."""
+    def apply() -> str:
+        from PySide6.QtGui import QColor, QPainter
+
+        from fomantic_qt import text
+        from fomantic_qt._box import font
+        original = text.Text.paintEvent
+
+        def paint(self, event) -> None:
+            s = self.style_now()
+            if s.font_px >= INK_MIN_PX:
+                return original(self, event)
+            lay = self.layout_now()
+            c = QColor(s.color)
+            c.setRgb(*(min(255, v + lighter) for v in (c.red(), c.green(), c.blue())),
+                     c.alpha())
+            p = QPainter(self)
+            p.setOpacity(s.opacity)
+            p.setFont(font(s.font_px + grow, weight or s.font_weight))
+            p.setPen(c)
+            p.drawText(text.QPointF(0.0, lay.ascent), self._text)
+            p.end()
+        text.Text.paintEvent = paint
+        what = (f"pen +{lighter} levels" if lighter else f"weight {weight}" if weight
+                else f"size +{grow} px")
+        return f"Text.paintEvent: text under {INK_MIN_PX:g} px is painted with {what}"
+    return apply
+
+
 MUTATIONS = (
     Mutation("token-colour", 1, _token("lightTeal", "#6dfffe")),
+    Mutation("paint-small-colour", 2, _small_paint(lighter=12),
+             "small text painted 12 levels lighter: only the @4x probes see it"),
+    Mutation("paint-small-weight", 2, _small_paint(weight=700),
+             "small text painted bold: only the @4x probes see it"),
+    Mutation("paint-small-size", 2, _small_paint(grow=1.0),
+             "small text painted 1 px larger: only the @4x probes see it"),
     Mutation("token-size", 1, _token("small", "0.8em")),
     Mutation("size", 2, _token("huge", "3.5em"), "the huge text is 7 px smaller"),
     Mutation("disabled-opacity", 2, _token("disabledOpacity", "0.5")),
@@ -199,6 +242,29 @@ class TextComponent(Component):
             pts["stem-foot"] = foot
             pts["below-baseline"] = (foot[0], asc)
         return pts
+
+    # Small-text pixels (spec, decided 2026-12-07): a specimen under INK_MIN_PX has no fully
+    # covered pixel both rasterisers agree on at 1x, so its ink is probed at SMALL_TEXT_SCALE x:
+    # the run's solid ink pixel and the mean colour of its box (``_ink.scaled_run_probes``).
+    # Measured: 3x leaves 11 px stems without a flat inked pixel on one side; 4x agrees.
+    SMALL_TEXT_SCALE = 4
+
+    @staticmethod
+    def _font_px(variant: str) -> float:
+        from fomantic_qt.text import resolve
+        kw = VARIANTS[variant][1]
+        return resolve(kw.get("colour_name"), kw.get("inverted", False), kw.get("state"),
+                       size=kw.get("size")).font_px
+
+    def probe_scales_for(self, specimen_id):
+        v = specimen_id.removeprefix("text-")
+        return (self.SMALL_TEXT_SCALE,) if self._font_px(v) < INK_MIN_PX else ()
+
+    def scaled_probe_points_for(self, specimen_id, scale, img, style):
+        fs = float(style["fontSize"][:-2])
+        asc, _ = _text.inline_box(fs)
+        return scaled_run_probes(img, [(fs, img.width / scale, 0.0, asc)], scale,
+                                 ref=(255, 255, 255))
 
     def qt_tokens(self):
         from fomantic_qt.text import TOKENS

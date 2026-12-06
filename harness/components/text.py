@@ -15,11 +15,12 @@ enough to hold a fully covered pixel: the pixel probes then compare the
 painted ink colour of every colour (exact, since a covered pixel is the colour
 itself), not only the declared one. A plain 14 px `ui text` and a plain
 `ui red text` cover the colour rule on its own. Specimens under 28 px are
-probed at 4x (``probe_scales_for``, spec: small-text pixels): their solid ink
-and the mean colour of their box. `mini` (5.6 px) FAILS there: Qt's font
-engine rounds a fractional pixel size to whole pixels (5.6 px is drawn as
+probed at 3x to 8x (``probe_scales_for``, spec: small-text pixels): their
+solid ink and the mean colour of their box. `mini` (5.6 px) FAILS there: Qt's
+font engine rounds a fractional pixel size to whole pixels (5.6 px is drawn as
 6 px, 10.5 px as 11 px, measured with QFontInfo and by ink at 1x and 4x), so
-its glyphs are 7 % larger than Chromium's; a library defect, left failing.
+its glyphs are 7 % larger than Chromium's (box mean dE2000 1.07 to 1.64 at
+every scale from 3x to 8x); a library defect, left failing.
 
 A 112 px `massive` line box (and the 134 px content area its rect covers) is
 taller than a 60 px gallery cell, so the cells are ``CELL_PX`` tall.
@@ -153,7 +154,7 @@ def _baseline_one_low() -> str:
 
 
 def _small_paint(lighter=0, weight=None, grow=0.0):
-    """Paint-only bug on the specimens under INK_MIN_PX (the ones only the 4x probes see): the
+    """Paint-only bug on the specimens under INK_MIN_PX (the ones only the scaled probes see): the
     pen colour, the weight or the size is off; declared values and the box stay right."""
     def apply() -> str:
         from PySide6.QtGui import QColor, QPainter
@@ -186,11 +187,11 @@ def _small_paint(lighter=0, weight=None, grow=0.0):
 MUTATIONS = (
     Mutation("token-colour", 1, _token("lightTeal", "#6dfffe")),
     Mutation("paint-small-colour", 2, _small_paint(lighter=12),
-             "small text painted 12 levels lighter: only the @4x probes see it"),
+             "small text painted 12 levels lighter: only the scaled probes see it"),
     Mutation("paint-small-weight", 2, _small_paint(weight=700),
-             "small text painted bold: only the @4x probes see it"),
+             "small text painted bold: only the scaled probes see it"),
     Mutation("paint-small-size", 2, _small_paint(grow=1.0),
-             "small text painted 1 px larger: only the @4x probes see it"),
+             "small text painted 1 px larger: only the scaled probes see it"),
     Mutation("token-size", 1, _token("small", "0.8em")),
     Mutation("size", 2, _token("huge", "3.5em"), "the huge text is 7 px smaller"),
     Mutation("disabled-opacity", 2, _token("disabledOpacity", "0.5")),
@@ -244,10 +245,12 @@ class TextComponent(Component):
         return pts
 
     # Small-text pixels (spec, decided 2026-12-07): a specimen under INK_MIN_PX has no fully
-    # covered pixel both rasterisers agree on at 1x, so its ink is probed at SMALL_TEXT_SCALE x:
+    # covered pixel both rasterisers agree on at 1x, so its ink is probed at a larger scale:
     # the run's solid ink pixel and the mean colour of its box (``_ink.scaled_run_probes``).
-    # Measured: 3x leaves 11 px stems without a flat inked pixel on one side; 4x agrees.
-    SMALL_TEXT_SCALE = 4
+    # (smallest font px, scale): the smallest scale at which both sides' stems hold a flat
+    # inked pixel, measured on these specimens at 3x, 4x, 6x and 8x: 14 to 16 px at 3x, 10.5 px
+    # from 4x (Qt's has none at 3x), 7 px from 6x and 5.6 px only at 8x (Chromium's none at 6x).
+    SCALES = ((14.0, 3), (10.0, 4), (7.0, 6), (0.0, 8))
 
     @staticmethod
     def _font_px(variant: str) -> float:
@@ -257,8 +260,10 @@ class TextComponent(Component):
                        size=kw.get("size")).font_px
 
     def probe_scales_for(self, specimen_id):
-        v = specimen_id.removeprefix("text-")
-        return (self.SMALL_TEXT_SCALE,) if self._font_px(v) < INK_MIN_PX else ()
+        fs = self._font_px(specimen_id.removeprefix("text-"))
+        if fs >= INK_MIN_PX:
+            return ()
+        return (next(s for least, s in self.SCALES if fs >= least),)
 
     def scaled_probe_points_for(self, specimen_id, scale, img, style):
         fs = float(style["fontSize"][:-2])

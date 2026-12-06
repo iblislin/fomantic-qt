@@ -241,8 +241,38 @@ components:
   breadcrumb: {fomantic: collections/breadcrumb, status: pending}
   grid:
     fomantic: collections/grid
-    status: pending
-    notes: Responsive breakpoint variants are expected to be n/a (browser-only).
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: grid.css declares no transition or animation"
+      4: "n/a: PENDING USER: a grid is static with no input behaviour"
+    notes: >-
+      Large-monitor layout only (the harness page is 1401 px wide), in 48 gallery
+      cells each holding a padded wrapper (the root, the `1rem` Fomantic's negative
+      margin assumes) around one grid: the plain grid, every `N column` (one to
+      sixteen, with one column too many so it wraps), every `N wide` column in
+      rows (one to sixteen, one row that wraps), rows with their own `N column`,
+      `equal width`, `divided` (grid, rows and one `divided row`), `vertically
+      divided` (with its `::before` row lines), `celled`, `internally celled`,
+      `relaxed`, `very relaxed`, `relaxed celled`, the three `padded`, `centered`
+      (grid, `centered row`, `centered` / `left floated` / `right floated`
+      columns), `left` / `center` / `right aligned`, `top` / `middle` / `bottom
+      aligned`, coloured columns and the three `ui grid container` widths. Every
+      column's border box, first text line and declared padding, margins,
+      alignment, grow and shadows, every row's, and the grid's, are compared
+      (about 15 000 rows), with pixel probes on the divider lines, the celled ring,
+      the coloured columns and blank strips beside aligned text. Ported and pinned
+      against grid.css / container.css by tests/test_grid.py but NOT compared with
+      the browser (PENDING USER: proposed n/a, they are viewport rules): `stackable`,
+      `doubling`, `reversed`, `only`, `page` and the `N wide mobile` / `tablet` /
+      `computer` / `large screen` / `widescreen` widths, and the mobile, tablet and
+      small-monitor widths of `ui grid container` (ported from container.css, one
+      viewport per harness page). Pending (not ported): `compact`, `very compact`,
+      `stretched`, `inverted` dividers, `justified`, `left` / `right attached`
+      columns, nested grids, `celled page`, `.ui.grid + .grid` and `.ui.divider`
+      coupling. Tier 1 leaves out `celledMargin` (`1em 0`) and `tableWidth`
+      (`calc(100% + 2rem)`): the harness has no comparison for a two-value or calc()
+      token.
   message:
     fomantic: collections/message
     milestone: 2

@@ -230,8 +230,27 @@ components:
   table:
     fomantic: collections/table
     milestone: 2
-    status: pending
-    notes: PLACEHOLDER
+    status: in-progress
+    notes: >-
+      `ui table` with a header row and two columns (default, `celled`, `striped`,
+      `compact`, `very basic`) and a `selectable` table with a plain, an `active`, a
+      `positive`, a `negative`, a `warning` and a `disabled` row (the row states look
+      the same with or without `selectable`, so the plain `ui table` has no state
+      rows of its own). Column widths follow Chromium's auto layout (every column its
+      widest cell's max-content plus a share of the excess in proportion to those)
+      and match the reference to 1/64 px; every row, header cell and body cell is a
+      part with its paddings, borders and colours compared. Tier 3: declared timing of
+      the cells' `background, color` 0.1 s transition and, on a row hover, the
+      interpolated text colour of a plain and a `positive` row (the row's own
+      background changes at once). Tier 4: hover tracking (a header cell or a disabled
+      row's cells, which are `pointer-events: none`, is no row), click counting, no
+      focus and `.active` staying put. Chromium's pixel snapping of the cells is
+      reproduced; a 768 px table is used because table.css stacks tables below
+      768 px. Pending: `definition`, `structured`, `sortable`, `fixed`, `collapsing`,
+      `padded`, `attached`, `inverted`, the colours and `marked` rows, cell states
+      (`td.positive`), `tfoot`, plain `basic`, alignment, `single line`, the sizes,
+      selectable cells and links, text that wraps in a cell, and striped + selectable
+      hover colours.
 
   # -- Elements -----------------------------------------------------------
   container: {fomantic: elements/container, status: pending}

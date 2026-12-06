@@ -80,6 +80,9 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   frame. An infinite animation is held paused at 0 for static captures and sought like any
   other in tier 3. A transition is started and given two rendered frames before and after it is sought
   (an opacity animation paused in the task that started it was screenshotted a frame in).
+  `TransitionSample(specimen, state, fractions=(...))` samples fewer than the default five
+  steps (0, .25, .5, .75, 1) for an animation whose end removes the element from the page (a
+  fade out that finishes in `display: none` has nothing left to capture at 1.0).
 - Tier 4: `scenarios/<component>/*.yaml` run on Playwright and on QTest; every checkpoint must
   be equal on both sides and to its `expect`.
 
@@ -120,7 +123,8 @@ component takes its gallery markup from exactly one of:
 - `markup=`: the component module's **own** minimal HTML, written from Fomantic's class names
   and the rules in `reference/node_modules/fomantic-ui/dist/components/<css>.css`. The same
   extractor picks the `wanted` elements from it, and the gallery refuses it if any class in it
-  is named by none of the component's `css` files.
+  is named by none of the component's `css` files (a `.class` selector, or a word of a
+  `[class*="very basic"]` attribute selector, which is how Fomantic spells `very`).
 
 `specimens()` gets the extracted elements from `self.extract()` either way; the generated page's
 header comment records which source was used.

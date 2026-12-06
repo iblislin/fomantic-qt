@@ -1,0 +1,29 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The table is CSS only. The pointer is over the `tr` under it (`:hover`), also on a table that
+# is not `selectable` (only the styling needs the class); the header row is no body row; and
+# the cells of a `disabled` row have `pointer-events: none`, so a pointer over one is over the
+# table only. Row 2 of the selectable table is the `active` one and stays so.
+component: table
+fixture:
+  s: {specimen: table-selectable}
+  d: {specimen: table-default}
+steps:
+  - expect: {hovered: null, hover-row: {s: -1, d: -1}, active-row: {s: 1, d: -1}}
+  - hover: {target: s, part: r1c1}
+  - expect: {hovered: s, hover-row: {s: 0, d: -1}}
+  - hover: {target: s, part: r3c2}
+  - expect: {hovered: s, hover-row: {s: 2}}
+  - hover: {target: s, part: r5c1}
+  - expect: {hover-row: {s: 4}}
+  - hover: {target: s, part: r6c1}
+  - expect: {hovered: s, hover-row: {s: -1}}
+  - hover: {target: s, part: r6c2}
+  - expect: {hovered: s, hover-row: {s: -1}}
+  - hover: {target: s, part: th2}
+  - expect: {hovered: s, hover-row: {s: -1}}
+  - hover: {target: d, part: r2c1}
+  - expect: {hovered: d, hover-row: {s: -1, d: 1}, active-row: {s: 1, d: -1}}
+  - wait_animation
+  - expect: {hover-row: {d: 1}}

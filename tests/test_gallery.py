@@ -90,6 +90,14 @@ class OwnMarkupTest(unittest.TestCase):
         # `.ui.toggle` must not vouch for an invented `tog` or `toggl`.
         self.assertEqual(gallery.unknown_classes('<b class="toggl"></b>', self.CSS), ["toggl"])
 
+    def test_class_named_only_inside_an_attribute_selector_is_found(self):
+        css = self.CSS + '.ui[class*="very basic"].tab{x:1}\n'
+        self.assertEqual(gallery.unknown_classes('<b class="ui very basic"></b>', css), [])
+        self.assertEqual(gallery.unknown_classes('<b class="ui very basic table"></b>', css),
+                         ["table"])
+        # a word that is only part of the attribute value's word does not count
+        self.assertEqual(gallery.unknown_classes('<b class="ver"></b>', css), ["ver"])
+
     def test_extract_uses_own_markup(self):
         from tests import fake_component
         comp = fake_component.make()

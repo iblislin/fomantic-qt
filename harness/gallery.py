@@ -129,12 +129,16 @@ class _Classes(HTMLParser):
 
 
 def unknown_classes(markup: str, css_text: str) -> list[str]:
-    """Classes used in ``markup`` that no ``.class`` selector in ``css_text`` names."""
+    """Classes used in ``markup`` that ``css_text`` names in no ``.class`` selector and in
+    no ``[class*="... class ..."]`` selector (Fomantic's `very` in `[class*="very basic"]`,
+    `top` in `[class*="top attached"]`, have no selector of their own)."""
     parser = _Classes()
     parser.feed(markup)
     parser.close()
+    in_attr = {w for v in re.findall(r'\[class\*="([^"]+)"\]', css_text) for w in v.split()}
     return sorted(c for c in parser.classes
-                  if not re.search(r"\." + re.escape(c) + r"(?![\w-])", css_text))
+                  if c not in in_attr
+                  and not re.search(r"\." + re.escape(c) + r"(?![\w-])", css_text))
 
 
 def dist_css_text(css: tuple[str, ...]) -> str:

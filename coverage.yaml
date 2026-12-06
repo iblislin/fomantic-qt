@@ -560,7 +560,20 @@ components:
     status: "n/a: embeds third-party web players (YouTube, Vimeo) in an iframe"
   flyout: {fomantic: modules/flyout, status: pending}
   nag: {fomantic: modules/nag, status: pending}
-  rating: {fomantic: modules/rating, status: pending}
+  rating:
+    fomantic: modules/rating
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Star and heart ratings (Phosphor fill glyphs; shape n/a as for icons), partially
+      active icons, a disabled rating, the 15 colour variants (a full, a partial and an
+      inactive icon each) and sizes mini to massive x default and the hover marks
+      (`selected`); declared icon colour, text-shadow and text-stroke, the gradient of a
+      partial icon, and a pixel probe inside every glyph. Tier 3: the icons' 0.1 s colour
+      fades on hover. Tier 4: hover marks, click, clearable (and `auto` on a single icon),
+      initial rating, the `set rating` / `clear rating` / `disable` / `enable` API and
+      the `onRate` calls; the module has no keyboard handling, which a scenario pins.
+      Pending: icon names other than star and heart, the `loading` class.
   search: {fomantic: modules/search, status: pending}
   shape: {fomantic: modules/shape, status: pending}
   sidebar: {fomantic: modules/sidebar, status: pending}

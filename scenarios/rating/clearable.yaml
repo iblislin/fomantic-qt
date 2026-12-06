@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Clicking the icon that is already the rating clears it when `clearable` is true, or `auto`
+# on a rating of a single icon (the heart toggle); otherwise it sets the same rating again.
+component: rating
+fixture:
+  c: {specimen: rt-clear}
+  s: {specimen: rt-single}
+  r: {specimen: rt-plain}
+steps:
+  - expect: {active: {c: 2, s: 0, r: 1}, icons: {s: 1}}
+  - click: {target: c, part: i3}
+  - expect: {active: {c: 3}, rates: {c: "3"}}
+  - click: {target: c, part: i3}
+  - expect: {active: {c: 0}, rates: {c: "3,0"}}
+  - click: {target: s, part: i1}
+  - expect: {active: {s: 1}, rates: {s: "1"}}
+  - click: {target: s, part: i1}
+  - expect: {active: {s: 0}, rates: {s: "1,0"}}
+  - click: {target: r, part: i1}
+  - expect: {active: {r: 1}, rates: {r: "1"}}

@@ -1,0 +1,36 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The module's API (what an app's code does): `set rating` accepts fractions (the icon after the
+# last whole one is partially active and filled up to the fraction; a rating up to 1 fills the
+# first icon), `clear rating` is `set rating 0`, and every call but the initial one fires
+# `onRate`. `disable` makes the rating ignore the pointer; `enable` restores it.
+component: rating
+fixture:
+  p: {specimen: rt-partial}
+  h: {specimen: rt-heart}
+steps:
+  - expect: {icons: {p: 5, h: 4}, active: {p: 3, h: 2}, partial: {p: 2, h: -1},
+             filled: {p: 50, h: 0}, rates: {p: "", h: ""}, disabled: {p: false}}
+  - act: {target: p, name: set-1.5}
+  - expect: {active: {p: 2}, partial: {p: 1}, filled: {p: 50}, rates: {p: "1.5"}}
+  - act: {target: p, name: set-0.5}
+  - expect: {active: {p: 1}, partial: {p: 0}, filled: {p: 50}, rates: {p: "1.5,0.5"}}
+  - act: {target: p, name: set-3}
+  - expect: {active: {p: 3}, partial: {p: -1}, filled: {p: 0}, rates: {p: "1.5,0.5,3"}}
+  - act: {target: p, name: clear}
+  - expect: {active: {p: 0}, partial: {p: -1}, rates: {p: "1.5,0.5,3,0"}}
+  - act: {target: h, name: set-1}
+  - expect: {active: {h: 1}, partial: {h: -1}, rates: {h: "1"}}
+  - act: {target: h, name: disable}
+  - expect: {disabled: {h: true}}
+  - hover: {target: h, part: i2}
+  - expect: {selected: {h: 0}}
+  - click: {target: h, part: i3}
+  - expect: {active: {h: 1}, rates: {h: "1"}}
+  - act: {target: h, name: enable}
+  - expect: {disabled: {h: false}}
+  - hover: {target: h, part: i4}
+  - expect: {selected: {h: 4}}
+  - click: {target: h, part: i3}
+  - expect: {active: {h: 3}, rates: {h: "1,3"}}

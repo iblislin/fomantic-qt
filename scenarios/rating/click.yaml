@@ -1,0 +1,29 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A click sets the rating to the icon's position and fires `onRate`; setting a rating also
+# clears every `selected` mark, so the clicked icon stops looking hovered until the pointer
+# enters an icon again. Clicking the current rating sets it again (a 4-icon rating is not
+# `clearable: auto`), and clicking a partially active icon makes the rating whole.
+component: rating
+fixture:
+  r: {specimen: rt-plain}
+  o: {specimen: rt-other}
+  p: {specimen: rt-partial}
+steps:
+  - expect: {active: {r: 1, o: 0}, rates: {r: "", o: ""}}
+  - click: {target: r, part: i3}
+  - expect: {active: {r: 3}, selected: {r: 0}, rates: {r: "3"}, clicks: {r: 1, o: 0}}
+  - hover: {target: r, part: i4}
+  - expect: {selected: {r: 4}, active: {r: 3}}
+  - hover: {target: r, part: i3}
+  - expect: {selected: {r: 3}}
+  - click: {target: r, part: i3}
+  - expect: {active: {r: 3}, selected: {r: 0}, rates: {r: "3,3"}, clicks: {r: 2}}
+  - click: {target: r, part: i1}
+  - expect: {active: {r: 1}, rates: {r: "3,3,1"}, clicks: {r: 3}}
+  - click: {target: o, part: i2}
+  - expect: {active: {r: 1, o: 2}, rates: {r: "3,3,1", o: "2"}, clicks: {r: 3, o: 1}}
+  - expect: {active: {p: 3}, partial: {p: 2}, filled: {p: 50}, rates: {p: ""}}
+  - click: {target: p, part: i3}
+  - expect: {active: {p: 3}, partial: {p: -1}, filled: {p: 0}, rates: {p: "3"}}

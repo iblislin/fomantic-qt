@@ -1,0 +1,24 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Pointing at an icon (`mouseenter` on the icon) marks it and every icon before it `selected`;
+# leaving it clears every mark, so moving from one icon to the next marks only the new run.
+# `active` (the rating) is untouched by hovering.
+component: rating
+fixture:
+  r: {specimen: rt-star}
+  o: {specimen: rt-other}
+steps:
+  - expect: {active: {r: 3, o: 0}, selected: {r: 0, o: 0}, icons: {r: 5, o: 3}, hovered: null}
+  - hover: {target: r, part: i2}
+  - expect: {selected: {r: 2, o: 0}, active: {r: 3, o: 0}, hovered: r}
+  - hover: {target: r, part: i5}
+  - expect: {selected: {r: 5}, active: {r: 3}}
+  - hover: {target: r, part: i1}
+  - expect: {selected: {r: 1}, active: {r: 3}}
+  - hover: {target: o, part: i3}
+  - expect: {selected: {r: 0, o: 3}, hovered: o}
+  - hover: {target: o, part: i1}
+  - expect: {selected: {o: 1}, active: {r: 3, o: 0}}
+  - hover: {target: r, part: i4}
+  - expect: {selected: {r: 4, o: 0}, hovered: r}

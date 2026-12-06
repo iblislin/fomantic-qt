@@ -84,6 +84,12 @@ Released under the MIT license.
   item.css (the item, image, content, header, meta, description and extra sizes, the
   relaxed and divided spacing, the link colours and the 0.1 s transitions).
 
+  The TOKENS, TRANSITIONS and cascade rules (RULES) of fomantic_qt/rating.py are derived from
+  rating.variables, rating.css (every selector that styles an icon, with its specificity and
+  source order, the colour variants' light and hover colours from site.variables) and the
+  rating module (dist/components/rating.js: its class bookkeeping, `selected` marks, clearing
+  rule and `onRate`).
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.
@@ -127,3 +133,7 @@ licence text is in fomantic_qt/icons/phosphor/LICENSE.
   fomantic_qt/icon.py maps the Fomantic names search, home, dropdown, inbox, close,
   settings, notched circle, folder and file onto them, and caret-right is the
   accordion's arrow).
+
+  fomantic_qt/icons/phosphor/fill/ holds star-fill.svg and heart-fill.svg, copied unmodified
+  from the package's assets/fill/ folder; fomantic_qt/rating.py draws its star and heart icons
+  with them.

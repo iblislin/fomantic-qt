@@ -237,10 +237,29 @@ components:
   loader:
     fomantic: elements/loader
     milestone: 2
-    status: pending
+    status: in-progress
     tiers:
       4: "n/a: a loader has no input behaviour; its only behaviour is the endless rotation, sampled in tier 3"
-    notes: PLACEHOLDER
+    notes: >-
+      `ui active loader`, a `text loader`, an `inline` loader, the seven other sizes
+      (mini to massive), and a loader in a black and in an inverted `.ui.dimmer`, each
+      in a 100 px `position: relative` wrapper: the loader, its ring (`::before`), its
+      arc (`::after`) and the dimmer are parts. The 0.6 s rotation is sampled at five
+      absolute times (tier 3; the arc at the top, right, bottom, left, top) with pixel
+      probes on the ring's cells at the compass points and, on rings of 12 px radius
+      or more, at 30 / 60 / -60 degrees, so the arc's angle, extent and direction are
+      all seen. A loader declares no CSS transition: declared timing has nothing to
+      compare. Chromium floors the 0.2em border to whole pixels (2.8 px is 2 px) and
+      snaps a centred loader's `left: 50%` before its half-size translate; the Qt side
+      reproduces both. A text loader is always an odd number of pixels tall in a 20 px
+      line (43 + 20), which Chromium paints half a pixel off and resamples (blurred
+      edges, 4 grey levels off Qt's anti-aliasing on the arc), so the text specimen
+      uses a wrapper with `line-height: 21px` and a 40 px wide text, which land on
+      whole pixels; the half-pixel placement is compared through its declared rect
+      only. A Loader inside a fading Dimmer fades on its own (Qt has no group opacity
+      for a child). Pending: `fast` / `slow`, `indeterminate`, `elastic`, `double`,
+      `centered inline`, the colours and inverted colours, and the `loading` state of
+      buttons, segments, inputs and forms.
   placeholder: {fomantic: elements/placeholder, status: pending}
   rail: {fomantic: elements/rail, status: pending}
   reveal: {fomantic: elements/reveal, status: pending}

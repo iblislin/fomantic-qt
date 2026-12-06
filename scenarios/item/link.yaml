@@ -1,0 +1,19 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `ui link items`: the pointer over an item turns THAT item's header blue at once (the header
+# is a div, so there is no transition), moving to the other item moves it, and a click is one
+# activation of the group.
+component: item
+fixture:
+  l: {specimen: item-link}
+steps:
+  - expect: {hover-item: -1, header-colours: "0,0,0,0.85|0,0,0,0.85", clicks: {l: 0}}
+  - hover: {target: l, part: item1}
+  - expect: {hovered: l, hover-item: 0, header-colours: "30,112,191,1|0,0,0,0.85"}
+  - hover: {target: l, part: item2}
+  - expect: {hover-item: 1, header-colours: "0,0,0,0.85|30,112,191,1"}
+  - click: {target: l, part: item2}
+  - expect: {hover-item: 1, clicks: {l: 1}}
+  - click: {target: l, part: item1}
+  - expect: {hover-item: 0, clicks: {l: 2}, header-colours: "30,112,191,1|0,0,0,0.85"}

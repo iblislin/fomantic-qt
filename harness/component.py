@@ -65,7 +65,7 @@ PART_KINDS = ("box", "icon")
 @dataclass(frozen=True)
 class TokenSpec:
     name: str
-    kind: str  # colour | length | duration | easing | weight | number | shadow
+    kind: str  # colour | length | duration | easing | weight | number | shadow | percent | text
 
 
 @dataclass(frozen=True)

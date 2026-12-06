@@ -241,8 +241,38 @@ components:
   breadcrumb: {fomantic: collections/breadcrumb, status: pending}
   grid:
     fomantic: collections/grid
-    status: pending
-    notes: Responsive breakpoint variants are expected to be n/a (browser-only).
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: grid.css declares no transition or animation"
+      4: "n/a: PENDING USER: a grid is static with no input behaviour"
+    notes: >-
+      Large-monitor layout only (the harness page is 1401 px wide), in 48 gallery
+      cells each holding a padded wrapper (the root, the `1rem` Fomantic's negative
+      margin assumes) around one grid: the plain grid, every `N column` (one to
+      sixteen, with one column too many so it wraps), every `N wide` column in
+      rows (one to sixteen, one row that wraps), rows with their own `N column`,
+      `equal width`, `divided` (grid, rows and one `divided row`), `vertically
+      divided` (with its `::before` row lines), `celled`, `internally celled`,
+      `relaxed`, `very relaxed`, `relaxed celled`, the three `padded`, `centered`
+      (grid, `centered row`, `centered` / `left floated` / `right floated`
+      columns), `left` / `center` / `right aligned`, `top` / `middle` / `bottom
+      aligned`, coloured columns and the three `ui grid container` widths. Every
+      column's border box, first text line and declared padding, margins,
+      alignment, grow and shadows, every row's, and the grid's, are compared
+      (about 15 000 rows), with pixel probes on the divider lines, the celled ring,
+      the coloured columns and blank strips beside aligned text. Ported and pinned
+      against grid.css / container.css by tests/test_grid.py but NOT compared with
+      the browser (PENDING USER: proposed n/a, they are viewport rules): `stackable`,
+      `doubling`, `reversed`, `only`, `page` and the `N wide mobile` / `tablet` /
+      `computer` / `large screen` / `widescreen` widths, and the mobile, tablet and
+      small-monitor widths of `ui grid container` (ported from container.css, one
+      viewport per harness page). Pending (not ported): `compact`, `very compact`,
+      `stretched`, `inverted` dividers, `justified`, `left` / `right attached`
+      columns, nested grids, `celled page`, `.ui.grid + .grid` and `.ui.divider`
+      coupling. Tier 1 leaves out `celledMargin` (`1em 0`) and `tableWidth`
+      (`calc(100% + 2rem)`): the harness has no comparison for a two-value or calc()
+      token.
   message:
     fomantic: collections/message
     milestone: 2
@@ -376,7 +406,32 @@ components:
       fitted, emphasized, inverted colours, coloured circular / bordered
       (`colored`), inverted bordered, `i.icons` groups and corner icons,
       brand and outline icon fonts.
-  image: {fomantic: elements/image, status: pending}
+  image:
+    fomantic: elements/image
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: image.css declares no transition or animation"
+      4: "n/a: PENDING USER: an image is static with no input behaviour"
+    notes: >-
+      Generated pictures only (written by harness/components/image.py with PIL: a 200 x
+      50 px `wide` one in four vertical stripes and a 120 x 120 px `square` one in four
+      quadrants, the same PNG bytes in the page and in Qt; no third-party image): the
+      eight sizes mini to massive, plain, `rounded`, `circular`, `bordered`, `bordered
+      rounded`, `avatar`, `spaced` / `left spaced` / `right spaced`, `left` / `right
+      floated`, `centered`, `disabled`, `hidden transition`, a `fluid` image in a 300 px
+      block, a `hidden` one beside a visible `mini`, a `<div class="ui image">` around
+      an `<img>` (small, rounded, circular, bordered) and six `ui images` groups (small,
+      tiny bordered / rounded / circular / centered, and five medium that wrap). The
+      image's own box (or its wrapper's) and the declared margins, display, float,
+      vertical-align, font size, overflow, visibility, border widths and radii of every
+      image are compared, with pixel probes at the picture's block centres, the border,
+      the clipped corners and the disabled blend. Pending (not ported): `inline`,
+      `top` / `middle` / `bottom aligned` (an inline-block shorter than the 20 px line
+      box it sits in is refused: where it lands depends on the font's x-height), `<svg>`
+      pictures, an `<a class="ui image">` and `images` groups with `fluid`. Tier 1
+      leaves out `imageBorder` (`1px solid rgba(...)`, a three-part value); tests pin it
+      against image.css.
   loader:
     fomantic: elements/loader
     milestone: 2
@@ -420,7 +475,27 @@ components:
       link, inverted, fitted, sizes, floated, aligned, very relaxed, nested
       lists, linked items (`a.item`), disabled items, images, and the
       suffixed / valued ordered counters.
-  placeholder: {fomantic: elements/placeholder, status: pending}
+  placeholder:
+    fomantic: elements/placeholder
+    milestone: 3
+    status: in-progress
+    tiers:
+      4: "n/a: PENDING USER: a placeholder is static markup with no input behaviour; its only dynamics is the shimmer animation, compared in tier 3"
+    notes: >-
+      Paragraph, header + paragraph, image header + paragraph, card (image, header,
+      paragraph), paragraph + image, `square` and `rectangular` images (inline
+      `max-width: 160px`), the six line lengths as bare lines, `fluid`, `inverted` and
+      a stack of three consecutive placeholders (2rem apart, animation delays 0 / 0.15 /
+      0.3 s). A small block layout engine does what Chromium does with these rules:
+      margin collapsing (also through the paragraph's empty first line), block formatting
+      contexts, 1/64 px LayoutUnits and pixel-snapped backgrounds; tier 2 compares every
+      line, header, paragraph, image and line pseudo-element box, margins and heights, the
+      root's animation properties and a pixel profile of every row. Tier 3 seeks the
+      2 s linear shimmer (paragraph, fluid, inverted) to five absolute times and compares
+      the interpolated background position and the pixels. Pending: `hidden`, a
+      placeholder inside other content, and the stack's animation delays in tier 3 (a
+      delay has no counterpart in the harness's Qt seek: only the declared
+      `animation-delay` is compared).
   rail: {fomantic: elements/rail, status: pending}
   reveal: {fomantic: elements/reveal, status: pending}
   step: {fomantic: elements/step, status: pending}
@@ -576,5 +651,46 @@ components:
   card: {fomantic: views/card, status: pending}
   comment: {fomantic: views/comment, status: pending}
   feed: {fomantic: views/feed, status: pending}
-  item: {fomantic: views/item, status: pending}
-  statistic: {fomantic: views/statistic, status: pending}
+  item:
+    fomantic: views/item
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui items` on a 1000 px viewport (the desktop layout: a 175 px image; the tablet
+      150 px image and the stacked mobile item are media queries, proposed n/a): an item
+      with an image, header, meta spans, a two-paragraph description (wrapped at the
+      content's width) and an extra line; one without an image; two items (margins
+      collapse); `divided`, `relaxed`, `very relaxed` and `relaxed divided` stacks (rules,
+      padding, margins, first / last child exceptions); `ui link items` (the hovered
+      item's header turns `#1e70bf` at once; a click is one activation) and an
+      `a.header` (hover colour fades in 0.1 s, `box-shadow` and `.extra` `color` declared
+      0.1 s ease). Images are generated 175 x 90 PNGs shown at their natural size. Tier 2
+      compares every box (item, image, content, header, meta, description, first
+      paragraph, extra), margins, padding, rules, text declarations and colours and pixel
+      probes on each text run, the image's bands and the rules. Pending: sizes, `inverted`,
+      `disabled`, `unstackable`, aligned content, floated and avatar images, `favorite` /
+      `like` icons, a header of its own size, content links (`a:not(.ui)`), `a.item`,
+      meta links, wrapped headers, a content taller than the image and an image taller
+      than the content in a column of several items.
+  statistic:
+    fomantic: views/statistic
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: statistic.css declares no transition or animation"
+      4: "n/a: PENDING USER: a statistic is static markup with no input behaviour"
+    notes: >-
+      A value over a label, a label over a value, a text value (`<br>`), `horizontal`
+      (also with a text value, where the text rule's size wins), the sizes mini to
+      massive, the 15 colours and their `inverted` forms (on an inline dark background
+      of the element), `inverted`, a Phosphor icon (default, tiny and horizontal) or a
+      generated 42 px image in the value, left and right `floated`, and `ui statistics`
+      groups (plain, and `ui three statistics`). The layout is the flex column / row of
+      two items, the value's line box (strut, icon and image baselines, the icon font's
+      0.875 / 0.125 em metrics) and the group's wrapping row with its negative margins;
+      tier 2 compares every box (root, value, label, icon, image, group items), margins,
+      font declarations and pixel probes on each text run (ink colour, stem foot, the
+      pixel below the baseline). Pending: the other count groups (one, two, four to ten),
+      `fluid`, `stackable` (a media query), `ui statistics` with a colour, size or
+      `horizontal` class of its own, a value that wraps onto two lines by width, and the
+      `+` sibling margins of standalone statistics (unit-tested against the css only).

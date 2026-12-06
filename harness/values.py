@@ -105,6 +105,10 @@ def normalise(text: str, kind: str):
         return round(float(text), 4)
     if kind == "shadow":  # a box-shadow list, every shadow in order
         return tuple(parse_box_shadow(text))
+    if kind == "percent":  # `20%`, or the bare `0` of a zero percentage
+        return round(float(text.strip().removesuffix("%")), 4)
+    if kind == "text":  # a value compared as written (a gradient), whitespace folded
+        return " ".join(text.split())
     raise ValueError(f"unknown kind {kind}")
 
 

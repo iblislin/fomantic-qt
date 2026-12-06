@@ -40,6 +40,7 @@ PHOSPHOR: dict[str, str] = {
     "notched circle": "circle-notch",
     "folder": "folder",
     "file": "file",
+    "plane": "airplane",
 }
 
 # Advance width, in em, of the Font Awesome glyph Fomantic's `icons` font draws
@@ -49,7 +50,7 @@ PHOSPHOR: dict[str, str] = {
 # Phosphor.
 ADVANCE_EM: dict[str, float] = {
     "search": 1.0, "home": 1.125, "dropdown": 0.625, "settings": 1.25,
-    "notched circle": 1.0, "folder": 1.0, "file": 0.75,
+    "notched circle": 1.0, "folder": 1.0, "file": 0.75, "plane": 1.125,
 }
 
 

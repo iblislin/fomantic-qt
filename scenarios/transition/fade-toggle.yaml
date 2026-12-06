@@ -1,0 +1,31 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `transition('fade')` with no direction is a toggle: a visible box fades out over 300 ms
+# (the module's default) and ends `hidden`, asked again it fades in and ends `visible`. The
+# classes are the module's own bookkeeping: `animating transition <direction> <animation>`
+# while it runs, `transition hidden` / `transition visible` after. The `wait` steps put the
+# 300 ms against the real clock, with 100 ms of slack either side of the two readings (the
+# `act` and its `expect` take some of it under load): 190 ms (still going), 400 ms (done).
+component: transition
+fixture:
+  f: {specimen: tr-fade}
+steps:
+  - expect: {phase: {f: visible}, classes: {f: "transition visible"}, animation: {f: none},
+             shown: {f: true}}
+  - act: {target: f, name: fade}
+  - expect: {phase: {f: animating-out}, classes: {f: "animating fade out transition visible"},
+             animation: {f: fadeOut}, shown: {f: true}}
+  - wait: 190
+  - expect: {phase: {f: animating-out}, animation: {f: fadeOut}}
+  - wait: 210
+  - expect: {phase: {f: hidden}, classes: {f: "hidden transition"}, animation: {f: none},
+             shown: {f: false}}
+  - act: {target: f, name: fade}
+  - expect: {phase: {f: animating-in}, classes: {f: "animating fade in transition"},
+             animation: {f: fadeIn}, shown: {f: true}}
+  - wait: 190
+  - expect: {phase: {f: animating-in}}
+  - wait: 210
+  - expect: {phase: {f: visible}, classes: {f: "transition visible"}, animation: {f: none},
+             shown: {f: true}}

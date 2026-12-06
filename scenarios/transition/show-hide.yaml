@@ -1,0 +1,39 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The static states. `hide` makes the box `hidden transition` (display: none) at once and
+# `show` makes it `transition visible`; `toggle` goes to the other one. `hide` also cancels a
+# running animation (and drops its queue), so the cancelled fade never finishes later.
+# `stop` ends an animation at once in the state it was heading for.
+component: transition
+fixture:
+  b: {specimen: tr-fade}
+  c: {specimen: tr-scale}
+steps:
+  - act: {target: b, name: hide}
+  - expect: {phase: {b: hidden}, classes: {b: "hidden transition"}, shown: {b: false},
+             animation: {b: none}}
+  - act: {target: b, name: show}
+  - expect: {phase: {b: visible}, classes: {b: "transition visible"}, shown: {b: true}}
+  - act: {target: b, name: toggle}
+  - expect: {phase: {b: hidden}, classes: {b: "hidden transition"}, shown: {b: false}}
+  - act: {target: b, name: toggle}
+  - expect: {phase: {b: visible}, classes: {b: "transition visible"}, shown: {b: true}}
+
+  - act: {target: b, name: fade}
+  - expect: {phase: {b: animating-out}}
+  - act: {target: b, name: hide}
+  - expect: {phase: {b: hidden}, classes: {b: "hidden transition"}, animation: {b: none},
+             shown: {b: false}}
+  - wait: 450
+  - expect: {phase: {b: hidden}, classes: {b: "hidden transition"}, animation: {b: none}}
+
+  - act: {target: b, name: fade-in}
+  - expect: {phase: {b: animating-in}, classes: {b: "animating fade in transition"},
+             shown: {b: true}}
+  - act: {target: b, name: stop}
+  - expect: {phase: {b: visible}, classes: {b: "transition visible"}, animation: {b: none}}
+
+  - act: {target: c, name: scale}
+  - act: {target: c, name: stop}
+  - expect: {phase: {c: hidden}, classes: {c: "hidden transition"}, shown: {c: false}}

@@ -30,7 +30,12 @@ Released under the MIT license.
   TOKENS, SETTINGS and TRANSITIONS of fomantic_qt/toast.py are derived from toast.variables,
   toast.css, the toast module's default settings (3000 ms display time, 500 ms scale in /
   out and wrapper collapse, pauseOnHover, closeOnClick) and the transition module's `scale`
-  keyframes.
+  keyframes. The TOKENS and PRESETS of fomantic_qt/transition.py (the keyframes, durations,
+  easings and transform origins of the fade, scale, zoom, drop, slide and fly animations,
+  and the module's class bookkeeping and queue) are derived from transition.variables,
+  transition.css and the transition module; transition.css notes that some of its
+  transitions are adapted from Animate.css (https://github.com/daneden/animate.css, MIT)
+  and Glide (https://github.com/nickpettit/glide).
 
   fonts/fomantic/Checkbox.woff is the "Checkbox" icon font (check and dash
   glyphs) that Fomantic-UI 2.9.4 embeds as a data URI in

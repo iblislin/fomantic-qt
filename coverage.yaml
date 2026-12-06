@@ -462,8 +462,30 @@ components:
       container (the collapse stacks the others up), inverted, the other colours.
   transition:
     fomantic: modules/transition
-    status: pending
-    notes: Animation presets consumed by modal, dropdown, popup and others.
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Reusable helper `fomantic_qt/transition.py` (`Transition(widget).animate("fade up
+      in")`, `show`, `hide`, `toggle`, `stop`, `stop_all`; any QWidget, through a graphics
+      effect): presets fade (+ up / down / left / right), scale, zoom, drop, slide (down / up
+      / left / right) and fly (+ up / down / left / right), each in and out, with the
+      module's class bookkeeping, queue and `visible` / `hidden` (`display: none`) states.
+      Specimens are stages: a fixed host `div` with one flat box that carries the module's
+      classes. Tier 2: a visible box and a stack of three boxes whose middle one is `hidden
+      transition`. Tier 3: no CSS transition is declared (transition.css only has keyframe
+      animations), so declared timing is empty on both sides; fade, scale, fade up / down,
+      fly left / right, slide down / up and drop, in and out, at five times of their own
+      duration (an out stops short of its `display: none` end) and seven more presets at
+      three times, each frame comparing the box's interpolated opacity and transform and a
+      grid of the reference's flat pixels. Tier 4: the module's calls against the real
+      clock and its class bookkeeping (toggle, queue, `stop`, `stop all`, `hide` cancelling,
+      the `animation-name` of every preset in both directions, 300 / 400 / 600 ms).
+      Unit test: every keyframe of every ported preset equals the pinned transition.css.
+      Not compared by the harness: `fly` (centre) frames (its `scale3d` serialises as
+      `matrix3d`, which tier 3's transform comparison does not read; its keyframes and
+      animation names are checked). Pending: browse, flip, swing, the static emphasis
+      animations (flash, shake, bounce, tada, pulse, jiggle, glow, pulsating), looping,
+      disabled, loading, the group `interval` and `displayType`.
 
   # -- Views --------------------------------------------------------------
   ad:

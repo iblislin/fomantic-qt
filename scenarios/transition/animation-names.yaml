@@ -1,0 +1,137 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Which keyframes each preset plays: the CSS `animation-name` that transition.css's selectors
+# (`.transition[class*="fade up"].out`, `.transition.slide.in` ...) pick for every preset,
+# out first (a visible box goes out) and then in. `slide up` / `slide down` share slideOutY /
+# slideInY and `slide left` / `right` slideOutX / slideInX. Each call is read straight after
+# it is made: seventeen calls in a row take longer than a 300 ms animation lasts, so the
+# first ones would already be over by the time the last was made.
+component: transition
+fixture:
+  fade: {specimen: tr-fade}
+  fade-up: {specimen: tr-fade-up}
+  fade-down: {specimen: tr-fade-down}
+  fade-left: {specimen: tr-fade-left}
+  fade-right: {specimen: tr-fade-right}
+  scale: {specimen: tr-scale}
+  zoom: {specimen: tr-zoom}
+  drop: {specimen: tr-drop}
+  slide-down: {specimen: tr-slide-down}
+  slide-up: {specimen: tr-slide-up}
+  slide-left: {specimen: tr-slide-left}
+  slide-right: {specimen: tr-slide-right}
+  fly: {specimen: tr-fly}
+  fly-up: {specimen: tr-fly-up}
+  fly-down: {specimen: tr-fly-down}
+  fly-left: {specimen: tr-fly-left}
+  fly-right: {specimen: tr-fly-right}
+steps:
+  - act: {target: fade, name: fade}
+  - expect: {animation: {fade: fadeOut}, phase: {fade: animating-out}}
+  - act: {target: fade-up, name: fade-up}
+  - expect: {animation: {fade-up: fadeOutUp}, phase: {fade-up: animating-out}}
+  - act: {target: fade-down, name: fade-down}
+  - expect: {animation: {fade-down: fadeOutDown}, phase: {fade-down: animating-out}}
+  - act: {target: fade-left, name: fade-left}
+  - expect: {animation: {fade-left: fadeOutLeft}, phase: {fade-left: animating-out}}
+  - act: {target: fade-right, name: fade-right}
+  - expect: {animation: {fade-right: fadeOutRight}, phase: {fade-right: animating-out}}
+  - act: {target: scale, name: scale}
+  - expect: {animation: {scale: scaleOut}, phase: {scale: animating-out}}
+  - act: {target: zoom, name: zoom}
+  - expect: {animation: {zoom: zoomOut}, phase: {zoom: animating-out}}
+  - act: {target: drop, name: drop}
+  - expect: {animation: {drop: dropOut}, phase: {drop: animating-out}}
+  - act: {target: slide-down, name: slide-down}
+  - expect: {animation: {slide-down: slideOutY}, phase: {slide-down: animating-out}}
+  - act: {target: slide-up, name: slide-up}
+  - expect: {animation: {slide-up: slideOutY}, phase: {slide-up: animating-out}}
+  - act: {target: slide-left, name: slide-left}
+  - expect: {animation: {slide-left: slideOutX}, phase: {slide-left: animating-out}}
+  - act: {target: slide-right, name: slide-right}
+  - expect: {animation: {slide-right: slideOutX}, phase: {slide-right: animating-out}}
+  - act: {target: fly, name: fly}
+  - expect: {animation: {fly: flyOut}, phase: {fly: animating-out}}
+  - act: {target: fly-up, name: fly-up}
+  - expect: {animation: {fly-up: flyOutUp}, phase: {fly-up: animating-out}}
+  - act: {target: fly-down, name: fly-down}
+  - expect: {animation: {fly-down: flyOutDown}, phase: {fly-down: animating-out}}
+  - act: {target: fly-left, name: fly-left}
+  - expect: {animation: {fly-left: flyOutLeft}, phase: {fly-left: animating-out}}
+  - act: {target: fly-right, name: fly-right}
+  - expect: {animation: {fly-right: flyOutRight}, phase: {fly-right: animating-out}}
+  - wait_animation
+  - expect:
+      phase:
+        fade: hidden
+        fade-up: hidden
+        fade-down: hidden
+        fade-left: hidden
+        fade-right: hidden
+        scale: hidden
+        zoom: hidden
+        drop: hidden
+        slide-down: hidden
+        slide-up: hidden
+        slide-left: hidden
+        slide-right: hidden
+        fly: hidden
+        fly-up: hidden
+        fly-down: hidden
+        fly-left: hidden
+        fly-right: hidden
+  - act: {target: fade, name: fade}
+  - expect: {animation: {fade: fadeIn}, phase: {fade: animating-in}}
+  - act: {target: fade-up, name: fade-up}
+  - expect: {animation: {fade-up: fadeInUp}, phase: {fade-up: animating-in}}
+  - act: {target: fade-down, name: fade-down}
+  - expect: {animation: {fade-down: fadeInDown}, phase: {fade-down: animating-in}}
+  - act: {target: fade-left, name: fade-left}
+  - expect: {animation: {fade-left: fadeInLeft}, phase: {fade-left: animating-in}}
+  - act: {target: fade-right, name: fade-right}
+  - expect: {animation: {fade-right: fadeInRight}, phase: {fade-right: animating-in}}
+  - act: {target: scale, name: scale}
+  - expect: {animation: {scale: scaleIn}, phase: {scale: animating-in}}
+  - act: {target: zoom, name: zoom}
+  - expect: {animation: {zoom: zoomIn}, phase: {zoom: animating-in}}
+  - act: {target: drop, name: drop}
+  - expect: {animation: {drop: dropIn}, phase: {drop: animating-in}}
+  - act: {target: slide-down, name: slide-down}
+  - expect: {animation: {slide-down: slideInY}, phase: {slide-down: animating-in}}
+  - act: {target: slide-up, name: slide-up}
+  - expect: {animation: {slide-up: slideInY}, phase: {slide-up: animating-in}}
+  - act: {target: slide-left, name: slide-left}
+  - expect: {animation: {slide-left: slideInX}, phase: {slide-left: animating-in}}
+  - act: {target: slide-right, name: slide-right}
+  - expect: {animation: {slide-right: slideInX}, phase: {slide-right: animating-in}}
+  - act: {target: fly, name: fly}
+  - expect: {animation: {fly: flyIn}, phase: {fly: animating-in}}
+  - act: {target: fly-up, name: fly-up}
+  - expect: {animation: {fly-up: flyInUp}, phase: {fly-up: animating-in}}
+  - act: {target: fly-down, name: fly-down}
+  - expect: {animation: {fly-down: flyInDown}, phase: {fly-down: animating-in}}
+  - act: {target: fly-left, name: fly-left}
+  - expect: {animation: {fly-left: flyInLeft}, phase: {fly-left: animating-in}}
+  - act: {target: fly-right, name: fly-right}
+  - expect: {animation: {fly-right: flyInRight}, phase: {fly-right: animating-in}}
+  - wait_animation
+  - expect:
+      phase:
+        fade: visible
+        fade-up: visible
+        fade-down: visible
+        fade-left: visible
+        fade-right: visible
+        scale: visible
+        zoom: visible
+        drop: visible
+        slide-down: visible
+        slide-up: visible
+        slide-left: visible
+        slide-right: visible
+        fly: visible
+        fly-up: visible
+        fly-down: visible
+        fly-left: visible
+        fly-right: visible

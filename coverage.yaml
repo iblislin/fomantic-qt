@@ -538,7 +538,31 @@ components:
       pixel probes on every segment's borders, shadow edge and text and on the dividing rules.
       Pending: a rail that is not the child of a segment, rails in a segment that scrolls, a
       rail with no content, the `attached` rail's z-order over its segment.
-  reveal: {fomantic: elements/reveal, status: pending}
+  reveal:
+    fomantic: elements/reveal
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui fade`, `move` (left, `right`, `up`, `down`) and `rotate` (right, `left`) reveals of
+      two generated 100 x 70 pictures, `instant`, `active` and `disabled`, each at rest and
+      under the pointer (`disabled` at rest only). The root is `width: 100px` (a block reveal
+      is as wide as its parent and stretches a `move`'s hidden content); it is 80 px high for
+      a fade or rotate (the strut's half line height under the baseline) and 70 px for a move.
+      The capture takes in 100 px around it for the swung `rotate` content, so the Qt widget
+      is larger than its box. The hover transition is a `QPauseAnimation` (the 0.1 s delay)
+      then the animation in a sequential group; tier 3 seeks the animation alone to the time
+      after the delay, as the reference page is, and compares the declared timing of the
+      visible and hidden content (`all` 0.5 s ease for fade and rotate, `transform` 0.5 s
+      cubic-bezier(0.175, 0.885, 0.32, 1) for move; `instant` has no delay) and five frames
+      of every transition (probes at flat points of each picture, the visible content's
+      opacity and computed transform, its bounding box). Tier 4: the swap runs under the
+      pointer in real time (mid transition 300 ms in, over 900 ms in), a `disabled` reveal
+      never swaps, an `active` one is open and stays open. Pending: `slide` (the same
+      machinery, `ease`), the `visible` class (`overflow: visible`), the reveal's contents as
+      `div`s holding an `ui image`, a `ui ribbon label` inside (z-index 5), a disabled
+      reveal under the pointer (its hidden content is `display: none`), reversing a
+      transition mid flight (Chromium shortens the reversal; Qt starts a full one),
+      the pointer over the part of a swung `rotate` content outside the box (unit-tested only).
   step: {fomantic: elements/step, status: pending}
   text:
     fomantic: elements/text

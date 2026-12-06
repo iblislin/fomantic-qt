@@ -41,6 +41,9 @@ PHOSPHOR: dict[str, str] = {
     "folder": "folder",
     "file": "file",
     "plane": "airplane",
+    # breadcrumb icon dividers (`right angle icon divider`)
+    "right angle": "caret-right",
+    "right chevron": "caret-right",
 }
 
 # Advance width, in em, of the Font Awesome glyph Fomantic's `icons` font draws

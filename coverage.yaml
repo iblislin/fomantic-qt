@@ -238,7 +238,28 @@ components:
       row that is not counted, tier 3 of the prompt's scale-out.
 
   # -- Collections --------------------------------------------------------
-  breadcrumb: {fomantic: collections/breadcrumb, status: pending}
+  breadcrumb:
+    fomantic: collections/breadcrumb
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: breadcrumb.css declares no transition or animation (a link's hover colour changes at once)"
+    notes: >-
+      A `ui breadcrumb` of link (`a.section`), plain (`div.section`) and `.active.section`
+      sections between text dividers (`/`) and icon dividers (`right angle`, `right chevron`:
+      both draw the Phosphor caret), the sizes mini to massive and `inverted` (on an inline
+      dark background of the element). The layout is one line of inline-blocks, a collapsed
+      space between neighbours, each child on the shared baseline with the breadcrumb's
+      `1.4285em` line height inherited as an absolute length, so a smaller divider sits on the
+      sections' baseline and the line box grows (massive: 35.28 px); an icon divider is `1em`
+      high with the icons font's 0.875 / 0.125 em metrics. Tier 2 compares the root and every
+      child's box, font, margins, colour and opacity, and pixel probes on every text run where
+      both rasterisers paint a fully covered pixel (regular text under 14 px and a small `/`
+      get none: Skia darkens partly covered pixels of a thin stroke). Tier 4: the pointer over
+      a link turns it `#1e70bf` at once (a plain or active section and a divider never change)
+      and a click anywhere is one activation. Pending: `.ui.breadcrumb.segment` (loose
+      coupling), icon dividers other than the two caret ones, wrapping onto a second line, a
+      link that is also `.active`, and `inverted` with a link's own hover.
   grid:
     fomantic: collections/grid
     milestone: 3

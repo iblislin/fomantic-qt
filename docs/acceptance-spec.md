@@ -154,6 +154,17 @@ submission backends, free-form layout beyond stacked + explicitly configured inl
   record it in NOTICE. Tier 2 compares box metrics, alignment and colour; **glyph shape is
   `n/a: different emoji set`**, and the reference pages mask the Twemoji images. Scheduled
   after milestone 3's third batch, as a batch of its own.
+- Small-text pixels — DECIDED 2026-12-07 (user): where Chromium and Qt cannot agree on a fully
+  covered pixel (regular text under ~14 px, a thin diagonal such as a small "/", a sharp
+  arrow point), do NOT skip the pixel probe and do NOT loosen a tolerance: compare at a scale
+  large enough that rasterisation no longer differs — the reference at a higher
+  `deviceScaleFactor` and the Qt side at the same device pixel ratio — and accept the result
+  there. Rationale: the library only relies on Qt's own scaling below that, so exactness at a
+  large scale is the guarantee that matters. Boxes, fonts and colours stay compared exactly at
+  1x as today. Pick the scale per probe as the smallest that makes the pixels agree, record it
+  next to the probe, and give each such probe a mutation that turns it red at that scale.
+  Applies to the probes milestone 3 skipped (m3h: small text, the "/" diagonal, the step
+  arrow's point; earlier batches' notes list theirs); harness change in a batch of its own.
 - Name — DECIDED 2026-12-05: **fomantic-qt** (Python package `fomantic_qt`); ask the Fomantic
   maintainers before publishing and describe it as unofficial.
 - Licence: library code Apache-2.0; bundled Fomantic-derived values and any copied assets keep

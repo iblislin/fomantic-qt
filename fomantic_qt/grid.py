@@ -52,7 +52,6 @@ from fomantic_qt._css import colour
 from fomantic_qt._snap import snap
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
 from fomantic_qt.text import inline_box
-from harness.values import parse_box_shadow
 
 __all__ = ["Grid", "Row", "Column", "TOKENS", "NUMBERS", "COLUMN_PCT", "WIDE_PCT", "COLOURS",
            "column_style", "row_style", "grid_style", "layout"]
@@ -108,10 +107,9 @@ def _len(value: str) -> float:
 
 
 def _shadow(token: str) -> Shadow:
-    (_, x, y, blur, spread, rgba), = parse_box_shadow(TOKENS[token])
-    c = QColor(rgba[0], rgba[1], rgba[2])
-    c.setAlphaF(rgba[3])
-    return Shadow(x, y, blur, spread, c)
+    """A token such as `-1px 0px 0px 0px rgba(34, 36, 38, 0.15)`: four lengths, then a colour."""
+    x, y, blur, spread, rest = TOKENS[token].split(None, 4)
+    return Shadow(*(_len(v) for v in (x, y, blur, spread)), colour(rest))
 
 
 def pct_of(percent: str, base: float) -> float:

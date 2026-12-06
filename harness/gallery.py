@@ -30,6 +30,8 @@ from harness import paths
 FONT_PAIRS = (  # (file the dist CSS loads, file the Qt side loads)
     ("dist/themes/default/assets/fonts/LatoLatin-Regular.woff2", "LatoLatin-Regular.woff2"),
     ("dist/themes/default/assets/fonts/LatoLatin-Bold.woff2", "LatoLatin-Bold.woff2"),
+    # `<em>` and `<i>` are italic: emoji and flag measure seven no-break spaces of this face.
+    ("dist/themes/default/assets/fonts/LatoLatin-Italic.woff2", "LatoLatin-Italic.woff2"),
 )
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
         "source", "track", "wbr"}

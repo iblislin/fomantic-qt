@@ -27,3 +27,21 @@ def load_fonts() -> str:
         raise RuntimeError(f"expected one font family, got {sorted(families)}")
     _family = families.pop()
     return _family
+
+
+ITALIC_FILE = "LatoLatin-Italic.woff2"
+_italic_loaded = False
+
+
+def load_italic() -> str:
+    """Register Lato's italic face (what a browser draws for `<em>` and `<i>`, whose advances
+    differ from the regular face's) once and return the family. Kept apart from
+    ``load_fonts`` so a component that never asks for italic text is untouched."""
+    global _italic_loaded
+    family = load_fonts()
+    if not _italic_loaded:
+        font_id = QFontDatabase.addApplicationFont(str(FONT_DIR / ITALIC_FILE))
+        if font_id < 0 or QFontDatabase.applicationFontFamilies(font_id) != [family]:
+            raise RuntimeError(f"Qt could not load {FONT_DIR / ITALIC_FILE} into {family!r}")
+        _italic_loaded = True
+    return family

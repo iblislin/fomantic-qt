@@ -379,18 +379,32 @@ components:
       mobile layout (browser-only, responsive).
   emoji:
     fomantic: elements/emoji
-    status: pending
+    milestone: 3
+    status: in-progress
+    tiers:
+      4: "n/a: PENDING USER: an emoji is static markup with no input behaviour; its only dynamics is the `loading` spin, compared in tier 3"
     notes: >-
-      Decided 2026-12-06 (docs/acceptance-spec.md): Noto Emoji monochrome instead of the
-      Twemoji CDN images; licence of each part to be verified before implementation.
-      Scheduled after milestone 3's third batch.
+      Noto Emoji monochrome (v3.002, SIL OFL 1.1; licences verified 2026-12-07, see
+      docs/acceptance-spec.md) instead of the Twemoji CDN images, as a subset bundled in
+      fomantic_qt/noto/emoji/ by tools/vendor_noto.py. Ported: eleven names (smile, heart,
+      star, warning, coffee, sunny, fire, rocket, umbrella, zap, tm), `small`, `medium`,
+      `large` and `big` (1.5em x the size map, `vertical-align: middle`), `disabled` and
+      `loading` (the `loader` spin of the `::before`, tier 3 samples the rotation). The
+      element is an inline box seven no-break spaces wide and one content area tall, with the
+      picture in its `::before` (one line-height tall). The whole element is an icon part
+      (masked in the diff image, glyph shape `n/a: different emoji set` by decision), the
+      `::before` is a pseudo part (used width and height, `transform`, and the selected
+      picture: the Qt side reports the Twemoji file of the same code point as its
+      `background-image`, so a wrong mapping fails tier 2). The reference page loads no
+      picture (the harness blocks non-file requests). Pending: the other 3797 names (a name
+      needs its glyph in the subset), the `:name:` colon spelling, `link`, emoji in running
+      text, and the Twemoji-only emoji Noto Emoji lacks.
   flag:
     fomantic: elements/flag
     status: pending
     notes: >-
       Decided 2026-12-06 (docs/acceptance-spec.md): Noto Color Emoji's flags instead of the
-      Twemoji CDN images; licence (the flag images come from a separate project) to be
-      verified before implementation. Scheduled after milestone 3's third batch.
+      Twemoji CDN images; licence verified 2026-12-07. Scheduled after emoji.
   header:
     fomantic: elements/header
     milestone: 2

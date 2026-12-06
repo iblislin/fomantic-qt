@@ -127,6 +127,18 @@ class PartTest(unittest.TestCase):
         self.assertTrue({"icon width", "icon height", "icon declared color",
                          "icon vertical centre"} <= metrics, metrics)
 
+    def test_glyph_shape_row_names_the_sets_of_the_part(self):
+        default = [r for r in self.rows(_icon_side(), _icon_side())
+                   if r["metric"] == "icon glyph shape"][0]
+        self.assertEqual((default["browser"], default["qt"], default["detail"]),
+                         ("Font Awesome", "Phosphor", "n/a: different icon set"))
+        parts = (compare.Part("icon", "i.icon", "icon",
+                              shape_na=("Twemoji", "Noto Emoji", "different emoji set")),)
+        row = [r for r in compare.compare_parts(_icon_side(), _icon_side(), parts)
+               if r["metric"] == "icon glyph shape"][0]
+        self.assertEqual((row["browser"], row["qt"], row["detail"], row["na"], row["pass"]),
+                         ("Twemoji", "Noto Emoji", "n/a: different emoji set", True, True))
+
     def test_icon_colour_exact(self):
         rows = self.rows(_icon_side(), _icon_side(color="rgba(0, 0, 0, 0.61)"))
         self.assertEqual(_failed(rows), ["icon declared color"])

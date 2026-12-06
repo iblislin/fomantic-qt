@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The default transition of a right sidebar is `uncover`: the sidebar waits under the page, the
+# page slides off it. The lifecycle is the same, and a click on the page's visible part hides.
+component: sidebar
+fixture:
+  s: {specimen: sb-right-uncover}
+steps:
+  - click: {target: s, part: open}
+  - wait: 100
+  - expect: {phase: in, dimmed: true}
+  - wait_animation
+  - expect: {phase: shown, dimmed: true}
+  - click: {target: s, part: sidebar}
+  - wait: 100
+  - expect: {phase: shown}
+  - click: {target: s, part: page}
+  - wait: 100
+  - expect: {phase: out, dimmed: true}
+  - wait_animation
+  - expect: {phase: hidden, dimmed: false}

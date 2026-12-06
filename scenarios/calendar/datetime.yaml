@@ -1,0 +1,25 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A `datetime` calendar is complete on a minute: an hour cell goes on to the minutes (and sets the
+# date with that hour), a minute cell finishes the selection, the header goes back to the days and
+# a day goes on to the hours (and sets the date, keeping the time of day).
+component: calendar
+fixture:
+  c: {specimen: cal-hour}
+steps:
+  - expect: {mode: hour, title: "December 15, 2026", date: "2026-12-15 14:30"}
+  - click: {target: c, part: r1c1}
+  - expect: {mode: minute, date: "2026-12-15 00:00", title: "December 15, 2026"}
+  - click: {target: c, part: r2c3}
+  - expect: {mode: minute, date: "2026-12-15 00:25"}
+  - click: {target: c, part: title}
+  - expect: {mode: day, title: "December 2026"}
+  - click: {target: c, part: r4c4}
+  - expect: {mode: hour, date: "2026-12-23 00:25", title: "December 23, 2026"}
+  - click: {target: c, part: title}
+  - expect: {mode: day, title: "December 2026"}
+  - click: {target: c, part: title}
+  - expect: {mode: month, title: "2026"}
+  - click: {target: c, part: title}
+  - expect: {mode: year, title: "2021 - 2032"}

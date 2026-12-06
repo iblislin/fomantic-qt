@@ -625,7 +625,30 @@ components:
       content, and that no key does anything (a `div.title` is not focusable).
       Pending: nested, compact, menu, tree, inverted, basic, right-aligned icon
       and the HTML5 `details` accordion.
-  calendar: {fomantic: modules/calendar, status: pending}
+  calendar:
+    fomantic: modules/calendar
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Seven inline calendars (`inline: true`, today pinned to 6 December 2026 in both the
+      browser, through a `Date` constructor that returns it, and Qt, through
+      `Options.today`; 15 December 2026 selected): the day view, one with `minDate` /
+      `maxDate` (disabled days and chevrons), the month and year views, the hour and minute
+      views of a `datetime` calendar and the hour view with 24-hour cells
+      (`cellTime: 'HH:mm'`), and a popup calendar on an `.ui.input` x closed and open
+      (input focused, so the focus ring shows). Parts: the table, header, weekday row,
+      chevron icons (Phosphor caret-left / caret-right), an active, today, disabled and
+      plain cell, and for the popup the input and the `.ui.popup`. Tier 3: the popup's
+      200 ms scale in sampled at five times and the input's declared timing. Tier 4:
+      cell clicks, the prev / next links, header clicks through year -> month -> day,
+      `minDate` / `maxDate`, disabled and adjacent days, the arrow / Enter keys, the
+      `datetime` day -> hour -> minute chain, and the popup (a click on the input opens
+      and closes it, a click elsewhere, Escape and Tab close it, Up / Down open it, a
+      selection writes the input, typed text moves the selection).
+      Pending: sizes, `inverted`, range calendars, `multiMonth`, week numbers, the today
+      button, event / disabled date tooltips, `enabledDates`, the `time` type, RTL,
+      free-form date parsing beyond `M/D/YYYY`, `YYYY-MM-DD` and `Month D, YYYY`, and the
+      `focus` / `hover` triggers. n/a proposals (pending user): none.
   dimmer:
     fomantic: modules/dimmer
     milestone: 2
@@ -649,7 +672,29 @@ components:
   embed:
     fomantic: modules/embed
     status: "n/a: embeds third-party web players (YouTube, Vimeo) in an iframe"
-  flyout: {fomantic: modules/flyout, status: pending}
+  flyout:
+    fomantic: modules/flyout
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Four `.pushable` scenes (480 x 260, the module's `context:` setting), one flyout
+      each, left, right, top and bottom, with a close icon, a `.ui.header`, a content line
+      and Cancel (`deny`) / OK (`approve`) actions, and an Open button
+      (`attach events`) in the `.pusher` x hidden, visible (focus on the first action)
+      and close-icon hover (the flyout, header, content, actions, close icon and buttons:
+      rects, paddings, fonts, rules, transform; the pusher and its `::after` dimmer; the
+      layering by pixel probes). Tier 3: the 500 ms `ease` slide sampled at five times
+      per scene (flyout offset, the page never moves, dimmer opacity) and the declared
+      timing of a hidden page (the pusher's `transform`, the dimmer's `all`, the close
+      icon's 100 ms opacity). Tier 4: the lifecycle (Escape only once shown, focus to
+      the first action and back), Tab and Shift+Tab staying inside, closing by the close
+      icon, an action or a click on the page (not on the header), the API, and a
+      reversal mid-slide.
+      Pending: `inverted`, `fullscreen`, `thin` / `wide` / `very` / column widths on the
+      harness side (the library has the pixel widths), `scrolling` content, `basic` /
+      `centered` / `left` actions, blurring, several flyouts (`exclusive`), `scrollLock`,
+      `returnScroll`, `closable: false`, visible-on-load, the templates (`alert`,
+      `confirm`, `prompt`) and a flyout created from settings.
   nag:
     fomantic: modules/nag
     milestone: 3
@@ -716,7 +761,27 @@ components:
       a flip is queued, a text shape takes the width of its new side, one side does nothing.
       Pending: `allowRepeats`, the `width` / `height` / `jitter` / `duration` settings, `loading`,
       nested shapes.
-  sidebar: {fomantic: modules/sidebar, status: pending}
+  sidebar:
+    fomantic: modules/sidebar
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Ten `.pushable` scenes (480 x 180, the module's `context:` setting), each with
+      a Toggle button (`attach events ... toggle`) in its `.pusher`: left with
+      `overlay`, `push`, `uncover`, `slide along`, `slide out` and `scale down`,
+      right with `push` and the default `uncover`, top with the default `overlay`,
+      bottom with `push` x hidden and visible (the sidebar, the pusher with its
+      transform and the `.pusher::after` dimmer: rects, matrices, opacity, size, the
+      shadow and the layering by pixel probes). The sidebar has no background of its
+      own: the scenes give it one inline. Tier 3: every scene's 500 ms `ease`
+      transition sampled at five times (sidebar offset, pusher transform, dimmer
+      opacity) and the declared timing of a hidden page (the pusher's `transform`, the
+      dimmer's `all`). Tier 4: the toggle, `dimmed` and the in / shown / out phases,
+      closing by a click on the page (or on the bare context of a scaled-down page) but
+      not on the sidebar, a click mid-animation, and no keyboard handling.
+      Pending: blurring, `thin` / `wide` / `very` widths on the harness side (the
+      library has them), several sidebars (`exclusive`), `scrollLock`, `returnScroll`,
+      fixed page elements, `closable: false`, visible-on-load, menu content.
   slider:
     fomantic: modules/slider
     milestone: 2

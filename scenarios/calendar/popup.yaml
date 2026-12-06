@@ -1,0 +1,69 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The popup calendar on an input (`on: click`, `closable: true`): a click on the input opens it,
+# a second click closes it, a click elsewhere closes it, Escape and Tab close it; selecting a
+# day closes it and writes the formatted date into the input. Every hide blurs the input
+# (`onHidden` calls `module.blur()`), so Up / Down, which open the popup of a focused input,
+# do nothing once it has been closed.
+component: calendar
+fixture:
+  c: {specimen: cal-popup}
+steps:
+  - expect: {phase: hidden, input: "December 15, 2026", date: "2026-12-15 00:00"}
+  - click: {target: c, part: field}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: shown, title: "December 2026", focusdate: "2026-12-15", focused: c}
+  - press: Escape
+  - wait: 100
+  - wait_animation
+  - expect: {phase: hidden, focused: null}
+  - press: Down
+  - wait: 100
+  - wait_animation
+  - expect: {phase: hidden}
+  - click: {target: c, part: field}
+  - wait: 100
+  - expect: {phase: in}
+  - wait_animation
+  - expect: {phase: shown, focused: c}
+  - click: {target: c, part: field}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: hidden}
+  - click: {target: c, part: field}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: shown}
+  - click: {target: c, part: r4c4}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: hidden, date: "2026-12-23 00:00", input: "December 23, 2026"}
+  - click: {target: c, part: field}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: shown, focusdate: "2026-12-23"}
+  - hover: {target: c, part: title}
+  - wait: 100
+  - press: Right
+  - press: Down
+  - expect: {focusdate: "2026-12-31"}
+  - press: Enter
+  - wait: 100
+  - wait_animation
+  - expect: {phase: hidden, date: "2026-12-31 00:00", input: "December 31, 2026"}
+  - click: {target: c, part: field}
+  - wait: 100
+  - wait_animation
+  - click: {target: c, part: backdrop}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: hidden}
+  - click: {target: c, part: field}
+  - wait: 100
+  - wait_animation
+  - press: Tab
+  - wait: 100
+  - wait_animation
+  - expect: {phase: hidden}

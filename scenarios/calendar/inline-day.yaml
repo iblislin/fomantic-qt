@@ -1,0 +1,58 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The inline day calendar (type `date`, today the 6th, 15 December 2026 selected). A click
+# on a day of the month selects it (a `date` calendar is complete on a day); the days of the
+# neighbouring months are disabled (`selectAdjacentDays: false`) and do nothing; the chevrons
+# turn the month and the header goes up through the month and year views; the arrow keys move
+# the focused cell (and the month, past its end) and Enter selects it.
+component: calendar
+fixture:
+  c: {specimen: cal-day}
+steps:
+  - expect: {date: "2026-12-15 00:00", focusdate: "2026-12-15", mode: day, title: "December 2026"}
+  - click: {target: c, part: r4c4}
+  - expect: {date: "2026-12-23 00:00", focusdate: "2026-12-23", title: "December 2026"}
+  - click: {target: c, part: r1c1}
+  - expect: {date: "2026-12-23 00:00", title: "December 2026"}
+  - click: {target: c, part: r5c6}
+  - expect: {date: "2026-12-23 00:00", title: "December 2026"}
+  - click: {target: c, part: next}
+  # the pointer passed over January 1st on its way, so the focus date already is the one the
+  # chevron sets: nothing changes, and the table stays on December
+  - expect: {title: "December 2026", date: "2026-12-23 00:00", focusdate: "2027-01-01"}
+  - click: {target: c, part: prev}
+  - expect: {title: "November 2026", focusdate: "2026-11-01"}
+  - click: {target: c, part: prev}
+  - expect: {title: "October 2026", focusdate: "2026-10-01"}
+  - click: {target: c, part: title}
+  - expect: {mode: month, title: "2026"}
+  - click: {target: c, part: title}
+  - expect: {mode: year, title: "2021 - 2032"}
+  - click: {target: c, part: r1c1}
+  - expect: {mode: month, title: "2021"}
+  - click: {target: c, part: r2c2}
+  - expect: {mode: day, title: "May 2021", date: "2026-12-23 00:00"}
+  - click: {target: c, part: r3c3}
+  - expect: {date: "2021-05-11 00:00", mode: day, title: "May 2021"}
+  # A browser sends a mouseover to the cell under a stationary pointer after every rebuild of the
+  # table, and that sets the focus date: park the pointer on the header link, which is no cell.
+  - hover: {target: c, part: title}
+  - wait: 100
+  - press: Right
+  - expect: {focusdate: "2021-05-12", date: "2021-05-11 00:00"}
+  - press: Down
+  - expect: {focusdate: "2021-05-19"}
+  - press: Left
+  - press: Up
+  - expect: {focusdate: "2021-05-11"}
+  - press: Enter
+  - expect: {date: "2021-05-11 00:00"}
+  - press: Right
+  - press: Enter
+  - expect: {date: "2021-05-12 00:00", focusdate: "2021-05-12"}
+  - press: Down
+  - press: Down
+  - press: Down
+  - press: Down
+  - expect: {focusdate: "2021-06-09", title: "June 2021"}

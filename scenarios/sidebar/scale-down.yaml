@@ -1,0 +1,28 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `scale down` shrinks the page and leaves the dimmable context showing around it. The module
+# hides the sidebar for a click on the pusher and also for a click on the context itself
+# (its `clickedContext` branch): the bare corner of the context is not part of the pusher.
+# A click mid-way through the slide in counts too (the clickaway is bound in the first frame).
+component: sidebar
+fixture:
+  s: {specimen: sb-left-scale-down}
+steps:
+  - click: {target: s, part: open}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: shown, dimmed: true}
+  - click: {target: s, part: bare}
+  - wait: 100
+  - expect: {phase: out, dimmed: true}
+  - wait_animation
+  - expect: {phase: hidden, dimmed: false}
+  - click: {target: s, part: open}
+  - wait: 200
+  - expect: {phase: in, dimmed: true}
+  - click: {target: s, part: page}
+  - wait: 100
+  - expect: {phase: out, dimmed: true}
+  - wait_animation
+  - expect: {phase: hidden, dimmed: false}

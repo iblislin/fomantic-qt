@@ -50,6 +50,9 @@ PHOSPHOR: dict[str, str] = {
     "credit card": "credit-card",
     "info": "info",
     "check": "check",
+    # calendar header arrows
+    "chevron left": "caret-left",
+    "chevron right": "caret-right",
 }
 
 # Advance width, in em, of the Font Awesome glyph Fomantic's `icons` font draws

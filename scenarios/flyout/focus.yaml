@@ -1,0 +1,26 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# flyout.js moves focus from the last input back to the first on Tab, and from the first to the
+# last on Shift+Tab, so focus never leaves a flyout that has finished sliding in. The close
+# icon is not focusable (the module gives it a tabindex only on a flyout it creates itself).
+component: flyout
+fixture:
+  f: {specimen: fl-right}
+steps:
+  - click: {target: f, part: open}
+  - wait: 100
+  - wait_animation
+  - expect: {phase: shown, focus: cancel}
+  - press: Tab
+  - expect: {focus: ok}
+  - press: Tab
+  - expect: {focus: cancel}
+  - press: Shift+Tab
+  - expect: {focus: ok}
+  - press: Shift+Tab
+  - expect: {focus: cancel}
+  - press: Tab
+  - press: Tab
+  - press: Tab
+  - expect: {focus: ok, focused: f}

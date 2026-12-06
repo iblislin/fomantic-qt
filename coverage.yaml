@@ -648,9 +648,83 @@ components:
   ad:
     fomantic: views/ad
     status: "n/a: IAB web advertising unit sizes"
-  card: {fomantic: views/card, status: pending}
-  comment: {fomantic: views/comment, status: pending}
-  feed: {fomantic: views/feed, status: pending}
+  card:
+    fomantic: views/card
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui card` and `ui cards` on a 1000 px viewport (a group sits in an 800 px container
+      whose `display: flow-root` makes its box the cards' extent; `stackable`, `doubling`
+      and `horizontal` are media queries / not ported, proposed n/a): a card with a
+      generated 290 px image, a header (also an `a.header`, whose colour fades in 0.1 s),
+      a two-span meta, a wrapped description and an extra link; cards without an image or
+      without meta and extra; `fluid`, `centered`, `raised`, `basic`, `inverted`; `link`
+      cards (the pointer lifts a card 3 px and swaps its shadow in 0.1 s ease; `link`
+      `red` and `raised` hover shadows); the 15 colours in a `ui six cards` group; groups
+      (a wrapping row, a card stretched to its row, `centered`) and `ui one cards` to
+      `ui ten cards` (percentage widths summed in double precision, flex shrink for
+      `one`, the 11 px and 10 px card fonts of `eight` and `nine`, `word-wrap:
+      break-word` cutting `Matthew` in a 67 px card). Tier 2 compares every card's box,
+      margins, shadows, background, the image, content, header, meta, description and
+      extra rects, text declarations and colours, and pixel probes on the ring, the shadow
+      strips (means), the image bands and corners, the rules and the text (the bold header
+      by its darkest pixel, regular text by strips above and below the baseline). Tier 3:
+      a link group lifting (declared box-shadow and transform timing, interpolated
+      transform) and an `a.header` fading. Pending: sizes, `disabled`, `loading`, `basic`
+      or `inverted` with a colour or `link`, `horizontal`, buttons, dimmers, star and like
+      icons, content links (`a:not(.ui)`), a link in the extra content, floated and
+      aligned content, avatars, images scaled to the card, and the `+` sibling margin
+      between consecutive groups.
+  comment:
+    fomantic: views/comment
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui comments` on a 1000 px viewport (a root is 650 px wide whatever the room): a
+      comment with a generated 35 px avatar, an author, one or two metadata spans, a text
+      (wrapped at the content's width) and actions; a reply nested two deep; a comment
+      without an avatar; `threaded` replies (negative margins, 3em / 2.25em padding and the
+      1 px line, including the next comment pulled up by the -1em margin); `collapsed`
+      comments (`display: none`, still counting as `:first-child`); `minimal` actions (out
+      of the flow, opacity 0 until the pointer is over the content, 0.2 s ease after 0.1 s,
+      the text's bottom margin collapsing out); the sizes mini to massive; the author and an
+      action link under the pointer (they change colour at once). Line heights are the
+      number 1.2 / 1.3 times the font size, truncated to 1/64 px. Tier 2 compares every
+      comment's box, margins, padding, line height, avatar, img, content, author, metadata,
+      text, actions, first action link and nested `.comments` (including `box-shadow`),
+      text declarations and colours, and pixel probes on the avatar's bands and corner, the
+      threaded line and the pixels beside it, the author (darkest pixel and a flat stem's
+      foot) and strips above and below the baseline of every regular run. Tier 3: the
+      `minimal` actions' declared opacity timing (0.2 s, delay 0.1 s) and the interpolated
+      opacity (the delay is waited by a timer in the widget, the harness skips it). Pending:
+      `inverted`, `disabled`, the reply form, a metadata or action list that wraps, a
+      `collapsed` nested `.comments`, `.active` action links and the `+` sibling rules.
+  feed:
+    fomantic: views/feed
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui feed` on a 1000 px viewport (800 px wide): events with a generated 35 px image
+      label (round) or a Phosphor icon label (the `file` glyph, 1.5em, padded 0.25em), a
+      summary line of bold text, links, a `.user` inline-block and an inline `.date` (an
+      inline-block of 0.857em, 0.5em after the text, baseline-aligned), a block `.date`
+      (pulled up by -0.5rem), `.extra.text` (500 px wide, wrapped) and `.extra.images` (6em
+      generated images, 0.25em apart in a line as tall as the images), and a `.meta`
+      inline-block holding the `.like` link and its heart (the `like` icon, Phosphor
+      `heart`, whose advance is 1.0 em); no label; the sizes mini to massive (a line stays 20
+      px: the page's inherited 19.999 px). The layout is the flex row of label and content,
+      the label's own line box (image or icon baseline, 5 px of the strut below) deciding the
+      height of a short event, and the content's anonymous line for the meta (26 px high: 6
+      px of margin above the baseline). Tier 2 compares every box (event, label, image, icon,
+      content, date, summary, user, inline date, extra text, images, meta, like, heart),
+      margins, padding, text declarations and colours and pixel probes on the label image's
+      and the extra images' bands, the bold summary (darkest pixel and a flat stem's foot)
+      and strips above and below the baseline of every regular run. Tier 3: the like link's
+      declared colour fade (0.2 s ease) and its interpolated colour. Pending: `connected`,
+      `divided`, `ordered`, coloured and `basic` labels, `data-text` labels, `inverted`,
+      `disabled`, a summary or extra line that wraps, more than one meta item, `.user img`
+      and summary images (10em tall), `.ui.label` in a label, `.active.like` and the `+`
+      sibling rules.
   item:
     fomantic: views/item
     milestone: 3

@@ -1,0 +1,14 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The author (`a.author:hover`) turns blue and an action link (`.actions a:hover`) darkens, at
+# once: comment.css declares no transition for either.
+component: comment
+fixture:
+  c: {specimen: comment-links}
+steps:
+  - expect: {hover-comment: -1, author-colours: "0,0,0,0.87", action-colours: "0,0,0,0.4|0,0,0,0.4"}
+  - hover: {target: c, part: a1}
+  - expect: {hovered: c, hover-comment: 0, author-colours: "30,112,191,1", action-colours: "0,0,0,0.4|0,0,0,0.4"}
+  - hover: {target: c, part: l1}
+  - expect: {author-colours: "0,0,0,0.87", action-colours: "0,0,0,0.8|0,0,0,0.4"}

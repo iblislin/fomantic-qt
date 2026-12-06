@@ -1,0 +1,18 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The like link under the pointer: its text fades from 0.5 to 0.95 black (0.2 s), the heart
+# inside it turns #ff2733 at once; moving away fades the text back; a click is one activation.
+component: feed
+fixture:
+  f: {specimen: feed-like}
+steps:
+  - expect: {hover-like: -1, like-colours: "0,0,0,0.5", icon-colours: "0,0,0,0.5", clicks: {f: 0}}
+  - hover: {target: f, part: l1}
+  - wait_animation
+  - expect: {hovered: f, hover-like: 0, like-colours: "0,0,0,0.95", icon-colours: "255,39,51,1"}
+  - hover: {target: f, part: e1}
+  - wait_animation
+  - expect: {hover-like: -1, like-colours: "0,0,0,0.5", icon-colours: "0,0,0,0.5"}
+  - click: {target: f, part: l1}
+  - expect: {clicks: {f: 1}, hover-like: 0}

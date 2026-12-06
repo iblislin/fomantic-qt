@@ -375,5 +375,37 @@ class PixelProbeOutsideCapture(unittest.TestCase):
         self.assertFalse(rows[0]["pass"])
 
 
+class RegionProbe(unittest.TestCase):
+    """A probe of four numbers is the mean colour of a region, half-open."""
+
+    @staticmethod
+    def stripe(row: int) -> Image.Image:
+        img = Image.new("RGB", (10, 10), (255, 255, 255))
+        for x in range(2, 8):
+            img.putpixel((x, row), (0, 0, 0))     # one dark row, as a letter's foot
+        return img
+
+    def test_the_mean_of_a_region_is_compared(self):
+        a = self.stripe(4)
+        rows = compare._pixel_rows(a, a, {"s": (2, 3, 8, 5)}, {"s": (2, 3, 8, 5)})
+        self.assertTrue(rows[0]["pass"])
+        self.assertEqual(rows[0]["browser"], "(127.5, 127.5, 127.5)")
+
+    def test_a_pixel_of_movement_changes_the_mean(self):
+        rows = compare._pixel_rows(self.stripe(4), self.stripe(5), {"s": (2, 4, 8, 6)},
+                                   {"s": (2, 4, 8, 6)})
+        self.assertTrue(rows[0]["pass"])        # still inside the region: the same mean
+        rows = compare._pixel_rows(self.stripe(4), self.stripe(5), {"s": (2, 3, 8, 5)},
+                                   {"s": (2, 3, 8, 5)})
+        self.assertFalse(rows[0]["pass"])       # the dark row left it
+
+    def test_a_region_outside_a_capture_fails_without_raising(self):
+        img = self.stripe(4)
+        for region in ((2, 3, 8, 11), (-1, 3, 8, 5), (5, 3, 5, 5)):
+            rows = compare._pixel_rows(img, img, {"s": region}, {"s": region})
+            self.assertFalse(rows[0]["pass"], region)
+            self.assertEqual(rows[0]["detail"], "probe outside the capture")
+
+
 if __name__ == "__main__":
     unittest.main()

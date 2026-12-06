@@ -73,8 +73,23 @@ def _measured_rows(label: str, bst: dict, qst: dict, props) -> list[dict]:
 
 
 def _inside(img, point) -> bool:
+    """A point ``(x, y)`` or a region ``(x0, y0, x1, y1)`` (half-open) lies in the image."""
+    if len(point) == 4:
+        x0, y0, x1, y1 = point
+        return 0 <= x0 < x1 <= img.width and 0 <= y0 < y1 <= img.height
     x, y = point
     return 0 <= x < img.width and 0 <= y < img.height
+
+
+def _sample(img, point) -> tuple:
+    """The pixel at a point, or the mean colour of a region (``(x0, y0, x1, y1)``): the mean
+    of a strip of text is steady where its darkest pixel is not (11 px text anti-aliases
+    differently in Chromium and in Qt) and still moves when the text moves a pixel."""
+    if len(point) == 4:
+        x0, y0, x1, y1 = point
+        arr = np.asarray(img.convert("RGB").crop((x0, y0, x1, y1)), dtype=np.float64)
+        return tuple(round(float(v), 2) for v in arr.mean(axis=(0, 1)))
+    return img.getpixel(point)
 
 
 def _pixel_rows(b_img, q_img, bp, qp) -> list[dict]:
@@ -87,7 +102,7 @@ def _pixel_rows(b_img, q_img, bp, qp) -> list[dict]:
             rows.append(_row(f"pixel {name}", bp.get(name), qp.get(name), False,
                              "probe outside the capture"))
             continue
-        bc, qc = b_img.getpixel(bp[name]), q_img.getpixel(qp[name])
+        bc, qc = _sample(b_img, bp[name]), _sample(q_img, qp[name])
         de = delta_e2000(bc, qc)
         rows.append(_row(f"pixel {name}", bc, qc, de <= DE_MAX, f"dE2000={de:.2f}"))
     return rows

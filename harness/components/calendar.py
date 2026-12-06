@@ -383,8 +383,12 @@ class CalendarComponent(Component):
         base = widget.table_origin()
         m = re.fullmatch(r"r(\d)c(\d)", part)
         if m:
-            rect = lay.cells[int(m[1]) - 1][int(m[2]) - 1]
-            c = rect.center() + base
+            r, col = int(m[1]) - 1, int(m[2]) - 1
+            if r >= len(lay.cells) or col >= len(lay.cells[r]):
+                # The reference has no such cell in this view (a Qt view left in another mode
+                # by a bug): the click lands on nothing, and the checkpoints that follow differ.
+                return target, QPoint(-5, -5)
+            c = lay.cells[r][col].center() + base
         elif part == "title":
             c = view._link_rect(view.grid(), lay).center() + base
         elif part == "prev":

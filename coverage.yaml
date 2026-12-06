@@ -589,7 +589,25 @@ components:
       initial rating, the `set rating` / `clear rating` / `disable` / `enable` API and
       the `onRate` calls; the module has no keyboard handling, which a scenario pins.
       Pending: icon names other than star and heart, the `loading` class.
-  search: {fomantic: modules/search, status: pending}
+  search:
+    fomantic: modules/search
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `.ui.search` over a LOCAL `source` (never `apiSettings`): the prompt of an
+      `ui icon input` x default and focus, the results box (a standard box of two
+      results, the "No Results" message, a `fluid` one, a `category` one with a result per
+      category) x open, the prompt focused, an active result (`.active`, as the Down key
+      sets it) and a hovered result; `loading` (the ring on the icon, which replaces the
+      glyph). Tier 3: the 200 ms `scale in` of the box about its top centre, the prompt's
+      0.1 s border fade and the icon's 0.3 s opacity fade, the loading ring's 0.6 s
+      rotation. Tier 4: typing queries after the 200 ms `searchDelay`, `minCharacters`,
+      Down / Up / Enter / Escape, selecting a result (onSelect, the box hides, the prompt
+      takes the title), focus and blur, the `searchOnFocus` re-query, the result cache
+      (the active mark goes with a re-render) and the category `.active`. Pending: sizes,
+      `scrolling` / `short` / `long`, `left` / `right aligned`, result images and prices,
+      the `action` row, `highlightMatches`, the other `fullTextSearch` modes, the clearable
+      `remove` icon, `selectFirstResult`.
   shape: {fomantic: modules/shape, status: pending}
   sidebar: {fomantic: modules/sidebar, status: pending}
   slider:

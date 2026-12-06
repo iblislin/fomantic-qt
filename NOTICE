@@ -95,6 +95,13 @@ Released under the MIT license.
   hover) and the nag module (dist/components/nag.js: its default settings, 500 ms duration
   and easeOutQuad easing, jQuery's effects queue, the dismissal key, value and expiry).
 
+  The TOKENS, TRANSITIONS and SCALE of fomantic_qt/search.py are derived from search.variables,
+  search.css (the prompt, results, result, category, message and loading rules) and the search
+  module (dist/components/search.js: its default settings, the local search with its ordering,
+  the keyboard handling, the 200 ms `scale` transition of the results); it also reuses the input
+  scope's values of fomantic_qt/input.py for the icon input it contains. The column widths of a
+  category's table follow Chromium's auto table layout, measured.
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.

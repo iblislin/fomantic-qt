@@ -11,19 +11,25 @@ then the prompt label on its own line with the pointing label's 1em top
 margin. A frameless, transparent ``QLineEdit`` (``field``) does the editing.
 Values come from ``TOKENS`` (the form's LESS scope); the prompt starts from
 ``fomantic_qt.label.resolve`` and takes form.css's !important colours.
+
+The validation module shows an inline prompt with the transition module's `scale`
+(``show_prompt`` / ``hide_prompt``, ``PROMPT_TRANSITION``): it scales in 0.8 -> 1 with its
+opacity over 200 ms, and a prompt that goes scales out 1 -> 0.9 while it keeps its room in the
+field, which shrinks when it ends. ``set_error`` is the instant version (the markup's own
+``.field.error`` with a prompt already there).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPalette
 from PySide6.QtWidgets import QLineEdit, QWidget
 
 from fomantic_qt import label as _label
 from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, font, paint_box, text_width
-from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 
 __all__ = ["FormField", "TOKENS", "TRANSITIONS", "resolve"]
 
@@ -65,6 +71,10 @@ TRANSITIONS: list[dict] = [
     {"property": p, "duration": "defaultDuration", "easing": "defaultEasing", "delay_ms": 0.0}
     for p in ("color", "border-color")
 ]
+# The form module shows and hides an inline prompt with the transition module's `scale`
+# (settings.transition 'scale', settings.duration 200): `scaleIn` 0.8 -> 1 and `scaleOut` 1 -> 0.9,
+# each with opacity, `ease` between the keyframes (transition.css).
+PROMPT_TRANSITION = {"duration": 200, "easing": "ease", "scale_in": 0.8, "scale_out": 0.9}
 REQUIRED_CONTENT = "*"         # @requiredContent
 INPUT_BORDER_WIDTH = 1.0       # @inputBorder: 1px solid @borderColor
 # A `.ui.label` that is not its parent's first child keeps label.css's
@@ -163,6 +173,7 @@ class FormField(BoxWidget):
     and an optional ``prompt`` (shown only with ``error``)."""
 
     clicked = Signal()
+    prompt_gone = Signal()     # a prompt that scaled out has been removed (the field is shorter)
 
     def __init__(self, label: str = "", required: bool = False, error: bool = False,
                  prompt: str | None = None, width: float = 300.0,
@@ -171,6 +182,15 @@ class FormField(BoxWidget):
         self.label_text, self.required, self.error = label, required, error
         self.prompt_text = prompt if error else None
         self._width = width
+        self._prompt_phase = "shown"          # 'shown', 'in' (scaling in) or 'out'
+        self._prompt_scale, self._prompt_opacity = 1.0, 1.0
+        self._prompt_anim = QVariantAnimation(self)
+        self._prompt_anim.setStartValue(0.0)
+        self._prompt_anim.setEndValue(1.0)
+        self._prompt_anim.setDuration(PROMPT_TRANSITION["duration"])
+        self._prompt_anim.setEasingCurve(easing_curve(PROMPT_TRANSITION["easing"]))
+        self._prompt_anim.valueChanged.connect(self._prompt_step)
+        self._prompt_anim.finished.connect(self._prompt_finished)
         self.field = QLineEdit(self)
         self.field.setFrame(False)
         self.field.setFont(font(px(TOKENS["emSize"]), 400))
@@ -194,6 +214,76 @@ class FormField(BoxWidget):
 
     def value(self) -> str:
         return self.field.text()
+
+    def set_error(self, error: bool, prompt: str | None = None) -> None:
+        """Toggle the `error` class and its inline prompt label (a prompt shows only
+        with `error`); the colours and the border colour transition as CSS does."""
+        self.error = bool(error)
+        self.prompt_text = prompt if error else None
+        self.updateGeometry()
+        self._restyle()
+
+    # -- the module's inline prompt: scale in / out ---------------------------------------
+    def show_prompt(self, text: str) -> None:
+        """form.js ``add.prompt`` (inline): the field takes the `error` class at once; a prompt
+        that is not there scales in, one that is there only takes the new text (a prompt
+        that was scaling out is stopped where it is and stays)."""
+        had = self.prompt_text is not None
+        self.error, self.prompt_text = True, text
+        if not had:
+            self._begin_prompt("in")
+        elif self._prompt_phase == "out":
+            self._prompt_anim.stop()
+            self._prompt_phase, self._prompt_scale, self._prompt_opacity = "shown", 1.0, 1.0
+        self.updateGeometry()
+        self._restyle()
+
+    def hide_prompt(self) -> None:
+        """form.js ``remove.prompt`` (inline): the `error` class goes at once; a visible prompt
+        scales out and is removed when that ends (the field then gets shorter)."""
+        self.error = False
+        if self.prompt_text is not None and self._prompt_phase != "out":
+            self._begin_prompt("out")
+        self._restyle()
+
+    def prompt_phase(self) -> str:
+        return self._prompt_phase
+
+    def prompt_animation(self) -> QVariantAnimation:
+        return self._prompt_anim
+
+    def prompt_scale(self) -> float:
+        return self._prompt_scale
+
+    def prompt_opacity(self) -> float:
+        return self._prompt_opacity
+
+    def _begin_prompt(self, phase: str) -> None:
+        self._prompt_anim.stop()
+        self._prompt_phase = phase
+        self._prompt_step(0.0)
+        self._prompt_anim.setCurrentTime(0)
+        self._prompt_anim.start()
+
+    def _prompt_step(self, t) -> None:
+        e = float(t)
+        s_in, s_out = PROMPT_TRANSITION["scale_in"], PROMPT_TRANSITION["scale_out"]
+        if self._prompt_phase == "in":
+            self._prompt_scale, self._prompt_opacity = s_in + (1.0 - s_in) * e, e
+        elif self._prompt_phase == "out":
+            self._prompt_scale, self._prompt_opacity = 1.0 + (s_out - 1.0) * e, 1.0 - e
+        self.update()
+
+    def _prompt_finished(self) -> None:
+        if self._prompt_phase == "out":
+            self.prompt_text = None
+            self._prompt_phase, self._prompt_scale, self._prompt_opacity = "shown", 1.0, 1.0
+            self.updateGeometry()
+            self.update()
+            self.prompt_gone.emit()
+        else:
+            self._prompt_phase, self._prompt_scale, self._prompt_opacity = "shown", 1.0, 1.0
+            self.update()
 
     def tracks(self) -> list[Track]:
         return [self._color, self._border]
@@ -226,6 +316,10 @@ class FormField(BoxWidget):
         super().mouseReleaseEvent(event)
 
     # -- geometry ---------------------------------------------------------
+    def label_rect(self) -> QRectF:
+        """The label's line box (a block above the input; a subclass lays it out inline)."""
+        return QRectF(0.0, 0.0, float(self.width()), float(round(self.style_now().line_height)))
+
     def input_rect(self) -> QRectF:
         s = self.style_now()
         i = s.input
@@ -272,18 +366,25 @@ class FormField(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         lb = s.label
-        y = baseline(0.0, round(s.line_height), lb.font_px, lb.font_weight)
+        y = baseline(self.label_rect().top(), round(s.line_height), lb.font_px, lb.font_weight)
         p.setFont(font(lb.font_px, lb.font_weight))
         p.setPen(lb.color)
-        p.drawText(QPointF(0.0, y), self.label_text)
+        p.drawText(QPointF(self.label_rect().left(), y), self.label_text)
         if s.required:
-            x = text_width(self.label_text, lb.font_px, lb.font_weight) + s.required.margin_left
+            x = (self.label_rect().left()
+                 + text_width(self.label_text, lb.font_px, lb.font_weight)
+                 + s.required.margin_left)
             p.setPen(s.required.color)
             p.drawText(QPointF(x, y + s.required.margin_top), s.required.text)
         paint_box(p, self.input_rect(), s.input, border=self._border.value)
         pr = self.prompt_rect()
         if pr is not None:
             b = s.prompt.box
+            # `transform: scale(s)` about the label's border box centre, and its opacity
+            p.setOpacity(self._prompt_opacity)
+            p.translate(pr.center())
+            p.scale(self._prompt_scale, self._prompt_scale)
+            p.translate(-pr.center())
             paint_box(p, pr, b)
             _label.paint_arrow(p, pr, s.prompt.arrow, b.background)
             ty = baseline(pr.top() + b.border_width[0] + b.padding[0], b.font_px, b.font_px,

@@ -32,6 +32,12 @@ Released under the MIT license.
   out and wrapper collapse, pauseOnHover, closeOnClick) and the transition module's `scale`
   keyframes.
 
+  The TOKENS of fomantic_qt/form_ui.py are derived from form.variables and form.css (block
+  layout, `.fields` rows, the loading dimmer and ring, with loader.css's `.loading.form`
+  track); fomantic_qt/form_rules.py ports the validation rules, regular expressions, prompt
+  texts and default settings of the form module (form.js), including its upstream
+  `minValue` defect.
+
   fonts/fomantic/Checkbox.woff is the "Checkbox" icon font (check and dash
   glyphs) that Fomantic-UI 2.9.4 embeds as a data URI in
   dist/components/checkbox.css, decoded and stored unmodified.

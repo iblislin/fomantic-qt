@@ -27,7 +27,6 @@ n/a to the user.
 from __future__ import annotations
 
 from harness.component import Component, Mutation, Part, Specimen, TokenSpec
-from harness.values import parse_px
 
 NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
            "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen")

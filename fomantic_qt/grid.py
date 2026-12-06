@@ -48,7 +48,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import container as _container
 from fomantic_qt._box import BoxWidget, Shadow, font, text_width
-from fomantic_qt._css import colour, css_colour
+from fomantic_qt._css import colour
 from fomantic_qt._snap import snap
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
 from fomantic_qt.text import inline_box
@@ -495,7 +495,7 @@ def _column_layout(style: NodeStyle, c: Column, width: float) -> Placed:
 
 
 def _column_items(g: str, r: str | None, cols: tuple[Column, ...], width: float,
-                  first_row: bool) -> tuple[list[_Item], dict[int, Placed]]:
+                  first_row: bool) -> list[_Item]:
     items = []
     only = len(cols) == 1
     for i, c in enumerate(cols):
@@ -505,12 +505,12 @@ def _column_items(g: str, r: str | None, cols: tuple[Column, ...], width: float,
         main = max(main, pad_x)
         items.append(_Item(st, main, lambda w, st=st, c=c: _column_layout(st, c, w).height,
                            st.margin_left, st.margin_right, payload=c))
-    return items, {}
+    return items
 
 
 def _lay_columns(g: str, r: str | None, cols: tuple[Column, ...], width: float, justify: str,
                  first_row: bool) -> tuple[list[Placed], float]:
-    items, _ = _column_items(g, r, cols, width, first_row)
+    items = _column_items(g, r, cols, width, first_row)
     height = flex(items, width, justify)
     placed = []
     for it in items:

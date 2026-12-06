@@ -401,10 +401,22 @@ components:
       text, and the Twemoji-only emoji Noto Emoji lacks.
   flag:
     fomantic: elements/flag
-    status: pending
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: flag.css declares no transition or animation"
+      4: "n/a: PENDING USER: a flag is static markup with no input behaviour"
     notes: >-
-      Decided 2026-12-06 (docs/acceptance-spec.md): Noto Color Emoji's flags instead of the
-      Twemoji CDN images; licence verified 2026-12-07. Scheduled after emoji.
+      Noto Color Emoji's flags (font 2.057, SIL OFL 1.1; artwork from region-flags, public
+      domain; licences verified 2026-12-07, see docs/acceptance-spec.md) instead of the
+      Twemoji CDN images, as PNGs extracted from the font into fomantic_qt/noto/flags/ by
+      tools/vendor_noto.py. Ported: ten flags (us, tw, jp, de, fr, gb, kr, cn, br, ca) by code
+      and, for the alias class lists, by name (`united states`, `united kingdom`, `uk`,
+      `taiwan`, ...), and `small`, `medium`, `large`, `big`, `huge` and `massive`. The box
+      model is emoji's (an inline box seven no-break spaces wide with the picture in its
+      `::before`); compared the same way, glyph shape `n/a: different emoji set`.
+      Pending: the other flags (a name needs its bitmap), the pride and transgender flags
+      (not in the Noto flags font), and flags in running text.
   header:
     fomantic: elements/header
     milestone: 2

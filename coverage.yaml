@@ -269,7 +269,23 @@ components:
       (`colored`), inverted bordered, `i.icons` groups and corner icons,
       brand and outline icon fonts.
   image: {fomantic: elements/image, status: pending}
-  list: {fomantic: elements/list, status: pending}
+  list:
+    fomantic: elements/list
+    milestone: 2
+    status: in-progress
+    tiers:
+      4: "n/a: a list is static markup with no input behaviour; the selection list's item hover and pressed look is a CSS :hover / :active state, compared in tiers 2 and 3"
+    notes: >-
+      `div.ui.list` of three text items: plain, bulleted, ordered, divided,
+      relaxed and selection (the second item `.active`; the first item hovered
+      and pressed, its colour / background / padding-left transition sampled in
+      tier 3), plus a list of two items with an icon and a content block
+      (header + description). Bulleted and ordered markers are the items'
+      `::before`, compared through declared values and one pixel probe on the
+      dot. Pending: `ul` / `ol` / `li` markup, horizontal, celled, animated,
+      link, inverted, fitted, sizes, floated, aligned, very relaxed, nested
+      lists, linked items (`a.item`), disabled items, images, and the
+      suffixed / valued ordered counters.
   loader: {fomantic: elements/loader, status: pending}
   placeholder: {fomantic: elements/placeholder, status: pending}
   rail: {fomantic: elements/rail, status: pending}

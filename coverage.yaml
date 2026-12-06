@@ -209,8 +209,24 @@ components:
   message:
     fomantic: collections/message
     milestone: 2
-    status: pending
-    notes: PLACEHOLDER
+    status: in-progress
+    notes: >-
+      A header and a paragraph in the default message and the six types (`info`,
+      `positive`, `warning`, `negative`, `error`, `success`), one with a header and a
+      list, an icon message (Fomantic's `inbox` as Phosphor `tray`; its width is the
+      Font Awesome glyph's advance, a measured `round(1.125 x font px)`), one with a
+      close icon, a `compact` one and the seven other sizes: part rects (header,
+      paragraph, list, items, icon, content, close) and margins are compared, the
+      layout runs in Chromium's 1/64 px. The border is an inset 1 px ring. Tier 3:
+      declared timing of the root's four 0.1 s transitions and the close icon's
+      opacity, the close icon's hover fade, and the transition module's 300 ms
+      `fadeOut` (four frames: its last frame is `display: none`, which
+      `TransitionSample.fractions` lets a component leave out) and `fadeIn`. Tier 4:
+      hover, the documented dismissal (`transition('fade')` on click), the toggle a
+      second click queues while fading (the message fades back in), and a click on the
+      body. Pending: `attached`, `floating`, `centered` and `right aligned`, the other
+      colours and `inverted`, icon stacks and loading icons, several paragraphs, the
+      `list` bullet's own box, and messages inside a dropdown menu.
   table:
     fomantic: collections/table
     milestone: 2

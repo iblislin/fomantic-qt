@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The documented dismissal, `$('.message .close').on('click', ...closest('.message')
+# .transition('fade'))`: hovering the close icon is hovering the message; clicking it fades
+# the message out over 300 ms (the click is also a click on the message element) and then
+# the message is `display: none`.
+component: message
+fixture:
+  m: {specimen: message-close}
+steps:
+  - expect: {phase: visible, close-hover: false, clicks: 0, hovered: null, focused: null}
+  - hover: m
+  - expect: {phase: visible, close-hover: false, hovered: m}
+  - hover: {target: m, part: close}
+  - expect: {phase: visible, close-hover: true, hovered: m}
+  - click: {target: m, part: close}
+  - expect: {phase: out, clicks: 1, close-hover: true, focused: null}
+  - wait: 100
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden, clicks: 1}

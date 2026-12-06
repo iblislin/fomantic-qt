@@ -24,6 +24,8 @@ PHOSPHOR: dict[str, str] = {
     "search": "magnifying-glass",
     "home": "house",
     "dropdown": "caret-down",
+    "inbox": "tray",
+    "close": "x",
 }
 
 

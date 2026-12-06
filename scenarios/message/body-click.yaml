@@ -1,0 +1,18 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Only the close icon dismisses: a click on the message body is one click on the message and
+# leaves it visible, hovering it does not touch the close icon, and nothing takes focus. A
+# message without a close icon has nothing to click.
+component: message
+fixture:
+  c: {specimen: message-close}
+  p: {specimen: message-positive}
+steps:
+  - click: c
+  - expect: {phase: {c: visible}, close-hover: {c: false}, clicks: {c: 1, p: 0}, hovered: c,
+             focused: null}
+  - click: p
+  - expect: {phase: {c: visible, p: visible}, clicks: {c: 1, p: 1}, hovered: p, focused: null}
+  - wait: 150
+  - expect: {phase: {c: visible, p: visible}}

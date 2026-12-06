@@ -193,5 +193,17 @@ class TimingTargetsTest(unittest.TestCase):
         self.assertEqual(c.timing_targets(), ["c", "a", "b"])
 
 
+class SampleFractionsTest(unittest.TestCase):
+    def test_default_five_steps_and_a_sample_that_stops_short_of_the_end(self):
+        from harness import run
+        from harness.component import TransitionSample
+        c = Component(name="x", fomantic_type="module", fomantic_name="checkbox",
+                      transitions=(TransitionSample("a", "hover"),
+                                   TransitionSample("a", "dismiss", (0.0, 0.5)),))
+        self.assertEqual(run.sample_fractions(c),
+                         {("a", "hover"): [0.0, 0.25, 0.5, 0.75, 1.0],
+                          ("a", "dismiss"): [0.0, 0.5]})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -27,8 +27,6 @@ from __future__ import annotations
 from harness.component import (BrowserState, Component, Mutation, Observable, Part, Specimen,
                                TokenSpec, TransitionSample)
 
-from fomantic_qt import search as _search
-
 SOURCE_JS = """[
  {title: 'Argentina', description: 'Buenos Aires'},
  {title: 'Armenia', description: 'Yerevan'},
@@ -397,7 +395,7 @@ class SearchComponent(Component):
         return w
 
     def qt_set_state(self, widget, state):
-        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtCore import QEvent, Qt
         from PySide6.QtGui import QMouseEvent
         from PySide6.QtWidgets import QApplication
 

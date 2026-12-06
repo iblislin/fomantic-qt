@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from PySide6.QtCore import (QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QPainter, QPainterPath
-from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
+from PySide6.QtWidgets import QLineEdit, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input

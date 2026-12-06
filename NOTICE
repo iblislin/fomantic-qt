@@ -65,6 +65,12 @@ Released under the MIT license.
   placeholder.css (the line and spacing sizes, outdents, the glow gradients and the
   `placeholderShimmer` animation); its block layout follows the rules of that file.
 
+  The TOKENS of fomantic_qt/statistic.py are derived from statistic.variables and
+  statistic.css (the value, label and group sizes, the margins, the colour rules and the
+  count widths); the icons font's ascent and descent it uses (0.875 / 0.125 em) were measured
+  against Chromium's icon boxes, and the Phosphor `airplane` glyph (regular and thin) it draws
+  for the `plane` icon is copied unmodified from @phosphor-icons/core 2.1.1.
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.

@@ -1,0 +1,19 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A click on the steps is a click event on the root element: every step counts one, and so does
+# a disabled link step, whose `pointer-events: none` hands the click to the root.
+component: step
+fixture:
+  l: {specimen: steps-links}
+steps:
+  - expect: {clicks: {l: 0}}
+  - click: {target: l, part: s1}
+  - wait_animation
+  - expect: {clicks: {l: 1}, hover-step: 0}
+  - click: {target: l, part: s2}
+  - wait_animation
+  - expect: {clicks: {l: 2}, hover-step: 1}
+  - click: {target: l, part: s4}
+  - wait_animation
+  - expect: {clicks: {l: 3}, hover-step: -1}

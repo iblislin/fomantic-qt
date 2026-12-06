@@ -1,0 +1,23 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A `disabled` reveal keeps showing the visible content under the pointer; an `active` one is
+# already open and stays open, with or without the pointer.
+component: reveal
+fixture:
+  d: {specimen: reveal-fade-disabled}
+  a: {specimen: reveal-fade-active}
+  i: {specimen: reveal-fade-instant}
+steps:
+  - expect: {pose: {d: rest, a: end, i: rest}}
+  - hover: d
+  - wait: 300
+  - expect: {hovered: d, pose: {d: rest, a: end, i: rest}}
+  - hover: a
+  - wait_animation
+  - expect: {hovered: a, pose: {d: rest, a: end, i: rest}}
+  - hover: i
+  - wait: 300
+  - expect: {hovered: i, pose: {d: rest, a: end, i: mid}}
+  - wait_animation
+  - expect: {pose: {d: rest, a: end, i: end}}

@@ -1,0 +1,20 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The pointer over a `fade` reveal fades the visible content out after 0.1 s, in 0.5 s: part way
+# through (300 ms in) it is neither shown nor gone, and 900 ms in (real time) it is gone. The
+# pointer moving to another reveal brings it back.
+component: reveal
+fixture:
+  a: {specimen: reveal-fade}
+  b: {specimen: reveal-move}
+steps:
+  - expect: {pose: {a: rest, b: rest}}
+  - hover: a
+  - wait: 300
+  - expect: {hovered: a, pose: {a: mid, b: rest}}
+  - wait: 600
+  - expect: {pose: {a: end, b: rest}}
+  - hover: b
+  - wait: 900
+  - expect: {hovered: b, pose: {a: rest, b: end}}

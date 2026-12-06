@@ -1,0 +1,16 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A click anywhere on a breadcrumb is a click event on its root element: a link section, the
+# active section and a divider each count one activation.
+component: breadcrumb
+fixture:
+  b: {specimen: breadcrumb-icon}
+steps:
+  - expect: {clicks: {b: 0}}
+  - click: {target: b, part: link2}
+  - expect: {clicks: {b: 1}, hover-section: 1}
+  - click: {target: b, part: active}
+  - expect: {clicks: {b: 2}, hover-section: 2}
+  - click: {target: b, part: divider1}
+  - expect: {clicks: {b: 3}, hover-section: -1}

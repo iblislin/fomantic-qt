@@ -1,0 +1,21 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `move` slides the visible content out (up, here) and `rotate` swings it about a bottom corner;
+# the transition runs to its end under the pointer and back when the pointer leaves.
+component: reveal
+fixture:
+  m: {specimen: reveal-move-up}
+  r: {specimen: reveal-rotate-left}
+steps:
+  - expect: {pose: {m: rest, r: rest}}
+  - hover: m
+  - wait: 300
+  - expect: {pose: {m: mid, r: rest}}
+  - wait_animation
+  - expect: {hovered: m, pose: {m: end, r: rest}}
+  - hover: r
+  - wait: 300
+  - expect: {hovered: r, pose: {m: mid, r: mid}}
+  - wait_animation
+  - expect: {pose: {m: rest, r: end}}

@@ -1,0 +1,18 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The pointer over a link section (`a.section`) turns it the hover colour at once (the
+# breadcrumb declares no transition); a plain or active section and a divider never change.
+component: breadcrumb
+fixture:
+  b: {specimen: breadcrumb-default}
+steps:
+  - expect: {hover-section: -1, section-colours: "65,131,196,1|65,131,196,1|0,0,0,0.87"}
+  - hover: {target: b, part: link1}
+  - expect: {hovered: b, hover-section: 0, section-colours: "30,112,191,1|65,131,196,1|0,0,0,0.87"}
+  - hover: {target: b, part: link2}
+  - expect: {hover-section: 1, section-colours: "65,131,196,1|30,112,191,1|0,0,0,0.87"}
+  - hover: {target: b, part: active}
+  - expect: {hover-section: 2, section-colours: "65,131,196,1|65,131,196,1|0,0,0,0.87"}
+  - hover: {target: b, part: divider1}
+  - expect: {hover-section: -1, section-colours: "65,131,196,1|65,131,196,1|0,0,0,0.87"}

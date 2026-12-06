@@ -238,7 +238,28 @@ components:
       row that is not counted, tier 3 of the prompt's scale-out.
 
   # -- Collections --------------------------------------------------------
-  breadcrumb: {fomantic: collections/breadcrumb, status: pending}
+  breadcrumb:
+    fomantic: collections/breadcrumb
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: breadcrumb.css declares no transition or animation (a link's hover colour changes at once)"
+    notes: >-
+      A `ui breadcrumb` of link (`a.section`), plain (`div.section`) and `.active.section`
+      sections between text dividers (`/`) and icon dividers (`right angle`, `right chevron`:
+      both draw the Phosphor caret), the sizes mini to massive and `inverted` (on an inline
+      dark background of the element). The layout is one line of inline-blocks, a collapsed
+      space between neighbours, each child on the shared baseline with the breadcrumb's
+      `1.4285em` line height inherited as an absolute length, so a smaller divider sits on the
+      sections' baseline and the line box grows (massive: 35.28 px); an icon divider is `1em`
+      high with the icons font's 0.875 / 0.125 em metrics. Tier 2 compares the root and every
+      child's box, font, margins, colour and opacity, and pixel probes on every text run where
+      both rasterisers paint a fully covered pixel (regular text under 14 px and a small `/`
+      get none: Skia darkens partly covered pixels of a thin stroke). Tier 4: the pointer over
+      a link turns it `#1e70bf` at once (a plain or active section and a divider never change)
+      and a click anywhere is one activation. Pending: `.ui.breadcrumb.segment` (loose
+      coupling), icon dividers other than the two caret ones, wrapping onto a second line, a
+      link that is also `.active`, and `inverted` with a link's own hover.
   grid:
     fomantic: collections/grid
     milestone: 3
@@ -496,9 +517,79 @@ components:
       placeholder inside other content, and the stack's animation delays in tier 3 (a
       delay has no counterpart in the harness's Qt seek: only the declared
       `animation-delay` is compared).
-  rail: {fomantic: elements/rail, status: pending}
-  reveal: {fomantic: elements/reveal, status: pending}
-  step: {fomantic: elements/step, status: pending}
+  rail:
+    fomantic: elements/rail
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: rail.css declares no transition or animation"
+      4: "n/a: PENDING USER: a rail is static positioning with no input behaviour of its own"
+    notes: >-
+      A left and a right `ui rail` positioned against a `ui segment` (the containing block is
+      its padding box): the default, `internal`, `dividing` (the 1 px rule and the 302.5 px
+      width), `close` and `very close` (the em gaps and the `calc(300px + 1em)` widths),
+      `attached`, the combinations `internal dividing` and `close dividing` (rules applied in
+      the order rail.css writes them) and the sizes (which scale the em gaps only). The rails
+      hold a `ui segment` with a word, as the documented examples do, painted with the
+      segment's own style; a rail is not a widget (a Qt child is clipped to its parent and a
+      rail's content overflows it), `RailScene` is the segment with its rails laid out and
+      painted in one pass. Tier 2 compares every box (the container, each rail, each inner
+      segment), the rails' width, height, margins, padding and rules, the segments' paint and
+      pixel probes on every segment's borders, shadow edge and text and on the dividing rules.
+      Pending: a rail that is not the child of a segment, rails in a segment that scrolls, a
+      rail with no content, the `attached` rail's z-order over its segment.
+  reveal:
+    fomantic: elements/reveal
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui fade`, `move` (left, `right`, `up`, `down`) and `rotate` (right, `left`) reveals of
+      two generated 100 x 70 pictures, `instant`, `active` and `disabled`, each at rest and
+      under the pointer (`disabled` at rest only). The root is `width: 100px` (a block reveal
+      is as wide as its parent and stretches a `move`'s hidden content); it is 80 px high for
+      a fade or rotate (the strut's half line height under the baseline) and 70 px for a move.
+      The capture takes in 100 px around it for the swung `rotate` content, so the Qt widget
+      is larger than its box. The hover transition is a `QPauseAnimation` (the 0.1 s delay)
+      then the animation in a sequential group; tier 3 seeks the animation alone to the time
+      after the delay, as the reference page is, and compares the declared timing of the
+      visible and hidden content (`all` 0.5 s ease for fade and rotate, `transform` 0.5 s
+      cubic-bezier(0.175, 0.885, 0.32, 1) for move; `instant` has no delay) and five frames
+      of every transition (probes at flat points of each picture, the visible content's
+      opacity and computed transform, its bounding box). Tier 4: the swap runs under the
+      pointer in real time (mid transition 300 ms in, over 900 ms in), a `disabled` reveal
+      never swaps, an `active` one is open and stays open. Pending: `slide` (the same
+      machinery, `ease`), the `visible` class (`overflow: visible`), the reveal's contents as
+      `div`s holding an `ui image`, a `ui ribbon label` inside (z-index 5), a disabled
+      reveal under the pointer (its hidden content is `display: none`), reversing a
+      transition mid flight (Chromium shortens the reversal; Qt starts a full one),
+      the pointer over the part of a swung `rotate` content outside the box (unit-tested only).
+  step:
+    fomantic: elements/step
+    milestone: 3
+    status: in-progress
+    notes: >-
+      `ui steps` on a 1000 px viewport (below 768 px Fomantic stacks them, a media query,
+      proposed n/a): steps with an icon, a title and a description (and a title alone, or plain
+      text), the `completed` (icon colour), `active` and `disabled` states (and a step that is
+      both), `a.step` links under the pointer (hover and active hover colours fade in 0.1 s on
+      the step and its arrow), `ordered` (the counter), `vertical`, `fluid`, `attached` (top
+      and bottom) and the sizes mini to massive. The layout is the inline-flex row of
+      `flex: 1 0 auto` steps (the extra width of a fluid row shared equally), each a flex row
+      of icon (the glyph's advance rounded to whole pixels, or 1.18em when vertical) and
+      content, centred; the steps' own 16 px line height goes to plain text and the counter;
+      the arrow is a `1.14285714em` square with two rules, turned -45 degrees about a centre on
+      the padding box's edge, painted between the whole pixels its offset snaps to. Tier 2
+      compares every box (step, icon, content, title, description), paddings, rules, fonts,
+      colours and the arrow's declared size, transform, background and rules, with pixel probes
+      on backgrounds, rules, the root's border, the inside of every arrow and a pixel either
+      side of its two rules, and on each text both rasterisers paint a fully covered pixel of.
+      Tier 3: the declared timing of every step and arrow, and five frames of the hover fade.
+      Tier 4: hover colours and pointer-events of a disabled link, clicks. The Step font's
+      check mark is drawn with Phosphor `check`. Pending: `completed` in an `ordered` row (a
+      Step-font check replaces the number), `inverted`, `circular` (and its content alignment),
+      `unstackable` / `stackable`, the `right vertical` arrow, the pressed (`:active`) colours,
+      `link` on a div, `top attached` with a segment, the arrow's pixel point (Qt covers a sharp
+      point less than Chromium; its two rules are probed instead).
   text:
     fomantic: elements/text
     milestone: 3

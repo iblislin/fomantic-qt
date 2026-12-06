@@ -1,0 +1,23 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The pointer over a link step (`a.step`) fades its background to the hover colour in 0.1 s (an
+# active link goes darker still), and back when it leaves; a disabled link step has
+# `pointer-events: none`, so the pointer goes through it and nothing is hovered.
+component: step
+fixture:
+  l: {specimen: steps-links}
+steps:
+  - expect: {hover-step: -1, step-colours: "255,255,255,1|243,244,245,1|255,255,255,1|255,255,255,1"}
+  - hover: {target: l, part: s1}
+  - wait_animation
+  - expect: {hovered: l, hover-step: 0, step-colours: "249,250,251,1|243,244,245,1|255,255,255,1|255,255,255,1"}
+  - hover: {target: l, part: s2}
+  - wait_animation
+  - expect: {hover-step: 1, step-colours: "255,255,255,1|220,221,222,1|255,255,255,1|255,255,255,1"}
+  - hover: {target: l, part: s3}
+  - wait_animation
+  - expect: {hover-step: 2, step-colours: "255,255,255,1|243,244,245,1|249,250,251,1|255,255,255,1"}
+  - hover: {target: l, part: s4}
+  - wait_animation
+  - expect: {hovered: l, hover-step: -1, step-colours: "255,255,255,1|243,244,245,1|255,255,255,1|255,255,255,1"}

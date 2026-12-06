@@ -264,7 +264,20 @@ components:
   sticky:
     fomantic: modules/sticky
     status: "n/a: browser-only page-scroll positioning"
-  tab: {fomantic: modules/tab, status: pending}
+  tab:
+    fomantic: modules/tab
+    milestone: 2
+    status: in-progress
+    notes: >-
+      The tab module over a `ui top attached tabular menu` (the menu component, with
+      the attached radii) and three `ui bottom attached tab segment` panes of one
+      line of text, first tab active x default, item hover, second and third tab
+      active. A click on an item makes it `.active` (its background and colour fade
+      over the menu's 100 ms) and swaps the pane at once. Fomantic defines no
+      keyboard support: the items are `a` elements without `href`, so tier 4
+      compares that Tab reaches nothing and no key changes the tab. Pending:
+      history, remote content (`auto`), loading panes, bottom and vertical tabular
+      menus, nested tabs, panes of arbitrary content.
   toast: {fomantic: modules/toast, status: pending}
   transition:
     fomantic: modules/transition

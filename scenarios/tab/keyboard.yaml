@@ -1,0 +1,23 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Fomantic's tab module has no keyboard support: the menu's items are `a`
+# elements without an `href` (not focusable, before or after a click), so Tab
+# reaches nothing and no key changes the tab.
+component: tab
+fixture:
+  t: {specimen: tab-top}
+steps:
+  - press: Tab
+  - expect: {focused: null, active-item: 0, active-tab: 0}
+  - press: Right
+  - press: Enter
+  - press: Space
+  - expect: {focused: null, active-item: 0, active-tab: 0, clicks: 0}
+  - click: {target: t, part: item2}
+  - press: Tab
+  - expect: {focused: null, active-item: 1, active-tab: 1}
+  - press: Left
+  - press: Home
+  - press: Enter
+  - expect: {focused: null, active-item: 1, active-tab: 1, shown-tabs: [1], clicks: 1}

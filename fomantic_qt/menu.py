@@ -30,7 +30,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, font, paint_box, plain_part,
-                              text_width)
+                              radii, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px
 from fomantic_qt._snap import snap
 
@@ -166,7 +166,7 @@ class RootStyle:
     color: QColor
     border: tuple[float, float, float, float]
     border_colors: tuple[QColor | None, ...]         # None: currentColor
-    radius: float
+    radius: float | tuple[float, float, float, float]   # all, or tl tr br bl
     shadows: list[Shadow]
     min_height: float
     fixed_width: float | None
@@ -177,7 +177,12 @@ def current(colours, now: QColor) -> tuple[QColor, ...]:
     return tuple(QColor(now) if c is None else c for c in colours)
 
 
-def resolve_root(variant: str) -> RootStyle:
+def resolve_root(variant: str, attached: bool = False) -> RootStyle:
+    """``attached``: `ui top attached tabular menu`, which differs from a plain tabular
+    menu only in `.ui[class*="top attached"].menu { border-radius: r r 0 0 }`
+    (it comes after `.ui.tabular.menu { border-radius: 0 }` and wins the tie)."""
+    if attached and variant != "tabular":
+        raise ValueError("only a tabular menu is ported as attached")
     if variant not in VARIANTS:
         raise ValueError(f"unknown menu variant {variant!r}")
     text = _c("itemTextColor")
@@ -194,7 +199,8 @@ def resolve_root(variant: str) -> RootStyle:
     if variant == "tabular":
         tb = _px("tabularBorderWidth")
         return RootStyle(CLEAR, text, (0, 0, tb, 0),
-                         (None, None, _c("tabularBorderColor"), None), 0.0,
+                         (None, None, _c("tabularBorderColor"), None),
+                         (radius, radius, 0.0, 0.0) if attached else 0.0,
                          [], _px("minHeight"), None)
     if variant == "vertical-tabular":
         tb = _px("tabularBorderWidth")
@@ -208,11 +214,15 @@ def resolve_root(variant: str) -> RootStyle:
 
 
 def resolve_item(variant: str, index: int, count: int, active: bool = False,
-                 state: str = "default") -> ItemStyle:
+                 state: str = "default", attached: bool = False) -> ItemStyle:
     """menu.css's cascade for one item: variant x position x active x state.
 
     ``state`` is default, hover or pressed (a press is also a hover).
+    ``attached``: a `top attached` tabular menu, whose first item has
+    `.ui.top.attached.menu > .item:first-child { border-radius: r 0 0 0 }`.
     """
+    if attached and variant != "tabular":
+        raise ValueError("only a tabular menu is ported as attached")
     if variant not in VARIANTS:
         raise ValueError(f"unknown menu variant {variant!r}")
     if state not in ("default", "hover", "pressed"):
@@ -254,7 +264,7 @@ def resolve_item(variant: str, index: int, count: int, active: bool = False,
         if variant == "tabular":
             border = (opp, bw, 0.0, bw)
             explicit = (CLEAR, CLEAR, None, CLEAR)
-            radius = (r, 0.0, 0.0, r) if first else (0.0,) * 4
+            radius = (r, 0.0, 0.0, 0.0 if attached else r) if first else (0.0,) * 4
             margin = zero
         else:
             border = (bw, 0.0, bw, bw)
@@ -395,10 +405,11 @@ class Menu(BoxWidget):
     clicked = Signal(int)   # same signal, the name the harness counts
 
     def __init__(self, items, variant: str = "menu", active: int | None = None,
-                 parent: QWidget | None = None):
+                 parent: QWidget | None = None, attached: bool = False):
         super().__init__(parent)
-        resolve_root(variant)  # validate early
+        resolve_root(variant, **({"attached": True} if attached else {}))  # validate early
         self.variant = variant
+        self.attached = attached
         self._specs = [i if isinstance(i, ItemSpec) else ItemSpec(i) for i in items]
         if not self._specs:
             raise ValueError("a menu needs at least one item")
@@ -424,11 +435,17 @@ class Menu(BoxWidget):
     def active_index(self) -> int | None:
         return self._active
 
-    def set_active_index(self, index: int | None) -> None:
+    def set_active_index(self, index: int | None, animate: bool = False) -> None:
+        """Move `.active`. The look jumps by default; ``animate`` runs the items'
+        colour and background transitions as the browser does when a script moves
+        the class (a tab menu)."""
         if index == self._active:
             return
         self._active = index
-        self._snap()
+        if animate:
+            self._restyle()
+        else:
+            self._snap()
         self.updateGeometry()
         self.update()
 
@@ -441,7 +458,8 @@ class Menu(BoxWidget):
             state = "pressed"
         elif i == self._hover:
             state = "hover"
-        return resolve_item(self.variant, i, self.count(), i == self._active, state)
+        extra = {"attached": True} if self.attached else {}
+        return resolve_item(self.variant, i, self.count(), i == self._active, state, **extra)
 
     # -- transitions ----------------------------------------------------------
     def _build_tracks(self) -> None:
@@ -558,8 +576,11 @@ class Menu(BoxWidget):
         super().mouseReleaseEvent(event)
 
     # -- painting ------------------------------------------------------------------
+    def root_style(self) -> RootStyle:
+        return resolve_root(self.variant, **({"attached": True} if self.attached else {}))
+
     def root_box(self) -> Box:
-        r = resolve_root(self.variant)
+        r = self.root_style()
         return Box(background=r.background, color=r.color, border_width=r.border,
                    side_colors=current(r.border_colors, r.color), radius=r.radius,
                    shadows=r.shadows, font_px=_font_px())
@@ -666,12 +687,13 @@ def measure(widget: Menu) -> dict:
     def rect(r: QRectF) -> dict:
         return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}
 
-    root = resolve_root(widget.variant)
+    root = widget.root_style()
     names = ("Top", "Right", "Bottom", "Left")
+    tl, tr, br, bl = radii(root.radius)
     rs = {**widget.root_box().css(), "minHeight": fmt_px(root.min_height),
-          "borderTopRightRadius": fmt_px(root.radius),
-          "borderBottomRightRadius": fmt_px(root.radius),
-          "borderBottomLeftRadius": fmt_px(root.radius)}
+          "borderTopRightRadius": fmt_px(tr),
+          "borderBottomRightRadius": fmt_px(br),
+          "borderBottomLeftRadius": fmt_px(bl)}
     for side, w, c in zip(names, root.border, current(root.border_colors, root.color)):
         rs[f"border{side}Width"] = fmt_px(w)
         rs[f"border{side}Color"] = css_colour(c)

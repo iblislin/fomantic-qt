@@ -20,7 +20,9 @@ Released under the MIT license.
 
   The TOKENS, SETTINGS and TRANSITIONS tables of fomantic_qt/accordion.py are derived
   from Fomantic-UI's accordion.variables, accordion.css and the accordion module's default
-  settings (350 ms, easeOutQuad), and from the transition module's fade.
+  settings (350 ms, easeOutQuad), and from the transition module's fade. fomantic_qt/tab.py
+  follows the tab module and the attached rules of segment.css and menu.css (its pane's
+  values are site.variables'; the menu row reuses fomantic_qt/menu.py).
 
   fonts/fomantic/Checkbox.woff is the "Checkbox" icon font (check and dash
   glyphs) that Fomantic-UI 2.9.4 embeds as a data URI in

@@ -1,0 +1,27 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The tab module: a click on a menu item makes it `.active` and shows its pane
+# at once (the other panes are `display: none`); a click on the item that is
+# already active, or on the pane, changes nothing; hovering an item only
+# restyles it.
+component: tab
+fixture:
+  t: {specimen: tab-top}
+steps:
+  - expect: {active-item: 0, active-tab: 0, shown-tabs: [0], hover-item: -1, clicks: 0,
+             focused: null, hovered: null}
+  - hover: {target: t, part: item2}
+  - expect: {hovered: t, hover-item: 1, active-item: 0, active-tab: 0}
+  - click: {target: t, part: item2}
+  - expect: {active-item: 1, active-tab: 1, shown-tabs: [1], hover-item: 1, clicks: 1}
+  - click: {target: t, part: item3}
+  - expect: {active-item: 2, active-tab: 2, shown-tabs: [2], clicks: 2}
+  - click: {target: t, part: item3}
+  - expect: {active-item: 2, active-tab: 2, shown-tabs: [2], clicks: 3}
+  - click: {target: t, part: pane}
+  - expect: {active-item: 2, active-tab: 2, clicks: 4, hover-item: -1, hovered: t}
+  - click: {target: t, part: item1}
+  - expect: {active-item: 0, active-tab: 0, shown-tabs: [0], clicks: 5}
+  - wait_animation
+  - expect: {active-item: 0, active-tab: 0, hovered: t}

@@ -1,0 +1,28 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A button with Fomantic's `disabled` class ignores clicks, and the module
+# neither toggles it nor changes its text on hover; `enable` / `disable` are the
+# module's methods for the class.
+component: state
+fixture:
+  d: {specimen: st-disabled}
+  a: {specimen: st-button}
+steps:
+  - expect: {disabled: {d: true, a: false}, active: {d: false}, text: {d: Locked}}
+  - click: d
+  - expect: {active: {d: false}, text: {d: Locked}, changes: {d: 0}, clicks: {d: 0}}
+  - act: {target: d, name: enable}
+  - expect: {disabled: {d: false}}
+  - click: d
+  - expect: {active: {d: true}, text: {d: Unlocked}, changes: {d: 1}, clicks: {d: 1}}
+  - act: {target: d, name: disable}
+  - expect: {disabled: {d: true}}
+  - click: d
+  - expect: {active: {d: true}, text: {d: Unlocked}, changes: {d: 1}, clicks: {d: 1}}
+  - act: {target: a, name: disable}
+  - click: a
+  - expect: {active: {a: false}, text: {a: Follow}, changes: {a: 0}, clicks: {a: 0}}
+  - act: {target: a, name: enable}
+  - click: a
+  - expect: {active: {a: true}, text: {a: Following}, changes: {a: 1}, clicks: {a: 1}}

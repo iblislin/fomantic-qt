@@ -1,0 +1,21 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# activateTest / deactivateTest returning false veto the change, but onChange runs
+# after every toggle all the same (`changes` counts the vetoed clicks). A direct
+# activate / deactivate goes through the same tests.
+component: state
+fixture:
+  g: {specimen: st-guard}
+  s: {specimen: st-sticky}
+steps:
+  - click: g
+  - expect: {active: {g: false}, text: {g: Guarded}, changes: {g: 1}, clicks: {g: 1}}
+  - act: {target: g, name: activate}
+  - expect: {active: {g: false}, text: {g: Guarded}, changes: {g: 1}}
+  - click: s
+  - expect: {active: {s: true}, text: {s: Stuck}, changes: {s: 1}}
+  - click: s
+  - expect: {active: {s: true}, text: {s: Stuck}, changes: {s: 2}, clicks: {s: 2}}
+  - act: {target: s, name: deactivate}
+  - expect: {active: {s: true}, text: {s: Stuck}, changes: {s: 2}}

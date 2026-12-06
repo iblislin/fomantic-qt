@@ -1,0 +1,21 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `sync: true` on one jQuery set: a toggle also activates / deactivates the other
+# members (their own onChange does not run, nor does a direct activate sync).
+component: state
+fixture:
+  a: {specimen: st-a}
+  b: {specimen: st-b}
+steps:
+  - expect: {active: {a: false, b: false}, text: {a: "Off", b: "Off"}}
+  - click: a
+  - expect: {active: {a: true, b: true}, text: {a: "On", b: "On"}, changes: {a: 1, b: 0}}
+  - click: b
+  - expect: {active: {a: false, b: false}, text: {a: "Off", b: "Off"}, changes: {a: 1, b: 1}}
+  - act: {target: a, name: activate}
+  - expect: {active: {a: true, b: false}, text: {a: "On", b: "Off"}, changes: {a: 1, b: 1}}
+  - click: a
+  - expect: {active: {a: false, b: false}, text: {a: "Off", b: "Off"}, changes: {a: 2, b: 1}}
+  - click: b
+  - expect: {active: {a: true, b: true}, text: {a: "On", b: "On"}, changes: {a: 2, b: 2}}

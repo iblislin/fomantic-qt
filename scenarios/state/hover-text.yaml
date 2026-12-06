@@ -1,0 +1,30 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# mouseenter shows the `hover` text, or the text of the change a click would make
+# (`activate` / `deactivate`); mouseleave puts the state's own text back. A click
+# does not repeat mouseenter, so the text it sets stays while the pointer is over.
+component: state
+fixture:
+  h: {specimen: st-hover}
+  v: {specimen: st-activate}
+steps:
+  - expect: {text: {h: Follow, v: Follow}}
+  - hover: h
+  - expect: {text: {h: Hover, v: Follow}, hovered: h}
+  - hover: v
+  - expect: {text: {h: Follow, v: "Follow?"}, hovered: v}
+  - click: v
+  - expect: {text: {h: Follow, v: Following}, active: {v: true}}
+  - hover: h
+  - expect: {text: {h: Hover, v: Following}}
+  - hover: v
+  - expect: {text: {h: Follow, v: "Unfollow?"}}
+  - click: v
+  - expect: {text: {h: Follow, v: Follow}, active: {h: false, v: false}}
+  - click: h
+  - expect: {text: {h: Following, v: Follow}, active: {h: true, v: false}}
+  - hover: v
+  - expect: {text: {h: Following, v: "Follow?"}}
+  - hover: h
+  - expect: {text: {h: Hover, v: Follow}}

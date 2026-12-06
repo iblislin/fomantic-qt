@@ -193,8 +193,22 @@ components:
     status: "n/a: browser-only scroll-position callbacks"
   state:
     fomantic: behaviors/state
-    status: pending
-    notes: Text/active toggling of buttons; may fold into button.
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Built alongside `button` (which is unchanged): `fomantic_qt/state.py`
+      ports state.js for a button, and adds the `.ui.toggle.button` active
+      look. Tier 2: `ui button` and `ui toggle button` x default, hover, focus,
+      pressed, and the same four after the module activated them (class and
+      text). Tier 4: click / Space / Enter toggling, the hover, activate and
+      deactivate texts and their mouseleave reset, a disabled button, a
+      `sync` group, `activateTest` / `deactivateTest` vetoes and the
+      always-fired onChange, and the programmatic API (activate, deactivate,
+      toggle state, enable, disable, flash text). state.js has no `data-text`
+      attribute in 2.9.4: text comes from the `text` setting only. Pending: the
+      `loading`, `error`, `success` and `warning` classes, `selector.text`,
+      `context`, the `$.fn.api` integration, and the active look of primary,
+      basic and coloured buttons (the button's own pending list).
   form:
     fomantic: [collections/form, behaviors/form]
     status: pending

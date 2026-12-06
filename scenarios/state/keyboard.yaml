@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Space and Enter click a focused <button>, so they toggle the state like a
+# pointer click does.
+component: state
+fixture:
+  a: {specimen: st-button}
+  b: {specimen: st-toggle}
+steps:
+  - press: Tab
+  - expect: {focused: a, active: {a: false, b: false}}
+  - press: Space
+  - expect: {active: {a: true, b: false}, text: {a: Following, b: "Off"}, clicks: {a: 1, b: 0}}
+  - press: Enter
+  - expect: {active: {a: false, b: false}, text: {a: Follow, b: "Off"}, clicks: {a: 2, b: 0}}
+  - press: Tab
+  - expect: {focused: b}
+  - press: Enter
+  - expect: {active: {a: false, b: true}, text: {a: Follow, b: "On"}, changes: {a: 2, b: 1}}
+  - press: Space
+  - expect: {active: {a: false, b: false}, text: {a: Follow, b: "Off"}, changes: {a: 2, b: 2}}

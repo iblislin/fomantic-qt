@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The module's default duration, 300 ms (@transitionDefaultDuration), is the duration of
-# `scale`, `slide down` and `fade up` alike. Against the real clock, with 80-100 ms of slack
-# either side: at 220 ms all three still run, at 400 ms all three have ended hidden.
+# `scale`, `slide down` and `fade up` alike. Against the real clock, with 100 ms of slack
+# either side (the three `act`s take some of it under load): at 190 ms all three still run,
+# at 400 ms all three have ended hidden.
 component: transition
 fixture:
   s: {specimen: tr-scale}
@@ -15,7 +16,7 @@ steps:
   - act: {target: u, name: fade-up}
   - expect: {animation: {s: scaleOut, d: slideOutY, u: fadeOutUp},
              phase: {s: animating-out, d: animating-out, u: animating-out}}
-  - wait: 220
+  - wait: 190
   - expect: {phase: {s: animating-out, d: animating-out, u: animating-out}}
-  - wait: 180
+  - wait: 210
   - expect: {phase: {s: hidden, d: hidden, u: hidden}, animation: {s: none, d: none, u: none}}

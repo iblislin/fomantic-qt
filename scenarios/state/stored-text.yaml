@@ -1,0 +1,25 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# mouseleave restores text.active / text.inactive, else the LAST text the module
+# set (jQuery's data("stored-text")): a button with only a `hover` text keeps it,
+# and `data-stored-text` seeds the value until the module has set a text.
+component: state
+fixture:
+  o: {specimen: st-hoveronly}
+  s: {specimen: st-stored}
+  p: {specimen: st-plain}
+steps:
+  - expect: {text: {o: Follow, s: Follow, p: Save}}
+  - hover: o
+  - expect: {text: {o: Hover, s: Follow, p: Save}}
+  - hover: p
+  - expect: {text: {o: Hover, s: Follow, p: Save}}
+  - hover: s
+  - expect: {text: {o: Hover, s: Follow, p: Save}}
+  - hover: p
+  - expect: {text: {o: Hover, s: Remembered, p: Save}}
+  - click: s
+  - expect: {active: {o: false, s: true, p: false}, text: {s: Remembered}}
+  - click: p
+  - expect: {active: {s: true, p: true}, text: {s: Remembered, p: Save}, changes: {s: 1, p: 1}}

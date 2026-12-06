@@ -37,6 +37,10 @@ Released under the MIT license.
   transitions are adapted from Animate.css (https://github.com/daneden/animate.css, MIT)
   and Glide (https://github.com/nickpettit/glide).
 
+  fomantic_qt/state.py ports the state module (dist/components/state.js: its default
+  settings, text rules and toggling logic, including the 1000 ms flashDuration) and takes
+  the four toggle button variables of button.variables (resolved values) for its TOKENS.
+
   fonts/fomantic/Checkbox.woff is the "Checkbox" icon font (check and dash
   glyphs) that Fomantic-UI 2.9.4 embeds as a data URI in
   dist/components/checkbox.css, decoded and stored unmodified.

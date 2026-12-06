@@ -1,0 +1,25 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The module's methods (`state('activate')` ...), which set the class and the text
+# without a click: no onChange. `flash text` shows a text and puts the previous one
+# back after flashDuration (1000 ms).
+component: state
+fixture:
+  p: {specimen: st-plain}
+  t: {specimen: st-toggle}
+steps:
+  - act: {target: p, name: activate}
+  - expect: {active: {p: true, t: false}, text: {p: Save, t: "Off"}, changes: {p: 0, t: 0}}
+  - act: {target: p, name: toggle}
+  - expect: {active: {p: false}, text: {p: Save}, changes: {p: 1}}
+  - act: {target: t, name: activate}
+  - expect: {active: {t: true}, text: {t: "On"}, changes: {t: 0}}
+  - act: {target: t, name: deactivate}
+  - expect: {active: {t: false}, text: {t: "Off"}}
+  - act: {target: p, name: flash}
+  - expect: {text: {p: "Saved!"}}
+  - wait: 400
+  - expect: {text: {p: "Saved!"}}
+  - wait: 900
+  - expect: {text: {p: Save}}

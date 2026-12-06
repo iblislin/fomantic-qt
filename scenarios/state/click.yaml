@@ -1,0 +1,33 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A click toggles `active` on a state button, and the module swaps the text to
+# the `text.active` / `text.inactive` setting. onChange (`changes`) runs once
+# per click.
+component: state
+fixture:
+  a: {specimen: st-button}
+  b: {specimen: st-toggle}
+steps:
+  - expect: {active: {a: false, b: false}, text: {a: Follow, b: "Off"}, changes: {a: 0, b: 0}}
+  - click: a
+  - expect:
+      active: {a: true, b: false}
+      text: {a: Following, b: "Off"}
+      changes: {a: 1, b: 0}
+      clicks: {a: 1, b: 0}
+  - click: b
+  - expect:
+      active: {a: true, b: true}
+      text: {a: Following, b: "On"}
+      changes: {a: 1, b: 1}
+  - click: a
+  - expect:
+      active: {a: false, b: true}
+      text: {a: Follow, b: "On"}
+      changes: {a: 2, b: 1}
+  - click: b
+  - expect:
+      active: {a: false, b: false}
+      text: {a: Follow, b: "Off"}
+      clicks: {a: 2, b: 2}

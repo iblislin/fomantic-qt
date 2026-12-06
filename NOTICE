@@ -11,7 +11,7 @@ Released under the MIT license.
 
   Design values (colours, lengths, durations, easings) in fomantic_qt/tokens.py
   and fomantic_qt/checkbox.py and the TOKENS tables of fomantic_qt/label.py, segment.py,
-  input.py, form.py, progress.py, menu.py, dropdown.py and icon.py, and of fomantic_qt/popup.py
+  input.py, form.py, progress.py, menu.py, dropdown.py, icon.py and header.py, and of fomantic_qt/popup.py
   and modal.py (with the popup, modal and dimmer modules' default settings), are derived
   from Fomantic-UI's LESS theme variables and module JS (menu.py and dropdown.py also
   follow menu.css, dropdown.css and the dropdown / transition modules' behaviour). The

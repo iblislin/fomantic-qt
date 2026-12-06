@@ -37,6 +37,16 @@ PHOSPHOR: dict[str, str] = {
     "file": "file",
 }
 
+# Advance width, in em, of the Font Awesome glyph Fomantic's `icons` font draws
+# for each name (measured in Chromium at 1000 px). A `display: table-cell` icon
+# (a header's or a list item's) is as wide as that advance when it is more than
+# the `width` token, so layout needs it even though the glyph is drawn from
+# Phosphor.
+ADVANCE_EM: dict[str, float] = {
+    "search": 1.0, "home": 1.125, "dropdown": 0.625, "settings": 1.25,
+    "notched circle": 1.0, "folder": 1.0, "file": 0.75,
+}
+
 
 def weight_for(size_px: float, device_pixel_ratio: float = 1.0) -> str:
     return "thin" if size_px * device_pixel_ratio >= THIN_FROM_PX else "regular"
@@ -123,6 +133,17 @@ def _len(value: str, font_px: float, root_px: float) -> float:
     if v.endswith("em"):
         return float(v[:-2]) * font_px
     return px(v)
+
+
+def width_em() -> float:
+    """The `width` token (1.18em) as a factor of the icon's font size."""
+    return _len(TOKENS["width"], 1.0, 1.0)
+
+
+def cell_width(name: str, font_px: float) -> float:
+    """Width of an icon that is a table cell: the `width` token, or the glyph's
+    advance rounded to whole pixels (a browser's hinted advance) when that is more."""
+    return max(lu_floor(width_em() * font_px), float(int(ADVANCE_EM[name] * font_px + 0.5)))
 
 
 def _shadow(value: str, font_px: float) -> Shadow:

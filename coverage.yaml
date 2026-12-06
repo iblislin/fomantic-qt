@@ -217,7 +217,24 @@ components:
     status: pending
     notes: Licensing of the emoji image set not yet reviewed.
   flag: {fomantic: elements/flag, status: pending}
-  header: {fomantic: elements/header, status: pending}
+  header:
+    fomantic: elements/header
+    milestone: 2
+    status: in-progress
+    tiers:
+      3: "n/a: header.css declares no transition or animation for the ported variants (only the unported link header colours change on hover, without a transition)"
+      4: "n/a: a header is static text with no input behaviour"
+    notes: >-
+      Page headers h1 to h5, the content sizes mini to massive, dividing,
+      the standalone `sub header`, a header with an icon and content (alone
+      and with a `sub header` inside the content) and disabled, every header
+      its cell's only child (header.css's first / last child margins). The
+      icon header is a two-cell table: its icon cell is as wide as the Font
+      Awesome glyph's advance when that exceeds 1.18em (icon.ADVANCE_EM, a
+      measured per-glyph constant). Pending: h6, a header holding an image
+      or a label, centered / aligned / floated, `ui icon header` (stacked),
+      block, attached, colours, inverted, link headers, fitted, `sub header`
+      beside text, and text that wraps over several lines.
   icon:
     fomantic: elements/icon
     milestone: 2

@@ -1,0 +1,29 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A click on a title opens its content with the module's 350 ms slide. The title
+# is `.active` at once; the content is `.active` only when the slide has ended
+# (the two `wait` steps check the TIMING, not the clock: 150 ms in the slide is
+# still running, 550 ms in it is over). A second click closes it the same way.
+component: accordion
+fixture:
+  a: {specimen: ac-accordion}
+  s: {specimen: ac-styled}
+steps:
+  - expect: {open: {a: [], s: []}, shown: {a: [], s: []}, content-active: {a: [], s: []},
+             clicks: {a: 0, s: 0}, hovered: null, hover-title: {a: -1, s: -1}}
+  - hover: {target: s, part: title2}
+  - expect: {hovered: s, hover-title: {a: -1, s: 1}, open: {s: []}}
+  - click: {target: a, part: title1}
+  - expect: {open: {a: [0]}, shown: {a: [0]}, content-active: {a: []}, clicks: {a: 1, s: 0},
+             hovered: a, hover-title: {a: 0, s: -1}}
+  - wait: 150
+  - expect: {open: {a: [0]}, shown: {a: [0]}, content-active: {a: []}}
+  - wait: 400
+  - expect: {open: {a: [0]}, shown: {a: [0]}, content-active: {a: [0]}}
+  - click: {target: a, part: title1}
+  - expect: {open: {a: []}, shown: {a: [0]}, content-active: {a: [0]}, clicks: {a: 2}}
+  - wait: 150
+  - expect: {open: {a: []}, shown: {a: [0]}, content-active: {a: [0]}}
+  - wait: 400
+  - expect: {open: {a: []}, shown: {a: []}, content-active: {a: []}}

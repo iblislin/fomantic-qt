@@ -234,7 +234,21 @@ components:
   text: {fomantic: elements/text, status: pending}
 
   # -- Modules ------------------------------------------------------------
-  accordion: {fomantic: modules/accordion, status: pending}
+  accordion:
+    fomantic: modules/accordion
+    milestone: 2
+    status: in-progress
+    notes: >-
+      `.ui.accordion` and `.ui.styled.accordion` of two title / content pairs
+      with the dropdown icon (Phosphor caret-right, turned 90 degrees when active)
+      x default, title hover (styled), open, open-hover, second item open. The
+      slide is jQuery's slideDown / slideUp (350 ms, easeOutQuad) on the content's
+      height and paddings and the children's fade; tier 3 seeks it through a
+      frozen Date.now installed by init_js (`window.__fqtSeek`). Tier 4: click
+      opens / closes, `exclusive` (the default), `.active` timing on title and
+      content, and that no key does anything (a `div.title` is not focusable).
+      Pending: nested, compact, menu, tree, inverted, basic, right-aligned icon
+      and the HTML5 `details` accordion.
   calendar: {fomantic: modules/calendar, status: pending}
   dimmer: {fomantic: modules/dimmer, status: pending}
   embed:

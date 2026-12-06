@@ -1,0 +1,28 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `exclusive: true` is the module's default: opening title 2 closes title 1 at
+# the same moment (title 1 stops being `.active` at once, its content slides up
+# while the other slides down), and a click on a title in the middle of a
+# slide down closes it (`isOpening`).
+component: accordion
+fixture:
+  a: {specimen: ac-accordion}
+  s: {specimen: ac-styled}
+steps:
+  - click: {target: a, part: title1}
+  - wait_animation
+  - expect: {open: {a: [0]}, shown: {a: [0]}, content-active: {a: [0]}}
+  - click: {target: a, part: title2}
+  - expect: {open: {a: [1]}, shown: {a: [0, 1]}, content-active: {a: [0]}}
+  - wait_animation
+  - expect: {open: {a: [1]}, shown: {a: [1]}, content-active: {a: [1]}}
+  - click: {target: a, part: title2}
+  - expect: {open: {a: []}, shown: {a: [1]}, content-active: {a: [1]}}
+  - wait_animation
+  - expect: {open: {a: []}, shown: {a: []}, content-active: {a: []}}
+  - click: {target: s, part: title2}
+  - click: {target: s, part: title2}
+  - expect: {open: {s: []}, shown: {s: [1]}, content-active: {s: [1]}}
+  - wait_animation
+  - expect: {open: {s: []}, shown: {s: []}, content-active: {s: []}}

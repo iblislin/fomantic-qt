@@ -121,6 +121,10 @@ _SEEK_JS = """async ([id, fraction]) => {
               time: a.currentTime,
               keyframeEasing: kf.map(k => k.easing)});
   }
+  // A module that animates with jQuery (accordion's slideDown) has no Web
+  // Animation to seek: its init_js may define window.__fqtSeek(ms), called with
+  // the same absolute time the Web Animations were seeked to.
+  if (typeof window.__fqtSeek === 'function') window.__fqtSeek(fraction * longest);
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   return out;
 }"""

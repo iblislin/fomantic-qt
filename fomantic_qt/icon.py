@@ -24,6 +24,10 @@ PHOSPHOR: dict[str, str] = {
     "search": "magnifying-glass",
     "home": "house",
     "dropdown": "caret-down",
+    # accordion.css re-skins `.dropdown.icon` with its own font whose glyph is a
+    # right-pointing caret (rotated 90 degrees when the title is active).
+    "accordion-arrow": "caret-right",
+    "close": "x",
 }
 
 

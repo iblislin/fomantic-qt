@@ -1,0 +1,24 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Fomantic's accordion has no keyboard support: a `div.title` is not focusable
+# (before or after a click) and Enter, Space and the arrow keys do nothing.
+component: accordion
+fixture:
+  a: {specimen: ac-accordion}
+steps:
+  - press: Tab
+  - expect: {focused: null, open: [], clicks: 0}
+  - press: Enter
+  - press: Space
+  - expect: {focused: null, open: [], shown: []}
+  - click: {target: a, part: title1}
+  - wait_animation
+  - press: Tab
+  - expect: {focused: null, open: [0]}
+  - press: Enter
+  - press: Space
+  - press: Down
+  - press: Up
+  - wait_animation
+  - expect: {focused: null, open: [0], shown: [0], content-active: [0], clicks: 1}

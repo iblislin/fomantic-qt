@@ -241,8 +241,38 @@ components:
   breadcrumb: {fomantic: collections/breadcrumb, status: pending}
   grid:
     fomantic: collections/grid
-    status: pending
-    notes: Responsive breakpoint variants are expected to be n/a (browser-only).
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: grid.css declares no transition or animation"
+      4: "n/a: PENDING USER: a grid is static with no input behaviour"
+    notes: >-
+      Large-monitor layout only (the harness page is 1401 px wide), in 48 gallery
+      cells each holding a padded wrapper (the root, the `1rem` Fomantic's negative
+      margin assumes) around one grid: the plain grid, every `N column` (one to
+      sixteen, with one column too many so it wraps), every `N wide` column in
+      rows (one to sixteen, one row that wraps), rows with their own `N column`,
+      `equal width`, `divided` (grid, rows and one `divided row`), `vertically
+      divided` (with its `::before` row lines), `celled`, `internally celled`,
+      `relaxed`, `very relaxed`, `relaxed celled`, the three `padded`, `centered`
+      (grid, `centered row`, `centered` / `left floated` / `right floated`
+      columns), `left` / `center` / `right aligned`, `top` / `middle` / `bottom
+      aligned`, coloured columns and the three `ui grid container` widths. Every
+      column's border box, first text line and declared padding, margins,
+      alignment, grow and shadows, every row's, and the grid's, are compared
+      (about 15 000 rows), with pixel probes on the divider lines, the celled ring,
+      the coloured columns and blank strips beside aligned text. Ported and pinned
+      against grid.css / container.css by tests/test_grid.py but NOT compared with
+      the browser (PENDING USER: proposed n/a, they are viewport rules): `stackable`,
+      `doubling`, `reversed`, `only`, `page` and the `N wide mobile` / `tablet` /
+      `computer` / `large screen` / `widescreen` widths, and the mobile, tablet and
+      small-monitor widths of `ui grid container` (ported from container.css, one
+      viewport per harness page). Pending (not ported): `compact`, `very compact`,
+      `stretched`, `inverted` dividers, `justified`, `left` / `right attached`
+      columns, nested grids, `celled page`, `.ui.grid + .grid` and `.ui.divider`
+      coupling. Tier 1 leaves out `celledMargin` (`1em 0`) and `tableWidth`
+      (`calc(100% + 2rem)`): the harness has no comparison for a two-value or calc()
+      token.
   message:
     fomantic: collections/message
     milestone: 2
@@ -367,7 +397,32 @@ components:
       fitted, emphasized, inverted colours, coloured circular / bordered
       (`colored`), inverted bordered, `i.icons` groups and corner icons,
       brand and outline icon fonts.
-  image: {fomantic: elements/image, status: pending}
+  image:
+    fomantic: elements/image
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: image.css declares no transition or animation"
+      4: "n/a: PENDING USER: an image is static with no input behaviour"
+    notes: >-
+      Generated pictures only (written by harness/components/image.py with PIL: a 200 x
+      50 px `wide` one in four vertical stripes and a 120 x 120 px `square` one in four
+      quadrants, the same PNG bytes in the page and in Qt; no third-party image): the
+      eight sizes mini to massive, plain, `rounded`, `circular`, `bordered`, `bordered
+      rounded`, `avatar`, `spaced` / `left spaced` / `right spaced`, `left` / `right
+      floated`, `centered`, `disabled`, `hidden transition`, a `fluid` image in a 300 px
+      block, a `hidden` one beside a visible `mini`, a `<div class="ui image">` around
+      an `<img>` (small, rounded, circular, bordered) and six `ui images` groups (small,
+      tiny bordered / rounded / circular / centered, and five medium that wrap). The
+      image's own box (or its wrapper's) and the declared margins, display, float,
+      vertical-align, font size, overflow, visibility, border widths and radii of every
+      image are compared, with pixel probes at the picture's block centres, the border,
+      the clipped corners and the disabled blend. Pending (not ported): `inline`,
+      `top` / `middle` / `bottom aligned` (an inline-block shorter than the 20 px line
+      box it sits in is refused: where it lands depends on the font's x-height), `<svg>`
+      pictures, an `<a class="ui image">` and `images` groups with `fluid`. Tier 1
+      leaves out `imageBorder` (`1px solid rgba(...)`, a three-part value); tests pin it
+      against image.css.
   loader:
     fomantic: elements/loader
     milestone: 2

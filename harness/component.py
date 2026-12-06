@@ -155,8 +155,12 @@ class Observable:
 
 @dataclass(frozen=True)
 class TransitionSample:
+    """A transition tier 3 samples. ``fractions`` (of the longest animation, default: five
+    steps from 0 to 1) may stop short of 1.0 for an animation whose end removes the element
+    from the page (a fade out that ends in `display: none` has nothing left to capture)."""
     specimen: str
     to_state: str
+    fractions: tuple[float, ...] | None = None
 
 
 FRAME_KINDS = ("alpha", "colour", "px")

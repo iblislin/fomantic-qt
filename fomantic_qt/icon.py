@@ -27,6 +27,7 @@ PHOSPHOR: dict[str, str] = {
     # accordion.css re-skins `.dropdown.icon` with its own font whose glyph is a
     # right-pointing caret (rotated 90 degrees when the title is active).
     "accordion-arrow": "caret-right",
+    "inbox": "tray",
     "close": "x",
 }
 

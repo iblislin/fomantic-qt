@@ -11,8 +11,10 @@ Released under the MIT license.
 
   Design values (colours, lengths, durations, easings) in fomantic_qt/tokens.py
   and fomantic_qt/checkbox.py and the TOKENS tables of fomantic_qt/label.py, segment.py,
-  input.py, form.py, progress.py, menu.py and dropdown.py, and of fomantic_qt/popup.py
-  and modal.py (with the popup, modal and dimmer modules' default settings), are derived
+  input.py, form.py, progress.py, menu.py, dropdown.py, message.py, loader.py, dimmer.py and
+  table.py, and of fomantic_qt/popup.py
+  and modal.py (with the popup, modal and dimmer modules' default settings; message.py also
+  follows the transition module's `fade`), are derived
   from Fomantic-UI's LESS theme variables and module JS (menu.py and dropdown.py also
   follow menu.css, dropdown.css and the dropdown / transition modules' behaviour). The
   reference package itself is installed by npm under reference/
@@ -68,7 +70,7 @@ Copyright (c) 2023 Phosphor Icons. Released under the MIT license; the full
 licence text is in fomantic_qt/icons/phosphor/LICENSE.
 
   The SVG files under fomantic_qt/icons/phosphor/<weight>/ are copied
-  unmodified from the package's assets/<weight>/ folder (magnifying-glass, house and
-  caret-down, regular and thin; fomantic_qt/icon.py maps the Fomantic names search,
-  home and dropdown onto them). caret-right (the accordion's arrow) and x (the toast's close icon, mapped from
-  `close`) are copied the same way.
+  unmodified from the package's assets/<weight>/ folder (magnifying-glass, house,
+  caret-down, caret-right, tray and x, regular and thin; fomantic_qt/icon.py maps the
+  Fomantic names search, home, dropdown, inbox and close onto them, and caret-right is
+  the accordion's arrow).

@@ -1,0 +1,20 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `selectable` is only a look: a click on a row is one click on the table, takes no focus and
+# moves no `.active` (that is a page script in Fomantic's own examples, not the CSS); a click
+# on a disabled row's cells reaches the table behind them all the same.
+component: table
+fixture:
+  s: {specimen: table-selectable}
+steps:
+  - click: {target: s, part: r3c1}
+  - expect: {clicks: 1, active-row: 1, hover-row: 2, focused: null, hovered: s}
+  - click: {target: s, part: r4c2}
+  - expect: {clicks: 2, active-row: 1, hover-row: 3}
+  - click: {target: s, part: r6c1}
+  - expect: {clicks: 3, active-row: 1, hover-row: -1}
+  - click: {target: s, part: th1}
+  - expect: {clicks: 4, active-row: 1, hover-row: -1, focused: null}
+  - wait_animation
+  - expect: {active-row: 1}

@@ -1,0 +1,17 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# With the hover trigger the dimmer is not closable (`closable: 'auto'` is false for
+# `on: 'hover'`): a click on the dimmed segment is one click on the segment and
+# leaves the dimmer shown, and nothing takes focus.
+component: dimmer
+fixture:
+  d: {specimen: dimmer-default}
+steps:
+  - hover: d
+  - wait_animation
+  - expect: {phase: shown, dimmed: true, clicks: 0, focused: null}
+  - click: d
+  - expect: {phase: shown, dimmed: true, clicks: 1, focused: null, hovered: d}
+  - wait_animation
+  - expect: {phase: shown, dimmed: true}

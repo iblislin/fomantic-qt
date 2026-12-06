@@ -1,0 +1,21 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `transition('fade')` is a toggle, and a toggle asked while the message is still fading out
+# is queued by the transition module behind the running fade: the message hides, then fades
+# straight back in and stays visible. (A second click on a message that has finished hiding
+# is impossible: it is `display: none`.)
+component: message
+fixture:
+  m: {specimen: message-close}
+steps:
+  - click: {target: m, part: close}
+  - wait: 100
+  - click: {target: m, part: close}
+  - expect: {phase: out, clicks: 2}
+  - wait_animation
+  - expect: {phase: visible, clicks: 2}
+  - click: {target: m, part: close}
+  - expect: {phase: out, clicks: 3}
+  - wait_animation
+  - expect: {phase: hidden}

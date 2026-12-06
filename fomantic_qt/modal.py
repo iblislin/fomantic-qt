@@ -35,6 +35,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box
 from fomantic_qt._css import colour as css
 from fomantic_qt._css import easing_curve, px
+from fomantic_qt import dimmer as _dimmer
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
 from fomantic_qt.button import Button
 from fomantic_qt.popup import snap
@@ -83,13 +84,10 @@ TOKENS: dict[str, str] = {
     "smallWidescreenMonitorWidth": "760px",
 }
 
-# dimmer.variables (`.ui.dimmer`): no component owns that scope yet, so these
-# are checked by the modal's tier 2 (declared colour and padding of the dimmer
-# part) and, through the fade, tier 3.
-DIMMER: dict[str, str] = {
-    "backgroundColor": "rgba(0, 0, 0, 0.85)",
-    "padding": "14px",                    # 1em
-}
+# dimmer.variables (`.ui.dimmer`) are fomantic_qt.dimmer's tokens (tier 1 of the
+# dimmer component); the modal reads its colour and padding from there, and its
+# tier 2 still compares them on the dimmer part and, through the fade, tier 3.
+DIMMER: dict[str, str] = {k: _dimmer.TOKENS[k] for k in ("backgroundColor", "padding")}
 
 # The modal's and the dimmer's JS defaults: `duration: 500` with `transition:
 # 'scale'` (transition.css scaleIn 0.8 -> 1, scaleOut 1 -> 0.9, both with

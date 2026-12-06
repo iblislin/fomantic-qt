@@ -206,8 +206,51 @@ components:
     fomantic: collections/grid
     status: pending
     notes: Responsive breakpoint variants are expected to be n/a (browser-only).
-  message: {fomantic: collections/message, status: pending}
-  table: {fomantic: collections/table, status: pending}
+  message:
+    fomantic: collections/message
+    milestone: 2
+    status: in-progress
+    notes: >-
+      A header and a paragraph in the default message and the six types (`info`,
+      `positive`, `warning`, `negative`, `error`, `success`), one with a header and a
+      list, an icon message (Fomantic's `inbox` as Phosphor `tray`; its width is the
+      Font Awesome glyph's advance, a measured `round(1.125 x font px)`), one with a
+      close icon, a `compact` one and the seven other sizes: part rects (header,
+      paragraph, list, items, icon, content, close) and margins are compared, the
+      layout runs in Chromium's 1/64 px. The border is an inset 1 px ring. Tier 3:
+      declared timing of the root's four 0.1 s transitions and the close icon's
+      opacity, the close icon's hover fade, and the transition module's 300 ms
+      `fadeOut` (four frames: its last frame is `display: none`, which
+      `TransitionSample.fractions` lets a component leave out) and `fadeIn`. Tier 4:
+      hover, the documented dismissal (`transition('fade')` on click), the toggle a
+      second click queues while fading (the message fades back in), and a click on the
+      body. Pending: `attached`, `floating`, `centered` and `right aligned`, the other
+      colours and `inverted`, icon stacks and loading icons, several paragraphs, the
+      `list` bullet's own box, and messages inside a dropdown menu.
+  table:
+    fomantic: collections/table
+    milestone: 2
+    status: in-progress
+    notes: >-
+      `ui table` with a header row and two columns (default, `celled`, `striped`,
+      `compact`, `very basic`) and a `selectable` table with a plain, an `active`, a
+      `positive`, a `negative`, a `warning` and a `disabled` row (the row states look
+      the same with or without `selectable`, so the plain `ui table` has no state
+      rows of its own). Column widths follow Chromium's auto layout (every column its
+      widest cell's max-content plus a share of the excess in proportion to those)
+      and match the reference to 1/64 px; every row, header cell and body cell is a
+      part with its paddings, borders and colours compared. Tier 3: declared timing of
+      the cells' `background, color` 0.1 s transition and, on a row hover, the
+      interpolated text colour of a plain and a `positive` row (the row's own
+      background changes at once). Tier 4: hover tracking (a header cell or a disabled
+      row's cells, which are `pointer-events: none`, is no row), click counting, no
+      focus and `.active` staying put. Chromium's pixel snapping of the cells is
+      reproduced; a 768 px table is used because table.css stacks tables below
+      768 px. Pending: `definition`, `structured`, `sortable`, `fixed`, `collapsing`,
+      `padded`, `attached`, `inverted`, the colours and `marked` rows, cell states
+      (`td.positive`), `tfoot`, plain `basic`, alignment, `single line`, the sizes,
+      selectable cells and links, text that wraps in a cell, and striped + selectable
+      hover colours.
 
   # -- Elements -----------------------------------------------------------
   container: {fomantic: elements/container, status: pending}
@@ -226,7 +269,32 @@ components:
       glyph shape is n/a in tier 2, box/colour/alignment are compared.
   image: {fomantic: elements/image, status: pending}
   list: {fomantic: elements/list, status: pending}
-  loader: {fomantic: elements/loader, status: pending}
+  loader:
+    fomantic: elements/loader
+    milestone: 2
+    status: in-progress
+    tiers:
+      4: "n/a: a loader has no input behaviour; its only behaviour is the endless rotation, sampled in tier 3"
+    notes: >-
+      `ui active loader`, a `text loader`, an `inline` loader, the seven other sizes
+      (mini to massive), and a loader in a black and in an inverted `.ui.dimmer`, each
+      in a 100 px `position: relative` wrapper: the loader, its ring (`::before`), its
+      arc (`::after`) and the dimmer are parts. The 0.6 s rotation is sampled at five
+      absolute times (tier 3; the arc at the top, right, bottom, left, top) with pixel
+      probes on the ring's cells at the compass points and, on rings of 12 px radius
+      or more, at 30 / 60 / -60 degrees, so the arc's angle, extent and direction are
+      all seen. A loader declares no CSS transition: declared timing has nothing to
+      compare. Chromium floors the 0.2em border to whole pixels (2.8 px is 2 px) and
+      snaps a centred loader's `left: 50%` before its half-size translate; the Qt side
+      reproduces both. A text loader is always an odd number of pixels tall in a 20 px
+      line (43 + 20), which Chromium paints half a pixel off and resamples (blurred
+      edges, 4 grey levels off Qt's anti-aliasing on the arc), so the text specimen
+      uses a wrapper with `line-height: 21px` and a 40 px wide text, which land on
+      whole pixels; the half-pixel placement is compared through its declared rect
+      only. A Loader inside a fading Dimmer fades on its own (Qt has no group opacity
+      for a child). Pending: `fast` / `slow`, `indeterminate`, `elastic`, `double`,
+      `centered inline`, the colours and inverted colours, and the `loading` state of
+      buttons, segments, inputs and forms.
   placeholder: {fomantic: elements/placeholder, status: pending}
   rail: {fomantic: elements/rail, status: pending}
   reveal: {fomantic: elements/reveal, status: pending}
@@ -250,7 +318,26 @@ components:
       Pending: nested, compact, menu, tree, inverted, basic, right-aligned icon
       and the HTML5 `details` accordion.
   calendar: {fomantic: modules/calendar, status: pending}
-  dimmer: {fomantic: modules/dimmer, status: pending}
+  dimmer:
+    fomantic: modules/dimmer
+    milestone: 2
+    status: in-progress
+    notes: >-
+      `.ui.dimmer` and `.ui.inverted.dimmer` on a segment with a `.content` line,
+      the dimmer module initialised with `on: 'hover'`: inactive and active
+      (colour, the dimmer covering the padding box with the segment's radius,
+      centred content, padding, opacity), the 500 ms `fade in` sampled at five
+      times (tier 3), and in tier 4 the hover trigger, `dimmed` on the dimmable
+      and the transition module's rule that a new fade completes the one in
+      flight first. The page dimmer behind a modal is covered by the modal
+      row (its colour, padding and fade are compared there; the Modal widget
+      reads its colour and padding from this module's tokens). Declared timing
+      compares the segment (no transition); the dimmer's own
+      `transition: all 0.5s linear` is not what fades it and the port has no
+      counterpart. Pending: page dimmers, blurring, simple (CSS-only), partially
+      covering `top` / `center` / `bottom` dimmers, the shades, disabled, the
+      `click` trigger and a loader created by the module (a Loader inside a
+      dimmer is compared by the loader row).
   embed:
     fomantic: modules/embed
     status: "n/a: embeds third-party web players (YouTube, Vimeo) in an iframe"

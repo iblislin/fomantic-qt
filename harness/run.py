@@ -71,6 +71,11 @@ def mutation_line(component: str, name: str, tier: int, was_caught: bool,
     return f"{verdict}  {component}/{name} (tier {tier}): TIER {tier}: {status or 'no result'}"
 
 
+def sample_fractions(comp) -> dict[tuple[str, str], list[float]]:
+    """(specimen, to_state) -> the fractions of the animation tier 3 samples."""
+    return {(s.specimen, s.to_state): list(s.fractions or FRACTIONS) for s in comp.transitions}
+
+
 # -- one component ------------------------------------------------------------
 
 def _tier(status: str, summary: str, **extra) -> dict:
@@ -157,9 +162,9 @@ def _capture(comp, env: dict):
         env["chromium"] = drv.version
         env["fonts_loaded"] = drv.fonts_loaded()
         b_states = {(i, st): drv.capture_state(i, st) for i, st in plan}
-        b_frames = {(s.specimen, s.to_state): drv.capture_transition(s.specimen, s.to_state,
-                                                                     FRACTIONS)
-                    for s in comp.transitions}
+        fractions = sample_fractions(comp)
+        b_frames = {key: drv.capture_transition(key[0], key[1], fracs)
+                    for key, fracs in fractions.items()}
         timing = {}  # specimen -> {part or None: computed style holding transitions}
         for sid in comp.timing_targets():
             m = drv.measure(sid)
@@ -176,7 +181,7 @@ def _capture(comp, env: dict):
         # duration), never to fractions of its own duration (spike F6).
         ref_ms = max((a["duration"] for f in frames for a in f["animations"]), default=0.0)
         q_frames[key] = qt_driver.capture_transition(comp, key[0], key[1],
-                                                     [f * ref_ms for f in FRACTIONS])
+                                                     [f * ref_ms for f in fractions[key]])
     return b_states, q_states, b_frames, q_frames, timing
 
 

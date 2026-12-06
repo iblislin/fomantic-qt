@@ -1,0 +1,31 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The dimmer module with `on: 'hover'`: the pointer entering the segment fades its
+# dimmer in (500 ms) and the segment becomes `dimmed`; leaving fades it out and the
+# segment stays `dimmed` until that has finished. A new fade completes the one in
+# flight first (the transition module with `queue: false`): moving from one segment
+# to the other while one is still fading in finishes that fade in, then fades it out.
+component: dimmer
+fixture:
+  d: {specimen: dimmer-default}
+  i: {specimen: dimmer-inverted}
+steps:
+  - expect: {phase: {d: hidden, i: hidden}, dimmed: {d: false, i: false}, hovered: null}
+  - hover: d
+  - expect: {phase: {d: in, i: hidden}, dimmed: {d: true, i: false}, hovered: d}
+  - wait: 100
+  - expect: {phase: {d: in}}
+  - wait_animation
+  - expect: {phase: {d: shown, i: hidden}, dimmed: {d: true, i: false}}
+  - hover: i
+  - expect: {phase: {d: out, i: in}, dimmed: {d: true, i: true}, hovered: i}
+  - wait_animation
+  - expect: {phase: {d: hidden, i: shown}, dimmed: {d: false, i: true}}
+  # back and forth while both are still fading: each new fade completes the previous one
+  - hover: d
+  - expect: {phase: {d: in, i: out}}
+  - hover: i
+  - expect: {phase: {d: out, i: in}, dimmed: {d: true, i: true}}
+  - wait_animation
+  - expect: {phase: {d: hidden, i: shown}, dimmed: {d: false, i: true}}

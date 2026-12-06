@@ -1,0 +1,41 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The module's queue. A call made while an animation runs is queued behind it and replayed
+# when it ends: `fade` asked twice hides the box and fades it straight back in. The same
+# animation asked again WITH its direction (`fade out` while a fade out runs) is "already
+# occurring" and is ignored, so the box stays hidden. `stop` ends the running animation at
+# once and the queue goes on (the queued fade starts); `stop all` drops the queue first, so
+# the box stays hidden and nothing starts later.
+component: transition
+fixture:
+  q: {specimen: tr-fade}
+  r: {specimen: tr-scale}
+  s: {specimen: tr-slide-down}
+steps:
+  - act: {target: q, name: fade}
+  - act: {target: q, name: fade}
+  - expect: {phase: {q: animating-out}, classes: {q: "animating fade out transition visible"}}
+  - wait_animation
+  - expect: {phase: {q: visible}, classes: {q: "transition visible"}, animation: {q: none}}
+
+  - act: {target: r, name: scale}
+  - act: {target: r, name: scale-out}
+  - wait_animation
+  - expect: {phase: {r: hidden}, classes: {r: "hidden transition"}, animation: {r: none}}
+
+  - act: {target: s, name: slide-down}
+  - act: {target: s, name: slide-down}
+  - act: {target: s, name: stop}
+  - expect: {phase: {s: animating-in}, animation: {s: slideInY},
+             classes: {s: "animating down in slide transition"}}
+  - wait_animation
+  - expect: {phase: {s: visible}, classes: {s: "transition visible"}}
+
+  - act: {target: s, name: slide-down}
+  - act: {target: s, name: slide-down}
+  - act: {target: s, name: stop-all}
+  - expect: {phase: {s: hidden}, classes: {s: "hidden transition"}, animation: {s: none},
+             shown: {s: false}}
+  - wait: 450
+  - expect: {phase: {s: hidden}, animation: {s: none}}

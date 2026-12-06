@@ -1,0 +1,31 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The presets that do not run for the default 300 ms: `drop` runs 400 ms, `fly` 600 ms
+# (both directions). Against the real clock with 100-150 ms of slack either side: the drop
+# still runs at 300 ms and has ended at 500 ms; the fly still runs at 500 ms and has ended
+# at 750 ms, in and out.
+component: transition
+fixture:
+  d: {specimen: tr-drop}
+  f: {specimen: tr-fly-left}
+steps:
+  - act: {target: d, name: drop}
+  - act: {target: f, name: fly-left}
+  - expect: {animation: {d: dropOut, f: flyOutLeft}}
+  - wait: 300
+  - expect: {phase: {d: animating-out, f: animating-out}}
+  - wait: 200
+  - expect: {phase: {d: hidden, f: animating-out}}
+  - wait: 250
+  - expect: {phase: {d: hidden, f: hidden}, animation: {d: none, f: none}}
+  - act: {target: d, name: drop}
+  - act: {target: f, name: fly-left}
+  - expect: {animation: {d: dropIn, f: flyInLeft}, phase: {d: animating-in, f: animating-in}}
+  - wait: 300
+  - expect: {phase: {d: animating-in, f: animating-in}}
+  - wait: 200
+  - expect: {phase: {d: visible, f: animating-in}}
+  - wait: 250
+  - expect: {phase: {d: visible, f: visible}, classes: {d: "transition visible",
+                                                         f: "transition visible"}}

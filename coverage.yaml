@@ -211,7 +211,22 @@ components:
 
   # -- Elements -----------------------------------------------------------
   container: {fomantic: elements/container, status: pending}
-  divider: {fomantic: elements/divider, status: pending}
+  divider:
+    fomantic: elements/divider
+    milestone: 2
+    status: in-progress
+    tiers:
+      3: "n/a: divider.css declares no transition or animation"
+      4: "n/a: a divider is a static rule with no input behaviour"
+    notes: >-
+      Plain, hidden, section, horizontal with text (Fomantic's own 1440 x 2
+      line image, decoded unmodified into images/fomantic/, in the two outer
+      table cells) and vertical (in a `position: relative` box with no
+      class, the gallery's own stand-in for a grid column; its text and the
+      two 2 px lines above and below it are parts). Pending: icon dividers,
+      left / right aligned horizontal, inverted, fitted, clearing, the six
+      sizes, a divider inside a `ui grid` and the stackable grid's
+      mobile layout (browser-only, responsive).
   emoji:
     fomantic: elements/emoji
     status: pending

@@ -11,7 +11,8 @@ Released under the MIT license.
 
   Design values (colours, lengths, durations, easings) in fomantic_qt/tokens.py
   and fomantic_qt/checkbox.py and the TOKENS tables of fomantic_qt/label.py, segment.py,
-  input.py, form.py, progress.py, menu.py, dropdown.py, icon.py and header.py, and of fomantic_qt/popup.py
+  input.py, form.py, progress.py, menu.py, dropdown.py, icon.py, header.py and
+  divider.py, and of fomantic_qt/popup.py
   and modal.py (with the popup, modal and dimmer modules' default settings), are derived
   from Fomantic-UI's LESS theme variables and module JS (menu.py and dropdown.py also
   follow menu.css, dropdown.css and the dropdown / transition modules' behaviour). The
@@ -21,6 +22,15 @@ Released under the MIT license.
   fonts/fomantic/Checkbox.woff is the "Checkbox" icon font (check and dash
   glyphs) that Fomantic-UI 2.9.4 embeds as a data URI in
   dist/components/checkbox.css, decoded and stored unmodified.
+
+  images/fomantic/divider-horizontal.png is the 1440 x 2 line image that
+  Fomantic-UI 2.9.4 embeds as a data URI in dist/components/divider.css (the
+  background of a horizontal divider's two outer cells), decoded and stored
+  unmodified.
+
+  fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
+  glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
+  reference browser; no font data is copied.
 
   The MIT License
 

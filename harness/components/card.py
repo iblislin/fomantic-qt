@@ -34,6 +34,7 @@ from PySide6.QtCore import QPoint
 
 from harness.component import (BrowserState, Component, FrameValue, Mutation, Observable, Part,
                                Specimen, TokenSpec, TransitionSample)
+from harness.components._ink import paint_text_mutation, scaled_run_probes
 
 VIEWPORT_W = 1000
 PAGE_PAD = 100
@@ -391,6 +392,12 @@ MUTATIONS = (
              "declared radius and boxes are right: only the pixels at the corner see it"),
     Mutation("paint-ring", 2, _paint_no_ring,
              "the declared box-shadow of the root is untouched: the pixels around it see it"),
+    Mutation("paint-regular-colour", 2,
+             paint_text_mutation("card", lighter=12, select=lambda px_, w: px_ < 12 or w < 600),
+             "regular and 10-11 px runs painted 12 levels lighter: the @4x ink sees it"),
+    Mutation("paint-regular-weight", 2,
+             paint_text_mutation("card", weight=700, select=lambda px_, w: px_ < 12 or w < 600),
+             "regular and 10-11 px runs painted bold: the @4x means see it"),
     Mutation("fade-duration", 3, _slow_fade, "the shadow, the lift and the header fade take 0.2 s"),
     Mutation("lift-ignored", 4, _lift_never, "a hovered link card never lifts"),
     Mutation("header-always-blue", 4, _header_always_blue,
@@ -561,6 +568,44 @@ class CardComponent(Component):
 
     def probe_points(self, img, style):
         raise NotImplementedError("card probes depend on the specimen: probe_points_for")
+
+    # Small-text pixels (spec, decided 2026-12-07): the regular and the 10-11 px runs are
+    # compared at 1x by the mean of a strip above and one below the baseline (which keeps their
+    # position), not by a pixel of their ink, which the two rasterisers do not agree on at 1x.
+    # Their ink is compared at SMALL_TEXT_SCALE x: each run's solid ink pixel and its padded
+    # box's mean. A card that moves while it is sampled (``moving``) or a frame specimen
+    # (``header``) keeps no text probes at 1x and none here. 4 is the smallest at which every
+    # run's box holds a flat inked pixel on both sides (measured: 24 of 258 boxes hold none at
+    # 3x, 0 at 4x; every probe agrees at both, at 4x within dE2000 0.05).
+    SMALL_TEXT_SCALE = 4
+
+    def _strip_runs(self, v: str):
+        """([(px, width, x, baseline)] of the runs the 1x probes compare by strips, in the
+        capture's coordinates, the page colour)."""
+        from fomantic_qt._box import text_width
+        arr, _ = arrangement(v)
+        d = VARIANTS[v]
+        inverted = bool(d["opts"].get("inverted"))
+        ref = (27, 28, 29) if inverted else (255, 255, 255)
+        if d["probes"] in ("moving", "header"):
+            return [], ref
+        single, o, out = not _is_group(v), OUTSET, []
+        for k, pl in enumerate(arr.cards[:6]):      # the cards probed in detail at 1x
+            ox = o + (0.0 if single else pl.rect.x())
+            oy = o + (0.0 if single else pl.rect.y())
+            for run in pl.layout.runs:
+                if run.px < 12 or (run.weight < 600 and not inverted):
+                    out.append((run.px, text_width(run.text, run.px, run.weight), ox + run.x,
+                                round_half_up(oy + run.baseline)))
+        return out, ref
+
+    def probe_scales_for(self, specimen_id):
+        runs, _ = self._strip_runs(specimen_id.removeprefix("card-"))
+        return (self.SMALL_TEXT_SCALE,) if runs else ()
+
+    def scaled_probe_points_for(self, specimen_id, scale, img, style):
+        runs, ref = self._strip_runs(specimen_id.removeprefix("card-"))
+        return scaled_run_probes(img, runs, scale, ref=ref)
 
     def qt_tokens(self):
         from fomantic_qt.card import TOKENS

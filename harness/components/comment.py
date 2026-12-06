@@ -30,6 +30,7 @@ from PySide6.QtCore import QPoint
 
 from harness.component import (BrowserState, Component, Mutation, Observable, Part, Specimen,
                                TokenSpec, TransitionSample)
+from harness.components._ink import paint_text_mutation, scaled_run_probes
 
 VIEWPORT_W = 1000
 PAGE_PAD = 100
@@ -325,6 +326,11 @@ MUTATIONS = (
     Mutation("paint-thread", 2, _paint_thread_right,
              "the declared box-shadow and boxes are right: only the pixels on and beside the "
              "line see it"),
+    Mutation("paint-regular-colour", 2, paint_text_mutation("comment", lighter=12),
+             "regular runs painted 12 levels lighter: only the @4x ink sees it (the 1x "
+             "strips do not)"),
+    Mutation("paint-regular-weight", 2, paint_text_mutation("comment", weight=700),
+             "regular runs painted bold: the 1x strips and the @4x means see it"),
     Mutation("fade-duration", 3, _token("minimalDuration", "0.3s"),
              "the minimal actions fade in 0.3 s, not 0.2 s"),
     Mutation("author-always-blue", 4, _author_always_blue,
@@ -461,6 +467,37 @@ class CommentComponent(Component):
 
     def probe_points(self, img, style):
         raise NotImplementedError("comment probes depend on the specimen: probe_points_for")
+
+    # Small-text pixels (spec, decided 2026-12-07): the regular runs are compared at 1x by the
+    # mean of a strip above and one below the baseline (which keeps their position), not by a
+    # pixel of their ink, which the two rasterisers do not agree on at 1x. Their ink is
+    # compared at SMALL_TEXT_SCALE x: each run's solid ink pixel and its padded box's mean.
+    # 4 is the smallest at which every run's box holds a flat inked pixel on both sides
+    # (measured: 11 of 172 boxes hold none at 3x, 0 at 4x; every probe agrees at both, at 4x
+    # within dE2000 0.36).
+    SMALL_TEXT_SCALE = 4
+
+    def _strip_runs(self, v: str):
+        """[(px, width, x, baseline)] of the runs the 1x probes compare by strips."""
+        from fomantic_qt._box import text_width
+        flat, _, _ = layouts(v)
+        minimal = bool(VARIANTS[v]["opts"].get("minimal"))
+        out = []
+        for lay in flat:
+            for run in lay.runs:
+                if run.role == "author" or (run.role == "action" and minimal):
+                    continue
+                out.append((run.px, text_width(run.text, run.px, run.weight), run.x,
+                            round_half_up(run.baseline)))
+        return out
+
+    def probe_scales_for(self, specimen_id):
+        v = specimen_id.removeprefix("comment-")
+        return (self.SMALL_TEXT_SCALE,) if self._strip_runs(v) else ()
+
+    def scaled_probe_points_for(self, specimen_id, scale, img, style):
+        return scaled_run_probes(img, self._strip_runs(specimen_id.removeprefix("comment-")),
+                                 scale, ref=(255, 255, 255))
 
     def qt_tokens(self):
         from fomantic_qt.comment import TOKENS

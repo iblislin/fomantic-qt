@@ -29,6 +29,12 @@ from PySide6.QtCore import QPoint
 
 from harness.component import (BrowserState, Component, FrameValue, Mutation, Observable, Part,
                                Specimen, TokenSpec, TransitionSample)
+from harness.components._ink import paint_text_mutation, scaled_run_probes
+
+
+def _strip_run(px_: float, weight: int) -> bool:
+    """A run the 1x probes compare by strips (everything but the bold summary of 12 px+)."""
+    return not (weight >= 600 and px_ >= 12)
 
 VIEWPORT_W = 1000
 PAGE_PAD = 100
@@ -320,6 +326,12 @@ MUTATIONS = (
              "boxes and declared values are right: only the strips around the baseline see it"),
     Mutation("paint-label", 2, _paint_square_label,
              "declared radius and boxes are right: only the pixels at the image's corner see it"),
+    Mutation("paint-regular-colour", 2,
+             paint_text_mutation("feed", lighter=12, select=_strip_run),
+             "regular runs painted 12 levels lighter: the @4x ink sees it"),
+    Mutation("paint-regular-weight", 2,
+             paint_text_mutation("feed", weight=700, select=_strip_run),
+             "regular runs painted bold: the @4x means see it"),
     Mutation("fade-instant", 3, _like_instant, "the like link changes colour in 1 ms, not 0.2 s"),
     Mutation("heart-not-red", 4, _icon_not_red, "the heart stays grey under the pointer"),
     Mutation("hover-ignored", 4, _no_hover, "the like link never reacts to the pointer"),
@@ -443,6 +455,32 @@ class FeedComponent(Component):
 
     def probe_points(self, img, style):
         raise NotImplementedError("feed probes depend on the specimen: probe_points_for")
+
+    # Small-text pixels (spec, decided 2026-12-07): the regular runs are compared at 1x by the
+    # mean of a strip above and one below the baseline (which keeps their position), not by a
+    # pixel of their ink, which the two rasterisers do not agree on at 1x. Their ink is
+    # compared at SMALL_TEXT_SCALE x: each run's solid ink pixel and its padded box's mean.
+    # 4 is the smallest at which every run's box holds a flat inked pixel on both sides
+    # (measured: 11 of 58 boxes hold none at 3x, 0 at 4x; every probe agrees at both, at 4x
+    # within dE2000 0.32).
+    SMALL_TEXT_SCALE = 4
+
+    def _strip_runs(self, v: str):
+        """[(px, width, x, baseline)] of the runs the 1x probes compare by strips."""
+        from fomantic_qt._box import text_width
+        events, _ = layouts(v)
+        return [(run.px, text_width(run.text, run.px, run.weight), run.x,
+                 round_half_up(run.baseline))
+                for ev in events for run in ev.runs
+                if _strip_run(run.px, run.weight)]
+
+    def probe_scales_for(self, specimen_id):
+        v = specimen_id.removeprefix("feed-")
+        return (self.SMALL_TEXT_SCALE,) if self._strip_runs(v) else ()
+
+    def scaled_probe_points_for(self, specimen_id, scale, img, style):
+        return scaled_run_probes(img, self._strip_runs(specimen_id.removeprefix("feed-")),
+                                 scale, ref=(255, 255, 255))
 
     def qt_tokens(self):
         from fomantic_qt.feed import TOKENS

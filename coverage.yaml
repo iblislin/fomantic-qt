@@ -895,7 +895,8 @@ components:
       margins, shadows, background, the image, content, header, meta, description and
       extra rects, text declarations and colours, and pixel probes on the ring, the shadow
       strips (means), the image bands and corners, the rules and the text (the bold header
-      by its darkest pixel, regular text by strips above and below the baseline). Tier 3:
+      by its darkest pixel, regular text by strips above and below the baseline, and its ink
+      at 4x: spec, small-text pixels). Tier 3:
       a link group lifting (declared box-shadow and transform timing, interpolated
       transform) and an `a.header` fading. Pending: sizes, `disabled`, `loading`, `basic`
       or `inverted` with a colour or `link`, `horizontal`, buttons, dimmers, star and like
@@ -921,7 +922,8 @@ components:
       text, actions, first action link and nested `.comments` (including `box-shadow`),
       text declarations and colours, and pixel probes on the avatar's bands and corner, the
       threaded line and the pixels beside it, the author (darkest pixel and a flat stem's
-      foot) and strips above and below the baseline of every regular run. Tier 3: the
+      foot) and strips above and below the baseline of every regular run, whose ink is
+      probed at 4x (spec, small-text pixels). Tier 3: the
       `minimal` actions' declared opacity timing (0.2 s, delay 0.1 s) and the interpolated
       opacity (the delay is waited by a timer in the widget, the harness skips it). Pending:
       `inverted`, `disabled`, the reply form, a metadata or action list that wraps, a
@@ -946,7 +948,8 @@ components:
       content, date, summary, user, inline date, extra text, images, meta, like, heart),
       margins, padding, text declarations and colours and pixel probes on the label image's
       and the extra images' bands, the bold summary (darkest pixel and a flat stem's foot)
-      and strips above and below the baseline of every regular run. Tier 3: the like link's
+      and strips above and below the baseline of every regular run, whose ink is probed at
+      4x (spec, small-text pixels). Tier 3: the like link's
       declared colour fade (0.2 s ease) and its interpolated colour. Pending: `connected`,
       `divided`, `ordered`, coloured and `basic` labels, `data-text` labels, `inverted`,
       `disabled`, a summary or extra line that wraps, more than one meta item, `.user img`

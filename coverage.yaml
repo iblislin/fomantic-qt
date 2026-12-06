@@ -517,7 +517,27 @@ components:
       placeholder inside other content, and the stack's animation delays in tier 3 (a
       delay has no counterpart in the harness's Qt seek: only the declared
       `animation-delay` is compared).
-  rail: {fomantic: elements/rail, status: pending}
+  rail:
+    fomantic: elements/rail
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: PENDING USER: rail.css declares no transition or animation"
+      4: "n/a: PENDING USER: a rail is static positioning with no input behaviour of its own"
+    notes: >-
+      A left and a right `ui rail` positioned against a `ui segment` (the containing block is
+      its padding box): the default, `internal`, `dividing` (the 1 px rule and the 302.5 px
+      width), `close` and `very close` (the em gaps and the `calc(300px + 1em)` widths),
+      `attached`, the combinations `internal dividing` and `close dividing` (rules applied in
+      the order rail.css writes them) and the sizes (which scale the em gaps only). The rails
+      hold a `ui segment` with a word, as the documented examples do, painted with the
+      segment's own style; a rail is not a widget (a Qt child is clipped to its parent and a
+      rail's content overflows it), `RailScene` is the segment with its rails laid out and
+      painted in one pass. Tier 2 compares every box (the container, each rail, each inner
+      segment), the rails' width, height, margins, padding and rules, the segments' paint and
+      pixel probes on every segment's borders, shadow edge and text and on the dividing rules.
+      Pending: a rail that is not the child of a segment, rails in a segment that scrolls, a
+      rail with no content, the `attached` rail's z-order over its segment.
   reveal: {fomantic: elements/reveal, status: pending}
   step: {fomantic: elements/step, status: pending}
   text:

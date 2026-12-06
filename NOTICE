@@ -84,6 +84,12 @@ Released under the MIT license.
   item.css (the item, image, content, header, meta, description and extra sizes, the
   relaxed and divided spacing, the link colours and the 0.1 s transitions).
 
+  The TOKENS and SETTINGS of fomantic_qt/sidebar.py and the transition table of
+  fomantic_qt/_pushable.py (the offsets, transforms, `transform-origin`s and layering of the
+  `overlay`, `push`, `uncover`, `slide along`, `slide out` and `scale down` transitions, the
+  dimmer, the 500 ms `ease` timing and the module's show / hide / clickaway logic) are derived
+  from sidebar.variables, sidebar.css and the sidebar module (sidebar.js).
+
   fomantic_qt/icon.py's ADVANCE_EM holds advance widths (numbers only) of
   glyphs of Fomantic-UI's "icons" font (Font Awesome Free), measured in the
   reference browser; no font data is copied.

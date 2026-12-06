@@ -563,7 +563,27 @@ components:
   rating: {fomantic: modules/rating, status: pending}
   search: {fomantic: modules/search, status: pending}
   shape: {fomantic: modules/shape, status: pending}
-  sidebar: {fomantic: modules/sidebar, status: pending}
+  sidebar:
+    fomantic: modules/sidebar
+    milestone: 3
+    status: in-progress
+    notes: >-
+      Ten `.pushable` scenes (480 x 180, the module's `context:` setting), each with
+      a Toggle button (`attach events ... toggle`) in its `.pusher`: left with
+      `overlay`, `push`, `uncover`, `slide along`, `slide out` and `scale down`,
+      right with `push` and the default `uncover`, top with the default `overlay`,
+      bottom with `push` x hidden and visible (the sidebar, the pusher with its
+      transform and the `.pusher::after` dimmer: rects, matrices, opacity, size, the
+      shadow and the layering by pixel probes). The sidebar has no background of its
+      own: the scenes give it one inline. Tier 3: every scene's 500 ms `ease`
+      transition sampled at five times (sidebar offset, pusher transform, dimmer
+      opacity) and the declared timing of a hidden page (the pusher's `transform`, the
+      dimmer's `all`). Tier 4: the toggle, `dimmed` and the in / shown / out phases,
+      closing by a click on the page (or on the bare context of a scaled-down page) but
+      not on the sidebar, a click mid-animation, and no keyboard handling.
+      Pending: blurring, `thin` / `wide` / `very` widths on the harness side (the
+      library has them), several sidebars (`exclusive`), `scrollLock`, `returnScroll`,
+      fixed page elements, `closable: false`, visible-on-load, menu content.
   slider:
     fomantic: modules/slider
     milestone: 2

@@ -243,7 +243,7 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      3: "n/a: PENDING USER: breadcrumb.css declares no transition or animation (a link's hover colour changes at once)"
+      3: "n/a: (user 2026-12-07) breadcrumb.css declares no transition or animation (a link's hover colour changes at once)"
     notes: >-
       A `ui breadcrumb` of link (`a.section`), plain (`div.section`) and `.active.section`
       sections between text dividers (`/`) and icon dividers (`right angle`, `right chevron`:
@@ -384,7 +384,7 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      4: "n/a: PENDING USER: an emoji is static markup with no input behaviour; its only dynamics is the `loading` spin, compared in tier 3"
+      4: "n/a: (user 2026-12-07) an emoji is static markup with no input behaviour; its only dynamics is the `loading` spin, compared in tier 3"
     notes: >-
       Noto Emoji monochrome (v3.002, SIL OFL 1.1; licences verified 2026-12-07, see
       docs/acceptance-spec.md) instead of the Twemoji CDN images, as a subset bundled in
@@ -406,8 +406,8 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      3: "n/a: PENDING USER: flag.css declares no transition or animation"
-      4: "n/a: PENDING USER: a flag is static markup with no input behaviour"
+      3: "n/a: (user 2026-12-07) flag.css declares no transition or animation"
+      4: "n/a: (user 2026-12-07) a flag is static markup with no input behaviour"
     notes: >-
       Noto Color Emoji's flags (font 2.057, SIL OFL 1.1; artwork from region-flags, public
       domain; licences verified 2026-12-07, see docs/acceptance-spec.md) instead of the
@@ -550,8 +550,8 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      3: "n/a: PENDING USER: rail.css declares no transition or animation"
-      4: "n/a: PENDING USER: a rail is static positioning with no input behaviour of its own"
+      3: "n/a: (user 2026-12-07) rail.css declares no transition or animation"
+      4: "n/a: (user 2026-12-07) a rail is static positioning with no input behaviour of its own"
     notes: >-
       A left and a right `ui rail` positioned against a `ui segment` (the containing block is
       its padding box): the default, `internal`, `dividing` (the 1 px rule and the 302.5 px

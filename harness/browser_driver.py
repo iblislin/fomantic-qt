@@ -236,18 +236,30 @@ class BrowserDriver:
         held still (CDP ``Animation.setPlaybackRate`` 0) before any pseudo-class is
         forced. Every transition then starts where it would if the changes had
         landed in one frame, and is there when the seek sets its time.
+
+        A component whose ``transition_hold`` is ``"before_enter"`` has the timeline
+        held before its enter_js runs instead: its animation starts inside enter_js,
+        and a stall there longer than the animation ended it before an after-enter
+        hold (calendar's 200 ms popup at load ~40, issue #1).
         """
         bs = self.component.browser_state(state)
+        early = hold and self.component.transition_hold == "before_enter"
+        if early:
+            self._hold_timeline()
         if bs.enter_js:
             js = (f"async (el) => {{ await (async () => {{ {bs.enter_js} }})(); {_HOLD_JS} }}"
                   if hold else f"(el) => {{ {bs.enter_js} }}")
             self.page.locator(f"#{element_id}").evaluate(js)
             self._forget_nodes(element_id)
-        if hold:
-            self.cdp.send("Animation.enable")
-            self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 0})
+        if hold and not early:
+            self._hold_timeline()
         for selector, pseudo in bs.force:
             self.force(element_id, list(pseudo), selector)
+
+    def _hold_timeline(self) -> None:
+        """Hold the document timeline still (CDP ``Animation.setPlaybackRate`` 0)."""
+        self.cdp.send("Animation.enable")
+        self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 0})
 
     def release(self) -> None:
         """Let the document timeline run again after ``enter(..., hold=True)``."""

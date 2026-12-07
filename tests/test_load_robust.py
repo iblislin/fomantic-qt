@@ -134,5 +134,62 @@ class ScenarioWaitIsPageTime(unittest.TestCase):
         self.assertEqual(self._readings(0.35), want)   # each stall longer than the fade
 
 
+def _stalled_calendar(enter_stall_ms: int):
+    """calendar with ``enter_stall_ms`` of real time added at the end of its enter_js, where a
+    starved machine stretched the frames the old enter_js waited for (issue #1)."""
+    import copy
+    import dataclasses
+
+    from harness.components import calendar
+
+    comp = copy.copy(calendar.COMPONENT)
+    browser_state = comp.browser_state
+
+    def stalled(state):
+        bs = browser_state(state)
+        if not bs.enter_js or not enter_stall_ms:
+            return bs
+        return dataclasses.replace(bs, enter_js=(
+            f"return (async () => {{ await (async () => {{ {bs.enter_js} }})(); "
+            f"await new Promise(r => setTimeout(r, {enter_stall_ms})); }})();"))
+
+    comp.browser_state = stalled
+    return comp
+
+
+@unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+class CalendarPopupFramesIgnoreAStall(unittest.TestCase):
+    """Issue #1: calendar's popup scales in for 200 ms. A stall in its entry longer than that
+    ended the animation before the hold, and a stall after it let the transition module's
+    fail-safe timer (duration + 100 ms, wall clock) complete it behind the seek."""
+
+    def _frames(self, enter_stall_ms: int = 0, settle_stall_s: float = 0.0):
+        from harness import browser_driver
+        with browser_driver.open_gallery(_stalled_calendar(enter_stall_ms)) as drv:
+            settle = drv.settle_frames
+            stalled = []
+
+            def stalled_settle():
+                if not stalled:  # the first settle: between the entry and the seek
+                    stalled.append(True)
+                    time.sleep(settle_stall_s)
+                settle()
+
+            drv.settle_frames = stalled_settle
+            frames = drv.capture_transition("cal-popup", "open", [0.0, 0.5])
+        return [(len(f["animations"]), f["parts"]["popup"]["style"]["opacity"],
+                 f["parts"]["popup"]["style"].get("transform")) for f in frames]
+
+    def test_a_stall_in_the_entry_longer_than_the_animation_changes_nothing(self):
+        control = self._frames()
+        self.assertTrue(all(n > 0 for n, *_ in control), control)  # the control samples
+        self.assertEqual(self._frames(enter_stall_ms=400), control)
+
+    def test_a_stall_past_the_fail_safe_changes_nothing(self):
+        control = self._frames()
+        self.assertTrue(all(n > 0 for n, *_ in control), control)
+        self.assertEqual(self._frames(settle_stall_s=0.4), control)
+
+
 if __name__ == "__main__":
     unittest.main()

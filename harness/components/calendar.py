@@ -242,7 +242,13 @@ window.Date = class FakeDate extends RealDate {{
 
 
 def _init_js() -> str:
-    out = [PIN_JS]
+    # The transition module also completes a show with a fail-safe timer (duration +
+    # 100 ms, wall clock) in case `animationend` never comes. Tier 3 holds the popup's
+    # scale-in to sample it, and the timer completed it behind the seek (a 400 ms
+    # stall: the 0 % frame was the open popup, tests/test_load_robust.py);
+    # `animationend` still fires when an animation is finished, so only the timer is
+    # turned off (as dropdown and toast do).
+    out = ["$.fn.transition.settings.useFailSafe = false;", PIN_JS]
     for s in SCENES:
         sel = _selected(s)
         initial = (f"new Date({sel.year}, {sel.month - 1}, {sel.day}, {sel.hour}, {sel.minute})")
@@ -276,13 +282,23 @@ class CalendarComponent(Component):
             return BrowserState()
         frames = """const frames = () => new Promise(
             r => requestAnimationFrame(() => requestAnimationFrame(r)));"""
+        # Tier 3 holds the timeline before this runs (transition_hold), so it waits on
+        # tasks, not frames: the transition module starts the scale-in in a
+        # setTimeout(0) after `popup show`, and that task is all the entry needs.
+        # Two real frames were waited here before (issue #1): at load ~40 they took
+        # longer than the 200 ms animation, which ended before the hold.
         return BrowserState(
-            enter_js=f"""{frames}
-              return (async () => {{
+            enter_js="""return (async () => {
                 $(el).find('input').trigger('focus');
                 $(el).calendar('popup', 'show');
-                await frames();
-              }})();""",
+                const popup = el.querySelector('.ui.popup');
+                for (let i = 0; i < 100 && !popup.classList.contains('animating'); i++) {
+                  await new Promise(r => setTimeout(r, 0));
+                }
+                if (!popup.classList.contains('animating')) {
+                  throw new Error('calendar: the popup did not start animating');
+                }
+              })();""",
             leave_js=f"""{frames}
               return (async () => {{
                 document.getAnimations().forEach(a => a.finish());
@@ -561,6 +577,7 @@ COMPONENT = CalendarComponent(
                     "next": ".ui.table .next", "backdrop": "[data-part='backdrop']",
                     **CELL_PARTS},
     transitions=(TransitionSample("cal-popup", "open"),),
+    transition_hold="before_enter",  # see browser_state: the popup's 200 ms scale-in
     timing_specimen="cal-popup",
     timing_parts=("field",),
     observables=(

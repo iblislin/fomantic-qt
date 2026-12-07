@@ -99,6 +99,65 @@ class CaptureTransitionOrderTest(unittest.TestCase):
                                      "release", "frames", "leave"])
 
 
+class TransitionHoldTest(unittest.TestCase):
+    """Component.transition_hold: when tier 3 holds the timeline around enter_js (issue #1)."""
+
+    def test_the_default_is_after_enter_and_only_calendar_declares_before_enter(self):
+        from harness import registry
+        from tests import fake_component
+        self.assertEqual(fake_component.make().transition_hold, "after_enter")
+        early = sorted(c.name for c in registry.discover().values()
+                       if c.transition_hold == "before_enter")
+        self.assertEqual(early, ["calendar"])
+
+    def test_an_unknown_hold_is_refused(self):
+        from tests import fake_component
+        with self.assertRaises(ValueError):
+            fake_component.make(transition_hold="before")
+
+    def _enter_calls(self, transition_hold: str, hold: bool) -> list[str]:
+        from harness import browser_driver
+        from tests import fake_component
+        calls = []
+
+        class Comp(fake_component.FakeComponent):
+            def browser_state(self, state):
+                return BrowserState(force=((None, ("hover",)),), enter_js="go();")
+
+        class Locator:
+            def evaluate(self, js):
+                calls.append("enter_js")
+
+        class Page:
+            def locator(self, sel):
+                return Locator()
+
+        class Cdp:
+            def send(self, method, params=None):
+                if method == "Animation.setPlaybackRate":
+                    calls.append(f"rate {params['playbackRate']}")
+                elif method == "CSS.forcePseudoState":
+                    calls.append("force")
+
+        drv = object.__new__(browser_driver.BrowserDriver)
+        drv.page, drv.cdp = Page(), Cdp()
+        drv.component = Comp(**fake_component.make(transition_hold=transition_hold).__dict__)
+        drv._forced = {}
+        drv._node_id = lambda *a: 1
+        drv.enter("x", "hover", hold=hold)
+        return calls
+
+    def test_after_enter_holds_once_enter_js_resolved(self):
+        self.assertEqual(self._enter_calls("after_enter", True), ["enter_js", "rate 0", "force"])
+
+    def test_before_enter_holds_before_enter_js_runs(self):
+        self.assertEqual(self._enter_calls("before_enter", True), ["rate 0", "enter_js", "force"])
+
+    def test_an_unheld_entry_never_touches_the_timeline(self):
+        for th in ("after_enter", "before_enter"):
+            self.assertEqual(self._enter_calls(th, False), ["enter_js", "force"])
+
+
 class CaptureStateOrderTest(unittest.TestCase):
     """A static state is entered, finished, given frames for the module's end
     events, finished again (what those events started), measured, then captured."""

@@ -116,6 +116,9 @@ class Part:
     pseudo: str | None = None
     declared: tuple[str, ...] = ()
     measured: tuple[str, ...] = ()
+    # An ``icon`` part's n/a row: (reference set, Qt set, why the shape is n/a). The default
+    # is the icon fonts; emoji and flags name the Twemoji images and the Noto ones.
+    shape_na: tuple[str, str, str] = ("Font Awesome", "Phosphor", "different icon set")
 
     def target(self) -> tuple[str, str | None, bool]:
         """(host selector, pseudo-element or None, whether a rect is computed)."""

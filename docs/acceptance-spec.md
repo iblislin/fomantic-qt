@@ -154,6 +154,56 @@ submission backends, free-form layout beyond stacked + explicitly configured inl
   record it in NOTICE. Tier 2 compares box metrics, alignment and colour; **glyph shape is
   `n/a: different emoji set`**, and the reference pages mask the Twemoji images. Scheduled
   after milestone 3's third batch, as a batch of its own.
+
+  Licence verification, 2026-12-07 (read from the upstream files themselves, not from
+  summaries; bundled files are in `fomantic_qt/noto/`, their derivation is
+  `tools/vendor_noto.py`, and NOTICE carries the attributions):
+
+  - **Emoji glyphs — Noto Emoji monochrome, v3.002, SIL OFL 1.1.** Source: `ofl/notoemoji/`
+    of https://github.com/google/fonts, pinned to commit
+    `b979dba422e445492b0eb9951ac52ee0b4d648c3` ("Update Noto Emoji to the 3.002 release"),
+    file `NotoEmoji[wght].ttf` (sha256 `de6c1883…7551`), licence text `OFL.txt` in the same
+    folder (sha256 `500bb1cc…de5b`), copyright "Copyright 2013 Google LLC". The OFL text
+    declares **no Reserved Font Name**; the name table's only trademark line is "Noto is a
+    trademark of Google Inc." (a trademark, not an RFN). The font's own upstream,
+    `googlefonts/emoji-bw` (named by METADATA.pb), is not publicly reachable (the API answers
+    404), so the google/fonts commit is the authoritative pin.
+  - **Flags — Noto Color Emoji flags, font version 2.057, SIL OFL 1.1.** Source:
+    `2D/fonts/NotoColorEmoji-flagsonly.ttf` of https://github.com/googlefonts/noto-emoji at tag
+    `v2026-09-24-unicode18_0` (commit `e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e`; file sha256
+    `6d3b266e…c5dd`), licence text `2D/fonts/LICENSE` (OFL 1.1). The flag artwork inside the
+    font comes from a separate project, `region-flags`
+    (`third_party/region-flags/`, upstream googlei18n/region-flags at
+    `743e1f4a92b7d2dac49d7e6af509af63a71f0b45`, "License: Public Domain"; its `LICENSE`
+    says the flags are public domain or otherwise exempt from copyright, and lists the few
+    Wikimedia files that rest on a national-law exemption); Google's wave and border-shadow
+    transforms are baked into the font's PNG strike, which is what the bundled PNGs are.
+  - **What the licences require.** OFL 1.1: a copy of the notice and licence text travels with
+    every redistributed copy (kept beside the files and in NOTICE); the Font Software and its
+    individual components may not be sold by themselves; a Modified Version (a subset, or
+    PNGs extracted from the font) may not use a Reserved Font Name (none is declared) and the
+    modified files stay under the OFL — the OFL does not extend to the program that bundles
+    them, so the Apache-2.0 library code is unaffected, exactly as with the bundled Lato
+    (also OFL). No Apache NOTICE obligation applies to the bundled files. Public-domain flags
+    need no attribution (credited anyway).
+  - **Twemoji images in the Fomantic CSS.** `jdecked/twemoji` graphics are CC-BY 4.0 (code
+    MIT). They are never shipped or vendored. They are not even loaded: the harness aborts
+    every non-`file://` request (`harness/browser_driver.py`), so the reference page draws
+    nothing where Fomantic names a CDN image, and the glyph area is masked in the pixel
+    comparison regardless. CC-BY attribution therefore does not arise; if the reference page
+    ever loaded them, they would be for comparison only, not redistributed.
+  - **Verdict: no conflict.** Everything bundled is OFL 1.1 (font, subset, extracted PNGs) or
+    public domain; nothing forces fomantic-qt into another licence.
+  - **Not verified / caveats.** (1) The noto-emoji README says "Tools and most image
+    resources are under the Apache license" but the repository's root `LICENSE` is the OFL
+    and `2D/svg/LICENSE` is Apache-2.0; the two licences are both permissive and the bundled
+    PNGs come from the OFL-licensed font, so the discrepancy does not change what is
+    required, but it is upstream's to fix. (2) Whether Google's wave / shadow transform adds
+    a copyright claim beyond the OFL notice is not stated upstream. (3) A national flag can
+    be subject to a law governing its use (state emblems, insignia) that no copyright licence
+    waives; that is the application's concern and not assessed here (not legal advice).
+    (4) The region-flags source data (`743e1f4…`) was read from the pin recorded in
+    `README.third_party`; the Wikimedia provenance of each flag was not re-checked.
 - Small-text pixels — DECIDED 2026-12-07 (user): where Chromium and Qt cannot agree on a fully
   covered pixel (regular text under ~14 px, a thin diagonal such as a small "/", a sharp
   arrow point), do NOT skip the pixel probe and do NOT loosen a tolerance: compare at a scale

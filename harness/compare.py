@@ -242,8 +242,8 @@ def compare_parts(b: dict, q: dict, parts: tuple[Part, ...]) -> list[dict]:
                                [p for p in part.declared if p not in PART_DECLARED])
         rows += _measured_rows(f"{n} ", bst, qst, part.measured)
         if part.kind == "icon":
-            rows.append(_row(f"{n} glyph shape", "Font Awesome", "Phosphor", True,
-                             "n/a: different icon set", na=True))
+            ref_set, qt_set, why = part.shape_na
+            rows.append(_row(f"{n} glyph shape", ref_set, qt_set, True, f"n/a: {why}", na=True))
     return rows
 
 

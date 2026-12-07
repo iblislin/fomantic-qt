@@ -33,7 +33,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import baseline, font, rounded, text_width
+from fomantic_qt._box import baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import colour, easing_curve, ms, px
 from fomantic_qt.segment import TOKENS as SEGMENT_TOKENS
 from fomantic_qt.segment import Segment
@@ -235,7 +235,7 @@ class Dimmer(QWidget):
             f = px(TOKENS["emSize"])
             lp.setFont(font(f, 400))
             lp.setPen(self.content_colour())
-            lp.drawText(QPointF(c.left(), baseline(c.top(), c.height(), f, 400)), self._text)
+            draw_text(lp, QPointF(c.left(), baseline(c.top(), c.height(), f, 400)), self._text)
         lp.end()
         p = QPainter(self)
         p.setOpacity(self._opacity)

@@ -47,7 +47,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import container as _container
-from fomantic_qt._box import BoxWidget, Shadow, font, text_width
+from fomantic_qt._box import BoxWidget, Shadow, draw_text, font, text_width
 from fomantic_qt._css import colour
 from fomantic_qt._snap import snap
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
@@ -631,7 +631,7 @@ class Grid(BoxWidget):
         flat = [line for group in c.lines for line in group]
         for i, line in enumerate(flat):
             if line:
-                p.drawText(QPointF(rect.x() + c.text_x[i], top + i * c.line_h + base), line)
+                draw_text(p, QPointF(rect.x() + c.text_x[i], top + i * c.line_h + base), line)
 
     def paintEvent(self, event) -> None:
         gs, (gx, gy, gw, gh), placed, _ = self.layout_now()

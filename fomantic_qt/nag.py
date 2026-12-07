@@ -47,7 +47,8 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, font, paint_box, plain_part, text_width
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
+                              plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms
 from fomantic_qt._snap import snap
 
@@ -540,7 +541,7 @@ class Nag(BoxWidget):
         y = baseline(tr.y(), line_height(self._size), f, 400)
         p.setFont(font(f, 400))
         p.setPen(s.title_color)
-        p.drawText(QPointF(tr.x(), y), self._title)
+        draw_text(p, QPointF(tr.x(), y), self._title)
         c = self.close_rect()
         size = round(f)
         img = _icon.render("close", size, s.close_color)

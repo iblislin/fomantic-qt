@@ -41,7 +41,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import BoxWidget, baseline, font, rounded, text_width
+from fomantic_qt._box import BoxWidget, baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round
@@ -422,9 +422,9 @@ class Table(BoxWidget):
         for j, cell in enumerate(lay.head_cells):
             box = lay.head_boxes[j]
             top = cell.top() + box.border[0] + box.pad[0]
-            p.drawText(QPointF(cell.left() + box.border[3] + box.pad[3],
-                               baseline(top, lu_round(px(T["lineHeight"])), em,
-                                        _WEIGHTS[T["headerFontWeight"]])), self.headers[j])
+            draw_text(p, QPointF(cell.left() + box.border[3] + box.pad[3],
+                                 baseline(top, lu_round(px(T["lineHeight"])), em,
+                                          _WEIGHTS[T["headerFontWeight"]])), self.headers[j])
         # body rows: the row background, the cells' own background, borders, text
         for i, row in enumerate(lay.rows):
             st = self._row_style(i)
@@ -447,9 +447,9 @@ class Table(BoxWidget):
             for j, cell in enumerate(lay.cells[i]):
                 box = lay.boxes[i][j]
                 top = cell.top() + box.border[0] + box.pad[0]
-                p.drawText(QPointF(cell.left() + box.border[3] + box.pad[3],
-                                   baseline(top, lu_round(px(T["lineHeight"])), em, 400)),
-                           self.rows[i].cells[j])
+                draw_text(p, QPointF(cell.left() + box.border[3] + box.pad[3],
+                                     baseline(top, lu_round(px(T["lineHeight"])), em, 400)),
+                             self.rows[i].cells[j])
         p.end()
 
 

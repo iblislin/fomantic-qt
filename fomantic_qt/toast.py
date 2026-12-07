@@ -42,7 +42,8 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, plain_part, rounded
+from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part,
+                              rounded)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms, px
 from fomantic_qt._snap import snap
 from fomantic_qt.segment import shadows as parse_shadows
@@ -539,10 +540,10 @@ class Toast(BoxWidget):
         if g.header is not None:
             p.setFont(font(HEADER_PX, HEADER_WEIGHT))
             p.setPen(fg)
-            p.drawText(QPointF(g.text_x, g.header_baseline), c["title"])
+            draw_text(p, QPointF(g.text_x, g.header_baseline), c["title"])
         p.setFont(font(_px("emSize"), 400))
         p.setPen(fg)
-        p.drawText(QPointF(g.text_x, g.message_baseline), c["message"])
+        draw_text(p, QPointF(g.text_x, g.message_baseline), c["message"])
         if g.close is not None:
             size = round(_px("emSize"))
             img = _icon.render("close", size, fg)

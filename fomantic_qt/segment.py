@@ -21,7 +21,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, font, paint_box
+from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour, px
 
 __all__ = ["Segment", "TOKENS", "VARIANTS", "resolve", "PAINT_OUTSET"]
@@ -185,7 +185,7 @@ class Segment(BoxWidget):
         y = baseline(rect.y() + bw[0] + t, line, b.font_px, b.font_weight)
         p.setFont(font(b.font_px, b.font_weight))
         p.setPen(b.color)
-        p.drawText(QPointF(rect.x() + bw[3] + left, y), self._text)
+        draw_text(p, QPointF(rect.x() + bw[3] + left, y), self._text)
         pr = self.page_rect()
         if pr is not None:  # positioned ::after paints over the content
             p.fillRect(pr, s.page.background)

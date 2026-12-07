@@ -33,7 +33,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, baseline, font, paint_box, plain_part)
+from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms, px
 from fomantic_qt.segment import shadows as parse_shadows
 
@@ -535,7 +535,7 @@ class Accordion(BoxWidget):
                            s.border_top_color)
             p.setFont(font(fpx, s.weight))
             p.setPen(fg)
-            p.drawText(QPointF(it.text_x, it.text_baseline), self._titles[i])
+            draw_text(p, QPointF(it.text_x, it.text_baseline), self._titles[i])
             # the icon: a right caret, turned 90 degrees about the icon box's centre
             size = round(fpx)
             img = _icon.render("accordion-arrow", size, fg)
@@ -552,7 +552,7 @@ class Accordion(BoxWidget):
                 p.setOpacity(self._fade[i].value)
                 p.setFont(font(fpx, 400))
                 p.setPen(_c("titleColor"))
-                p.drawText(QPointF(it.paragraph.x(), it.paragraph_baseline), self._texts[i])
+                draw_text(p, QPointF(it.paragraph.x(), it.paragraph_baseline), self._texts[i])
                 p.restore()
         p.end()
 

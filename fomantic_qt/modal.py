@@ -32,7 +32,7 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QVariantA
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box
+from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css
 from fomantic_qt._css import easing_curve, px
 from fomantic_qt import dimmer as _dimmer
@@ -279,15 +279,15 @@ class _Box(BoxWidget):
         p.setFont(font(s.header_px, 700))
         y = vp
         for line in lay.header_lines:
-            p.drawText(QPointF(x0 + hp, y0 + baseline(y, lu_round(s.header_line_height),
-                                                      s.header_px, 700)), line)
+            draw_text(p, QPointF(x0 + hp, y0 + baseline(y, lu_round(s.header_line_height),
+                                                        s.header_px, 700)), line)
             y += lu_round(s.header_line_height)
         p.setPen(s.box.color)
         p.setFont(font(s.content_px, 400))
         y = lay.header_h + s.content_pad
         for line in lay.content_lines:
-            p.drawText(QPointF(x0 + s.content_pad, y0 + baseline(
-                y, lu_floor(s.content_line_height), s.content_px, 400)), line)
+            draw_text(p, QPointF(x0 + s.content_pad, y0 + baseline(
+                  y, lu_floor(s.content_line_height), s.content_px, 400)), line)
             y += lu_floor(s.content_line_height)
         p.end()
 

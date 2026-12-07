@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import segment as _segment
-from fomantic_qt._box import baseline, font, paint_box
+from fomantic_qt._box import baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour
 from fomantic_qt._len import computed, length
 from fomantic_qt._snap import snap
@@ -250,4 +250,4 @@ def paint_segment(p: QPainter, rect: QRectF, text: str) -> None:
     y = baseline(rect.y() + b.border_width[0] + b.padding[0], line, b.font_px, b.font_weight)
     p.setFont(font(b.font_px, b.font_weight))
     p.setPen(QColor(b.color))
-    p.drawText(QPointF(rect.x() + b.border_width[3] + b.padding[3], y), text)
+    draw_text(p, QPointF(rect.x() + b.border_width[3] + b.padding[3], y), text)

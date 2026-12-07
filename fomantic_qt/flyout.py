@@ -34,7 +34,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, baseline, font, plain_part
+from fomantic_qt._box import Box, baseline, draw_text, font, plain_part
 from fomantic_qt._css import bezier_of, colour, css_colour, easing_curve, fmt_px, px
 from fomantic_qt._pushable import (DIRECTIONS, OUTSET, Context, Panel, paint_panel, parse_shadow,
                                    snap_px)
@@ -298,7 +298,7 @@ class Flyout(Panel):
         p.setFont(font(HEADER_PX, HEADER_WEIGHT))
         y = vp
         for text in lay.header_lines:
-            p.drawText(QPointF(x0 + hp, y0 + baseline(y, line, HEADER_PX, HEADER_WEIGHT)), text)
+            draw_text(p, QPointF(x0 + hp, y0 + baseline(y, line, HEADER_PX, HEADER_WEIGHT)), text)
             y += line
         cp = _px("contentPadding")
         cpx = _px("contentFontSize")
@@ -307,7 +307,7 @@ class Flyout(Panel):
         p.setFont(font(cpx, 400))
         y = lay.header_h + cp
         for text in lay.content_lines:
-            p.drawText(QPointF(x0 + cp, y0 + baseline(y, cline, cpx, 400)), text)
+            draw_text(p, QPointF(x0 + cp, y0 + baseline(y, cline, cpx, 400)), text)
             y += cline
         if lay.close is not None:
             size = round(_px("closeSize"))

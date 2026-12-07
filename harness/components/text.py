@@ -16,11 +16,11 @@ painted ink colour of every colour (exact, since a covered pixel is the colour
 itself), not only the declared one. A plain 14 px `ui text` and a plain
 `ui red text` cover the colour rule on its own. Specimens under 28 px are
 probed at 3x to 8x (``probe_scales_for``, spec: small-text pixels): their
-solid ink and the mean colour of their box. `mini` (5.6 px) FAILS there: Qt's
-font engine rounds a fractional pixel size to whole pixels (5.6 px is drawn as
-6 px, 10.5 px as 11 px, measured with QFontInfo and by ink at 1x and 4x), so
-its glyphs are 7 % larger than Chromium's (box mean dE2000 1.07 to 1.64 at
-every scale from 3x to 8x); a library defect, left failing.
+solid ink and the mean colour of their box. Those probes found that Qt's font
+engine rounds a fractional pixel size (5.6 px was drawn as 6 px, 10.5 px as
+11 px: `mini`'s box mean dE2000 1.07 to 1.64 at every scale from 3x to 8x);
+the widget now draws through ``_box.draw_text`` (0.01 at 8x), and the
+``fractional-rounded`` mutation brings Qt's rounding back.
 
 A 112 px `massive` line box (and the 134 px content area its rect covers) is
 taller than a 60 px gallery cell, so the cells are ``CELL_PX`` tall.
@@ -184,8 +184,18 @@ def _small_paint(lighter=0, weight=None, grow=0.0):
     return apply
 
 
+def _fractional_rounded() -> str:
+    """Paint-only bug: the text is drawn with QPainter.drawText, which rounds a fractional
+    size to whole pixels (what the widget did before ``_box.draw_text``)."""
+    from fomantic_qt import text
+    text.draw_text = lambda p, pos, s: p.drawText(pos, s)
+    return "Text.paintEvent: a fractional size is drawn at Qt's rounded whole size"
+
+
 MUTATIONS = (
     Mutation("token-colour", 1, _token("lightTeal", "#6dfffe")),
+    Mutation("fractional-rounded", 2, _fractional_rounded,
+             "5.6 px drawn as 6 px: only the scaled probes on mini see it"),
     Mutation("paint-small-colour", 2, _small_paint(lighter=12),
              "small text painted 12 levels lighter: only the scaled probes see it"),
     Mutation("paint-small-weight", 2, _small_paint(weight=700),

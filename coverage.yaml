@@ -608,9 +608,9 @@ components:
       the pixel probes compare the painted ink colour exactly), a plain `red`, and
       `disabled` at 14 px and `big`. Specimens under 28 px are probed at 3x to 8x
       (spec, small-text pixels: solid ink and the box's mean colour, each at the smallest
-      scale where both sides' stems hold a flat inked pixel); `mini` fails there because
-      Qt draws its 5.6 px as 6 px (the font engine rounds fractional pixel sizes; 10.5 px
-      `small` is drawn as 11 px and still passes). The specimen is the inline `<span>`: its box is
+      scale where both sides' stems hold a flat inked pixel). They found Qt drawing `mini`'s
+      5.6 px as 6 px (its font engines round a fractional size); the widget now draws
+      through `_box.draw_text`, which scales a 1000 px font to the exact size. The specimen is the inline `<span>`: its box is
       the text's advance by the font's rounded hhea ascent plus descent (Qt's own
       metrics are a pixel off at 10.5 px). Inverted colours are compared on the white
       page (the span paints no background). Sizes are em of the page's 14 px only; a

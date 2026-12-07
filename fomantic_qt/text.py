@@ -27,7 +27,7 @@ from PySide6.QtCore import QPointF, QSize
 from PySide6.QtGui import QColor, QPainter, QRawFont
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import BoxWidget, font, text_width
+from fomantic_qt._box import BoxWidget, draw_text, font, text_width
 from fomantic_qt._css import colour
 from fomantic_qt._textflow import lu_round
 
@@ -180,5 +180,5 @@ class Text(BoxWidget):
         p.setOpacity(s.opacity)
         p.setFont(font(s.font_px, s.font_weight))
         p.setPen(s.color)
-        p.drawText(QPointF(0.0, lay.ascent), self._text)
+        draw_text(p, QPointF(0.0, lay.ascent), self._text)   # a fractional size exactly
         p.end()

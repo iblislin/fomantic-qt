@@ -52,5 +52,55 @@ class BoxPaintTest(unittest.TestCase):
         self.assertEqual(box.css()["borderTopLeftRadius"], "0px")
 
 
+class DrawTextTest(unittest.TestCase):
+    """draw_text paints a fractional CSS size at that size (Qt's own drawText rounds it to a
+    whole pixel), and a whole size exactly as drawText does."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    @staticmethod
+    def ink(px_size, exact=True, scale=4):
+        import numpy as np
+        from PySide6.QtCore import QPointF
+
+        from fomantic_qt._box import draw_text, font
+        img = QImage(80 * scale, 30 * scale, QImage.Format.Format_RGB32)
+        img.fill(QColor("#ffffff"))
+        img.setDevicePixelRatio(scale)
+        p = QPainter(img)
+        p.setFont(font(px_size, 400))
+        p.setPen(QColor("#000000"))
+        if exact:
+            draw_text(p, QPointF(2, 20), "Text")
+        else:
+            p.drawText(QPointF(2, 20), "Text")
+        p.end()
+        g = img.convertToFormat(QImage.Format.Format_Grayscale8)
+        a = np.frombuffer(bytes(g.constBits()), np.uint8).reshape(
+            g.height(), g.bytesPerLine())[:, :g.width()].astype(int)
+        return int((255 - a).sum())
+
+    def test_qt_rounds_a_fractional_size(self):      # the defect draw_text exists for
+        self.assertEqual(self.ink(5.6, exact=False), self.ink(6.0, exact=False))
+
+    def test_a_fractional_size_lies_between_its_neighbours(self):
+        lo, mid, hi = self.ink(5.0), self.ink(5.6), self.ink(6.0)
+        self.assertLess(lo, mid)
+        self.assertLess(mid, hi)
+        # ink grows with the square of the size: 5.6 px is about 0.6 of the way from 5 to 6
+        self.assertAlmostEqual((mid - lo) / (hi - lo), (5.6**2 - 25) / (36 - 25), delta=0.08)
+
+    def test_a_whole_size_is_drawn_by_qt_unchanged(self):
+        self.assertEqual(self.ink(14.0), self.ink(14.0, exact=False))
+
+    def test_font_px_reads_back_both_spellings(self):
+        from fomantic_qt._box import font, font_px
+        self.assertEqual(font_px(font(14.0, 400)), 14.0)
+        self.assertAlmostEqual(font_px(font(10.5, 400)), 10.5)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -104,6 +104,39 @@ def font(px_size: float, weight: int, hinting: bool = False) -> QFont:
     return f
 
 
+def font_px(f: QFont) -> float:
+    """The CSS pixel size a ``font()`` was made for (fractional sizes are kept as points at
+    the harness's fixed 96 DPI)."""
+    return float(f.pixelSize()) if f.pixelSize() > 0 else f.pointSizeF() * 96.0 / 72.0
+
+
+# Qt's font engines round a fractional size to whole pixels (measured with QFontInfo and by the
+# ink drawn: 5.6 px paints exactly what 6 px paints, 10.5 px what 11 px paints, whatever the
+# hinting preference or style strategy), while Chromium draws the fractional size. Text at
+# such a size is therefore drawn at this whole size and scaled down by the painter: the
+# outlines, kerning and advances are the font's, at the exact size.
+EXACT_TEXT_PX = 1000
+
+
+def draw_text(p: QPainter, pos: QPointF, text: str) -> None:
+    """``p.drawText(pos, text)`` with the painter's current ``font()``, at its exact CSS size:
+    a whole pixel size is drawn by Qt as it is; a fractional one is drawn at EXACT_TEXT_PX and
+    scaled to size (Qt would round it)."""
+    f = p.font()
+    px = font_px(f)
+    if float(px).is_integer():
+        p.drawText(pos, text)
+        return
+    big = QFont(f)
+    big.setPixelSize(EXACT_TEXT_PX)
+    p.save()
+    p.translate(pos)
+    p.scale(px / EXACT_TEXT_PX, px / EXACT_TEXT_PX)
+    p.setFont(big)
+    p.drawText(QPointF(0.0, 0.0), text)
+    p.restore()
+
+
 def text_width(text: str, px_size: float, weight: int) -> float:
     return QFontMetricsF(font(px_size, weight, hinting=True)).horizontalAdvance(text)
 

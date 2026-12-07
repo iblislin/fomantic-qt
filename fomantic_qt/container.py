@@ -34,7 +34,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import BoxWidget, font, text_width
+from fomantic_qt._box import BoxWidget, draw_text, font, text_width
 from fomantic_qt._css import colour, px
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
 from fomantic_qt.text import inline_box
@@ -236,7 +236,7 @@ class Container(BoxWidget):
                 words = line.split(" ")
                 for k, w in enumerate(words):   # the same positions `layout` gives the marker
                     before = text_width(" ".join(words[:k]) + " ", s.font_px, 400) if k else 0.0
-                    p.drawText(QPointF(x + before + k * lay.line_gap[i], y), w)
+                    draw_text(p, QPointF(x + before + k * lay.line_gap[i], y), w)
             else:
-                p.drawText(QPointF(x, y), line)
+                draw_text(p, QPointF(x, y), line)
         p.end()

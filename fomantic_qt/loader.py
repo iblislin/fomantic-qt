@@ -37,7 +37,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import baseline, font, text_width
+from fomantic_qt._box import baseline, draw_text, font, text_width
 from fomantic_qt._css import colour, ms, px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_round
@@ -314,5 +314,5 @@ class Loader(QWidget):
             top = self._paint[1] + lay.text_top - origin_pt.y()
             p.setFont(font(fpx, 400))
             p.setPen(arc_colour)
-            p.drawText(QPointF(x, baseline(top, lay.line, fpx, 400)), self._text)
+            draw_text(p, QPointF(x, baseline(top, lay.line, fpx, 400)), self._text)
         p.end()

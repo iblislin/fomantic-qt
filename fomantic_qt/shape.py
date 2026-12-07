@@ -43,8 +43,8 @@ from PySide6.QtCore import (QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimatio
 from PySide6.QtGui import QColor, QImage, QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, font, paint_box, plain_part,
-                              text_width)
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
+                              plain_part, text_width)
 from fomantic_qt._css import bezier_of, colour, easing_curve, fmt_px, ms
 from fomantic_qt._snap import snap
 
@@ -414,12 +414,12 @@ class Shape(BoxWidget):
             p.setFont(font(fs, 400))
             p.setPen(_c("cubeTextColor"))
             y = baseline(origin.y() + cr.y(), LINE_HEIGHT, fs, 400)
-            p.drawText(QPointF(origin.x() + cr.x(), y), self._sides[index])
+            draw_text(p, QPointF(origin.x() + cr.x(), y), self._sides[index])
         else:
             p.setFont(font(f, 400))
             p.setPen(_c("textColor"))
-            p.drawText(QPointF(origin.x(), baseline(origin.y(), LINE_HEIGHT, f, 400)),
-                       self._sides[index])
+            draw_text(p, QPointF(origin.x(), baseline(origin.y(), LINE_HEIGHT, f, 400)),
+                         self._sides[index])
 
     def paintEvent(self, event) -> None:  # noqa: N802
         p = QPainter(self)

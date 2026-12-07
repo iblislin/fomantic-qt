@@ -27,7 +27,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box
+from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._textflow import lu_floor, lu_round
 
@@ -392,7 +392,7 @@ class List(BoxWidget):
             if spec.icon is None:
                 p.setFont(font(fs, 400))
                 p.setPen(fg)
-                p.drawText(QPointF(ml + self._pl[i].value, y), spec.text)
+                draw_text(p, QPointF(ml + self._pl[i].value, y), spec.text)
                 continue
             # the glyph is centred in the icon cell less its padding-right, at the top
             ic = it.icon.translated(ml, 0.0)
@@ -402,15 +402,15 @@ class List(BoxWidget):
             hd = it.header.translated(ml, 0.0)
             p.setFont(font(fs, _WEIGHTS[TOKENS["itemHeaderFontWeight"]]))
             p.setPen(colour(TOKENS["itemHeaderColor"]))
-            p.drawText(QPointF(hd.x(), baseline(hd.y(), s.line_height, fs,
-                                                _WEIGHTS[TOKENS["itemHeaderFontWeight"]])),
-                       spec.header)
+            draw_text(p, QPointF(hd.x(), baseline(hd.y(), s.line_height, fs,
+                                                  _WEIGHTS[TOKENS["itemHeaderFontWeight"]])),
+                         spec.header)
             if it.description is not None:
                 ds = it.description.translated(ml, 0.0)
                 p.setFont(font(fs, 400))
                 p.setPen(colour(TOKENS["itemDescriptionColor"]))
-                p.drawText(QPointF(ds.x(), baseline(ds.y(), s.line_height, fs, 400)),
-                           spec.description)
+                draw_text(p, QPointF(ds.x(), baseline(ds.y(), s.line_height, fs, 400)),
+                             spec.description)
         p.end()
 
     def _paint_marker(self, p: QPainter, root: RootStyle, i: int, ml: float, y: float,
@@ -426,7 +426,7 @@ class List(BoxWidget):
         p.setOpacity(op)
         p.setFont(font(fs, 400))
         p.setPen(col)
-        p.drawText(QPointF(0.0, y), text)
+        draw_text(p, QPointF(0.0, y), text)
         p.restore()
 
 

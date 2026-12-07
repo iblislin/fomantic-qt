@@ -19,7 +19,8 @@ from PySide6.QtCore import QPointF, QRectF, QSize, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, rounded, text_width
+from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, rounded,
+                              text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 
 __all__ = ["Progress", "TOKENS", "TRANSITIONS", "resolve", "bar_width"]
@@ -279,17 +280,17 @@ class Progress(BoxWidget):
             pr = self.percent_rect()
             p.setFont(font(s.percent_font_px, s.percent_weight))
             p.setPen(s.percent_color)
-            p.drawText(QPointF(pr.left(), baseline(pr.top(), pr.height(), s.percent_font_px,
-                                                   s.percent_weight)), self.percent_text())
+            draw_text(p, QPointF(pr.left(), baseline(pr.top(), pr.height(), s.percent_font_px,
+                                                     s.percent_weight)), self.percent_text())
         lr = self.label_rect()
         if lr is not None:
             lb = s.label
             p.setFont(font(lb.font_px, lb.font_weight))
             p.setPen(lb.color)
             w = text_width(self.label_text, lb.font_px, lb.font_weight)
-            p.drawText(QPointF(lr.center().x() - w / 2,
-                               baseline(lr.top(), lr.height(), lb.font_px, lb.font_weight)),
-                       self.label_text)
+            draw_text(p, QPointF(lr.center().x() - w / 2,
+                                 baseline(lr.top(), lr.height(), lb.font_px, lb.font_weight)),
+                         self.label_text)
         p.end()
 
 

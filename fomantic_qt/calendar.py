@@ -39,7 +39,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from fomantic_qt import icon as _icon
 from fomantic_qt import popup as _popup
 from fomantic_qt import table as _table
-from fomantic_qt._box import Box, baseline, font, text_width
+from fomantic_qt._box import Box, baseline, draw_text, font, text_width
 from fomantic_qt._css import colour, px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt.input import Input
@@ -644,7 +644,7 @@ class CalendarView:
         p.setPen(_tbl("headerColor"))
         cx = lay.title.center().x()
         w = text_width(g.header, EM, 700)
-        p.drawText(QPointF(cx - w / 2, baseline(lay.title.y() + 7.0, 20.0, EM, 700)), g.header)
+        draw_text(p, QPointF(cx - w / 2, baseline(lay.title.y() + 7.0, 20.0, EM, 700)), g.header)
         for box, icon_rect, name, off in ((lay.prev_box, lay.prev_icon, "chevron left",
                                            g.prev_disabled),
                                           (lay.next_box, lay.next_icon, "chevron right",
@@ -660,8 +660,8 @@ class CalendarView:
             for c, name in enumerate(g.day_names):
                 x0 = d.x() + c * lay.col_w
                 tw = text_width(name, EM, 700)
-                p.drawText(QPointF(x0 + (lay.col_w - tw) / 2,
-                                   baseline(d.y() + 2.8, LINE, EM, 700)), name)
+                draw_text(p, QPointF(x0 + (lay.col_w - tw) / 2,
+                                     baseline(d.y() + 2.8, LINE, EM, 700)), name)
         # body
         for r, row in enumerate(g.rows):
             for c, cell in enumerate(row):
@@ -688,8 +688,8 @@ class CalendarView:
                 left = rect.left() + (1.0 if c > 0 else 0.0)
                 inner_w = rect.width() - (1.0 if c > 0 else 0.0)
                 top = rect.top() + (1.0 if r > 0 else 0.0) + float(px(TOKENS["cellPadding"]))
-                p.drawText(QPointF(left + (inner_w - tw) / 2, baseline(top, LINE, EM, weight)),
-                           cell.text)
+                draw_text(p, QPointF(left + (inner_w - tw) / 2, baseline(top, LINE, EM, weight)),
+                             cell.text)
         p.restore()
         # the table's own border, over the clipped content
         p.save()

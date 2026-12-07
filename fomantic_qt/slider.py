@@ -38,8 +38,8 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication, QWidget
 
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, font, paint_box, plain_part,
-                              text_width)
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
+                              plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px
 from fomantic_qt._snap import snap
 
@@ -405,7 +405,7 @@ class Slider(BoxWidget):
             if self.ticked:
                 p.fillRect(snap(lab.tick), _c("labelColor"))
             p.setPen(colour("rgba(0, 0, 0, 0.87)"))
-            p.drawText(QPointF(lab.text_x, lab.baseline), lab.text)
+            draw_text(p, QPointF(lab.text_x, lab.baseline), lab.text)
         r = _px("trackBorderRadius")
         for rect, colour_ in ((g.track, _c("trackColor")), (g.fill, self._fill_colour())):
             snapped = snap(rect)

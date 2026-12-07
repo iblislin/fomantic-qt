@@ -30,7 +30,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import font, text_width
+from fomantic_qt._box import draw_text, font, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._textflow import lu_round, wrap
 from fomantic_qt.text import inline_box
@@ -559,7 +559,7 @@ class Items(QWidget):
                     p.setPen(self.header_colour(i))
                 else:
                     p.setPen(_role_colour(run.role))
-                p.drawText(QPointF(run.x, math.floor(run.baseline + 0.5)), run.text)
+                draw_text(p, QPointF(run.x, math.floor(run.baseline + 0.5)), run.text)
         p.end()
 
 

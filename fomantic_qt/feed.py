@@ -33,7 +33,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import font, rounded, text_width
+from fomantic_qt._box import draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.statistic import icon_baseline
@@ -605,7 +605,7 @@ class Feed(QWidget):
                     c = self.like_colour(i)
                 p.setFont(font(run.px, run.weight))
                 p.setPen(c)
-                p.drawText(QPointF(run.x, math.floor(run.baseline + 0.5)), run.text)
+                draw_text(p, QPointF(run.x, math.floor(run.baseline + 0.5)), run.text)
         p.end()
 
 

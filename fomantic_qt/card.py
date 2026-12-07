@@ -31,7 +31,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import Box, Shadow, font, paint_box, rounded, text_width
+from fomantic_qt._box import Box, Shadow, draw_text, font, paint_box, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, mix, ms, px
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.text import inline_box
@@ -844,8 +844,8 @@ class Cards(QWidget):
             for run in lay.runs:
                 p.setFont(font(run.px, run.weight))
                 p.setPen(self._role_colour(st, run.role, i))
-                p.drawText(QPointF(origin.x() + run.x,
-                                   math.floor(origin.y() + run.baseline + 0.5)), run.text)
+                draw_text(p, QPointF(origin.x() + run.x,
+                                     math.floor(origin.y() + run.baseline + 0.5)), run.text)
         p.end()
 
 

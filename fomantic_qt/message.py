@@ -43,7 +43,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, font, rounded, text_width
+from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
@@ -612,12 +612,12 @@ class Message(BoxWidget):
             p.setPen(col)
             y = b.y
             for line_text in b.lines:
-                p.drawText(QPointF(b.x, baseline(y, b.line, b.font_px, b.weight)), line_text)
+                draw_text(p, QPointF(b.x, baseline(y, b.line, b.font_px, b.weight)), line_text)
                 y += b.line
             if is_item(b.name):
                 # li::before { content: "•"; position: absolute; left: -1em } at the line's top
-                p.drawText(QPointF(b.x - px(T["listItemIndent"]) / px(T["emSize"]) * f,
-                                   baseline(b.y, b.line, f, 400)), "•")
+                draw_text(p, QPointF(b.x - px(T["listItemIndent"]) / px(T["emSize"]) * f,
+                                     baseline(b.y, b.line, f, 400)), "•")
         p.setOpacity(1.0)
         if lay.icon is not None:
             size = round(lay.icon_font)

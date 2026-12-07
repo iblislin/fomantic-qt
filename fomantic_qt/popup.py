@@ -28,7 +28,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, QVariantAnimatio
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, font, paint_box
+from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
 from fomantic_qt._css import easing_curve, fmt_px, px
 from fomantic_qt._css import colour as css
 from fomantic_qt._textflow import lu_floor, lu_round, max_content, wrap
@@ -535,13 +535,13 @@ class Popup(BoxWidget):
         if lay.header_lines:
             p.setFont(font(s.header_px, s.header_weight))
             for line in lay.header_lines:
-                p.drawText(QPointF(x, baseline(y, s.header_line_height, s.header_px,
-                                               s.header_weight)), line)
+                draw_text(p, QPointF(x, baseline(y, s.header_line_height, s.header_px,
+                                                 s.header_weight)), line)
                 y += s.header_line_height
             y += s.header_gap
         p.setFont(font(b.font_px, b.font_weight))
         for line in lay.content_lines:
-            p.drawText(QPointF(x, baseline(y, s.line_height, b.font_px, b.font_weight)), line)
+            draw_text(p, QPointF(x, baseline(y, s.line_height, b.font_px, b.font_weight)), line)
             y += s.line_height
         paint_arrow(p, s, rect, self._position)
 

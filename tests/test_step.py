@@ -297,6 +297,38 @@ class WidgetTest(unittest.TestCase):
         self.assertEqual(seen, [0, -1])
 
 
+class ArrowPointTest(unittest.TestCase):
+    """The square where the arrow's two rules overlap (its point) is painted, not a hole."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    def test_the_rules_union_has_the_corner(self):
+        a = hs._layout("default").steps[0].arrow
+        _, ring = st.arrow_shape(a)
+        hw, hh = a.width / 2, a.height / 2
+        self.assertTrue(ring.contains(QPointF(hw - 0.5, hh - 0.5)))   # the overlap
+        self.assertTrue(ring.contains(QPointF(hw - 0.5, 0.0)))        # the right rule
+        self.assertFalse(ring.contains(QPointF(0.0, 0.0)))            # the fill, not a rule
+
+    def test_the_tip_pixel_is_rule_coloured_at_4x(self):
+        from PySide6.QtGui import QColor, QImage, QPainter
+        a = hs._layout("default").steps[0].arrow
+        img = QImage(160, 160, QImage.Format.Format_RGB32)
+        img.fill(QColor("#ffffff"))
+        img.setDevicePixelRatio(4)
+        p = QPainter(img)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.translate(20 - a.centre.x(), 20 - a.centre.y())
+        st.paint_arrow(p, a, QColor("#ffffff"), QColor("#000000"))
+        p.end()
+        tip = a.size * 0.7071
+        x, y = int((20 + tip - 0.7071) * 4), int(20 * 4)
+        self.assertEqual(QColor(img.pixel(x, y)).red(), 0)
+
+
 class HarnessMarkupTest(unittest.TestCase):
     def test_the_markup_is_generated_from_the_specs(self):
         html = hs.inner_html("states")

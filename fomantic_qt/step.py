@@ -30,7 +30,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QTransform
 from PySide6.QtWidgets import QWidget
 
@@ -619,6 +619,10 @@ def arrow_shape(a: Arrow) -> tuple[QPainterPath, QPainterPath]:
     fill.addRect(QRectF(-hw, -hh, a.width, a.height))
     t, r, b, left = a.border
     ring = QPainterPath()
+    # The two rules overlap in the corner at the arrow's point: with the default odd-even
+    # rule that square is a hole (the point looked blunt next to Chromium's), so the union
+    # takes the winding rule.
+    ring.setFillRule(Qt.FillRule.WindingFill)
     ring.addRect(QRectF(hw - r, -hh, r, a.height))         # the right rule
     ring.addRect(QRectF(-hw, hh - b, a.width, b))          # the bottom rule
     return fill, ring.simplified()

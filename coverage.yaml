@@ -586,9 +586,8 @@ components:
       on backgrounds, rules, the root's border, the inside of every arrow and a pixel either
       side of its two rules, and on each text both rasterisers paint a fully covered pixel of;
       the 13 px descriptions and each arrow's point (where its two rules meet) are probed at
-      3x (spec, small-text pixels). The point FAILS there: `arrow_shape` unites the two rule
-      rectangles in a QPainterPath with the default odd-even fill, so the square where they
-      overlap is a hole (setting WindingFill makes all 35 point probes pass, dE2000 <= 0.89).
+      3x (spec, small-text pixels). That probe found the square where the rules overlap left
+      out (an odd-even union in `arrow_shape`); the ring now takes the winding rule.
       Tier 3: the declared timing of every step and arrow, and five frames of the hover fade.
       Tier 4: hover colours and pointer-events of a disabled link, clicks. The Step font's
       check mark is drawn with Phosphor `check`. Pending: `completed` in an `ordered` row (a

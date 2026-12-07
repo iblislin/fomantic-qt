@@ -16,8 +16,8 @@ transform, background and rules) and the `::before` counter of an ordered step (
 measured size); and pixel probes on the steps' backgrounds, rules, the root's border, the
 arrows' interior and every run of text that both rasterisers paint a fully covered pixel of;
 the smaller runs and each arrow's point are probed at 3x (``probe_scales_for``). The point
-fails there today: the library leaves the corner where the two rules overlap out (an odd-even
-union in ``fomantic_qt.step.arrow_shape``), see the ``paint-arrow-point`` mutation.
+probe found the corner where the two rules overlap left out (an odd-even union in
+``fomantic_qt.step.arrow_shape``, now winding); the ``paint-arrow-point`` mutation brings it back.
 Tier 3: the declared timing of every step and arrow and every frame of the hover fade.
 """
 
@@ -318,9 +318,8 @@ def _small_paint(lighter=0, weight=None):
 def _arrow_notch() -> str:
     """Paint-only bug: the square where the arrow's two rules overlap at its point is left out
     (an odd-even union of the two rule rectangles); the 1x probes beside the rules cannot see
-    it. NOTE: the library has exactly this bug today (fomantic_qt.step.arrow_shape builds the
-    ring with QPainterPath's default OddEvenFill), so tier 2 fails without the mutation and the
-    mutation is VOID until the library is fixed."""
+    it. The library had exactly this bug until the 3x point probe found it (QPainterPath's
+    default OddEvenFill in fomantic_qt.step.arrow_shape)."""
     from PySide6.QtCore import QRectF
     from PySide6.QtGui import QPainterPath
 
@@ -399,8 +398,7 @@ MUTATIONS = (
     Mutation("paint-small-weight", 2, _small_paint(weight=700),
              "small regular text painted bold: only the @3x probes see it"),
     Mutation("paint-arrow-point", 2, _arrow_notch,
-             "the rules' corner at the point is a hole: only the @3x point probe sees it "
-             "(VOID while the library has this bug)"),
+             "the rules' corner at the point is a hole: only the @3x point probe sees it"),
     Mutation("duration", 3, _slow_fade, "the fade is 0.2 s, not 0.1 s"),
     Mutation("easing", 3, _token("defaultEasing", "linear")),
     Mutation("hover-ignored", 4, _no_hover, "a link step never takes the hover colours"),
@@ -501,8 +499,8 @@ class StepComponent(Component):
     # (regular text under 14 px: the 13 px descriptions) and each arrow's point, where its two
     # rules meet. 3 is the smallest that agrees (measured at 3x and 4x): every run's box holds
     # a flat inked pixel on both sides, text probes within dE2000 1, and the point probe within
-    # 0.89 once the arrow's corner is painted (see the paint-arrow-point mutation: today Qt
-    # leaves that corner out, which is what "Qt covers a sharp vertex less" was at 1x).
+    # 0.89 (the arrow's corner painted; what "Qt covers a sharp vertex less" was at 1x turned
+    # out to be that corner left out, see the paint-arrow-point mutation).
     SMALL_TEXT_SCALE = 3
 
     def _small(self, v: str):

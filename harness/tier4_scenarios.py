@@ -14,7 +14,8 @@ Scenario file (``scenarios/<component>/*.yaml``)::
       - drag: {target: a, part: thumb, by: [40, 0]}  # press on the part, travel (dx, dy) px, release
       - act: {target: a, name: show}    # one of the component's `actions` (an API call)
       - wait_animation                  # settle every running animation
-      - wait: 80                        # let 80 ms of real time pass (timers, delays)
+      - wait: 80                        # let 80 ms pass (timers, delays): page time in the
+                                        # browser (BrowserDriver.pause_time), real time in Qt
       - expect: {focused: a, clicks: {a: 0}, open: {a: true}}
       - expect: {focused: b}
         deviation: disabled-follows-qt  # skip exactly that deviation's keys
@@ -261,27 +262,34 @@ class _BrowserAdapter:
         self.names = {v: k for k, v in self.ids.items()}
         drv.page.evaluate("() => document.activeElement && document.activeElement.blur()")
         drv.install_click_counters(list(self.ids.values()))
+        drv.pause_time()  # page time moves only by the steps (BrowserDriver.pause_time)
 
     def _sel(self, part):
         return None if part is None else self.component.part_selector(part)
 
     def press(self, key):
         self.drv.press(KEYS[key])
+        self.drv.step_time()
 
     def type(self, text):
         self.drv.type(text)
+        self.drv.step_time()
 
     def click(self, name, part=None):
         self.drv.click(self.ids[name], self._sel(part))
+        self.drv.step_time()
 
     def hover(self, name, part=None):
         self.drv.hover(self.ids[name], self._sel(part))
+        self.drv.step_time()
 
     def drag(self, name, part, dx, dy):
         self.drv.drag(self.ids[name], self._sel(part), dx, dy)
+        self.drv.step_time()
 
     def act(self, name, action):
         self.drv.act(self.ids[name], self.component.actions[action])
+        self.drv.step_time()
 
     def wait_animation(self):
         self.drv.wait_animation()

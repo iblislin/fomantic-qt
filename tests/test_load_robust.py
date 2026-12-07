@@ -91,5 +91,48 @@ class TransitionFramesIgnoreAStallBetweenStyleChanges(unittest.TestCase):
         self.assertEqual([f["style"]["opacity"] for f in frames], ["0.5", "0.25"])
 
 
+# A 300 ms CSS fade whose animationend handler marks the element done, and a
+# 250 ms timer: the two clocks tier 4 runs the page on.
+CLOCK_INIT = """
+const s = document.createElement('style');
+s.textContent = '@keyframes fqtfade { from { opacity: 1 } to { opacity: 0 } } '
+              + '#fake-check.go { animation: fqtfade 300ms linear both; }';
+document.head.appendChild(s);
+const el = document.getElementById('fake-check');
+el.addEventListener('animationend', () => el.dataset.ended = 'yes');
+window.__go = () => {
+  el.classList.add('go');
+  setTimeout(() => el.dataset.timer = 'yes', 250);
+};
+"""
+_READ = "() => { const d = document.getElementById('fake-check').dataset; " \
+        "return [d.ended || 'no', d.timer || 'no']; }"
+
+
+@unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+class ScenarioWaitIsPageTime(unittest.TestCase):
+    """A tier 4 ``wait: N`` is N ms of page time, whatever the round trips around it cost."""
+
+    def _readings(self, stall_s: float) -> list[list[str]]:
+        from harness import browser_driver
+        from tests import fake_component
+        comp = fake_component.make(scripts=("checkbox",), init_js=CLOCK_INIT)
+        with browser_driver.open_gallery(comp) as drv:
+            drv.pause_time()
+            drv.page.evaluate("() => window.__go()")
+            drv.step_time()
+            out = []
+            for ms in (190, 100, 110):  # 190: neither; 290: the timer; 400: both
+                time.sleep(stall_s)     # a starved machine between steps
+                drv.wait(ms)
+                out.append(drv.page.evaluate(_READ))
+            return out
+
+    def test_stalls_between_steps_change_nothing(self):
+        want = [["no", "no"], ["no", "yes"], ["yes", "yes"]]
+        self.assertEqual(self._readings(0.0), want)    # control
+        self.assertEqual(self._readings(0.35), want)   # each stall longer than the fade
+
+
 if __name__ == "__main__":
     unittest.main()

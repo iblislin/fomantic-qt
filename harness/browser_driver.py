@@ -91,11 +91,17 @@ _FINISH_JS = """async () => {
       a.pause(); a.currentTime = 0;
     } else { a.finish(); }
   });
-  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const raf = window.__fqtFrame || requestAnimationFrame;
+  await new Promise(r => raf(() => raf(r)));
 }"""
 
-_FRAMES_JS = """() => new Promise(
-  r => requestAnimationFrame(() => requestAnimationFrame(r)))"""
+# window.__fqtFrame: the real requestAnimationFrame, kept by pause_time before the
+# tier 4 fake clock replaces it (a fake one fires only when page time moves).
+_FRAMES_JS = """() => new Promise(r => {
+  const raf = window.__fqtFrame || requestAnimationFrame;
+  raf(() => raf(r));
+})"""
+_ONE_FRAME_JS = """() => new Promise(r => (window.__fqtFrame || requestAnimationFrame)(r))"""
 
 # Pause the running animations on `el` or inside it (BrowserDriver.enter, hold=True).
 # getAnimations() first brings style up to date, so a transition the last change
@@ -104,6 +110,14 @@ _HOLD_JS = """document.getAnimations().forEach(a => {
   if (a.effect && a.effect.target && el.contains(a.effect.target)
       && a.playState === 'running') a.pause();
 });"""
+
+# Move every running Web Animation on by `dt` ms of page time (tier 4's clock:
+# the document timeline is held still, BrowserDriver.pause_time).
+_ADVANCE_JS = """(dt) => {
+  for (const a of document.getAnimations()) {
+    if (a.playState === 'running') a.currentTime += dt * a.playbackRate;
+  }
+}"""
 
 # Every animation on the specimen or inside it (descendants and their
 # ::before / ::after, whose effect target is the host element), all seeked to
@@ -400,9 +414,67 @@ class BrowserDriver:
             raise RuntimeError("animations still running after 20 settle rounds "
                                "(an infinite animation cannot be waited for)")
 
+    # Tier 4 runs the page on a clock only the steps move, so a `wait: N` is
+    # exactly N ms of page time however long the round trips around it take. On
+    # the real clock they ate the scenario's slack: at load ~20 a 300 ms fade read
+    # `hidden` at the checkpoint written 190 ms after it started
+    # (transition/fade-toggle.yaml), and three transition scenarios failed.
+    # Two clocks are stopped: timers, Date and requestAnimationFrame (Playwright's
+    # clock, which the jQuery modules and their failsafe timeouts run on) and the
+    # document timeline (CDP Animation.setPlaybackRate 0: CSS animations and
+    # transitions). Chromium's virtual time (Emulation.setVirtualTimePolicy) was
+    # tried first and rejected: on a paused virtual clock requestAnimationFrame
+    # stopped firing (show-hide.yaml hung in its first step), so the end events
+    # that complete a transition never ran.
+    def pause_time(self) -> None:
+        """Stop the page's clocks; from here only ``advance_time`` moves them."""
+        if getattr(self, "_paused", False):
+            return
+        # The harness's own frame waits (_FRAMES_JS, _SETTLE_JS) need the real
+        # requestAnimationFrame: keep it before the fake one replaces it.
+        self.page.evaluate("() => { window.__fqtFrame = window.requestAnimationFrame.bind(window); }")
+        now = self.page.evaluate("() => Date.now()")
+        self.page.clock.install(time=now)
+        # The installed clock follows real time until paused, and pause_at cannot go
+        # back: at load ~40 pause_at(now) failed ("Cannot fast-forward to the
+        # past"). Pause a minute ahead instead; nothing has a fake timer yet (no
+        # step has run), so the jump fires nothing.
+        self.page.clock.pause_at(now + 60_000)
+        self.cdp.send("Animation.enable")
+        self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 0})
+        self._paused = True
+
+    # Page time moves in increments of TICK_MS: timers due in the increment run,
+    # every running Web Animation moves on by it, then one real frame renders
+    # (animations that ended queue animationend / transitionend there, as tasks
+    # that run before the next frame; one more frame after the last increment
+    # runs them before anything is observed). A timer that starts an animation
+    # mid-increment starts it at the increment's end: a checkpoint is at most
+    # TICK_MS off the continuous clock, far inside any scenario's slack.
+    TICK_MS = 10
+
+    def advance_time(self, ms: float) -> None:
+        """Run the page for ``ms`` of its own time, then stop its clocks again."""
+        self.pause_time()
+        left = round(ms)
+        while left > 0:
+            dt = min(self.TICK_MS, left)
+            self.page.clock.run_for(dt)
+            self.page.evaluate(_ADVANCE_JS, dt)
+            self.page.evaluate(_ONE_FRAME_JS)
+            left -= dt
+        self.page.evaluate(_ONE_FRAME_JS)
+
+    def step_time(self) -> None:
+        """After an input step: run what the page deferred with setTimeout(0), as a
+        real-clock round trip would have, without moving page time."""
+        self.pause_time()
+        self.page.clock.run_for(0)
+        self.settle_frames()
+
     def wait(self, ms: float) -> None:
-        """Let ``ms`` of real time pass (setTimeout delays, running animations)."""
-        self.page.wait_for_timeout(ms)
+        """Let ``ms`` of page time pass (setTimeout delays, running animations)."""
+        self.advance_time(ms)
 
     def focused_root(self, ids: list[str]) -> str | None:
         """The id among ``ids`` whose element contains the focused element."""
@@ -446,7 +518,8 @@ _CONTAINING_JS = """([ids, what]) => {
 }"""
 
 _SETTLE_JS = """async () => {
-  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const raf = window.__fqtFrame || requestAnimationFrame;
+  const frame = () => new Promise(r => raf(() => raf(r)));
   for (let i = 0; i < 20; i++) {
     if (window.jQuery) window.jQuery(':animated').finish();
     const anims = document.getAnimations().filter(a => a.playState !== 'finished');

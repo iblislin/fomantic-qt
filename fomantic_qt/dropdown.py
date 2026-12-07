@@ -40,8 +40,8 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, font, paint_box, plain_part,
-                              text_width)
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
+                              plain_part, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms)
 from fomantic_qt._snap import snap
 
@@ -391,7 +391,7 @@ class _Panel(QWidget):
             y = baseline(r.y() + ITEM_BORDER_WIDTH + s.padding[0], line_height(), fpx, s.weight)
             p.setFont(font(fpx, s.weight))
             p.setPen(s.color)
-            p.drawText(QPointF(r.x() + s.padding[3], y), own.items()[i][0])
+            draw_text(p, QPointF(r.x() + s.padding[3], y), own.items()[i][0])
 
     def paintEvent(self, event) -> None:  # noqa: N802
         s = self.owner._slide.value
@@ -765,7 +765,7 @@ class Dropdown(BoxWidget):
         y = baseline(tr.y(), line_height(), fpx, s.text_weight)
         p.setFont(font(fpx, s.text_weight))
         p.setPen(s.text_color)
-        p.drawText(QPointF(tr.x(), y), self.text())
+        draw_text(p, QPointF(tr.x(), y), self.text())
         _, inner, ipx = self.icon_rects()
         size = round(ipx)
         img = _icon.render("dropdown", size, _c("selectionTextColor"))

@@ -28,7 +28,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import menu as _menu
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, plain_part
+from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part
 from fomantic_qt._css import colour, fmt_px, px
 from fomantic_qt.segment import shadows as parse_shadows
 
@@ -186,8 +186,8 @@ class Tab(BoxWidget):
         y = baseline(pane.y() + box.border_width[0] + t, PARAGRAPH_LINE, box.font_px, 400)
         p.setFont(font(box.font_px, 400))
         p.setPen(box.color)
-        p.drawText(QPointF(pane.x() + box.border_width[3] + left, y),
-                   self._texts[self._active])
+        draw_text(p, QPointF(pane.x() + box.border_width[3] + left, y),
+                     self._texts[self._active])
         p.end()
 
 

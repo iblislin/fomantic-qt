@@ -51,8 +51,8 @@ from PySide6.QtWidgets import QLineEdit, QWidget
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt import transition as _transition
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, font, paint_box, plain_part,
-                              text_width)
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
+                              plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms
 from fomantic_qt._snap import snap
 
@@ -1010,14 +1010,14 @@ class Search(BoxWidget):
         tl = result_line(tfs)
         p.setFont(font(tfs, 700))
         p.setPen(s.title_color)
-        p.drawText(QPointF(rect.x() + pad_x, baseline(top, tl, tfs, 700)), row.entry.title)
+        draw_text(p, QPointF(rect.x() + pad_x, baseline(top, tl, tfs, 700)), row.entry.title)
         if row.entry.description:
             dfs = _len("resultDescriptionFontSize", fpx)
             dl = result_line(dfs)
             p.setFont(font(dfs, 400))
             p.setPen(s.description_color)
-            p.drawText(QPointF(rect.x() + pad_x, baseline(top + tl, dl, dfs, 400)),
-                       row.entry.description)
+            draw_text(p, QPointF(rect.x() + pad_x, baseline(top + tl, dl, dfs, 400)),
+                         row.entry.description)
         if row.border_bottom:
             _, dc = _border("resultDivider")
             p.fillRect(QRectF(r.x(), r.bottom() - 1, r.width(), 1), dc)
@@ -1049,21 +1049,22 @@ class Search(BoxWidget):
         p.setFont(font(nfs, 700))
         p.setPen(_c("categoryNameActiveColor") if active else _c("categoryNameColor"))
         pad_x = length(T["categoryNamePadding"].split()[1], fpx)
-        p.drawText(QPointF(row.name_rect.x() + o + pad_x, y), row.name)
+        draw_text(p, QPointF(row.name_rect.x() + o + pad_x, y), row.name)
 
     def _paint_message(self, p: QPainter, rect: QRectF, fpx: float) -> None:
         pad_x, pad_y = _len("messageHorizontalPadding", fpx), _len("messageVerticalPadding", fpx)
         hfs = _len("messageHeaderFontSize")
         p.setFont(font(hfs, 700))
         p.setPen(_c("messageHeaderColor"))
-        p.drawText(QPointF(rect.x() + pad_x, baseline(rect.y() + pad_y, BODY_LINE_HEIGHT, hfs, 700)),
-                   EMPTY_HEADER)
+        draw_text(p, QPointF(rect.x() + pad_x,
+                             baseline(rect.y() + pad_y, BODY_LINE_HEIGHT, hfs, 700)),
+                  EMPTY_HEADER)
         dfs = _len("messageDescriptionFontSize", fpx)
         p.setFont(font(dfs, 400))
         p.setPen(_c("messageDescriptionColor"))
         top = rect.y() + pad_y + BODY_LINE_HEIGHT + _len("messageDescriptionDistance")
-        p.drawText(QPointF(rect.x() + pad_x, baseline(top, BODY_LINE_HEIGHT, dfs, 400)),
-                   EMPTY_TEXT)
+        draw_text(p, QPointF(rect.x() + pad_x, baseline(top, BODY_LINE_HEIGHT, dfs, 400)),
+                     EMPTY_TEXT)
 
 
 # -- what the harness reads ---------------------------------------------------------------------------

@@ -28,7 +28,8 @@ from PySide6.QtGui import QColor, QPainter, QPalette
 from PySide6.QtWidgets import QLineEdit, QWidget
 
 from fomantic_qt import label as _label
-from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, font, paint_box, text_width
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
+                              text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 
 __all__ = ["FormField", "TOKENS", "TRANSITIONS", "resolve"]
@@ -369,13 +370,13 @@ class FormField(BoxWidget):
         y = baseline(self.label_rect().top(), round(s.line_height), lb.font_px, lb.font_weight)
         p.setFont(font(lb.font_px, lb.font_weight))
         p.setPen(lb.color)
-        p.drawText(QPointF(self.label_rect().left(), y), self.label_text)
+        draw_text(p, QPointF(self.label_rect().left(), y), self.label_text)
         if s.required:
             x = (self.label_rect().left()
                  + text_width(self.label_text, lb.font_px, lb.font_weight)
                  + s.required.margin_left)
             p.setPen(s.required.color)
-            p.drawText(QPointF(x, y + s.required.margin_top), s.required.text)
+            draw_text(p, QPointF(x, y + s.required.margin_top), s.required.text)
         paint_box(p, self.input_rect(), s.input, border=self._border.value)
         pr = self.prompt_rect()
         if pr is not None:
@@ -391,8 +392,8 @@ class FormField(BoxWidget):
                           b.font_weight)
             p.setFont(font(b.font_px, b.font_weight))
             p.setPen(b.color)
-            p.drawText(QPointF(pr.left() + b.border_width[3] + b.padding[3], ty),
-                       self.prompt_text)
+            draw_text(p, QPointF(pr.left() + b.border_width[3] + b.padding[3], ty),
+                         self.prompt_text)
         p.end()
 
 

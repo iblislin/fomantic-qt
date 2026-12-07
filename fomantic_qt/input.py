@@ -23,7 +23,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt import label as _label
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, text_width
+from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 
 __all__ = ["Input", "TOKENS", "TRANSITIONS", "resolve", "intrinsic_width"]
@@ -337,7 +337,7 @@ class Input(BoxWidget):
             # a stretched flex item: the line box sits at the top padding edge
             p.setFont(font(b.font_px, b.font_weight))
             p.setPen(b.color)
-            p.drawText(QPointF(lr.left() + b.padding[3], y), self.label_text)
+            draw_text(p, QPointF(lr.left() + b.padding[3], y), self.label_text)
         paint_box(p, self.field_rect(), s.field, border=self._track("border-color").value)
         ir = self.icon_rect()
         if ir is not None:

@@ -29,8 +29,8 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, font, paint_box, plain_part,
-                              radii, text_width)
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
+                              plain_part, radii, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px
 from fomantic_qt._snap import snap
 
@@ -606,7 +606,7 @@ class Menu(BoxWidget):
             y = baseline(it.text_top, fpx, fpx, s.weight)
             p.setFont(font(fpx, s.weight))
             p.setPen(fg)
-            p.drawText(QPointF(it.text_x, y), spec.text)
+            draw_text(p, QPointF(it.text_x, y), spec.text)
         p.end()
 
     def _paint_divider(self, p: QPainter, rect: QRectF, s: ItemStyle) -> None:

@@ -87,14 +87,16 @@ class CaptureTransitionOrderTest(unittest.TestCase):
         drv = object.__new__(browser_driver.BrowserDriver)
         drv.page = Page()
         drv.leave = lambda *a: calls.append("leave")
-        drv.enter = lambda *a: calls.append("enter")
+        drv.enter = lambda *a, hold=False: calls.append("enter held" if hold else "enter")
+        drv.release = lambda: calls.append("release")
         drv.finish_animations = lambda: calls.append("finish")
         drv.measure = lambda *a: {"rect": {"x": 0, "y": 0, "width": 1, "height": 1}}
         drv.screenshot = lambda: None
         drv.crop = lambda *a: None
         drv.capture_transition("x", "hover", [0.0])
-        self.assertEqual(calls[:7], ["leave", "finish", "enter", "frames", "seek", "frames",
-                                     "leave"])
+        # entered held, released once sought: tests/test_load_robust.py
+        self.assertEqual(calls[:8], ["leave", "finish", "enter held", "frames", "seek",
+                                     "release", "frames", "leave"])
 
 
 class CaptureStateOrderTest(unittest.TestCase):

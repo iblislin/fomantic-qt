@@ -97,6 +97,14 @@ _FINISH_JS = """async () => {
 _FRAMES_JS = """() => new Promise(
   r => requestAnimationFrame(() => requestAnimationFrame(r)))"""
 
+# Pause the running animations on `el` or inside it (BrowserDriver.enter, hold=True).
+# getAnimations() first brings style up to date, so a transition the last change
+# started exists, and is paused in the same task, before any frame advances it.
+_HOLD_JS = """document.getAnimations().forEach(a => {
+  if (a.effect && a.effect.target && el.contains(a.effect.target)
+      && a.playState === 'running') a.pause();
+});"""
+
 # Every animation on the specimen or inside it (descendants and their
 # ::before / ::after, whose effect target is the host element), all seeked to
 # the SAME absolute time: `fraction` of the longest duration. Seeking each to
@@ -192,14 +200,44 @@ class BrowserDriver:
         if hasattr(self, "_ids"):
             self._ids = {k: v for k, v in self._ids.items() if k[0] != element_id}
 
-    def enter(self, element_id: str, state: str) -> None:
-        """Put a specimen in a tier 2/3 state (component.browser_state)."""
+    def enter(self, element_id: str, state: str, hold: bool = False) -> None:
+        """Put a specimen in a tier 2/3 state (component.browser_state).
+
+        ``hold`` (tier 3): the transitions the entry starts may not run on the wall
+        clock before the seek sets their time; ``release`` undoes it. An entry can
+        be more than one change in more than one round trip (state's ``on-hover``:
+        a click adds ``active``, then CDP forces ``:hover``), and every round trip
+        is time a starved machine can stretch:
+        - a transition left running between two changes advanced for as long as
+          the round trip took, and the next change's transition started from
+          there (measured: with 100 ms between the two calls the 0 % frame of
+          st-toggle on-hover was the full resting green, not the default grey;
+          at load ~20 part of the way there);
+        - a transition left running until the seek could end before it, and the
+          seek found nothing to seek (measured at load ~40: the 0 % frames of
+          button-group, checkbox and dropdown hover / focus were their end state).
+        So the enter_js's transitions are paused in the task that made them (after
+        it resolves: an enter_js that settles its own animations on the real clock
+        first, toast's ``close-hover``, still does), and the document timeline is
+        held still (CDP ``Animation.setPlaybackRate`` 0) before any pseudo-class is
+        forced. Every transition then starts where it would if the changes had
+        landed in one frame, and is there when the seek sets its time.
+        """
         bs = self.component.browser_state(state)
         if bs.enter_js:
-            self.page.locator(f"#{element_id}").evaluate(f"(el) => {{ {bs.enter_js} }}")
+            js = (f"async (el) => {{ await (async () => {{ {bs.enter_js} }})(); {_HOLD_JS} }}"
+                  if hold else f"(el) => {{ {bs.enter_js} }}")
+            self.page.locator(f"#{element_id}").evaluate(js)
             self._forget_nodes(element_id)
+        if hold:
+            self.cdp.send("Animation.enable")
+            self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 0})
         for selector, pseudo in bs.force:
             self.force(element_id, list(pseudo), selector)
+
+    def release(self) -> None:
+        """Let the document timeline run again after ``enter(..., hold=True)``."""
+        self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 1})
 
     def leave(self, element_id: str, state: str) -> None:
         """Undo ``enter``: clear every forced pseudo-class, then run leave_js."""
@@ -287,15 +325,18 @@ class BrowserDriver:
         for f in fractions:
             self.leave(element_id, to_state)
             self.finish_animations()
-            self.enter(element_id, to_state)
-            # Frames render before AND after the seek (measured, 20-30 trials per
-            # variant): an opacity or transform animation paused at 0 in the task
-            # that started it was screenshotted one frame in (opacity ~0.07, not
-            # 0) in about 1 capture in 7 unless it had rendered first; but with
-            # frames before the seek only, a main-thread animation (a label's
-            # background) was screenshotted at its pre-seek frame.
-            self.settle_frames()
-            anims = self.page.evaluate(_SEEK_JS, [element_id, f])
+            try:
+                self.enter(element_id, to_state, hold=True)  # see enter: no wall clock
+                # Frames render before AND after the seek (measured, 20-30 trials per
+                # variant): an opacity or transform animation paused at 0 in the task
+                # that started it was screenshotted one frame in (opacity ~0.07, not
+                # 0) in about 1 capture in 7 unless it had rendered first; but with
+                # frames before the seek only, a main-thread animation (a label's
+                # background) was screenshotted at its pre-seek frame.
+                self.settle_frames()
+                anims = self.page.evaluate(_SEEK_JS, [element_id, f])
+            finally:
+                self.release()  # the seek paused every animation it samples
             self.settle_frames()
             m = self.measure(element_id)
             m["image"] = self.crop(self.screenshot(), m["rect"])

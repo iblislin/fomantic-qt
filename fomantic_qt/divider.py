@@ -30,7 +30,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QFont, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, text_width
+from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
 from fomantic_qt._css import colour, px
 from fomantic_qt._textflow import lu_round
 
@@ -243,5 +243,5 @@ class Divider(BoxWidget):
         f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, s.letter_spacing)
         p.setFont(f)
         p.setPen(s.text_color)
-        p.drawText(QPointF(x, baseline(top, s.line_height, s.font_px, s.text_weight)),
-                   self._text.upper())
+        draw_text(p, QPointF(x, baseline(top, s.line_height, s.font_px, s.text_weight)),
+                     self._text.upper())

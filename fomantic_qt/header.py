@@ -28,7 +28,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, text_width
+from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
 from fomantic_qt._css import colour, px
 from fomantic_qt._textflow import lu_round
 
@@ -245,8 +245,8 @@ class Header(BoxWidget):
         p.setFont(font(s.font_px, b.font_weight))
         p.setPen(b.color)
         t = lay.text
-        p.drawText(QPointF(t.x(), baseline(t.y(), s.line_height, s.font_px, b.font_weight)),
-                   text)
+        draw_text(p, QPointF(t.x(), baseline(t.y(), s.line_height, s.font_px, b.font_weight)),
+                     text)
         if lay.icon is not None:
             size = max(round(s.icon_font_px), 1)
             img = _icon.render(self.icon_name, size, b.color)
@@ -256,6 +256,6 @@ class Header(BoxWidget):
             sr = lay.sub
             p.setFont(font(s.sub_font_px, 400))
             p.setPen(s.sub_color)
-            p.drawText(QPointF(sr.x(), baseline(sr.y(), s.sub_line_height, s.sub_font_px, 400)),
-                       self.sub_text)
+            draw_text(p, QPointF(sr.x(), baseline(sr.y(), s.sub_line_height, s.sub_font_px, 400)),
+                         self.sub_text)
         p.end()

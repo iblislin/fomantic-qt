@@ -31,7 +31,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import BoxWidget, font, text_width
+from fomantic_qt._box import BoxWidget, draw_text, font, text_width
 from fomantic_qt._css import colour, px
 from fomantic_qt._textflow import lu_floor, lu_round
 from fomantic_qt.text import COLOURS, colour_token, inline_box
@@ -520,7 +520,7 @@ def paint_statistic(p: QPainter, s: Style, lay: Layout, value: Value, origin: QP
     p.setFont(font(s.value_px, s.value_weight))
     p.setPen(s.value_colour)
     for run in lay.value_runs:
-        p.drawText(QPointF(run.x, run.baseline), run.text)
+        draw_text(p, QPointF(run.x, run.baseline), run.text)
     if lay.icon is not None:
         size = max(round(s.value_px), 1)
         img = _icon.render(value.icon, size, s.value_colour)
@@ -530,7 +530,7 @@ def paint_statistic(p: QPainter, s: Style, lay: Layout, value: Value, origin: QP
     p.setFont(font(s.label_px, s.label_weight))
     p.setPen(s.label_colour)
     run = lay.label_run
-    p.drawText(QPointF(run.x, run.baseline), run.text)
+    draw_text(p, QPointF(run.x, run.baseline), run.text)
     p.restore()
 
 

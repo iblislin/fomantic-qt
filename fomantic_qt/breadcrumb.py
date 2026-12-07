@@ -31,7 +31,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import font, text_width
+from fomantic_qt._box import draw_text, font, text_width
 from fomantic_qt._css import colour
 from fomantic_qt._len import computed, length
 from fomantic_qt._textflow import lu_floor, lu_round
@@ -331,12 +331,12 @@ def paint_breadcrumb(p: QPainter, style: Style, lay: Layout, items, hover: int |
             p.setOpacity(1.0)
             p.setFont(font(b.font_px, b.weight))
             p.setPen(section_colour(style, it, hover == i and it.link))
-            p.drawText(QPointF(b.text_x, b.baseline), it.text)
+            draw_text(p, QPointF(b.text_x, b.baseline), it.text)
         elif it.icon is None:
             p.setOpacity(style.divider_opacity)
             p.setFont(font(b.font_px, b.weight))
             p.setPen(style.divider_colour)
-            p.drawText(QPointF(b.text_x, b.baseline), it.text)
+            draw_text(p, QPointF(b.text_x, b.baseline), it.text)
         else:
             p.setOpacity(style.divider_opacity)
             size = max(round(b.font_px), 1)

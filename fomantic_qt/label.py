@@ -17,7 +17,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import Box, BoxWidget, baseline, font, paint_box, text_width
+from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 
 __all__ = ["Label", "TOKENS", "TRANSITIONS", "COLOURS", "SIZES", "resolve", "colour"]
@@ -217,7 +217,7 @@ class Label(BoxWidget):
         y = baseline(rect.y() + bw[0] + t, b.font_px, b.font_px, b.font_weight)
         p.setFont(font(b.font_px, b.font_weight))
         p.setPen(b.color)
-        p.drawText(QPointF(rect.x() + bw[3] + left, y), self._text)
+        draw_text(p, QPointF(rect.x() + bw[3] + left, y), self._text)
         p.end()
 
 

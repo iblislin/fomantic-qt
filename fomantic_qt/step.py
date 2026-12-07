@@ -35,7 +35,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QTransform
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import BoxWidget, font, rounded, text_width
+from fomantic_qt._box import BoxWidget, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms
 from fomantic_qt._len import length
 from fomantic_qt._snap import snap, snap_edge
@@ -595,7 +595,7 @@ def paint_steps(p: QPainter, lay: StepsLayout, specs, origin: float,
         for run in st.runs:
             p.setFont(font(run.px, run.weight))
             p.setPen(live[run.role])
-            p.drawText(QPointF(run.x, run.baseline), run.text)
+            draw_text(p, QPointF(run.x, run.baseline), run.text)
         if st.icon is not None:
             size = max(round(st.icon.height()), 1)
             glyph = col if (not spec.completed and cols.glyph == cols.colour) else cols.glyph

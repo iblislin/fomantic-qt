@@ -115,9 +115,10 @@ def _col_html(node, counter: _Counter, label: str) -> str:
     return f'<div class="{(cls + " column").strip()}" data-part="c{n}">{"<br>".join(spans)}</div>'
 
 
-def spec_html(vid: str) -> str:
-    """The grid element of a specimen, with the `data-part` attributes."""
-    cls, children = SPECS[vid]
+def spec_html(vid: str, specs: dict | None = None) -> str:
+    """The grid element of a specimen, with the `data-part` attributes (``specs``: another
+    table of specimens than SPECS, as the responsive component has)."""
+    cls, children = (SPECS if specs is None else specs)[vid]
     counter = _Counter()
     out = []
     for node in children:
@@ -131,8 +132,9 @@ def spec_html(vid: str) -> str:
     return f'<div class="{cls}" data-part="grid">{"".join(out)}</div>'
 
 
-def spec_model(vid: str):
+def spec_model(vid: str, specs: dict | None = None):
     """The same description as ``fomantic_qt.grid`` Row / Column objects."""
+    table = SPECS if specs is None else specs
     from fomantic_qt.grid import Column, Row
     counter = _Counter()
 
@@ -144,12 +146,12 @@ def spec_model(vid: str):
                       (cls + " column").strip())
 
     out = []
-    for node in SPECS[vid][1]:
+    for node in table[vid][1]:
         if node[0] == "row":
             out.append(Row(tuple(col(c) for c in node[2]), (node[1] + " row").strip()))
         else:
             out.append(col(node))
-    return SPECS[vid][0], tuple(out)
+    return table[vid][0], tuple(out)
 
 
 MARKUP = "\n".join(spec_html(v) for v in VARIANTS)
@@ -177,6 +179,15 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("celledGridDivider", "shadow"),
     TokenSpec("celledRowDivider", "shadow"),
     TokenSpec("celledColumnDivider", "shadow"),
+    # the viewport's media queries and the `page` / `stackable` values the responsive
+    # component (grid-responsive) compares
+    *(TokenSpec(n, "length") for n in (
+        "mobileBreakpoint", "tabletBreakpoint", "computerBreakpoint", "largeMonitorBreakpoint",
+        "widescreenMonitorBreakpoint", "largestMobileScreen", "largestTabletScreen",
+        "largestSmallMonitor", "largestLargeMonitor", "mobileGutter", "tabletGutter",
+        "stackableRowSpacing", "stackableGutter")),
+    *(TokenSpec(n, "percent") for n in ("computerGutter", "largeMonitorGutter",
+                                       "widescreenMonitorGutter")),
     *(TokenSpec(c, "colour") for c in COLOUR_TOKENS),
 )
 
@@ -187,7 +198,8 @@ COLUMN_DECLARED = ("paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
                    "marginBottom", "marginLeft", "marginRight", "textAlign", "alignSelf",
                    "display", "flexGrow", "position")
 ROW_DECLARED = ("paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "marginTop",
-                "marginBottom", "display", "justifyContent", "textAlign", "position")
+                "marginBottom", "display", "flexDirection", "justifyContent", "textAlign",
+                "position")
 GRID_DECLARED = ("paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "marginTop",
                  "marginBottom", "marginLeft", "marginRight", "display", "flexDirection",
                  "flexWrap", "justifyContent", "alignItems", "textAlign", "maxWidth")
@@ -458,12 +470,17 @@ class GridComponent(Component):
         def shadows(items):
             return ", ".join(s.css() for s in items) or "none"
 
-        parts = {"grid": {"rect": rect(gx, gy, gw, gh), "style": plain_part({
+        # A `display: none` box has the rect (0, 0, 0, 0) in the page, whatever the layout
+        # says: in the widget's own coordinates that is the page's origin.
+        gone = rect(-widget.x(), -widget.y(), 0.0, 0.0)
+        parts = {"grid": {"rect": gone if gs.hidden else rect(gx, gy, gw, gh),
+                          "style": plain_part({
             "color": text, "boxShadow": shadows(gs.shadows),
-            "paddingTop": "0px", "paddingRight": "0px", "paddingBottom": "0px",
-            "paddingLeft": "0px", "marginTop": fmt_px(gs.margin_top),
+            "paddingTop": "0px", "paddingRight": fmt_px(gs.pad_right), "paddingBottom": "0px",
+            "paddingLeft": fmt_px(gs.pad_left), "marginTop": fmt_px(gs.margin_top),
             "marginBottom": fmt_px(gs.margin_bottom), "marginLeft": fmt_px(ml_used),
-            "marginRight": fmt_px(mr_used), "display": "flex", "flexDirection": "row",
+            "marginRight": fmt_px(mr_used), "display": "none" if gs.hidden else "flex",
+            "flexDirection": gs.direction,
             "flexWrap": "wrap", "justifyContent": gs.justify, "alignItems": "stretch",
             "textAlign": gs.text_align, "maxWidth": gs.max_width})}}
         counter = {"c": 0, "r": 0}
@@ -473,8 +490,7 @@ class GridComponent(Component):
             counter["c"] += 1
             n = counter["c"]
             st = c.style
-            parts[f"c{n}"] = {"rect": rect(ox + c.x, oy + c.y, c.width, c.height),
-                              "style": plain_part({
+            col_style = plain_part({
                 "color": css_colour(st.color), "boxShadow": shadows(st.shadows),
                 "backgroundColor": css_colour(st.background if st.background is not None
                                               else none),
@@ -483,8 +499,18 @@ class GridComponent(Component):
                 "marginTop": fmt_px(st.margin_top), "marginBottom": fmt_px(st.margin_bottom),
                 "marginLeft": fmt_px(c.margin_left), "marginRight": fmt_px(c.margin_right),
                 "textAlign": st.text_align, "alignSelf": _computed_align(st.align_self),
-                "display": "block",
-                "flexGrow": f"{st.grow:g}", "position": "relative"})}
+                # a flex item is blockified (`inline-block` is `block`); a column that has no
+                # box because an ancestor is `display: none` keeps its specified value
+                "display": ("none" if st.hidden else "inline-block" if c.collapsed
+                            else "block"),
+                "flexGrow": f"{st.grow:g}", "position": "relative"})
+            if c.collapsed:
+                parts[f"c{n}"] = {"rect": gone, "style": col_style}
+                parts[f"t{n}"] = {"rect": gone,
+                                  "style": plain_part({"color": css_colour(st.color)})}
+                return
+            parts[f"c{n}"] = {"rect": rect(ox + c.x, oy + c.y, c.width, c.height),
+                              "style": col_style}
             first = c.lines[0][0]
             from fomantic_qt._box import text_width
             tw = text_width(first, 14.0, 400)
@@ -500,15 +526,18 @@ class GridComponent(Component):
                 r = counter["r"]
                 st = ch.style
                 rx, ry = gx + ch.x, gy + ch.y
-                parts[f"r{r}"] = {"rect": rect(rx, ry, ch.width, ch.height),
+                parts[f"r{r}"] = {"rect": gone if ch.collapsed else rect(rx, ry, ch.width,
+                                                                          ch.height),
                                   "style": plain_part({
                     "color": text, "boxShadow": shadows(st.shadows),
                     "paddingTop": fmt_px(st.padding[0]), "paddingRight": fmt_px(st.padding[1]),
                     "paddingBottom": fmt_px(st.padding[2]), "paddingLeft": fmt_px(st.padding[3]),
-                    "marginTop": "0px", "marginBottom": "0px", "display": "flex",
+                    "marginTop": "0px", "marginBottom": "0px",
+                    "display": "none" if st.hidden else "flex",
+                    "flexDirection": st.direction,
                     "justifyContent": st.justify, "textAlign": st.text_align,
                     "position": "relative"})}
-                if st.has_line:
+                if st.has_line and not ch.collapsed:
                     parts[f"l{r}"] = {"style": plain_part({
                         "color": text, "boxShadow": shadows([st.line] if st.line else []),
                         "marginLeft": fmt_px(st.line_margin),

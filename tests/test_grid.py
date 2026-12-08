@@ -190,12 +190,17 @@ class GridCssTest(unittest.TestCase):
         self.assertEqual((s.width, s.margin_left, s.margin_right), (None, 14.0, 14.0))
 
     def test_unsupported_classes_are_refused(self):
-        for cls in ("ui stackable grid", "ui doubling two column grid", "ui reversed grid",
-                    "ui page grid", "ui mobile only grid"):
+        # the viewport variants are ported (tests/test_grid_responsive.py); what is refused is
+        # a word of no variant at all, and a viewport variant together with one grid.css
+        # styles on its own and this port does not model with it
+        for cls in ("ui reversed grid", "ui compact grid", "ui stretched grid",
+                    "ui stackable celled grid", "ui doubling relaxed four column grid",
+                    "ui page container grid", "ui stackable page grid",
+                    "ui stackable divided grid", "ui mobile reversed vertically divided grid"):
             with self.assertRaises(ValueError, msg=cls):
                 grid.grid_style(cls)
         with self.assertRaises(ValueError):
-            grid.column_style("ui grid", None, "six wide mobile column", True, False)
+            grid.column_style("ui grid", None, "six wide phone column", True, False)
 
 
 class GridLayoutTest(unittest.TestCase):

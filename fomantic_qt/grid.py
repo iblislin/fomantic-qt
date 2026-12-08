@@ -24,9 +24,18 @@ Supported classes (anything else is refused, never ignored): on the grid
 `right aligned`, `top` / `middle` / `bottom aligned`, `container`; on a row
 `N column`, `centered`, `divided`, `relaxed`, `very relaxed` and the aligned
 classes; on a column `N wide`, `centered`, `left floated`, `right floated`, the
-aligned classes and the colours. The breakpoint-only variants (`stackable`,
-`doubling`, `reversed`, `only`, `page`, `N wide mobile` and its siblings) are
-viewport rules the harness cannot compare, and are refused.
+aligned classes and the colours.
+
+The viewport rules take the viewport's width (``viewport_width``: a media query is a function
+of the viewport, not of the grid's parent): `stackable` (below 768 px every column is as wide as
+the grid and padded 1rem all round), `doubling` (a grid of N columns shows fewer per line on a
+tablet and on a mobile screen), `mobile` / `tablet` / `computer reversed` (a row-reverse line),
+`stackable mobile reversed` (column-reverse), `mobile` / `tablet` / `computer` / `large screen`
+/ `widescreen only` (hidden: grid.css's `display: none` rules, `:not(.mobile)` exceptions and
+all), `page` (side padding by device) and `N wide mobile` / `tablet` / `computer` / `large
+screen` / `widescreen` (a column's width by device). Their combinations with the variants that
+grid.css styles on their own (`celled`, `inverted`, `relaxed`, `padded`, `container`, ...) are
+not ported and are refused, as is anything else not listed.
 
 Layout is the CSS flexbox algorithm for the cases above: items are collected
 into lines by their `width` (a percentage of the container, truncated to the
@@ -54,7 +63,9 @@ from fomantic_qt._textflow import lu_floor, lu_round, wrap
 from fomantic_qt.text import inline_box
 
 __all__ = ["Grid", "Row", "Column", "TOKENS", "NUMBERS", "COLUMN_PCT", "WIDE_PCT", "COLOURS",
-           "column_style", "row_style", "grid_style", "layout"]
+           "column_style", "row_style", "grid_style", "layout", "DEVICES", "bucket",
+           "only_hidden", "ONLY_HIDDEN", "DOUBLING_TABLET", "DOUBLING_MOBILE", "page_gutter",
+           "wide_device_applies", "reversed_applies", "reversed_direction"]
 
 NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
            "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen")
@@ -88,6 +99,24 @@ TOKENS: dict[str, str] = {
     "celledGridDivider": "0px 0px 0px 1px #d4d4d5",
     "celledRowDivider": "0px -1px 0px 0px #d4d4d5",
     "celledColumnDivider": "-1px 0px 0px 0px #d4d4d5",
+    # the viewport's media queries: site.variables' breakpoints, and the `page` grid's side
+    # padding in each of them (grid.variables' legacy @mobileGutter ... @widescreenMonitorGutter)
+    "mobileBreakpoint": "320px",
+    "tabletBreakpoint": "768px",
+    "computerBreakpoint": "992px",
+    "largeMonitorBreakpoint": "1200px",
+    "widescreenMonitorBreakpoint": "1920px",
+    "largestMobileScreen": "767.98px",
+    "largestTabletScreen": "991.98px",
+    "largestSmallMonitor": "1199.98px",
+    "largestLargeMonitor": "1919.98px",
+    "mobileGutter": "0",
+    "tabletGutter": "2em",
+    "computerGutter": "3%",
+    "largeMonitorGutter": "15%",
+    "widescreenMonitorGutter": "23%",
+    "stackableRowSpacing": "2rem",
+    "stackableGutter": "2rem",
     "primaryColor": "#2185d0", "secondaryColor": "#1b1c1d",
     "red": "#db2828", "orange": "#f2711c", "yellow": "#fbbd08", "olive": "#b5cc18",
     "green": "#21ba45", "teal": "#00b5ad", "blue": "#2185d0", "violet": "#6435c9",
@@ -117,6 +146,82 @@ def pct_of(percent: str, base: float) -> float:
     LayoutUnit (a multiple of 1/64 px)."""
     v = np.float32(base) * np.float32(percent) / np.float32(100)
     return int(float(v) * 64) / 64
+
+
+# -- the viewport: grid.css's media queries ----------------------------------------
+
+DEVICES = ("mobile", "tablet", "computer", "large screen", "widescreen")
+DEVICE_NUMBERS = {d: n for n, d in enumerate(DEVICES)}
+
+
+def _bp(token: str) -> float:
+    return _len(TOKENS[token])
+
+
+def bucket(viewport_width: float) -> str:
+    """Which of the five device ranges the viewport is in: `max-width: 767.98px`, 768 to
+    991.98, 992 to 1199.98, 1200 to 1919.98 and `min-width: 1920px` (the bounds grid.css's
+    `page`, `doubling`, `stackable` and `only` blocks share)."""
+    if viewport_width <= _bp("largestMobileScreen"):
+        return "mobile"
+    if viewport_width <= _bp("largestTabletScreen"):
+        return "tablet"
+    if viewport_width <= _bp("largestSmallMonitor"):
+        return "computer"
+    if viewport_width <= _bp("largestLargeMonitor"):
+        return "large screen"
+    return "widescreen"
+
+
+def wide_device_applies(device: str, viewport_width: float) -> bool:
+    """Whether the `N wide <device>` rules of that device are in force. They are written with
+    their own media queries: `mobile` starts at 320 px, and `computer` has no upper bound (it
+    stays in force on a large and a wide screen, where the later blocks override it)."""
+    b = bucket(viewport_width)
+    if device == "mobile":
+        return b == "mobile" and viewport_width >= _bp("mobileBreakpoint")
+    if device == "computer":
+        return viewport_width >= _bp("computerBreakpoint")
+    return b == device
+
+
+def reversed_applies(device: str, viewport_width: float) -> bool:
+    """`<device> reversed`: the mobile and tablet queries are bounded, the computer one is not."""
+    if device == "computer":
+        return viewport_width >= _bp("computerBreakpoint")
+    return bucket(viewport_width) == device
+
+
+# `Only (Device)` in grid.css: in each device range, the `<word> only` elements that are hidden
+# (`display: none !important`) unless they also carry the class named second. The exceptions are
+# grid.css's own, including the ones that look like typos (a `large screen only` element is
+# kept on a large screen by nothing but its `mobile` class, never by `large screen`).
+ONLY_HIDDEN: dict[str, tuple[tuple[str, str], ...]] = {
+    "mobile": (("tablet", "mobile"), ("computer", "mobile"), ("large screen", "mobile"),
+               ("widescreen", "mobile")),
+    "tablet": (("mobile", "tablet"), ("computer", "tablet"), ("large screen", "mobile"),
+               ("widescreen", "mobile")),
+    "computer": (("mobile", "computer"), ("tablet", "computer"), ("large screen", "mobile"),
+                 ("widescreen", "mobile")),
+    "large screen": (("mobile", "computer"), ("tablet", "computer"), ("widescreen", "mobile")),
+    "widescreen": (("mobile", "computer"), ("tablet", "computer")),
+}
+
+
+def only_hidden(cls: str, viewport_width: float) -> bool:
+    """Whether the `<device> only` classes of a grid, row or column hide it at this width."""
+    return any(f"{word} only" in cls and not _tok(cls, exempt)
+               for word, exempt in ONLY_HIDDEN[bucket(viewport_width)])
+
+
+# `Doubling` in grid.css: the width (percent) of a column of an `N column` doubling grid or row
+# on a tablet, and on a mobile screen when the grid is not also `stackable`.
+# (indexed like NUMBERS; there is no rule for `one column`, whose columns are 100% anyway)
+DOUBLING_TABLET = (None, "100", "50", "50", "33.33333333", "33.33333333", "33.33333333", "25",
+                   "25", "20", "20", "16.66666667", "16.66666667", "14.28571429", "14.28571429",
+                   "12.5")
+DOUBLING_MOBILE = (None, "100", "50", "50", "50", "50", "50", "50", "33.33333333",
+                   "33.33333333", "33.33333333", "33.33333333", "33.33333333", "25", "25", "25")
 
 
 # -- the markup the library lays out ------------------------------------------
@@ -150,19 +255,49 @@ def _count(cls: str, noun: str) -> int | None:
     return found[-1] if found else None
 
 
+_DEVICE_WORDS = {"mobile", "tablet", "computer", "large", "screen", "widescreen", "only"}
 _GRID_OK = {"ui", "grid", "equal", "width", "relaxed", "very", "divided", "vertically",
             "celled", "internally", "padded", "horizontally", "centered", "left", "center",
-            "right", "aligned", "top", "middle", "bottom", "container", "column", *NUMBERS}
+            "right", "aligned", "top", "middle", "bottom", "container", "column", *NUMBERS,
+            "stackable", "doubling", "reversed", "page", *_DEVICE_WORDS}
 _ROW_OK = {"row", "column", "centered", "divided", "relaxed", "very", "left", "center",
-           "right", "aligned", "top", "middle", "bottom", *NUMBERS}
+           "right", "aligned", "top", "middle", "bottom", *NUMBERS, "doubling", "reversed",
+           *_DEVICE_WORDS}
 _COLUMN_OK = {"column", "wide", "centered", "left", "right", "floated", "center", "aligned",
-              "top", "middle", "bottom", *NUMBERS, *COLOURS}
+              "top", "middle", "bottom", *NUMBERS, *COLOURS, *_DEVICE_WORDS}
 
 
 def _check(cls: str, ok: set[str], what: str) -> None:
     bad = sorted(set(cls.split()) - ok)
     if bad:
         raise ValueError(f"unsupported {what} class {bad} in {cls!r}")
+
+
+def _check_viewport(cls: str) -> None:
+    """Refuse a viewport variant combined with a variant that grid.css styles on its own and
+    this port does not model together (a combination silently laid out as if the other class
+    were absent would be a wrong answer that looks right)."""
+    layout = [w for w in ("stackable", "doubling", "page") if _tok(cls, w)]
+    if _has(cls, "reversed"):
+        rest = cls
+        for device in DEVICES[:3]:      # `reversed` is a viewport rule: it names its device
+            rest = rest.replace(f"{device} vertically reversed", "").replace(
+                f"{device} reversed", "")
+        if "reversed" in rest:
+            raise ValueError(f"`reversed` needs a device (mobile, tablet or computer) in {cls!r}")
+        layout.append("reversed")
+    if not layout:
+        return
+    clash = [w for w in ("celled", "container", "relaxed") if _tok(cls, w)]
+    clash += [w for w in ("internally celled", "padded", "very relaxed", "vertically divided")
+              if _has(cls, w)]
+    if _tok(cls, "divided") and not _has(cls, "vertically divided") and layout != ["reversed"]:
+        clash.append("divided")
+    if _tok(cls, "page") and _tok(cls, "stackable"):
+        clash.append("page + stackable")
+    if clash:
+        raise ValueError(f"{' / '.join(layout)} is not ported together with {sorted(clash)} "
+                         f"in {cls!r}")
 
 
 # -- the cascade, flattened -----------------------------------------------------
@@ -179,6 +314,10 @@ class GridStyle:
     text_align: str
     shadows: list[Shadow]
     celled: bool = False
+    hidden: bool = False             # `display: none` (a `<device> only` rule)
+    direction: str = "row"           # computed `flex-direction`
+    pad_left: float = 0.0            # a `page` grid's side padding
+    pad_right: float = 0.0
 
 
 @dataclass
@@ -200,11 +339,44 @@ class NodeStyle:
     has_line: bool = False                           # a vertically divided row has a `::before`
     line: Shadow | None = None                       # ... whose shadow (none on the first row)
     line_margin: float = 0.0                         # its left and right margin
+    hidden: bool = False                             # `display: none` (a `<device> only` rule)
+    direction: str = "row"                           # a row's computed `flex-direction`
+
+
+def page_gutter(device: str, containing_width: float) -> float:
+    """A `page` grid's side padding in a device range: the legacy `@<device>Gutter` variable,
+    a length or a percentage of the containing block's width."""
+    key = {"mobile": "mobileGutter", "tablet": "tabletGutter", "computer": "computerGutter",
+           "large screen": "largeMonitorGutter", "widescreen": "widescreenMonitorGutter"}[device]
+    v = TOKENS[key]
+    if v.endswith("%"):
+        return pct_of(v[:-1], containing_width)
+    return 0.0 if v == "0" else _len(v)
+
+
+def reversed_direction(cls: str, viewport_width: float, node: str) -> str:
+    """The computed `flex-direction` the `<device> reversed` classes give a grid (``node``
+    "grid") or a row ("row"): `row-reverse` for the grid and its rows, `column-reverse` for a
+    `<device> vertically reversed` or a `stackable mobile reversed` grid (its rows keep
+    `row-reverse`); a row's own `<device> reversed` reverses that row."""
+    if node == "grid":
+        for device in DEVICES[:3]:
+            if reversed_applies(device, viewport_width):
+                if _has(cls, f"{device} vertically reversed"):
+                    return "column-reverse"
+        if (_tok(cls, "stackable") and _has(cls, "mobile reversed")
+                and reversed_applies("mobile", viewport_width)):
+            return "column-reverse"
+    for device in DEVICES[:3]:
+        if reversed_applies(device, viewport_width) and _has(cls, f"{device} reversed"):
+            return "row-reverse"
+    return "row"
 
 
 def grid_style(cls: str, available_width: float = 1369.0,
                viewport_width: float = 1401.0) -> GridStyle:
     _check(cls, _GRID_OK, "grid")
+    _check_viewport(cls)
     T = TOKENS
     very = _has(cls, "very relaxed")
     relaxed = _tok(cls, "relaxed")
@@ -243,13 +415,21 @@ def grid_style(cls: str, available_width: float = 1369.0,
             width = lu_floor(min(_len(_container.TOKENS[bp + "Width"]) + gutter,
                                  available_width))
             ml = mr = None                        # `margin: auto`
+    pad_l = pad_r = 0.0
+    if _tok(cls, "page"):          # `width: auto`, no margins, the side padding of the device
+        ml = mr = 0.0
+        width = None
+        pad_l = pad_r = page_gutter(bucket(viewport_width), available_width)
     centered = _tok(cls, "centered")
     justify = "center" if centered or _has(cls, "center aligned") else "normal"
     shadows = []
     if celled and not internally:
         shadows.append(_shadow("celledGridDivider"))
     return GridStyle(mt, mb, ml, mr, width, max_width, justify,
-                     "center" if centered else "start", shadows, celled)
+                     "center" if centered else "start", shadows, celled,
+                     hidden=only_hidden(cls, viewport_width),
+                     direction=reversed_direction(cls, viewport_width, "grid"),
+                     pad_left=pad_l, pad_right=pad_r)
 
 
 def _aligned(cls: str, word: str) -> bool:
@@ -261,17 +441,22 @@ def _align(g: str, r: str | None, c: str, word: str) -> bool:
 
 
 def column_style(g: str, r: str | None, c: str, first: bool, only: bool,
-                 first_row: bool = False) -> NodeStyle:
+                 first_row: bool = False, viewport_width: float = 1401.0,
+                 last: bool = False) -> NodeStyle:
     """grid.css's cascade for one column.
 
     ``g`` / ``r`` / ``c``: the class attributes of the grid, the row the column is in (None
-    for a column directly in the grid) and the column; ``first`` / ``only``: `:first-child`
-    / `:only-child` among its parent's children; ``first_row``: its row is `:first-child`.
+    for a column directly in the grid) and the column; ``first`` / ``only`` / ``last``:
+    `:first-child` / `:only-child` / `:last-child` among its parent's children; ``first_row``:
+    its row is `:first-child`; ``viewport_width``: what the media queries are evaluated at.
     """
     _check(c, _COLUMN_OK, "column")
     if r is not None:
         _check(r, _ROW_OK, "row")
+    _check_viewport(g)
     T = TOKENS
+    vw = viewport_width
+    dev = bucket(vw)
     in_row = r is not None
     celled = _tok(g, "celled")
     # width
@@ -287,6 +472,23 @@ def column_style(g: str, r: str | None, c: str, first: bool, only: bool,
     w = _count(c, "wide")
     if w is not None:
         pct = WIDE_PCT[w]
+    for device in DEVICES:          # `N wide <device>`: later blocks override earlier ones
+        wd = _count(c, f"wide {device}")
+        if wd is not None and wide_device_applies(device, vw):
+            pct = WIDE_PCT[wd]
+    # `doubling` (more specific than every rule above) on a tablet, and on a mobile screen
+    # unless the grid is `stackable`
+    dbl_g, dbl_r = _tok(g, "doubling"), in_row and _tok(r, "doubling")
+    table = {"tablet": DOUBLING_TABLET, "mobile": DOUBLING_MOBILE}.get(dev)
+    doubling = bool(table) and (dbl_g or dbl_r)
+    if table and dbl_g and not (dev == "mobile" and _tok(g, "stackable")):
+        if n is not None and table[n] is not None:
+            pct = table[n]
+    if table and dbl_r and nr is not None and table[nr] is not None:
+        pct = table[nr]
+    stacked = _tok(g, "stackable") and dev == "mobile"
+    if stacked:
+        pct = "100"
     # padding and margins
     very = _has(g, "very relaxed") or (in_row and _has(r, "very relaxed"))
     relaxed = _tok(g, "relaxed") or (in_row and _tok(r, "relaxed"))
@@ -331,12 +533,28 @@ def column_style(g: str, r: str | None, c: str, first: bool, only: bool,
         ml = None
     # shadows
     shadows: list[Shadow] = []
+    reversed_g = any(reversed_applies(d, vw) and _has(g, f"{d} reversed") for d in DEVICES[:3])
     if _tok(g, "divided") and not vdiv and not first:
         shadows.append(_shadow("dividedBorder"))
+    if reversed_g and _tok(g, "divided") and not vdiv:
+        # the line moves to the other side of the order: every column but the LAST has one
+        shadows = [] if last else [_shadow("dividedBorder")]
     if in_row and _tok(r, "divided") and not first:
         shadows.append(_shadow("dividedBorder"))
     if celled and not first:
         shadows = [_shadow("celledColumnDivider")]
+    if doubling and in_row:
+        pt = pb = _len(T["rowSpacing"]) / 2           # `padding-top / -bottom: 1rem !important`
+        shadows = []
+        mt = mb = 0.0
+        if not (ml is None or mr is None):
+            ml = mr = 0.0
+    if stacked:               # `width: 100%; margin: 0; box-shadow: none; padding: 1rem 1rem`
+        pt = pb = _len(T["stackableRowSpacing"]) / 2
+        pl = pr = _len(T["stackableGutter"]) / 2
+        mt = mb = 0.0
+        ml = mr = 0.0
+        shadows = []
     # colour
     background, colour_ = None, colour(T["textColor"])
     for name in COLOURS:
@@ -347,14 +565,23 @@ def column_style(g: str, r: str | None, c: str, first: bool, only: bool,
     grow = 1.0 if (_has(g, "equal width") or (in_row and _has(r, "equal width"))) \
         and not _tok(c, "wide") else 0.0
     return NodeStyle((pt, pr, pb, pl), mt, mb, ml, mr, pct, text_align, align_self,
-                     grow=grow, background=background, color=colour_, shadows=shadows)
+                     grow=grow, background=background, color=colour_, shadows=shadows,
+                     hidden=only_hidden(c, vw))
 
 
-def row_style(g: str, r: str, first: bool, grid_justify: str, grid_text_align: str) -> NodeStyle:
+def row_style(g: str, r: str, first: bool, grid_justify: str, grid_text_align: str,
+              viewport_width: float = 1401.0) -> NodeStyle:
     """grid.css's cascade for one row (``first``: it is the grid's `:first-child`)."""
     _check(r, _ROW_OK, "row")
+    _check_viewport(g)
     T = TOKENS
+    vw = viewport_width
+    dev = bucket(vw)
     py = _len(T["rowSpacing"]) / 2
+    if dev in ("mobile", "tablet") and (_tok(g, "doubling") or _tok(r, "doubling")):
+        py = 0.0                                      # `margin: 0 !important; padding: 0 !important`
+    if _tok(g, "stackable") and dev == "mobile":
+        py = 0.0                                      # `.ui.stackable.grid:not(.vertically) > .row`
     celled = _tok(g, "celled")
     shadows: list[Shadow] = []
     if celled:
@@ -370,9 +597,11 @@ def row_style(g: str, r: str, first: bool, grid_justify: str, grid_text_align: s
     relaxed = _tok(g, "relaxed")
     line_margin = _len(T["veryRelaxedGutterWidth"] if very else T["relaxedGutterWidth"]
                        if relaxed else T["gutterWidth"]) / 2
+    direction = "row-reverse" if "row-reverse" in (reversed_direction(g, vw, "row"),
+                                                   reversed_direction(r, vw, "row")) else "row"
     return NodeStyle((py, 0.0, py, 0.0), 0.0, 0.0, 0.0, 0.0, "100", text_align, "auto",
                      justify=justify, shadows=shadows, has_line=has_line, line=line,
-                     line_margin=line_margin)
+                     line_margin=line_margin, hidden=only_hidden(r, vw), direction=direction)
 
 
 # -- layout ----------------------------------------------------------------------
@@ -393,6 +622,7 @@ class Placed:
     children: list[Placed] = field(default_factory=list)   # a row: its columns
     text_x: list[float] = field(default_factory=list)      # a column: the left of each line
     line_h: float = 20.0
+    collapsed: bool = False    # no box at all: it, or an ancestor, is `display: none`
 
 
 @dataclass
@@ -411,9 +641,33 @@ class _Item:
     mr_used: float = 0.0
 
 
-def flex(items: list[_Item], width: float, justify: str) -> float:
+def _flex_column_reverse(items: list[_Item], width: float) -> float:
+    """`flex-direction: column-reverse` of an auto-height container: one line, the items
+    stacked from the bottom, so the last one is on top; the cross axis is the horizontal one
+    (an item keeps its own `width`, starting at its left margin)."""
+    heights = [i.height_of(i.main) for i in items]
+    y = 0.0
+    for h, i in reversed(list(zip(heights, items, strict=True))):
+        free = width - i.main - (i.ml or 0.0) - (i.mr or 0.0)
+        autos = (i.ml is None) + (i.mr is None)
+        share = lu_floor(free / autos) if autos and free > 0 else 0.0
+        i.ml_used = share if i.ml is None else i.ml
+        i.mr_used = share if i.mr is None else i.mr
+        i.x, i.w, i.h = i.ml_used, i.main, h
+        i.y = y + i.style.margin_top
+        y += h + i.style.margin_top + i.style.margin_bottom
+    return y
+
+
+def flex(items: list[_Item], width: float, justify: str, direction: str = "row") -> float:
     """CSS flexbox for a `flex-flow: row wrap` container: positions every item (``x`` /
-    ``y`` / ``w`` / ``h`` in the container's content box) and returns the content height."""
+    ``y`` / ``w`` / ``h`` in the container's content box) and returns the content height.
+
+    ``direction``: `row-reverse` fills each line from the right (the lines still stack from
+    the top, and `justify-content: normal` is `flex-start`: the right edge); `column-reverse`
+    stacks every item in one column, the last on top."""
+    if direction == "column-reverse":
+        return _flex_column_reverse(items, width)
     lines: list[list[_Item]] = []
     used = 0.0
     for it in items:
@@ -445,7 +699,13 @@ def flex(items: list[_Item], width: float, justify: str) -> float:
                 i.ml_used = 0.0 if i.ml is None else i.ml
                 i.mr_used = 0.0 if i.mr is None else i.mr
         x = lu_floor(free / 2) if justify == "center" and free > 0 else 0.0
-        for i in line:
+        if direction == "row-reverse":
+            if justify != "center":
+                x = free                    # packed against the main-start edge: the right
+            line_in_order = line[::-1]      # the first item is the rightmost
+        else:
+            line_in_order = line
+        for i in line_in_order:
             x += i.ml_used
             i.x, i.w = x, i.main
             x += i.main + i.mr_used
@@ -493,11 +753,12 @@ def _column_layout(style: NodeStyle, c: Column, width: float) -> Placed:
 
 
 def _column_items(g: str, r: str | None, cols: tuple[Column, ...], width: float,
-                  first_row: bool) -> list[_Item]:
+                  first_row: bool, viewport_width: float) -> list[_Item]:
     items = []
     only = len(cols) == 1
     for i, c in enumerate(cols):
-        st = column_style(g, r, c.cls, first=i == 0, only=only, first_row=first_row)
+        st = column_style(g, r, c.cls, first=i == 0, only=only, first_row=first_row,
+                          viewport_width=viewport_width, last=i == len(cols) - 1)
         main = pct_of(st.pct, width)
         pad_x = st.padding[1] + st.padding[3]
         main = max(main, pad_x)
@@ -506,12 +767,26 @@ def _column_items(g: str, r: str | None, cols: tuple[Column, ...], width: float,
     return items
 
 
+def _collapsed(style: NodeStyle, cls: str, kind: str = "column",
+               children: list[Placed] | None = None) -> Placed:
+    """A box that is not rendered (`display: none`, or inside such): zero size, no text."""
+    return Placed(0.0, 0.0, 0.0, 0.0, style, cls, kind=kind, children=children or [],
+                  collapsed=True)
+
+
 def _lay_columns(g: str, r: str | None, cols: tuple[Column, ...], width: float, justify: str,
-                 first_row: bool) -> tuple[list[Placed], float]:
-    items = _column_items(g, r, cols, width, first_row)
-    height = flex(items, width, justify)
+                 first_row: bool, viewport_width: float = 1401.0, direction: str = "row",
+                 hidden: bool = False) -> tuple[list[Placed], float]:
+    """The columns of one row (or of the grid itself) in DOM order. A hidden column (or every
+    column of a hidden row, ``hidden``) takes no part in the flex layout."""
+    items = _column_items(g, r, cols, width, first_row, viewport_width)
+    visible = [] if hidden else [it for it in items if not it.style.hidden]
+    height = flex(visible, width, justify, direction)
     placed = []
     for it in items:
+        if hidden or it.style.hidden:
+            placed.append(_collapsed(it.style, it.payload.cls))
+            continue
         p = _column_layout(it.style, it.payload, it.w)
         p.x, p.y, p.width, p.height = it.x, it.y, it.w, it.h
         p.margin_left, p.margin_right = it.ml_used, it.mr_used
@@ -524,6 +799,7 @@ def layout(cls: str, children: tuple[Row | Column, ...], available_width: float 
     """(grid style, the grid's border box as (x, y, width, height) in the containing block's
     own coordinates, placed children in grid coordinates, the containing block's height)."""
     gs = grid_style(cls, available_width - 2 * padding, viewport_width)
+    vw = viewport_width
     avail = available_width - 2 * padding
     ml = gs.margin_left
     mr = gs.margin_right
@@ -535,40 +811,55 @@ def layout(cls: str, children: tuple[Row | Column, ...], available_width: float 
     if ml is None:                                  # `margin: auto`
         ml = lu_floor((avail - width) / 2)
     gx = padding + ml
+    # the children's containing block: the grid's content box (a `page` grid has side padding)
+    inner = width - gs.pad_left - gs.pad_right
     items: list[_Item] = []
     n = len(children)
     for idx, ch in enumerate(children):
         if isinstance(ch, Row):
             rs = row_style(cls, ch.cls, first=idx == 0, grid_justify=gs.justify,
-                           grid_text_align=gs.text_align)
+                           grid_text_align=gs.text_align, viewport_width=vw)
             first_row = idx == 0
 
             def rh(w, ch=ch, rs=rs, first_row=first_row):
-                placed, inner = _lay_columns(cls, ch.cls, ch.columns, w, rs.justify, first_row)
-                return rs.padding[0] + inner + rs.padding[2]
-            items.append(_Item(rs, width, rh, 0.0, 0.0, payload=ch))
+                placed, h = _lay_columns(cls, ch.cls, ch.columns, w, rs.justify, first_row, vw,
+                                         rs.direction)
+                return rs.padding[0] + h + rs.padding[2]
+            items.append(_Item(rs, inner, rh, 0.0, 0.0, payload=ch))
         else:
-            cs = column_style(cls, None, ch.cls, first=idx == 0, only=n == 1)
-            main = max(pct_of(cs.pct, width), cs.padding[1] + cs.padding[3])
+            cs = column_style(cls, None, ch.cls, first=idx == 0, only=n == 1,
+                              viewport_width=vw, last=idx == n - 1)
+            main = max(pct_of(cs.pct, inner), cs.padding[1] + cs.padding[3])
             items.append(_Item(cs, main, lambda w, cs=cs, ch=ch: _column_layout(cs, ch, w).height,
                                cs.margin_left, cs.margin_right, payload=ch))
-    height = flex(items, width, gs.justify)
+    visible = [] if gs.hidden else [it for it in items if not it.style.hidden]
+    height = flex(visible, inner, gs.justify, gs.direction)
     placed: list[Placed] = []
-    for it in items:
+    for idx, it in enumerate(items):
         if isinstance(it.payload, Row):
             rs = it.style
-            cols, inner = _lay_columns(cls, it.payload.cls, it.payload.columns, it.w, rs.justify,
-                                       it is items[0])
+            gone = gs.hidden or rs.hidden
+            cols, _ = _lay_columns(cls, it.payload.cls, it.payload.columns, it.w, rs.justify,
+                                   idx == 0, vw, rs.direction, hidden=gone)
             for c in cols:
                 c.y += rs.padding[0]
                 c.x += rs.padding[3]
                 # a column stretches to its line, which is inside the row's padding
-            p = Placed(it.x, it.y, it.w, it.h, rs, it.payload.cls, kind="row", children=cols)
+            if gone:
+                p = _collapsed(rs, it.payload.cls, "row", cols)
+            else:
+                p = Placed(it.x, it.y, it.w, it.h, rs, it.payload.cls, kind="row", children=cols)
+        elif gs.hidden or it.style.hidden:
+            p = _collapsed(it.style, it.payload.cls)
         else:
             p = _column_layout(it.style, it.payload, it.w)
             p.x, p.y, p.width, p.height = it.x, it.y, it.w, it.h
             p.margin_left, p.margin_right = it.ml_used, it.mr_used
+        if not p.collapsed:
+            p.x += gs.pad_left
         placed.append(p)
+    if gs.hidden:                                   # no box, no margins: only the containing block
+        return gs, (gx, padding, 0.0, 0.0), placed, 2 * padding
     top = padding + gs.margin_top
     return gs, (gx, top, width, height), placed, top + height + gs.margin_bottom + padding
 
@@ -637,8 +928,13 @@ class Grid(BoxWidget):
         gs, (gx, gy, gw, gh), placed, _ = self.layout_now()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        if gs.hidden:                       # `display: none`: nothing is painted
+            p.end()
+            return
         self._paint_shadows(p, QRectF(gx, gy, gw, gh), gs.shadows)
         for ch in placed:
+            if ch.collapsed:
+                continue
             if ch.kind == "row":
                 rect = QRectF(gx + ch.x, gy + ch.y, ch.width, ch.height)
                 self._paint_shadows(p, rect, ch.style.shadows)
@@ -647,7 +943,8 @@ class Grid(BoxWidget):
                     self._paint_shadows(p, QRectF(rect.x() + m, rect.y(), ch.width - 2 * m, 1.0),
                                         [ch.style.line])
                 for c in ch.children:
-                    self._paint_column(p, c, rect.x(), rect.y())
+                    if not c.collapsed:
+                        self._paint_column(p, c, rect.x(), rect.y())
             else:
                 self._paint_column(p, ch, gx, gy)
         p.end()

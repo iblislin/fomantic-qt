@@ -113,8 +113,18 @@ def _arrow_up() -> str:
 def _left_aligned() -> str:
     """A layout bug: the stacked steps' contents are left aligned in the column, not centred."""
     from fomantic_qt import step
-    original = step._center
-    step._center = lambda outer, inner: 0.0 if outer > 100 else original(outer, inner)
+    original_center, original_stacked = step._center, step._layout_stacked
+    inside = {"stacked": False}
+    step._center = lambda outer, inner: (0.0 if inside["stacked"]
+                                         else original_center(outer, inner))
+
+    def stacked(*a, **kw):
+        inside["stacked"] = True
+        try:
+            return original_stacked(*a, **kw)
+        finally:
+            inside["stacked"] = False
+    step._layout_stacked = stacked
     return "_center: a stacked step's content starts at its left padding"
 
 

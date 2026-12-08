@@ -109,6 +109,18 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   (along a run) away from where the 1x layout put it: scaled probes compare paint, not
   position (`_ink.scaled_run_probes`: a run's solid ink pixel and the mean colour of its
   padded box); position stays with the 1x rects and probes.
+- Rings (GitHub issue 5): a loader's ring is a circle, and point probes at the compass points
+  cannot tell a whole track from four strips round them (every probe sits where a fragment
+  still is). A component draws no ring unless it overrides `ring_probes_for(specimen_id, scale,
+  img, style, state) -> (RingProbe(name, cx, cy, radius, track, arc),)`: the circle through the
+  middle of the border band, the track colour and the arc colour (CSS text, composited over the
+  pixel at the centre). Tier 2 then walks the circle at 720 angles on each side's own capture
+  (the strongest pixel within +-0.5 px of the radius counts), classifies every angle as arc,
+  track or missing, and requires per side the track over >= 90 % of the circumference the arc
+  does not cover (`ring <name> track`) and the arc over its declared quarter +- 0.06
+  (`ring <name> arc`). A ring outside the capture, or declared on one side only, fails: an
+  empty read never passes. Declared on `form-loading` (also at 2x), every `loader` specimen
+  and `se-loading`.
 - Tier 3: declared timing (property set, duration, delay, exact cubic-bezier) for every
   transition specimen, on the root and each of `timing_parts` (names of `Part`s, so a
   descendant such as an input's `<input>` is one; `transition: all 0s` is no transition; the Qt

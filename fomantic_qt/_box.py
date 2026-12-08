@@ -205,17 +205,33 @@ def rounded(rect: QRectF, radius: Radius) -> QPainterPath:
     return path
 
 
-def _side_region(rect: QRectF, widths, side: int) -> QPainterPath:
-    """The trapezoid CSS gives one border side: the corners are split along
-    the line from the outer corner to the inner (padding-box) corner."""
+def _side_region(rect: QRectF, widths, side: int, radius: Radius = 0.0) -> QPainterPath:
+    """The region CSS gives one border side: the corners are split along the line from the
+    outer corner through the inner (padding-box) corner.
+
+    A rounded corner carries that line on to the centre of its arc (``min(radius, half the
+    box)`` from both outer edges), because the border there is a curve the split has to
+    reach. Stopping at the inner corner leaves only a thin strip around the middle of each
+    side, which a circle (`border-radius: 500rem`) paints as four fragments instead of the
+    four 90 degree sectors Chromium draws. A square corner is unchanged.
+    """
     t, r, b, left = widths
     o = (rect.topLeft(), rect.topRight(), rect.bottomRight(), rect.bottomLeft())
     i = (QPointF(rect.left() + left, rect.top() + t), QPointF(rect.right() - r, rect.top() + t),
          QPointF(rect.right() - r, rect.bottom() - b), QPointF(rect.left() + left,
                                                                rect.bottom() - b))
+    half = min(rect.width(), rect.height()) / 2
+    corner_radii = radii(radius)
+
+    def reach(j: int) -> QPointF:
+        d = i[j] - o[j]
+        m = max(abs(d.x()), abs(d.y()))
+        k = max(1.0, min(corner_radii[j], half) / m) if m > 0 else 1.0
+        return o[j] + d * k
+
     a, c = side, (side + 1) % 4  # top: corners 0-1, right: 1-2, bottom: 2-3, left: 3-0
     path = QPainterPath()
-    path.addPolygon(QPolygonF([o[a], o[c], i[c], i[a]]))
+    path.addPolygon(QPolygonF([o[a], o[c], reach(c), reach(a)]))
     path.closeSubpath()
     return path
 
@@ -243,9 +259,16 @@ def paint_box(p: QPainter, rect: QRectF, box: Box, background: QColor | None = N
     if all(c.rgba() == colours[0].rgba() for c in colours):
         p.fillPath(ring, colours[0])
         return
+    # One fill per colour: the sides sharing a colour are merged first, so that no seam of
+    # half-covered pixels runs along the split between two of them.
+    groups: dict[int, tuple[QColor, QPainterPath]] = {}
     for side, (c, w) in enumerate(zip(colours, box.border_width)):
         if w > 0 and c.alpha() > 0:
-            p.fillPath(ring.intersected(_side_region(rect, box.border_width, side)), c)
+            region = _side_region(rect, box.border_width, side, box.radius)
+            known = groups.get(c.rgba())
+            groups[c.rgba()] = (c, region if known is None else known[1].united(region))
+    for c, region in groups.values():
+        p.fillPath(ring.intersected(region), c)
 
 
 _SHADOW_CACHE: dict[tuple, tuple[QImage, int]] = {}

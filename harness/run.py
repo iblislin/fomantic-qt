@@ -219,14 +219,18 @@ def _tier2(comp, compare, b_states, q_states, img_dir: Path) -> dict:
     cases, ok = [], True
     for key in comp.plan():
         b, q = b_states[key], q_states[key]
-        rows = compare.compare_static(b, q, _probes(comp, key[0]), comp.parts,
-                                      comp.declared_extra)
+        rows = compare.compare_static(
+            b, q, _probes(comp, key[0]), comp.parts, comp.declared_extra,
+            ring_fn=lambda img, style, sid=key[0], st=key[1]: comp.ring_probes_for(
+                sid, 1, img, style, st))
         scales = comp.probe_scales_for(key[0])
         if scales:
             rows += compare.compare_scaled(
                 b, q, scales,
                 lambda s, img, style, sid=key[0]: comp.scaled_probe_points_for(sid, s, img,
-                                                                                style))
+                                                                                style),
+                ring_fn=lambda s, img, style, sid=key[0], st=key[1]: comp.ring_probes_for(
+                    sid, s, img, style, st))
         passed = all(r["pass"] for r in rows)
         ok &= passed
         stem = f"{key[0]}-{key[1]}"

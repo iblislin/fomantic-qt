@@ -108,7 +108,98 @@ def _pixel_rows(b_img, q_img, bp, qp, label: str = "pixel") -> list[dict]:
     return rows
 
 
-def compare_scaled(b: dict, q: dict, scales, probe_fn) -> list[dict]:
+RING_MIN_TRACK = 0.9     # the share of the circumference the arc leaves that must show the track
+RING_ARC_TOL = 0.06      # how far the arc's share of the circumference may stray from its declared one
+RING_SAMPLES = 720       # angles sampled along the circle
+RING_OFFSETS = (-0.5, 0.0, 0.5)   # radial offsets (px) tried at each angle: the strongest pixel counts
+
+
+def _over(bg, colour_text: str) -> np.ndarray:
+    """``colour_text`` composited over the opaque ``bg``."""
+    r, g, b, a = parse_colour(colour_text)
+    return np.asarray(bg, dtype=np.float64) * (1 - a) + np.asarray((r, g, b), dtype=np.float64) * a
+
+
+def ring_scan(img, probe) -> dict:
+    """Walk the circle of ``probe`` in ``img`` and classify every angle as arc, track or missing.
+
+    The reference colour is the pixel at the ring's centre (what lies under the track). An angle
+    is *missing* when no pixel within half a pixel of the band's centre line departs from it by
+    half of what the track does, an *arc* when one departs by more than half way from the
+    track to the arc, and *track* otherwise. Returns the counts and the two shares:
+    ``track_share`` = track / (track + missing) (the arc is not counted against the track) and
+    ``arc_share`` = arc / angles read. ``n`` is 0 when the ring does not lie in the image.
+    """
+    rgb = np.asarray(img.convert("RGB"), dtype=np.float64)
+    h, w, _ = rgb.shape
+    out = {"n": 0, "track": 0, "arc": 0, "missing": 0, "track_share": 0.0, "arc_share": 0.0}
+    if not (0 <= probe.cx < w and 0 <= probe.cy < h):
+        return out
+    bg = rgb[int(probe.cy), int(probe.cx)]
+    d_track = float(np.linalg.norm(_over(bg, probe.track) - bg))
+    d_arc = float(np.linalg.norm(_over(bg, probe.arc) - bg))
+    if d_track <= 0 or d_arc <= d_track:
+        raise ValueError(f"ring {probe.name}: over {tuple(bg)} the track ({d_track:.1f}) must "
+                         f"differ from the background and the arc ({d_arc:.1f}) from the track")
+    for k in range(RING_SAMPLES):
+        a = 2 * np.pi * k / RING_SAMPLES
+        best, seen = 0.0, False
+        for off in RING_OFFSETS:
+            x, y = probe.cx + (probe.radius + off) * np.cos(a), probe.cy + (probe.radius + off) * np.sin(a)
+            if 0 <= x < w and 0 <= y < h:
+                seen = True
+                best = max(best, float(np.linalg.norm(rgb[int(y), int(x)] - bg)))
+        if not seen:
+            continue
+        out["n"] += 1
+        if best < d_track / 2:
+            out["missing"] += 1
+        elif best >= (d_track + d_arc) / 2:
+            out["arc"] += 1
+        else:
+            out["track"] += 1
+    covered = out["track"] + out["missing"]
+    out["track_share"] = out["track"] / covered if covered else 0.0
+    out["arc_share"] = out["arc"] / out["n"] if out["n"] else 0.0
+    return out
+
+
+def compare_rings(b_img, q_img, bprobes, qprobes, label: str = "ring") -> list[dict]:
+    """Tier 2 rows for the ring probes of a capture: per side, the track colour over at least
+    ``RING_MIN_TRACK`` of the circumference the arc does not cover, and the arc over its
+    declared share. A side that reads nothing (the ring is outside the capture, or no probe
+    was declared) fails: an empty read must never look like a pass."""
+    rows = []
+    bmap, qmap = {p.name: p for p in bprobes}, {p.name: p for p in qprobes}
+    if not bmap and not qmap:
+        return []              # the component draws no ring in this specimen
+    if not bmap or not qmap:
+        return [_row(f"{label} probes", len(bmap), len(qmap), False,
+                     "a ring probe set is empty on a side: nothing was compared")]
+    for name in sorted(set(bmap) | set(qmap)):
+        if name not in bmap or name not in qmap:
+            rows.append(_row(f"{label} {name}", name in bmap, name in qmap, False,
+                             "the ring probe exists on one side only"))
+            continue
+        b, q = ring_scan(b_img, bmap[name]), ring_scan(q_img, qmap[name])
+        if not b["n"] or not q["n"]:
+            rows.append(_row(f"{label} {name} read", b["n"], q["n"], False,
+                             "no angle of the ring lies in the capture on a side"))
+            continue
+        ok = b["track_share"] >= RING_MIN_TRACK and q["track_share"] >= RING_MIN_TRACK
+        rows.append(_row(f"{label} {name} track", f"{b['track_share']:.3f}",
+                         f"{q['track_share']:.3f}", ok,
+                         f">= {RING_MIN_TRACK} of the circumference the arc leaves "
+                         f"({b['track'] + b['missing']}/{q['track'] + q['missing']} angles)"))
+        want = bmap[name].arc_share
+        ok = (abs(b["arc_share"] - want) <= RING_ARC_TOL
+              and abs(q["arc_share"] - qmap[name].arc_share) <= RING_ARC_TOL)
+        rows.append(_row(f"{label} {name} arc", f"{b['arc_share']:.3f}", f"{q['arc_share']:.3f}",
+                         ok, f"{want} +- {RING_ARC_TOL} of the circumference"))
+    return rows
+
+
+def compare_scaled(b: dict, q: dict, scales, probe_fn, ring_fn=None) -> list[dict]:
     """Pixel probes on the captures at a larger device pixel ratio (spec: small-text pixels).
 
     ``b['scaled']`` / ``q['scaled']`` map a scale to that side's image of the same area;
@@ -116,6 +207,7 @@ def compare_scaled(b: dict, q: dict, scales, probe_fn) -> list[dict]:
     ``scaled_probe_points_for``, called on each side's own image. Same DE_MAX as every other
     probe; a scale captured on one side only, or a scale with no probe at all (the browser
     side's probe set is empty, so nothing would be compared), is a failing row.
+    ``ring_fn(scale, img, style) -> RingProbe`` tuple, when given, adds ``compare_rings`` rows.
     """
     rows = []
     for s in scales:
@@ -130,19 +222,26 @@ def compare_scaled(b: dict, q: dict, scales, probe_fn) -> list[dict]:
                              "a declared scale with no probe compares nothing"))
             continue
         rows += _pixel_rows(bi, qi, bp, qp, label=f"pixel @{s}x")
+        if ring_fn is not None:
+            rows += compare_rings(bi, qi, ring_fn(s, bi, b["style"]), ring_fn(s, qi, q["style"]),
+                                  label=f"ring @{s}x")
     return rows
 
 
 def compare_static(b: dict, q: dict, probe_fn, parts: tuple[Part, ...] = (),
-                   declared_extra: tuple[str, ...] = ()) -> list[dict]:
+                   declared_extra: tuple[str, ...] = (), ring_fn=None) -> list[dict]:
     """Tier 2 metrics for one specimen x state.
 
     ``probe_fn(img, style) -> {name: (x, y)}`` is the component's probe points;
-    ``declared_extra`` names further root properties compared exactly.
+    ``declared_extra`` names further root properties compared exactly; ``ring_fn(img, style)``
+    returns the capture's ``RingProbe`` tuple (``compare_rings`` rows), none by default.
     """
     bs, qs = b["style"], q["style"]
     rows = _pixel_rows(b["image"], q["image"], probe_fn(b["image"], bs),
                        probe_fn(q["image"], qs))
+    if ring_fn is not None:
+        rows += compare_rings(b["image"], q["image"], ring_fn(b["image"], bs),
+                              ring_fn(q["image"], qs))
     for prop in ("backgroundColor", "color"):
         rows.append(_row(f"declared {prop}", bs[prop], qs[prop],
                          _colour_equal(bs[prop], qs[prop]), "exact"))

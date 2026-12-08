@@ -120,6 +120,27 @@ def at_widths(specs: list["Specimen"], widths: tuple[int, ...],
 
 
 @dataclass(frozen=True)
+class RingProbe:
+    """A circular track with an arc on it (a loader's ring), sampled along its circumference.
+
+    All lengths are px of the image the probe is applied to. ``(cx, cy)`` is the ring's centre
+    (a continuous coordinate: a pixel boundary is an integer), ``radius`` the circle through
+    the middle of the border band, ``track`` the band's colour all round and ``arc`` the colour
+    of the sector the animation paints over it (both CSS text, composited over the pixel at the
+    centre), ``arc_share`` the fraction of the circumference that sector covers. Tier 2 requires,
+    on each side, the track colour over at least ``RING_MIN_TRACK`` of the circumference the arc
+    does not cover: a point probe at the compass points cannot see a track drawn in fragments.
+    """
+    name: str
+    cx: float
+    cy: float
+    radius: float
+    track: str
+    arc: str
+    arc_share: float = 0.25
+
+
+@dataclass(frozen=True)
 class Part:
     """A named sub-element measured in tier 2.
 
@@ -388,6 +409,15 @@ class Component:
         re-rasterised scaled layer in the browser and a resampled pixmap in Qt render
         differently; the flat areas stay."""
         return self.probe_points_for(specimen_id, img, style)
+
+    def ring_probes_for(self, specimen_id: str, scale: int, img, style: dict,
+                        state: str = "default") -> tuple["RingProbe", ...]:
+        """The ring probes of one specimen x state in its ``scale``-x capture ``img`` (``scale``
+        1 is the ordinary capture), in that image's own device pixels. Called on each side's
+        own image and style; both sides must yield the same names (a side that yields none
+        while the other does fails, and so does a ring that lies outside the capture).
+        Default: none (the specimen draws no ring)."""
+        return ()
 
     # -- tier 2 at a larger device pixel ratio (spec: small-text pixels) ---------
     def probe_scales_for(self, specimen_id: str) -> tuple[int, ...]:

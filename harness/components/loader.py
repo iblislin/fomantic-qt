@@ -27,7 +27,7 @@ import math
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget
 
-from harness.component import (Component, Mutation, Part, Specimen, TokenSpec,
+from harness.component import (Component, Mutation, Part, RingProbe, Specimen, TokenSpec,
                                TransitionSample)
 
 SCENE = 100          # the wrapper's width and height
@@ -205,6 +205,17 @@ class LoaderComponent(Component):
 
     def probe_points(self, img, style):
         raise NotImplementedError("loader probes depend on the specimen: probe_points_for")
+
+    def ring_probes_for(self, specimen_id, scale, img, style, state="default"):
+        """The ring read at every angle (the points above are the compass points and three
+        more): the track over the whole circumference the arc leaves, the arc over a quarter."""
+        v = specimen_id.removeprefix("loader-")
+        cx, cy, radius, bw = geometry(v)
+        light = v == "dimmer"      # a black dimmer: the white loader of `.dimmer > .loader`
+        track = "rgba(255, 255, 255, 0.15)" if light else "rgba(0, 0, 0, 0.1)"
+        arc = "rgba(255, 255, 255, 0.9)" if light else "rgba(0, 0, 0, 0.87)"
+        return (RingProbe("loader", cx * scale, cy * scale, (radius - bw / 2) * scale,
+                          track=track, arc=arc),)
 
     def qt_tokens(self):
         from fomantic_qt.loader import TOKENS

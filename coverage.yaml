@@ -363,6 +363,76 @@ components:
       a harness page has one viewport width). Pending: grid containers (relaxed,
       very relaxed), scrolling containers (short, long, resizable), hyphenation of
       a justified container with a `lang`.
+  grid-responsive:
+    fomantic: collections/grid
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: grid.css declares no transition or animation"
+      4: "n/a: a grid is static with no input behaviour"
+    notes: >-
+      The viewport rules of grid.css at eleven viewport widths (375, 767, 768, 991, 992,
+      1024, 1199, 1200, 1440, 1919, 1920: both sides of the 768 / 992 / 1200 / 1920 media
+      query edges), one row per variant x width, named `grid-<variant>-w<width>`. The
+      browser's viewport is resized to the width and the Qt grid is laid out at the same one.
+      Compared as `grid` compares (every column's, row's and the grid's border box, first line
+      of text and declared style; a `display: none` box as the rect a browser reports for it,
+      all zeros): `stackable` (plain, with rows and wide columns), `doubling` (two, four and
+      eight columns, rows, a `doubling` row, `doubling stackable`), `mobile` / `tablet` /
+      `computer reversed` (a row-reverse line: the grid's, its rows' and a row's own; with
+      `divided` lines), `stackable mobile reversed` and `tablet vertically reversed`
+      (column-reverse), the `<device> only` columns, rows and grid (with grid.css's own
+      `:not(.mobile)` exceptions), the `page` grid, the `N wide mobile` / `tablet` / `computer`
+      / `large screen` / `widescreen` columns (the overlapping `computer`, `large screen` and
+      `widescreen` queries included) and the three `ui grid container` widths. Two coloured
+      specimens add pixel probes at the columns' places. Not ported (refused by the Qt side, so
+      never silently wrong): the combinations of these variants with `celled`, `divided`
+      (but for `reversed`), `relaxed`, `padded`, `container` and `page` + `stackable`,
+      `stackable` rows of their own, a `doubling` stackable row, and `inverted`.
+  step-responsive:
+    fomantic: elements/step
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: the transitions of a step are compared by `step`; the viewport rules declare none"
+      4: "n/a: the viewport rules have no input behaviour; step's own scenarios are compared by `step`"
+    notes: >-
+      Steps below 768 px (step.css's mobile block), at 375, 767, 768, 991, 992, 1024 and 1440
+      px (one row per variant x width, named `steps-<variant>-w<width>`): plain text steps,
+      icon + title, icon + title + description with the completed / active / disabled
+      colours, ordered steps and `small` steps. The browser's viewport is resized to the width
+      and the Qt steps are laid out at the same one. On a mobile screen the row is a column as
+      wide as its widest step, each step has its icon (or counter) over its content, both
+      centred, rules at the bottom, radii of a vertical list, and the arrow at the middle of the
+      bottom edge turned +45 degrees; compared as `step` compares (every step's, icon's,
+      content's, title's and description's box and declared style, the arrow's size and
+      transform, the root's box and style, pixel probes on backgrounds, rules, arrows and text,
+      the small text and the arrow's point at 3x). Not ported (refused or avoided): `tablet
+      stackable` (the 768 to 991 px stacking), stacked `vertical` / `fluid` / `attached` steps,
+      one stacked step, and steps that wrap onto a second line when the row is wider than its
+      container (the specimens fit the narrowest desktop width).
+  card-responsive:
+    fomantic: views/card
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: the transitions of a card are compared by `card`; the viewport rules declare none"
+      4: "n/a: the viewport rules have no input behaviour; card's own scenarios are compared by `card`"
+    notes: >-
+      `ui stackable cards` (three cards; counted: `ui three stackable cards`) and `ui <count>
+      doubling cards` (two, three, four, five, six, seven, eight and ten, plus one with images)
+      at 375, 767, 768, 991, 992, 1024 and 1440 px (both sides of card.css's 768 and 992 px
+      media query edges), one row per variant x width, named `card-<variant>-w<width>`. The
+      browser's viewport is resized to the width and the Qt cards are laid out at the same one.
+      Compared as `card` compares: every card's box, margins, width and shadow, the image,
+      content, header, meta, description and extra boxes and their declared style, and pixel
+      probes on each card's body, ring and shadow strips. A stacked group is `display: block`
+      with 1em margins that collapse (the first card sits 12.25 px above the root box, the last
+      card's margin stays inside the group, which has a clearfix); the tablet `doubling`
+      block has no `seven` and writes `eight` twice, both ported as written. Not ported: a
+      meta line that does not fit wraps between its inline spans in a browser and is one line in
+      Qt (the doubling specimens with a meta line are avoided at the widths where it would);
+      `horizontal` (not yet).
   container-responsive:
     fomantic: elements/container
     milestone: 3

@@ -8,10 +8,12 @@ the 15 colours (a 2 px coloured line under the card), `link` cards (the pointer 
 and darkens its shadow) and `ui N cards` groups of one to ten columns.
 
 Every value comes from ``TOKENS`` (the card's LESS scope: site.variables then card.variables);
-``resolve`` and ``layout_card`` flatten card.css's cascade. Not ported: `horizontal`, `doubling`
-and `stackable` (media queries; the harness runs on a 1000 px viewport), sizes, `disabled` and
-`loading`, buttons and dimmers inside a card, and the rules that combine `basic` or `inverted`
-with a colour or `link`.
+``resolve`` and ``layout_card`` flatten card.css's cascade. The viewport rules take the
+viewport's width (``viewport_width``): `ui <count> doubling cards` (fewer, wider cards per line
+on a tablet and on a mobile screen) and `ui stackable cards` (below 768 px the group is a block
+and every card is as wide as it, 1em from each side). Not ported: `horizontal`, sizes,
+`disabled` and `loading`, buttons and dimmers inside a card, and the rules that combine `basic`
+or `inverted` with a colour or `link`.
 
 A card is a column flex container: the image (`flex: 0 0 auto`), the content (`flex-grow: 1`, so
 a card in a row of taller ones grows there) and the extra content. The content is a block holding,
@@ -165,6 +167,11 @@ TOKENS: dict[str, str] = {
     "emSize": "14px",
     "lineHeight": "1.4285em",
     "textColor": "rgba(0, 0, 0, 0.87)",
+    # the media queries of `doubling` and `stackable` (site.variables): a mobile screen is up
+    # to 767.98 px, a tablet from 768 to 991.98 px
+    "tabletBreakpoint": "768px",
+    "largestMobileScreen": "767.98px",
+    "largestTabletScreen": "991.98px",
     "defaultDuration": "0.1s",
     "defaultEasing": "ease",
     "primaryColor": "#2185d0",
@@ -206,6 +213,34 @@ COLOURS = ("primary", "secondary", "red", "orange", "yellow", "olive", "green", 
 # in card.less, not variables.
 COUNT_FONT_PX = {"eight": 11.0, "nine": 10.0}
 PAINT_OUTSET = 18   # px: raised's 10 px blur (3 sigma) and 2 px offset, rounded up
+
+# `Doubling` in card.css: what `ui <count> doubling cards` sets on a mobile screen and on a
+# tablet, (the group's side margin, a card's `width`, a card's side margin). The last rule
+# written for a count wins (the tablet block writes `eight` twice), and the tablet block has no
+# `seven`: seven doubling cards stay seven on a tablet.
+DOUBLING_MOBILE: dict[str, tuple[str, str, str]] = {
+    "two": ("0", "100%", "0"),
+    **{c: ("-1em", "calc(50% - 2em)", "1em") for c in ("three", "four", "five", "six")},
+    **{c: ("-1em", "calc(33.33333333333333% - 2em)", "1em")
+       for c in ("seven", "eight", "nine", "ten")},
+}
+DOUBLING_TABLET: dict[str, tuple[str, str, str]] = {
+    "two": ("0", "100%", "0"),
+    **{c: ("-1em", "calc(50% - 2em)", "1em") for c in ("three", "four")},
+    **{c: ("-1em", "calc(33.33333333333333% - 2em)", "1em") for c in ("five", "six")},
+    **{c: ("-0.75em", "calc(25% - 1.5em)", "0.75em") for c in ("eight", "nine")},
+    "ten": ("-0.75em", "calc(20% - 1.5em)", "0.75em"),
+}
+
+
+def device(viewport_width: float) -> str:
+    """`mobile` (up to 767.98 px), `tablet` (768 to 991.98 px) or `computer` (above): the media
+    queries of card.css's `doubling` and `stackable` rules."""
+    if viewport_width <= px(TOKENS["largestMobileScreen"]):
+        return "mobile"
+    if viewport_width <= px(TOKENS["largestTabletScreen"]):
+        return "tablet"
+    return "computer"
 
 # Machine-readable animation table (tier 3): every card transitions `box-shadow` and `transform`
 # (`transition: box-shadow 0.1s ease, transform 0.1s ease`); an `a.header` fades its colour
@@ -587,9 +622,42 @@ def _shrink(line: list[tuple], group_w: float) -> list[tuple]:
     return [(s, st, m, _lu(w - over * w / base)) for s, st, m, w in line]
 
 
+def _arrange_stacked(specs: list[CardSpec], avail: float, gm: tuple, gml: float, group_w: float,
+                     font_px: float, link: bool, flags: tuple) -> Arrangement:
+    """`ui stackable cards` on a mobile screen: the group is `display: block !important` and each
+    card a block `calc(100% - 2em)` wide with `margin: 1em 1em` (the first has no top margin),
+    one above the other. Vertical margins collapse: two between cards make one, and the first
+    card's zero top margin goes into the group's own (negative) top margin, so the first card
+    sits above the root box."""
+    raised, basic, inverted = flags
+    placed: list[Placed] = []
+    m = length("1em", font_px)
+    top = gm[0]                                       # the group's top edge, negative
+    y = top
+    for i, spec in enumerate(specs):
+        st = resolve(font_px, link=link, **card_flags(spec, raised, basic, inverted))
+        w = width_of("calc(100% - 2em)", group_w, font_px)
+        lay = layout_card(spec, font_px, w)
+        mt = 0.0 if i == 0 else m
+        if i:
+            y += m                                    # collapsed with the one above's bottom
+        rect = QRectF(gml + m, y, w, lay.height)
+        placed.append(Placed(spec, st, rect, lay, (mt, m, m, m)))
+        y += lay.height
+    # The group's clearfix (`.ui.cards::after`, a zero-height block) is its last child, so the
+    # last card's bottom margin stays inside the group instead of collapsing into its own:
+    # the group is that margin taller than the cards.
+    group_h = y - top + m
+    box = QRectF(0.0, 0.0, avail, group_h + gm[0] + gm[2])
+    return Arrangement(box, placed, QRectF(gml, top, group_w, group_h),
+                       (gm[0], gml, gm[2], gml), avail)
+
+
 def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: str | None = None,
             fluid: bool = False, centered: bool = False, raised: bool = False,
-            basic: bool = False, inverted: bool = False, link: bool = False) -> Arrangement:
+            basic: bool = False, inverted: bool = False, link: bool = False,
+            doubling: bool = False, stackable: bool = False,
+            viewport_width: float = 1000.0) -> Arrangement:
     """Lay the cards out as a `ui card` (one, ``group=False``) or a `ui cards` group in a
     container ``avail`` wide.
 
@@ -597,10 +665,17 @@ def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: s
     it auto margins, `fluid` makes it as wide as the container. A group is a wrapping flex row
     of cards whose margins the group's own negative margins take back; the root is the container
     around it, so its box is the cards' extent (the negative margins cancel the first row's and
-    column's margins), and a card that is shorter than its row is stretched to the row."""
+    column's margins), and a card that is shorter than its row is stretched to the row.
+
+    ``doubling`` (a counted group) and ``stackable`` are viewport rules: ``viewport_width`` is
+    what their media queries are evaluated at."""
     T = TOKENS
     if count is not None and count not in COUNTS:
         raise ValueError(f"unknown card count {count!r}")
+    if doubling and (not group or count is None):
+        raise ValueError("`doubling` is a rule of `ui <count> doubling cards`")
+    if stackable and (not group or doubling):
+        raise ValueError("`stackable` is a rule of `ui stackable cards`, alone")
     if not group:
         if len(specs) != 1:
             raise ValueError("a `ui card` is one card")
@@ -613,10 +688,17 @@ def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: s
         return Arrangement(QRectF(rect), [Placed(spec, st, rect, lay, (0.0, 0.0, 0.0, 0.0))],
                            avail=avail)
     gm = box4(T["groupMargin"])                       # -0.875em -0.5em, of the page's 14 px
-    gml = length(T[f"{count}CardOffset"]) if count else gm[3]
+    dev = device(viewport_width)
+    # `ui <count> doubling cards` on a tablet and a mobile screen: its own margins and widths
+    dbl = {"mobile": DOUBLING_MOBILE, "tablet": DOUBLING_TABLET}.get(dev, {}).get(count) \
+        if doubling else None
+    gml = length(dbl[0]) if dbl else length(T[f"{count}CardOffset"]) if count else gm[3]
     gmr = gml
     group_w = avail - gml - gmr
     font_px = COUNT_FONT_PX.get(count, 14.0) if count else 14.0
+    if stackable and dev == "mobile":
+        return _arrange_stacked(specs, avail, gm, gml, group_w, font_px, link,
+                                (raised, basic, inverted))
     items = []
     for spec in specs:
         st = resolve(font_px, link=link, **card_flags(spec, raised, basic, inverted))
@@ -624,8 +706,10 @@ def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: s
         # `ui one cards` sets a width only: its cards keep the group's 0.5em margins
         spacing = length(T[f"{count}CardSpacing"], font_px) if count not in (None, "one") \
             else cm[1]
-        margin = (cm[0], spacing, cm[2], spacing)
         w = width_of(T[f"{count}Card"], group_w, font_px) if count else float(px(T["width"]))
+        if dbl:
+            spacing, w = length(dbl[2], font_px), width_of(dbl[1], group_w, font_px)
+        margin = (cm[0], spacing, cm[2], spacing)
         items.append((spec, st, margin, w))
     lines: list[list[tuple]] = []
     cur: list[tuple] = []
@@ -688,11 +772,13 @@ class Cards(QWidget):
     def __init__(self, specs: list[CardSpec], *, avail: float = 800.0, group: bool = True,
                  count: str | None = None, fluid: bool = False, centered: bool = False,
                  raised: bool = False, basic: bool = False, inverted: bool = False,
-                 link: bool = False, parent: QWidget | None = None):
+                 link: bool = False, doubling: bool = False, stackable: bool = False,
+                 viewport_width: float = 1000.0, parent: QWidget | None = None):
         super().__init__(parent)
         self.specs, self.group, self.link = specs, group, link
         self._opts = dict(avail=avail, group=group, count=count, fluid=fluid, centered=centered,
-                          raised=raised, basic=basic, inverted=inverted, link=link)
+                          raised=raised, basic=basic, inverted=inverted, link=link,
+                          doubling=doubling, stackable=stackable, viewport_width=viewport_width)
         self._arr = arrange(specs, **self._opts)
         self._hover: int | None = None
         self._hover_header: int | None = None

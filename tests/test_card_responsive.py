@@ -59,6 +59,19 @@ class CardMediaQueriesTest(unittest.TestCase):
                         (992.0, "computer"), (1920.0, "computer")):
             self.assertEqual(card.device(vw), dev, vw)
 
+    def test_horizontal_rules_equal_the_css(self):
+        css = (paths.FOMANTIC / "dist" / "components" / "card.css").read_text()
+        rule = re.search(r"\.ui\.horizontal\.cards > \.card,\s*\.ui\.card\.horizontal \{([^}]*)\}",
+                         css).group(1)
+        self.assertIn("min-width: 270px", rule)
+        self.assertIn("width: 400px", rule)
+        self.assertIn("max-width: 100%", rule)
+        image = re.search(r"\.ui\.horizontal\.cards > \.card > \.image,\s*\.ui\.card\.horizontal"
+                          r" > \.image \{([^}]*)\}", css).group(1)
+        self.assertIn("width: 150px", image)
+        self.assertEqual((card.TOKENS["horizontalMinWidth"], card.TOKENS["horizontalWidth"],
+                          card.TOKENS["horizontalImageWidth"]), ("270px", "400px", "150px"))
+
     def test_stackable_rules(self):
         body = [b for c, b in self.blocks if ".ui.stackable.cards" in b][0]
         self.assertIn("display: block !important", body)
@@ -113,6 +126,37 @@ class CardViewportTest(unittest.TestCase):
     def test_stackable_is_a_flex_row_from_a_tablet_up(self):
         a = self.arrange(2, 1200, stackable=True)
         self.assertEqual(len({p.rect.y() for p in a.cards}), 1)
+
+    def test_a_horizontal_card_is_400_px_held_to_its_container_and_270(self):
+        for avail, want in ((800.0, 400.0), (327.0, 327.0), (200.0, 270.0)):
+            self.assertEqual(card.horizontal_width(avail), want, avail)
+            a = card.arrange(specs(1), avail=avail, group=False, horizontal=True)
+            self.assertEqual(a.cards[0].rect.width(), want)
+
+    def test_a_horizontal_card_has_its_image_beside_its_content(self):
+        from PySide6.QtGui import QImage
+        img = QImage(290, 90, QImage.Format.Format_RGB32)
+        s = CardSpec(header="Matthew", image=img, meta=("Friend",), extra=("22 Friends",))
+        lay = card.arrange([s], avail=800.0, group=False, horizontal=True).cards[0].layout
+        self.assertEqual((lay.image.x(), lay.image.width()), (0.0, 150.0))
+        self.assertEqual((lay.img.width(), lay.img.height()), (150.0, 46.546875))   # the aspect
+        self.assertEqual((lay.content.x(), lay.content.width()), (150.0, 250.0))
+        self.assertEqual(lay.content_border, 0.0)                  # no divider beside the image
+        self.assertEqual(lay.image.height(), lay.content.height())  # both as tall as their line
+        self.assertEqual(lay.extra.y(), lay.content.height())       # the extra has its own line
+        self.assertEqual(lay.extra.width(), 400.0)
+
+    def test_a_horizontal_group_wraps_like_any_other(self):
+        for vw, per_line in ((375, 1), (767, 1), (1440, 2)):
+            a = card.arrange(specs(2), avail=vw - 48.0, horizontal=True)
+            self.assertEqual(sum(1 for p in a.cards if p.rect.y() == a.cards[0].rect.y()),
+                             per_line, vw)
+
+    def test_a_horizontal_card_stretched_to_a_taller_row_is_refused(self):
+        tall = [CardSpec(header="Matthew", description=("Songs for friends. " * 12,)),
+                CardSpec(header="Matthew")]
+        with self.assertRaises(ValueError):
+            card.arrange(tall, avail=1200.0, horizontal=True)
 
     def test_viewport_rules_are_refused_where_card_css_has_none(self):
         for kw in ({"doubling": True}, {"doubling": True, "stackable": True, "count": "two"},

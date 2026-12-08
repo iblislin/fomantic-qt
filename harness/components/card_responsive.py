@@ -53,16 +53,40 @@ VARIANTS["doubling-image"] = {
     "opts": {"doubling": True, "count": "three"}}
 
 
+# `horizontal` (the image beside the content, `width: 400px` held to `max-width: 100%`): a single
+# card, which is its own specimen root, and a group of two equally tall cards (a card shorter
+# than its row would be stretched, and a horizontal one shares the extra height among its flex
+# lines: not ported). The short description keeps the meta line, which has to fit the 177 px
+# content a 375 px viewport leaves it, in one line.
+_HORIZONTAL = card(image=True, description=base.SHORT)
+VARIANTS["horizontal-card"] = {"cls": "ui horizontal card", "cards": [_HORIZONTAL],
+                               "opts": {"group": False, "horizontal": True}}
+VARIANTS["horizontal-plain"] = {"cls": "ui horizontal card",
+                                "cards": [card(description=base.SHORT)],
+                                "opts": {"group": False, "horizontal": True}}
+VARIANTS["horizontal-cards"] = {"cls": "ui horizontal cards", "cards": [_HORIZONTAL] * 2,
+                                "opts": {"horizontal": True}}
+
+
+def _is_group(v: dict) -> bool:
+    return v["opts"].get("group", True)
+
+
 def _cards_html(v: dict) -> str:
     return "".join(f'<div class="{" ".join(x for x in ("card", _cls(c)) if x)}">'
                    f'{_card_html(c)}</div>' for c in v["cards"])
 
 
 def inner_html(v: dict) -> str:
+    """The specimen root's content: the cards in their `ui cards` group, or a single card's
+    own parts (the root is the card)."""
+    if not _is_group(v):
+        return _card_html(v["cards"][0])
     return f'<div class="{v["cls"]}">{_cards_html(v)}</div>'
 
 
-MARKUP = "\n".join(inner_html(v) for v in VARIANTS.values())
+MARKUP = "\n".join(f'<div class="{v["cls"]}">{_cards_html(v) if _is_group(v) else inner_html(v)}'
+                   f'</div>' for v in VARIANTS.values())
 
 
 def _avail(width: int) -> float:
@@ -184,10 +208,15 @@ MUTATIONS = (
 class CardResponsiveComponent(CardComponent):
     def specimens(self) -> list[Specimen]:
         self.extract()  # the unknown-class check over the whole markup
-        specs = [Specimen(id=f"card-{n}", variant=n, tag="div", classes="",
-                          inner_html=inner_html(v), text="", states=("default",),
-                          attrs={"style": "display: flow-root"})
-                 for n, v in VARIANTS.items()]
+        specs = []
+        for n, v in VARIANTS.items():
+            if _is_group(v):    # the root is a block around the group (see harness.components.card)
+                specs.append(Specimen(id=f"card-{n}", variant=n, tag="div", classes="",
+                                      inner_html=inner_html(v), text="", states=("default",),
+                                      attrs={"style": "display: flow-root"}))
+            else:               # a single card is its own root
+                specs.append(Specimen(id=f"card-{n}", variant=n, tag="div", classes=v["cls"],
+                                      inner_html=inner_html(v), text="", states=("default",)))
         return at_widths(specs, WIDTHS, _cell)
 
     def probe_points_for(self, specimen_id, img, style):
@@ -197,14 +226,26 @@ class CardResponsiveComponent(CardComponent):
         there."""
         stem, _, width = specimen_id.removeprefix("card-").rpartition("-w")
         arr = arrangement(stem, int(width))
+        single = not _is_group(VARIANTS[stem])
         o = OUTSET
         pts = {}
         for k, pl in enumerate(arr.cards[:6]):
-            x0, y0 = base.round_half_up(o + pl.rect.x()), base.round_half_up(o + pl.rect.y())
-            x1 = base.round_half_up(o + pl.rect.x() + pl.rect.width())
-            y1 = base.round_half_up(o + pl.rect.y() + pl.rect.height())
+            ox = o + (0.0 if single else pl.rect.x())      # a single card is the root
+            oy = o + (0.0 if single else pl.rect.y())
+            x0, y0 = base.round_half_up(ox), base.round_half_up(oy)
+            x1 = base.round_half_up(ox + pl.rect.width())
+            y1 = base.round_half_up(oy + pl.rect.height())
             mx = (x0 + x1) // 2
             pts[f"c{k}-body"] = (x0 + 7, y1 - 6)
+            if pl.layout.horizontal and pl.layout.img is not None:
+                # the picture's three bands (the band colours are flat well inside), and the
+                # image box's tint below it, where the content is taller than the picture
+                img = pl.layout.img
+                for b in range(3):
+                    pts[f"c{k}-band{b}"] = (x0 + 75, base.round_half_up(oy + img.height() * (
+                        b + 0.5) / 3))
+                if pl.layout.image.height() > img.height() + 6:
+                    pts[f"c{k}-tint"] = (x0 + 75, base.round_half_up(oy + img.height()) + 4)
             pts[f"c{k}-left"] = (x0 - 1, (y0 + y1) // 2)
             pts[f"c{k}-right"] = (x1, (y0 + y1) // 2)
             pts[f"c{k}-top"] = (mx, y0 - 1)

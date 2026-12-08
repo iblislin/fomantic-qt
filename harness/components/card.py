@@ -739,15 +739,21 @@ def _measure(widget):
         first = "image" if lay.image is not None else ("content" if lay.content is not None
                                                        else "extra")
         if lay.image is not None:
+            # a horizontal card's `<img>` is a flex container (`display: flex`) as tall as the
+            # picture, not the box, with only its left corners rounded; the box, the card's
+            # first child, keeps the top two (`:first-child { border-radius: ... !important }`)
+            right_r = 0.0 if lay.horizontal else first_radius
             parts[f"image{sfx}"] = {"rect": _rect(lay.image, ox, oy), "style": plain_part({
                 "color": text, "display": "block",
                 "backgroundColor": css_colour(colour(T["imageBackground"])),
                 "borderTopLeftRadius": _px(first_radius),
                 "borderTopRightRadius": _px(first_radius)})}
-            parts[f"img{sfx}"] = {"rect": _rect(lay.image, ox, oy), "style": plain_part({
-                "color": text, "display": "block", "width": _px(lay.image.width()),
+            parts[f"img{sfx}"] = {"rect": _rect(lay.img if lay.img is not None else lay.image,
+                                                ox, oy), "style": plain_part({
+                "color": text, "display": "flex" if lay.horizontal else "block",
+                "width": _px(lay.image.width()),
                 "borderTopLeftRadius": _px(first_radius),
-                "borderTopRightRadius": _px(first_radius)})}
+                "borderTopRightRadius": _px(right_r)})}
         if lay.content is not None:
             top_r = first_radius if first == "content" else 0.0
             style = {"color": text, "display": "block", "paddingTop": _px(K.length(
@@ -820,7 +826,8 @@ def _measure(widget):
              "display": "flex", "width": _px(pl.rect.width()),
              "maxWidth": "9999px" if widget._opts["fluid"] else "100%",
              "marginTop": "0px", "marginBottom": "0px", "marginLeft": side, "marginRight": side,
-             "flexDirection": "column", "transform": _matrix(widget.lift_px(0))}
+             "flexDirection": "row" if pl.layout.horizontal else "column",
+             "transform": _matrix(widget.lift_px(0))}
     parts["self"] = {"rect": box, "style": plain_part({
         **style, "borderTopRightRadius": _px(st.radius)})}
     return {"style": style, "parts": parts, "box": box}

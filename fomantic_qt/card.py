@@ -11,9 +11,13 @@ Every value comes from ``TOKENS`` (the card's LESS scope: site.variables then ca
 ``resolve`` and ``layout_card`` flatten card.css's cascade. The viewport rules take the
 viewport's width (``viewport_width``): `ui <count> doubling cards` (fewer, wider cards per line
 on a tablet and on a mobile screen) and `ui stackable cards` (below 768 px the group is a block
-and every card is as wide as it, 1em from each side). Not ported: `horizontal`, sizes,
-`disabled` and `loading`, buttons and dimmers inside a card, and the rules that combine `basic`
-or `inverted` with a colour or `link`.
+and every card is as wide as it, 1em from each side). `horizontal` puts the image (150 px wide)
+beside the content on a first flex line and the extra content on a second; its `width: 400px` is
+held to `max-width: 100%` of its container, so a narrow viewport makes it narrower. Not ported:
+a horizontal card stretched to a taller row (its flex lines share the extra height), a
+horizontal card with a count, `doubling`, `stackable`, `fluid` or `centered`, sizes, `disabled`
+and `loading`, buttons and dimmers inside a card, and the rules that combine `basic` or
+`inverted` with a colour or `link`.
 
 A card is a column flex container: the image (`flex: 0 0 auto`), the content (`flex-grow: 1`, so
 a card in a row of taller ones grows there) and the extra content. The content is a block holding,
@@ -167,6 +171,9 @@ TOKENS: dict[str, str] = {
     "emSize": "14px",
     "lineHeight": "1.4285em",
     "textColor": "rgba(0, 0, 0, 0.87)",
+    "horizontalMinWidth": "270px",
+    "horizontalWidth": "400px",
+    "horizontalImageWidth": "150px",
     # the media queries of `doubling` and `stackable` (site.variables): a mobile screen is up
     # to 767.98 px, a tablet from 768 to 991.98 px
     "tabletBreakpoint": "768px",
@@ -454,9 +461,11 @@ class CardLayout:
     """One card's boxes, in CSS px from the top-left of its border box."""
     width: float
     height: float
-    image: QRectF | None
+    image: QRectF | None                  # border box of `.image`
     content: QRectF | None                # border box of `.content` (its border-top included)
     content_border: float
+    img: QRectF | None = None             # the `<img>` inside `.image` (None: the whole of it)
+    horizontal: bool = False              # `ui horizontal card`: the image beside the content
     header: QRectF | None = None          # the block `.header`
     meta: QRectF | None = None
     meta_spans: list[QRectF] = field(default_factory=list)
@@ -504,9 +513,68 @@ def page_line_height() -> float:
     return lu_round(float(TOKENS["lineHeight"][:-2]) * length(TOKENS["emSize"]))
 
 
-def layout_card(spec: CardSpec, font_px: float, width: float, grow: float = 0.0) -> CardLayout:
+def _shift(lay: CardLayout, dx: float, dy: float) -> None:
+    """Move every box and run of ``lay`` by (dx, dy)."""
+    def move(r):
+        return r.translated(dx, dy) if r is not None else None
+    lay.image, lay.content, lay.header = move(lay.image), move(lay.content), move(lay.header)
+    lay.meta, lay.description, lay.extra = move(lay.meta), move(lay.description), move(lay.extra)
+    lay.meta_spans = [r.translated(dx, dy) for r in lay.meta_spans]
+    lay.paragraphs = [r.translated(dx, dy) for r in lay.paragraphs]
+    lay.extra_links = [r.translated(dx, dy) for r in lay.extra_links]
+    for run in lay.runs:
+        run.x += dx
+        run.baseline += dy
+
+
+def _layout_horizontal(spec: CardSpec, font_px: float, width: float, grow: float) -> CardLayout:
+    """A `horizontal` card: a `flex-flow: row wrap` container. The first line holds the image
+    (150 px wide, its `<img>` as tall as the picture's aspect says) and the content (`flex-basis:
+    1px`, so it takes the rest of the line, with no divider above it); the extra content has a
+    line of its own (`flex-basis: 100%`). Both items of the first line are as tall as the line."""
+    T = TOKENS
+    if grow:
+        raise ValueError("a horizontal card stretched to a taller row is not ported (its flex "
+                         "lines would share the extra height)")
+    img_w = length(T["horizontalImageWidth"])
+    lay = CardLayout(width, 0.0, None, None, 0.0, horizontal=True)
+    has_body = bool(spec.header or spec.meta or spec.description)
+    content_w = width - img_w if spec.image is not None else width
+    body = layout_card(CardSpec(header=spec.header, header_link=spec.header_link, meta=spec.meta,
+                                description=spec.description), font_px, content_w) \
+        if has_body else None
+    img_h = _lu(spec.image.height() * img_w / spec.image.width()) if spec.image else 0.0
+    line_h = max(img_h, body.height if body else 0.0)
+    if body is not None and line_h > body.height:            # the content stretches to the line
+        body = layout_card(CardSpec(header=spec.header, header_link=spec.header_link,
+                                    meta=spec.meta, description=spec.description), font_px,
+                           content_w, grow=line_h - body.height)
+    if spec.image is not None:
+        lay.image = QRectF(0.0, 0.0, img_w, line_h)
+        lay.img = QRectF(0.0, 0.0, img_w, img_h)
+    if body is not None:
+        _shift(body, img_w if spec.image is not None else 0.0, 0.0)
+        for name in ("content", "header", "meta", "description"):
+            setattr(lay, name, getattr(body, name))
+        lay.meta_spans, lay.paragraphs, lay.runs = body.meta_spans, body.paragraphs, body.runs
+        lay.content_border = body.content_border
+    y = line_h
+    if spec.extra:
+        tail = layout_card(CardSpec(extra=spec.extra), font_px, width)
+        _shift(tail, 0.0, y)
+        lay.extra, lay.extra_links = tail.extra, tail.extra_links
+        lay.runs += tail.runs
+        y += tail.height
+    lay.height = y
+    return lay
+
+
+def layout_card(spec: CardSpec, font_px: float, width: float, grow: float = 0.0,
+                horizontal: bool = False) -> CardLayout:
     """Lay out one card ``width`` wide. ``grow``: extra height the `.content` takes up (a card
-    stretched to its row; `flex-grow: 1`)."""
+    stretched to its row; `flex-grow: 1`). ``horizontal``: a `ui horizontal card`."""
+    if horizontal:
+        return _layout_horizontal(spec, font_px, width, grow)
     T = TOKENS
     em = font_px
     line_h = page_line_height()
@@ -611,15 +679,22 @@ def card_flags(spec: CardSpec, raised: bool, basic: bool, inverted: bool) -> dic
             "colour_name": spec.colour}
 
 
-def _shrink(line: list[tuple], group_w: float) -> list[tuple]:
+def _shrink(line: list[tuple], group_w: float, floor: float = 0.0) -> list[tuple]:
     """A flex line that overflows shrinks its items (`flex-shrink: 1`) in proportion to their
     widths: `ui one cards` is 100% wide plus the cards' own 0.5em margins. The items' own
-    `width` caps their minimum size (`min-width: auto`), which is not modelled."""
+    `width` caps their minimum size (`min-width: auto`), which is not modelled; ``floor`` is an
+    explicit `min-width` (a horizontal card's 270 px)."""
     over = sum(w + m[1] + m[3] for _, _, m, w in line) - group_w
     if over <= 1e-6:
         return line
     base = sum(w for _, _, _, w in line)
-    return [(s, st, m, _lu(w - over * w / base)) for s, st, m, w in line]
+    return [(s, st, m, max(_lu(w - over * w / base), floor)) for s, st, m, w in line]
+
+
+def horizontal_width(container: float) -> float:
+    """A horizontal card's `width: 400px`, held to its `max-width: 100%` of the container and
+    then to its `min-width: 270px` (which wins over the maximum)."""
+    return max(min(px(TOKENS["horizontalWidth"]), container), px(TOKENS["horizontalMinWidth"]))
 
 
 def _arrange_stacked(specs: list[CardSpec], avail: float, gm: tuple, gml: float, group_w: float,
@@ -656,7 +731,7 @@ def _arrange_stacked(specs: list[CardSpec], avail: float, gm: tuple, gml: float,
 def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: str | None = None,
             fluid: bool = False, centered: bool = False, raised: bool = False,
             basic: bool = False, inverted: bool = False, link: bool = False,
-            doubling: bool = False, stackable: bool = False,
+            doubling: bool = False, stackable: bool = False, horizontal: bool = False,
             viewport_width: float = 1000.0) -> Arrangement:
     """Lay the cards out as a `ui card` (one, ``group=False``) or a `ui cards` group in a
     container ``avail`` wide.
@@ -676,13 +751,16 @@ def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: s
         raise ValueError("`doubling` is a rule of `ui <count> doubling cards`")
     if stackable and (not group or doubling):
         raise ValueError("`stackable` is a rule of `ui stackable cards`, alone")
+    if horizontal and (count is not None or doubling or stackable or fluid or centered):
+        raise ValueError("`horizontal` is ported alone, not with a count, `doubling`, "
+                         "`stackable`, `fluid` or `centered`")
     if not group:
         if len(specs) != 1:
             raise ValueError("a `ui card` is one card")
         spec = specs[0]
         st = resolve(14.0, link=link, **card_flags(spec, raised, basic, inverted))
-        w = avail if fluid else float(px(T["width"]))
-        lay = layout_card(spec, 14.0, w)
+        w = avail if fluid else horizontal_width(avail) if horizontal else float(px(T["width"]))
+        lay = layout_card(spec, 14.0, w, horizontal=horizontal)
         x = _lu((avail - w) / 2) if centered else 0.0
         rect = QRectF(x, 0.0, w, lay.height)
         return Arrangement(QRectF(rect), [Placed(spec, st, rect, lay, (0.0, 0.0, 0.0, 0.0))],
@@ -707,6 +785,8 @@ def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: s
         spacing = length(T[f"{count}CardSpacing"], font_px) if count not in (None, "one") \
             else cm[1]
         w = width_of(T[f"{count}Card"], group_w, font_px) if count else float(px(T["width"]))
+        if horizontal:
+            w = horizontal_width(group_w)
         if dbl:
             spacing, w = length(dbl[2], font_px), width_of(dbl[1], group_w, font_px)
         margin = (cm[0], spacing, cm[2], spacing)
@@ -727,8 +807,8 @@ def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: s
     top = gm[0]                                       # the group's top edge, negative
     row_top = top
     for line in lines:
-        line = _shrink(line, group_w)
-        lays = [layout_card(s, st.font_px, w) for s, st, _, w in line]
+        line = _shrink(line, group_w, px(T["horizontalMinWidth"]) if horizontal else 0.0)
+        lays = [layout_card(s, st.font_px, w, horizontal=horizontal) for s, st, _, w in line]
         outer_h = [lay.height + m[0] + m[2] for lay, (_, _, m, _) in zip(lays, line, strict=True)]
         row_h = max(outer_h)
         free = group_w - sum(w + m[1] + m[3] for _, _, m, w in line)
@@ -736,7 +816,8 @@ def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: s
         for (spec, st, m, w), lay in zip(line, lays, strict=True):
             height = row_h - m[0] - m[2]
             if height > lay.height:
-                lay = layout_card(spec, st.font_px, w, grow=height - lay.height)
+                lay = layout_card(spec, st.font_px, w, grow=height - lay.height,
+                                  horizontal=horizontal)
             rect = QRectF(x + m[3], row_top + m[0], w, lay.height)
             placed.append(Placed(spec, st, rect, lay, m))
             x += w + m[1] + m[3]
@@ -773,12 +854,14 @@ class Cards(QWidget):
                  count: str | None = None, fluid: bool = False, centered: bool = False,
                  raised: bool = False, basic: bool = False, inverted: bool = False,
                  link: bool = False, doubling: bool = False, stackable: bool = False,
-                 viewport_width: float = 1000.0, parent: QWidget | None = None):
+                 horizontal: bool = False, viewport_width: float = 1000.0,
+                 parent: QWidget | None = None):
         super().__init__(parent)
         self.specs, self.group, self.link = specs, group, link
         self._opts = dict(avail=avail, group=group, count=count, fluid=fluid, centered=centered,
                           raised=raised, basic=basic, inverted=inverted, link=link,
-                          doubling=doubling, stackable=stackable, viewport_width=viewport_width)
+                          doubling=doubling, stackable=stackable, horizontal=horizontal,
+                          viewport_width=viewport_width)
         self._arr = arrange(specs, **self._opts)
         self._hover: int | None = None
         self._hover_header: int | None = None
@@ -916,8 +999,15 @@ class Cards(QWidget):
             paint_box(p, card, box)
             if lay.image is not None and pl.spec.image is not None:
                 img = snapped(lay.image.translated(origin))
+                radii = (st.radius, st.radius, 0.0, 0.0)
+                if lay.img is not None:    # the box is taller than the picture: its tint shows
+                    tint = QPainterPath()
+                    tint.addPath(rounded(img, radii))
+                    p.fillPath(tint, colour(TOKENS["imageBackground"]))
+                    img = snapped(lay.img.translated(origin))
+                    radii = (st.radius, 0.0, 0.0, st.radius)    # the `<img>`'s own: its left side
                 clip = QPainterPath()
-                clip.addPath(rounded(img, (st.radius, st.radius, 0.0, 0.0)))
+                clip.addPath(rounded(img, radii))
                 p.save()
                 p.setClipPath(clip)
                 p.drawImage(img, pl.spec.image)

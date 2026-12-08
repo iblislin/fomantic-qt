@@ -284,13 +284,12 @@ components:
       column's border box, first text line and declared padding, margins,
       alignment, grow and shadows, every row's, and the grid's, are compared
       (about 15 000 rows), with pixel probes on the divider lines, the celled ring,
-      the coloured columns and blank strips beside aligned text. Ported and pinned
-      against grid.css / container.css by tests/test_grid.py but NOT compared with
-      the browser (PENDING USER: proposed n/a, they are viewport rules): `stackable`,
-      `doubling`, `reversed`, `only`, `page` and the `N wide mobile` / `tablet` /
-      `computer` / `large screen` / `widescreen` widths, and the mobile, tablet and
-      small-monitor widths of `ui grid container` (ported from container.css, one
-      viewport per harness page). Pending (not ported): `compact`, `very compact`,
+      the coloured columns and blank strips beside aligned text. The viewport
+      rules (`stackable`, `doubling`, `reversed`, `only`, `page`, the `N wide
+      mobile` / `tablet` / `computer` / `large screen` / `widescreen` widths and
+      the other widths of `ui grid container`) are compared at eleven viewport
+      widths by `grid-responsive` (issue #4), this row being the 1401 px one.
+      Pending (not ported): `compact`, `very compact`,
       `stretched`, `inverted` dividers, `justified`, `left` / `right attached`
       columns, nested grids, `celled page`, `.ui.grid + .grid` and `.ui.divider`
       coupling. Tier 1 leaves out `celledMargin` (`1em 0`) and `tableWidth`
@@ -357,12 +356,11 @@ components:
       a `<span>` (its rect shows where the alignment and the justification put the
       line). A container paints nothing of its own, so tier 2 compares its used width
       and centring margins exactly, the box, paragraph and word rects, the declared
-      text properties and blank-strip pixel probes. Ported and pinned against
-      container.css by tests/test_container.py but NOT compared with the browser:
-      the mobile, tablet and small-monitor breakpoints (PENDING USER: proposed n/a,
-      a harness page has one viewport width). Pending: grid containers (relaxed,
-      very relaxed), scrolling containers (short, long, resizable), hyphenation of
-      a justified container with a `lang`.
+      text properties and blank-strip pixel probes. The mobile, tablet and
+      small-monitor breakpoints are compared at eleven viewport widths by
+      `container-responsive` (issue #4), this row being the 1401 px one. Pending:
+      scrolling containers (short, long, resizable), hyphenation of a justified
+      container with a `lang`.
   grid-responsive:
     fomantic: collections/grid
     milestone: 3
@@ -431,8 +429,12 @@ components:
       card's margin stays inside the group, which has a clearfix); the tablet `doubling`
       block has no `seven` and writes `eight` twice, both ported as written. Not ported: a
       meta line that does not fit wraps between its inline spans in a browser and is one line in
-      Qt (the doubling specimens with a meta line are avoided at the widths where it would);
-      `horizontal` (not yet).
+      Qt (the doubling specimens with a meta line are avoided at the widths where it would),
+      a horizontal card stretched to a taller row (its two flex lines share the extra height),
+      and `horizontal` combined with a count, `doubling`, `stackable`, `fluid` or `centered`
+      (all refused by the Qt side). `horizontal` itself (a single card with and without an
+      image, a group of two) is compared: its `width: 400px` is held to `max-width: 100%`,
+      so it is 327 px at 375 and 400 px from 767 up.
   container-responsive:
     fomantic: elements/container
     milestone: 3
@@ -683,8 +685,8 @@ components:
     milestone: 3
     status: in-progress
     notes: >-
-      `ui steps` on a 1000 px viewport (below 768 px Fomantic stacks them, a media query,
-      proposed n/a): steps with an icon, a title and a description (and a title alone, or plain
+      `ui steps` on a 1000 px viewport (below 768 px Fomantic stacks them: compared at seven
+      viewport widths by `step-responsive`, issue #4): steps with an icon, a title and a description (and a title alone, or plain
       text), the `completed` (icon colour), `active` and `disabled` states (and a step that is
       both), `a.step` links under the pointer (hover and active hover colours fade in 0.1 s on
       the step and its arrow), `ordered` (the counter), `vertical`, `fluid`, `attached` (top
@@ -994,7 +996,8 @@ components:
     notes: >-
       `ui card` and `ui cards` on a 1000 px viewport (a group sits in an 800 px container
       whose `display: flow-root` makes its box the cards' extent; `stackable`, `doubling`
-      and `horizontal` are media queries / not ported, proposed n/a): a card with a
+      and `horizontal` are compared at seven viewport widths by `card-responsive`, issue #4):
+      a card with a
       generated 290 px image, a header (also an `a.header`, whose colour fades in 0.1 s),
       a two-span meta, a wrapped description and an extra link; cards without an image or
       without meta and extra; `fluid`, `centered`, `raised`, `basic`, `inverted`; `link`

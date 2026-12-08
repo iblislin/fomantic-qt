@@ -100,15 +100,15 @@ class CaptureTransitionOrderTest(unittest.TestCase):
 
 
 class TransitionHoldTest(unittest.TestCase):
-    """Component.transition_hold: when tier 3 holds the timeline around enter_js (issue #1)."""
+    """Component.transition_hold: when tier 3 holds the timeline around enter_js (issues #1, #2)."""
 
-    def test_the_default_is_after_enter_and_only_calendar_declares_before_enter(self):
+    def test_the_default_is_after_enter_and_the_early_holders_are_listed(self):
         from harness import registry
         from tests import fake_component
         self.assertEqual(fake_component.make().transition_hold, "after_enter")
         early = sorted(c.name for c in registry.discover().values()
                        if c.transition_hold == "before_enter")
-        self.assertEqual(early, ["calendar"])
+        self.assertEqual(early, ["accordion", "calendar", "dropdown"])
 
     def test_an_unknown_hold_is_refused(self):
         from tests import fake_component

@@ -78,9 +78,21 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = tuple(TokenSpec(n, k) for n, k in (
 
 # The reference page's clock: jQuery reads Date.now() for every effect, so a
 # frozen Date.now freezes a slide, and `window.__fqtSeek(ms)` moves it to
-# ``ms`` after the freeze. The transition module's fail-safe timer would
-# complete a paused animation behind the seek, so it is turned off.
+# ``ms`` after the freeze. The transition module's fail-safe timer (duration +
+# 100 ms, wall clock) would complete a paused animation behind the seek, so it is
+# turned off: in the defaults, and in each call's settings, because the accordion
+# module asks for it explicitly (`useFailSafe: true` on its children's fade) and a
+# call's settings override the defaults. A 400 ms stall after the entry let the
+# timer complete the held fade (issue #2); `animationend` still fires when an
+# animation is finished, so only the timer is turned off.
 INIT_JS = """$.fn.transition.settings.useFailSafe = false;
+(function () {
+  const transition = $.fn.transition;
+  $.fn.transition = Object.assign(function (...args) {
+    return transition.apply(this, args.map(a => ($.isPlainObject(a)
+      ? Object.assign({}, a, {useFailSafe: false}) : a)));
+  }, transition);
+})();
 (function () {
   const real = Date.now.bind(Date);
   let frozen = null, base = 0;
@@ -91,9 +103,16 @@ INIT_JS = """$.fn.transition.settings.useFailSafe = false;
 $('.ui.accordion').accordion();"""
 
 _FINISH = "$(el).find('.content').finish();"
+# Finishing a slide up hides the content (`display: none`), which cancels its
+# children's fade out: no `animationend` comes, and with the fail-safe timer off
+# the transition module would leave them `.animating` for the next entry. They
+# are completed here the way the fail-safe timer completes them (a triggered
+# `animationend`), at once instead of 450 ms later.
 _CLOSE_ALL = ("window.__fqtClock.thaw(); "
               "$(el).find('.title.active').each(function () { $(el).accordion('close', "
-              "$(el).find('> .title').index(this)); }); " + _FINISH)
+              "$(el).find('> .title').index(this)); }); " + _FINISH
+              + " $(el).find('.content > .animating').each(function () { "
+                "$(this).triggerHandler('animationend'); });")
 
 
 def _open(i: int) -> str:
@@ -245,10 +264,28 @@ class AccordionComponent(Component):
         if state == "opening":  # the slide in flight, the clock frozen at its start
             return BrowserState(enter_js="window.__fqtClock.freeze(); "
                                          "$(el).accordion('open', 0);", leave_js=_CLOSE_ALL)
-        if state == "closing":  # open and settled (real time), then sliding up, frozen
+        if state == "closing":  # open and settled, then sliding up, frozen
+            # Tier 3 holds the timeline before this runs (transition_hold), so the open
+            # is settled by finishing its animations (the children's fade, the icon's
+            # turn), not by waiting for them: a frame then dispatches the `animationend`
+            # that completes the fade in the transition module. A real 500 ms wait was
+            # here before (issue #2): it settles nothing on a held timeline.
             return BrowserState(
-                enter_js=_open(0) + " return new Promise(r => setTimeout(() => "
-                         "{ window.__fqtClock.freeze(); $(el).accordion('close', 0); r(); }, 500));",
+                enter_js=_open(0) + """ return (async () => {
+                  const busy = () => el.querySelector('.content.animating, .content .animating');
+                  for (let i = 0; i < 100 && busy(); i++) {
+                    document.getAnimations().forEach(a => {
+                      if (a.effect && a.effect.target && el.contains(a.effect.target)) a.finish();
+                    });
+                    await new Promise(r => requestAnimationFrame(r));
+                  }
+                  if (busy()) throw new Error('accordion: the open did not settle');
+                  document.getAnimations().forEach(a => {
+                    if (a.effect && a.effect.target && el.contains(a.effect.target)) a.finish();
+                  });
+                  window.__fqtClock.freeze();
+                  $(el).accordion('close', 0);
+                })();""",
                 leave_js=_CLOSE_ALL)
         raise KeyError(state)
 
@@ -375,6 +412,7 @@ COMPONENT = AccordionComponent(
                  TransitionSample("ac-accordion", "closing"),
                  TransitionSample("ac-styled", "opening"),
                  TransitionSample("ac-styled", "hover")),
+    transition_hold="before_enter",  # see browser_state: "closing" settles without the clock
     timing_specimen="ac-styled",
     timing_parts=("t1", "i1", "t2", "i2"),
     frame_values=(FrameValue("t1-color", "t1", "color", "colour"),

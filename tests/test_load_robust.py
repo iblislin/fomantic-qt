@@ -137,12 +137,17 @@ class ScenarioWaitIsPageTime(unittest.TestCase):
 def _stalled_calendar(enter_stall_ms: int):
     """calendar with ``enter_stall_ms`` of real time added at the end of its enter_js, where a
     starved machine stretched the frames the old enter_js waited for (issue #1)."""
+    from harness.components import calendar
+
+    return _stalled(calendar.COMPONENT, enter_stall_ms)
+
+
+def _stalled(component, enter_stall_ms: int):
+    """``component`` with ``enter_stall_ms`` of real time added at the end of each enter_js."""
     import copy
     import dataclasses
 
-    from harness.components import calendar
-
-    comp = copy.copy(calendar.COMPONENT)
+    comp = copy.copy(component)
     browser_state = comp.browser_state
 
     def stalled(state):
@@ -189,6 +194,82 @@ class CalendarPopupFramesIgnoreAStall(unittest.TestCase):
         control = self._frames()
         self.assertTrue(all(n > 0 for n, *_ in control), control)
         self.assertEqual(self._frames(settle_stall_s=0.4), control)
+
+
+def _held_frames(component, samples, readings, enter_stall_ms=0, settle_stall_s=0.0):
+    """Tier 3 frames (fractions 0 and 0.5) of each (specimen, to_state) in ``samples``, with
+    ``enter_stall_ms`` added to each enter_js and ``settle_stall_s`` slept between each entry
+    and its seek. Each frame reads to (animation count, {part: (prop values)}) for the parts
+    and properties in ``readings``, a part the page does not show reading None."""
+    from harness import browser_driver
+    with browser_driver.open_gallery(_stalled(component, enter_stall_ms)) as drv:
+        enter, settle, entered = drv.enter, drv.settle_frames, []
+
+        def stalled_enter(*a, **kw):
+            enter(*a, **kw)
+            entered.append(True)
+
+        def stalled_settle():
+            if entered:  # the settle between an entry and its seek
+                entered.clear()
+                time.sleep(settle_stall_s)
+            settle()
+
+        drv.enter, drv.settle_frames = stalled_enter, stalled_settle
+        out = []
+        for sid, to_state in samples:
+            for f in drv.capture_transition(sid, to_state, [0.0, 0.5]):
+                parts = {p: (tuple(f["parts"][p]["style"].get(k) for k in props)
+                             if p in f["parts"] else None)
+                         for p, props in readings.items()}
+                out.append((sid, to_state, f["fraction"], len(f["animations"]), parts))
+    return out
+
+
+@unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+class AccordionFramesIgnoreAStall(unittest.TestCase):
+    """Issue #2: the accordion's icon turns in 100 ms and its content fades in 350 ms. A stall
+    in the entry ended both before an after-enter hold, the old `closing` entry waited 500 ms
+    of real time to settle the open (nothing moves on a held timeline), and the module asks
+    for the fail-safe timer (350 + 100 ms, wall clock) on each fade, which completed the held
+    fade behind the seek."""
+
+    SAMPLES = (("ac-accordion", "opening"), ("ac-accordion", "closing"))
+    READINGS = {"i1": ("transform",), "p1": ("opacity",), "c1": ("height",)}
+
+    def _frames(self, **stall):
+        from harness.components import accordion
+        return _held_frames(accordion.COMPONENT, self.SAMPLES, self.READINGS, **stall)
+
+    def _control(self):
+        control = self._frames()
+        self.assertTrue(all(n > 0 for *_, n, _ in control), control)  # the control samples
+        return control
+
+    def test_a_stall_in_the_entry_longer_than_the_animations_changes_nothing(self):
+        control = self._control()
+        self.assertEqual(self._frames(enter_stall_ms=400), control)
+
+    def test_a_stall_past_the_fail_safe_changes_nothing(self):
+        control = self._control()
+        self.assertEqual(self._frames(settle_stall_s=0.5), control)
+
+
+@unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+class DropdownFramesIgnoreAStall(unittest.TestCase):
+    """Issue #2: the dropdown's menu slides for 200 ms. A stall in the entry ended the slide
+    before an after-enter hold, and the old `closing` entry waited 350 ms of real time to
+    settle the show (nothing moves on a held timeline)."""
+
+    SAMPLES = (("dd-selection", "open"), ("dd-selection", "closing"))
+    READINGS = {"menu": ("opacity", "transform"), "icon": ("opacity",)}
+
+    def test_a_stall_in_the_entry_longer_than_the_animation_changes_nothing(self):
+        from harness.components import dropdown
+        control = _held_frames(dropdown.COMPONENT, self.SAMPLES, self.READINGS)
+        self.assertTrue(all(n > 0 for *_, n, _ in control), control)  # the control samples
+        self.assertEqual(_held_frames(dropdown.COMPONENT, self.SAMPLES, self.READINGS,
+                                      enter_stall_ms=400), control)
 
 
 if __name__ == "__main__":

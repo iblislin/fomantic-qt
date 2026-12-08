@@ -262,11 +262,12 @@ class Component:
     # Tier 3: when the reference page's document timeline is held still while a
     # transition is entered (BrowserDriver.enter, hold=True). "after_enter" (the
     # default): after the state's enter_js resolves, so an enter_js that settles on
-    # the real clock (toast's close-hover, accordion, dropdown) still settles.
+    # the real clock (toast's close-hover) still settles.
     # "before_enter": before enter_js runs, for an entry whose animation starts
     # inside enter_js and could end on the wall clock before an after-enter hold
-    # (calendar's 200 ms popup, issue #1); its enter_js must not wait on the
-    # timeline, which does not move.
+    # (calendar's 200 ms popup, issue #1; accordion's and dropdown's slides, issue
+    # #2); its enter_js must not wait on the timeline, which does not move: it
+    # finishes what it needs settled, or waits on tasks and events.
     transition_hold: str = "after_enter"
 
     def __post_init__(self):

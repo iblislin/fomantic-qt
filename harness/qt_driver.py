@@ -72,20 +72,30 @@ def press(widget, at: QPoint | None = None) -> None:
 class Page(QWidget):
     """White page with the component's widgets at the gallery's cell positions."""
 
-    def __init__(self, component, specs):
+    def __init__(self, component, specs, only: str | None = None):
+        """``only``: build just that specimen (at the position it has among ``specs``), for a
+        component whose specimens are independent and numerous (``Component.lazy_page``)."""
         super().__init__()
         self.component = component
         w, h = component.viewport
+        if only is not None:
+            # a page of one specimen reaches no further than its own cell
+            spec = next(s for s in specs if s.id == only)
+            top = component.cell_tops(specs)[specs.index(spec)]
+            h = top + component.cell_for(spec) + component.page_pad_px
+            w = component.viewport_for(spec)[0]
         self.setFixedSize(w, h)
         pal = self.palette()
         pal.setColor(QPalette.ColorRole.Window, QColor("#ffffff"))
         self.setPalette(pal)
         self.setAutoFillBackground(True)
         self.widgets: dict[str, QWidget] = {}
-        for i, s in enumerate(specs):
+        for s, top in zip(specs, component.cell_tops(specs), strict=True):
+            if only is not None and s.id != only:
+                continue
             wdg = component.qt_build(s, self)
             wdg.setObjectName(s.id)
-            wdg.move(component.page_pad_px, component.page_pad_px + i * component.cell_px)
+            wdg.move(component.page_pad_px, top)
             self.widgets[s.id] = wdg
         self.show()
         self.activateWindow()
@@ -211,7 +221,7 @@ def capture_states(component, plan: list[tuple[str, str]]) -> dict:
     specs = component.specimens()
     out = {}
     for element_id, state in plan:
-        page = Page(component, specs)
+        page = Page(component, specs, only=element_id if component.lazy_page else None)
         w = page.widgets[element_id]
         settle(component, w)
         _set_state(component, w, state)
@@ -237,7 +247,7 @@ def capture_transition(component, element_id: str, to_state: str,
     specs = component.specimens()
     frames = []
     for t_ms in times_ms:
-        page = Page(component, specs)
+        page = Page(component, specs, only=element_id if component.lazy_page else None)
         w = page.widgets[element_id]
         settle(component, w)
         _set_state(component, w, to_state)  # starts the animations

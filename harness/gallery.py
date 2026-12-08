@@ -247,7 +247,9 @@ def render_page(component, specimens=None) -> str:
     links = "\n".join(f'<link rel="stylesheet" href="{dist}/{c}.css">' for c in component.css)
     cells = []
     for s in (component.specimens() if specimens is None else specimens):
-        cells.append(f'<div class="cell">{specimen_html(s)}</div>')
+        # a specimen with a cell height of its own (a responsive one, taller at a narrow width)
+        own = f' style="height: {s.cell_px}px"' if s.cell_px else ""
+        cells.append(f'<div class="cell"{own}>{specimen_html(s)}</div>')
     scripts = (f", scripts: {', '.join(('jquery', *component.scripts))}"
                if component.scripts else "")
     return f"""<!DOCTYPE html>

@@ -363,6 +363,23 @@ components:
       a harness page has one viewport width). Pending: grid containers (relaxed,
       very relaxed), scrolling containers (short, long, resizable), hyphenation of
       a justified container with a `lang`.
+  container-responsive:
+    fomantic: elements/container
+    milestone: 3
+    status: in-progress
+    tiers:
+      3: "n/a: container.css declares no transition or animation"
+      4: "n/a: a container is static with no input behaviour"
+    notes: >-
+      The eight containers of `container` (plain, `fluid`, `wide`, `text`, the four aligned
+      text containers) at eleven viewport widths: 375, 767, 768, 991, 992, 1024, 1199,
+      1200, 1440, 1919 and 1920 (one row per container x width, named
+      `container-<variant>-w<width>`). The browser's viewport is resized to the width and
+      the Qt widget is laid out at the same one, so the four media queries of container.css
+      (mobile `max-width: 767.98px` with its `1em` margins, tablet 723 px, small monitor
+      933 px, large monitor 1127 px, and the `wide` widths) are compared on both sides of
+      every edge. Compared as `container` compares: used width and centring margins,
+      boxes and rects, declared text properties, blank pixel probes.
   divider:
     fomantic: elements/divider
     milestone: 2

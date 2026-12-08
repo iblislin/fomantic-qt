@@ -54,7 +54,7 @@ The browser driver waits for it to finish and fails if it threw.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 STATES_ALL = ("default", "hover", "focus", "active", "disabled", "error", "loading",
@@ -81,6 +81,42 @@ class Specimen:
     # Extra attributes of the root element (e.g. {"data-percent": "40"}),
     # rendered by the gallery after id and class.
     attrs: dict[str, str] = field(default_factory=dict, hash=False, compare=False)
+    # The viewport width (CSS px) this specimen is rendered and laid out at. None: the
+    # component's own ``viewport``. A responsive variant is one Specimen per width
+    # (``at_widths``): the browser resizes its viewport to this width before it measures the
+    # specimen, and the Qt adapter reads it from the specimen to lay the widget out at the
+    # same width (a media query is a function of the viewport, not of the widget's parent).
+    viewport_w: int | None = None
+    # The height (CSS px) of the specimen's gallery cell; None: the component's ``cell_px``.
+    # A specimen that grows taller at a narrow width needs more room than its neighbours.
+    cell_px: int | None = None
+
+
+WIDTH_TAG = "-w"   # a specimen at a width is named ``<id>-w<width>``
+
+
+def width_id(specimen_id: str, width: int) -> str:
+    """The id of ``specimen_id`` rendered at ``width`` px (it names the width in a report)."""
+    return f"{specimen_id}{WIDTH_TAG}{width}"
+
+
+def at_widths(specs: list["Specimen"], widths: tuple[int, ...],
+              cell_px: Callable[["Specimen", int], int | None] | None = None) -> list["Specimen"]:
+    """Every specimen of ``specs`` once per viewport width, widths innermost: the expansion a
+    responsive component's ``specimens()`` returns. ``cell_px(spec, width)`` may give each one
+    a gallery cell of its own height."""
+    if not widths or list(widths) != sorted(set(widths)) or any(
+            not isinstance(w, int) or w < 1 for w in widths):
+        raise ValueError(f"widths must be distinct positive integers in ascending order, "
+                         f"got {widths!r}")
+    out = []
+    for s in specs:
+        if s.viewport_w is not None:
+            raise ValueError(f"{s.id} already has a viewport width")
+        for w in widths:
+            out.append(replace(s, id=width_id(s.id, w), viewport_w=w,
+                               cell_px=cell_px(s, w) if cell_px else s.cell_px))
+    return out
 
 
 @dataclass(frozen=True)
@@ -269,6 +305,30 @@ class Component:
     # #2); its enter_js must not wait on the timeline, which does not move: it
     # finishes what it needs settled, or waits on tasks and events.
     transition_hold: str = "after_enter"
+    # Build only the specimen a Qt capture is about (at its own cell's position) instead of
+    # every specimen of the page. For a component with many specimens whose widgets do not
+    # depend on each other (the responsive ones: one per variant x width).
+    lazy_page: bool = False
+
+    def viewport_for(self, specimen: Specimen) -> tuple[int, int]:
+        """The browser viewport (and the Qt page's size) a specimen is captured at."""
+        return (specimen.viewport_w or self.viewport[0], self.viewport[1])
+
+    def cell_for(self, specimen: Specimen) -> int:
+        """The height of a specimen's gallery cell."""
+        return specimen.cell_px or self.cell_px
+
+    def cell_tops(self, specs: list[Specimen]) -> list[int]:
+        """The top of each specimen's cell, in page coordinates (same on both sides)."""
+        tops, y = [], self.page_pad_px
+        for s in specs:
+            tops.append(y)
+            y += self.cell_for(s)
+        return tops
+
+    def has_widths(self) -> bool:
+        """Whether any specimen is captured at a viewport width of its own."""
+        return any(s.viewport_w is not None for s in self.specimens())
 
     def __post_init__(self):
         if self.transition_hold not in TRANSITION_HOLDS:

@@ -155,11 +155,33 @@ _SEEK_JS = """async ([id, fraction]) => {
 class BrowserDriver:
     """One Chromium page on a component's gallery, with a CDP session."""
 
+    _widths: dict | None = None   # see __init__; the class default is "no specimen has a width"
+
     def __init__(self, page, cdp, component, scale: int = 1):
         self.page, self.cdp, self.component = page, cdp, component
         self.scale = scale  # the context's deviceScaleFactor: screenshots are scale x CSS px
         self.blocked: list[str] = []
         self._forced: dict[str, list[str]] = {}
+        # Specimens that have a viewport width of their own (a responsive variant) are measured
+        # after the viewport is resized to it; ``None`` when no specimen does, so every other
+        # component keeps its single viewport and its viewport screenshots untouched.
+        specs = component.specimens()
+        self._widths = ({s.id: component.viewport_for(s) for s in specs}
+                        if any(s.viewport_w is not None for s in specs) else None)
+        self._size = tuple(component.viewport)
+
+    def fit_viewport(self, element_id: str) -> None:
+        """Resize the viewport to the specimen's own width, and let the page lay out again.
+
+        A media query is evaluated against the viewport, so every responsive specimen is
+        measured at its own width, whatever the one before it was captured at."""
+        if self._widths is None:
+            return
+        size = self._widths[element_id]
+        if size != self._size:
+            self.page.set_viewport_size({"width": size[0], "height": size[1]})
+            self._size = size
+        self.settle_frames()
 
     # -- setup ------------------------------------------------------------
     def _node_id(self, element_id: str, selector: str | None = None) -> int:
@@ -288,7 +310,13 @@ class BrowserDriver:
         return self.page.evaluate(_MEASURE_JS, [element_id, props, parts, PART_PROPS])
 
     def screenshot(self, **clip) -> Image.Image:
-        """The viewport, or with ``clip=`` (CSS px) that area only, at the deviceScaleFactor."""
+        """The viewport, or with ``clip=`` (CSS px) that area only, at the deviceScaleFactor.
+
+        A page of responsive specimens is as tall as all their cells together and the viewport
+        is not: a clip is then taken with ``full_page`` (Playwright refuses a clip outside the
+        viewport otherwise), which captures that area of the page and no more."""
+        if clip and self._widths is not None:
+            clip = {**clip, "full_page": True}
         return Image.open(io.BytesIO(self.page.screenshot(type="png", **clip))).convert("RGB")
 
     def stable_screenshot(self, max_tries: int = 20, **clip) -> Image.Image:
@@ -324,12 +352,13 @@ class BrowserDriver:
         """The settled capture of ``capture_area``: cut from the viewport at 1x; at a
         deviceScaleFactor above 1, screenshotted as a clip of that area (the same CSS area
         at ``scale`` x the pixels, without encoding a viewport ``scale``^2 times larger)."""
-        if getattr(self, "scale", 1) == 1:
+        if getattr(self, "scale", 1) == 1 and self._widths is None:
             return self.crop(self.stable_screenshot(), rect)
         return self.stable_screenshot(clip=self.capture_area(rect))
 
     def capture_state(self, element_id: str, state: str) -> dict:
         """Put one specimen in a static state and return metrics + image."""
+        self.fit_viewport(element_id)
         self.enter(element_id, state)
         self.finish_animations()
         # Run the end events (a module's completion: classes, autofocus) before
@@ -348,6 +377,7 @@ class BrowserDriver:
                            fractions: list[float]) -> list[dict]:
         """Seek the default -> to_state transition to each fraction."""
         frames = []
+        self.fit_viewport(element_id)
         for f in fractions:
             self.leave(element_id, to_state)
             self.finish_animations()

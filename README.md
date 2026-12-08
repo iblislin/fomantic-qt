@@ -78,6 +78,21 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   1 px lines, curved edges and soft shadows, whose anti-aliasing a re-rasterised layer in the
   browser and a resampled one in Qt render differently (the reference image is passed, so it may
   pick the flat areas of that frame); the default calls `probe_points_for`.
+- Viewport widths (issue #4): a specimen may be rendered at a viewport width of its own, because
+  a media query is a function of the viewport and not of the widget's parent.
+  `harness.component.at_widths(specs, widths, cell_px)` makes one `Specimen` per width, named
+  `<id>-w<width>` (so a report row says which width failed): `Specimen.viewport_w` is the width
+  the browser's viewport is resized to before the specimen is measured, and the width the Qt
+  adapter reads from the specimen in `qt_build` (`viewport_width=`, `available_width=`).
+  `Specimen.cell_px` gives a specimen a gallery cell of its own height: every specimen of a page
+  is laid out again at every width, so a cell must hold the specimen at its TALLEST width, or the
+  next one spills into its image. `Component(lazy_page=True)` builds only the specimen a Qt
+  capture is about. A browser screenshot of such a page is a `full_page` clip, so its viewport
+  stays small. Use the widths on both sides of every edge of the component's media queries
+  (767 / 768, 991 / 992, 1199 / 1200, 1919 / 1920) and one inside each range;
+  `tests/test_responsive_widths.py` checks them against the pinned CSS. The responsive
+  components are `container-responsive`, `grid-responsive`, `card-responsive` and
+  `step-responsive`; their mutations move one edge by 1 px, which only the rows at that width see.
 - Small-text pixels (spec, decided 2026-12-07): where Chromium and Qt cannot agree on a fully
   covered pixel at 1x (regular text under ~14 px, a thin `/`, a sharp vertex), the probe is
   not skipped and no tolerance is loosened: the component names a device pixel ratio per

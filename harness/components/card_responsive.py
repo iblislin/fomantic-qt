@@ -181,8 +181,19 @@ def _stack_gap() -> str:
     return "_arrange_stacked: the margins between stacked cards add up"
 
 
+def _horizontal_overflows() -> str:
+    """A cascade bug: a horizontal card ignores its `max-width: 100%`."""
+    from fomantic_qt import card as K
+    K.horizontal_width = lambda container: float(K.px(K.TOKENS["horizontalWidth"]))
+    return "horizontal_width: a horizontal card is 400 px wide whatever its container"
+
+
 MUTATIONS = (
     Mutation("token-edge", 1, _edge("largestMobileScreen", "768.98px")),
+    Mutation("horizontal-image", 2, _edge("horizontalImageWidth", "140px"),
+             "a horizontal card's image is 10 px narrower and its content 10 px wider"),
+    Mutation("horizontal-max-width", 2, _horizontal_overflows,
+             "a horizontal card is 400 px wide in a 327 px container: only the w375 rows see it"),
     Mutation("stackable-edge-up", 2, _edge("largestMobileScreen", "768.98px"),
              "768 px is laid out as a mobile screen: only the w768 rows see it"),
     Mutation("stackable-edge-down", 2, _edge("largestMobileScreen", "766.98px"),

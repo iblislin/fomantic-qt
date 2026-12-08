@@ -92,8 +92,12 @@ indeterminate` — whichever apply to the component.
 ## 7. Coverage matrix
 
 - `coverage.yaml` lists every Fomantic component and variant of the pinned version, each marked
-  `done`, `in-progress`, or `n/a: <reason>` (e.g. responsive grid breakpoints, `sticky`,
-  `visibility`, `api` — browser-only concerns).
+  `done`, `in-progress`, or `n/a: <reason>` (e.g. `sticky`, `visibility`, `api` — browser-only
+  concerns). Viewport-dependent variants (media queries: `stackable`, `doubling`, `reversed`,
+  `only`, `page`, `N wide <device>`, the container widths, a step's stacking) are **not** n/a:
+  decided 2026-12-08, each is rendered at several viewport widths, on both sides of every
+  breakpoint (767 / 768, 991 / 992, 1199 / 1200, 1919 / 1920), the Qt widget laid out at the
+  same width, and compared per width (issue #4).
 - **The library is one-to-one at a version when no row is unmarked and every `done` row passes
   tiers 2–4.** The report shows the percentage and the list of `n/a` reasons.
 

@@ -937,7 +937,11 @@ class Search(BoxWidget):
         paint_box(p, snap(pr), box)
         ir = self.icon_rect()
         if self._loading:
+            # the ring is the icon's `::before` / `::after`, so the icon's own opacity
+            # (`.ui.icon.input > i.icon`: 0.5, 1 while the prompt has focus) covers it too
+            p.setOpacity(self._icon.value)
             self._paint_ring(p, ir)
+            p.setOpacity(1.0)
         else:
             size = round(self.font_px())
             img = _icon.render("search", size, _c("promptColor"))

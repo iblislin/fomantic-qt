@@ -26,14 +26,16 @@ components:
   button:
     fomantic: elements/button
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Spike variants only (default, primary, basic) x default, hover, focus,
       active, disabled. Loading, active class, icon buttons and sizes pending.
   button-group:
     fomantic: elements/button
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Standard `.ui.buttons` of default buttons with one `.active` member:
       default, member hover, active-member hover, member pressed. Selection
@@ -43,7 +45,8 @@ components:
   input:
     fomantic: elements/input
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Default, focus, error (also focused), disabled, right icon input
       (Phosphor magnifying-glass for `search`), left labeled input. The
@@ -57,7 +60,8 @@ components:
   checkbox:
     fomantic: modules/checkbox
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Checkbox and toggle variants x unchecked, checked, indeterminate
       (checkbox only) x default, hover, focus, active, disabled; reference
@@ -67,7 +71,8 @@ components:
   dropdown:
     fomantic: modules/dropdown
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `ui selection dropdown` with three items and the module's default
       `slide down` 200 ms: no value, value chosen, disabled x default, hover,
@@ -82,7 +87,8 @@ components:
   form-field:
     fomantic: collections/form
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `.ui.form .field` with a label and a text input: plain, required (the
       `*` mark), error (also focused) with its `basic red pointing prompt
@@ -92,7 +98,8 @@ components:
   label:
     fomantic: elements/label
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       4: "n/a: a label has no input behaviour; its only interactive styling (link hover) is a CSS :hover state, compared in tiers 2 and 3"
     notes: >-
@@ -105,7 +112,8 @@ components:
   segment:
     fomantic: elements/segment
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: segment.css declares no transition or animation for the ported variants (only the unported .loading state animates)"
       4: "n/a: a segment is a static container with no input behaviour"
@@ -119,7 +127,8 @@ components:
   menu:
     fomantic: collections/menu
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Horizontal, vertical, tabular, vertical tabular and secondary pointing
       menus (three text items, the second `.active`; an icon + text item in the
@@ -134,7 +143,8 @@ components:
   popup:
     fomantic: modules/popup
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       The popup module used as a hover tooltip (`$(target).popup({popup,
       position})`): top / bottom / left / right center with the arrow, the
@@ -149,7 +159,8 @@ components:
   modal:
     fomantic: modules/modal
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       mini, tiny and small modals with a header, a content line and actions (a
       basic and a primary button) on their dimmer, in a `.dimmable` context
@@ -167,7 +178,8 @@ components:
   progress:
     fomantic: modules/progress
     milestone: 1
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       4: "n/a: the progress module has no pointer or keyboard behaviour; its behaviour is API-driven (set percent, autoSuccess), which tier 4's input steps cannot express. The Qt API is unit-tested (tests/test_progress.py), not compared with Fomantic's JS"
     notes: >-
@@ -194,7 +206,8 @@ components:
   state:
     fomantic: behaviors/state
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Built alongside `button` (which is unchanged): `fomantic_qt/state.py`
       ports state.js for a button, and adds the `.ui.toggle.button` active
@@ -241,7 +254,8 @@ components:
   breadcrumb:
     fomantic: collections/breadcrumb
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: (user 2026-12-07) breadcrumb.css declares no transition or animation (a link's hover colour changes at once)"
     notes: >-
@@ -265,7 +279,8 @@ components:
   grid:
     fomantic: collections/grid
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: grid.css declares no transition or animation (confirmed by the user 2026-12-08)"
       4: "n/a: a grid is static with no input behaviour (confirmed by the user 2026-12-08)"
@@ -298,7 +313,8 @@ components:
   message:
     fomantic: collections/message
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       A header and a paragraph in the default message and the six types (`info`,
       `positive`, `warning`, `negative`, `error`, `success`), one with a header and a
@@ -319,7 +335,8 @@ components:
   table:
     fomantic: collections/table
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `ui table` with a header row and two columns (default, `celled`, `striped`,
       `compact`, `very basic`) and a `selectable` table with a plain, an `active`, a
@@ -345,7 +362,8 @@ components:
   container:
     fomantic: elements/container
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: container.css declares no transition or animation (confirmed by the user 2026-12-08)"
       4: "n/a: a container is static with no input behaviour (confirmed by the user 2026-12-08)"
@@ -364,7 +382,8 @@ components:
   grid-responsive:
     fomantic: collections/grid
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: grid.css declares no transition or animation"
       4: "n/a: a grid is static with no input behaviour"
@@ -390,7 +409,8 @@ components:
   step-responsive:
     fomantic: elements/step
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: the transitions of a step are compared by `step`; the viewport rules declare none"
       4: "n/a: the viewport rules have no input behaviour; step's own scenarios are compared by `step`"
@@ -412,7 +432,8 @@ components:
   card-responsive:
     fomantic: views/card
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: the transitions of a card are compared by `card`; the viewport rules declare none"
       4: "n/a: the viewport rules have no input behaviour; card's own scenarios are compared by `card`"
@@ -438,7 +459,8 @@ components:
   container-responsive:
     fomantic: elements/container
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: container.css declares no transition or animation"
       4: "n/a: a container is static with no input behaviour"
@@ -455,7 +477,8 @@ components:
   divider:
     fomantic: elements/divider
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: divider.css declares no transition or animation"
       4: "n/a: a divider is a static rule with no input behaviour"
@@ -471,7 +494,8 @@ components:
   emoji:
     fomantic: elements/emoji
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       4: "n/a: (user 2026-12-07) an emoji is static markup with no input behaviour; its only dynamics is the `loading` spin, compared in tier 3"
     notes: >-
@@ -493,7 +517,8 @@ components:
   flag:
     fomantic: elements/flag
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: (user 2026-12-07) flag.css declares no transition or animation"
       4: "n/a: (user 2026-12-07) a flag is static markup with no input behaviour"
@@ -511,7 +536,8 @@ components:
   header:
     fomantic: elements/header
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: header.css declares no transition or animation for the ported variants (only the unported link header colours change on hover, without a transition)"
       4: "n/a: a header is static text with no input behaviour"
@@ -529,7 +555,8 @@ components:
   icon:
     fomantic: elements/icon
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       4: "n/a: an icon has no input behaviour; its only interactive styling (link hover) is a CSS :hover state, compared in tiers 2 and 3"
     notes: >-
@@ -547,7 +574,8 @@ components:
   image:
     fomantic: elements/image
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: image.css declares no transition or animation (confirmed by the user 2026-12-08)"
       4: "n/a: an image is static with no input behaviour (confirmed by the user 2026-12-08)"
@@ -599,7 +627,8 @@ components:
   list:
     fomantic: elements/list
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       4: "n/a: a list is static markup with no input behaviour; the selection list's item hover and pressed look is a CSS :hover / :active state, compared in tiers 2 and 3"
     notes: >-
@@ -616,7 +645,8 @@ components:
   placeholder:
     fomantic: elements/placeholder
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       4: "n/a: a placeholder is static markup with no input behaviour; its only dynamics is the shimmer animation, compared in tier 3 (confirmed by the user 2026-12-08)"
     notes: >-
@@ -637,7 +667,8 @@ components:
   rail:
     fomantic: elements/rail
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: (user 2026-12-07) rail.css declares no transition or animation"
       4: "n/a: (user 2026-12-07) a rail is static positioning with no input behaviour of its own"
@@ -658,7 +689,8 @@ components:
   reveal:
     fomantic: elements/reveal
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `ui fade`, `move` (left, `right`, `up`, `down`) and `rotate` (right, `left`) reveals of
       two generated 100 x 70 pictures, `instant`, `active` and `disabled`, each at rest and
@@ -683,7 +715,8 @@ components:
   step:
     fomantic: elements/step
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `ui steps` on a 1000 px viewport (below 768 px Fomantic stacks them: compared at seven
       viewport widths by `step-responsive`, issue #4): steps with an icon, a title and a description (and a title alone, or plain
@@ -712,7 +745,8 @@ components:
   text:
     fomantic: elements/text
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: text.css declares no transition or animation (confirmed by the user 2026-12-08)"
       4: "n/a: a text span is static with no input behaviour (confirmed by the user 2026-12-08)"
@@ -736,7 +770,8 @@ components:
   accordion:
     fomantic: modules/accordion
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `.ui.accordion` and `.ui.styled.accordion` of two title / content pairs
       with the dropdown icon (Phosphor caret-right, turned 90 degrees when active)
@@ -751,7 +786,8 @@ components:
   calendar:
     fomantic: modules/calendar
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Seven inline calendars (`inline: true`, today pinned to 6 December 2026 in both the
       browser, through a `Date` constructor that returns it, and Qt, through
@@ -798,7 +834,8 @@ components:
   flyout:
     fomantic: modules/flyout
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Four `.pushable` scenes (480 x 260, the module's `context:` setting), one flyout
       each, left, right, top and bottom, with a close icon, a `.ui.header`, a content line
@@ -821,7 +858,8 @@ components:
   nag:
     fomantic: modules/nag
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `.ui.nag` (368 px wide, a title and a close icon) x default, hover and close icon
       hover; the 15 colours and their inverted forms, `inverted`, `bottom` and the sizes
@@ -837,7 +875,8 @@ components:
   rating:
     fomantic: modules/rating
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Star and heart ratings (Phosphor fill glyphs; shape n/a as for icons), partially
       active icons, a disabled rating, the 15 colour variants (a full, a partial and an
@@ -870,7 +909,8 @@ components:
   shape:
     fomantic: modules/shape
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       A `ui cube shape` of three 15 em sides and a `ui text shape` of three words of
       different widths, at rest (the first side shown: its box, shadow, padding and centred
@@ -887,7 +927,8 @@ components:
   sidebar:
     fomantic: modules/sidebar
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Ten `.pushable` scenes (480 x 180, the module's `context:` setting), each with
       a Toggle button (`attach events ... toggle`) in its `.pusher`: left with
@@ -908,7 +949,8 @@ components:
   slider:
     fomantic: modules/slider
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Horizontal `.ui.slider` (range 0..10, thumb at 3), `.ui.labeled.ticked.slider`
       with six custom labels and their ticks, and `.ui.disabled.slider` x default,
@@ -927,7 +969,8 @@ components:
   tab:
     fomantic: modules/tab
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       The tab module over a `ui top attached tabular menu` (the menu component, with
       the attached radii) and three `ui bottom attached tab segment` panes of one
@@ -941,7 +984,8 @@ components:
   toast:
     fomantic: modules/toast
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `$.toast({...})` in four hosts (a context element, so the container is
       `absolute` in it): info / success / warning / error, top right and bottom
@@ -961,7 +1005,8 @@ components:
   transition:
     fomantic: modules/transition
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       Reusable helper `fomantic_qt/transition.py` (`Transition(widget).animate("fade up
       in")`, `show`, `hide`, `toggle`, `stop`, `stop_all`; any QWidget, through a graphics
@@ -992,7 +1037,8 @@ components:
   card:
     fomantic: views/card
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `ui card` and `ui cards` on a 1000 px viewport (a group sits in an 800 px container
       whose `display: flow-root` makes its box the cards' extent; `stackable`, `doubling`
@@ -1021,7 +1067,8 @@ components:
   comment:
     fomantic: views/comment
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `ui comments` on a 1000 px viewport (a root is 650 px wide whatever the room): a
       comment with a generated 35 px avatar, an author, one or two metadata spans, a text
@@ -1046,7 +1093,8 @@ components:
   feed:
     fomantic: views/feed
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `ui feed` on a 1000 px viewport (800 px wide): events with a generated 35 px image
       label (round) or a Phosphor icon label (the `file` glyph, 1.5em, padded 0.25em), a
@@ -1073,7 +1121,8 @@ components:
   item:
     fomantic: views/item
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     notes: >-
       `ui items` on a 1000 px viewport (the desktop layout: a 175 px image; the tablet
       150 px image and the stacked mobile item are media queries, proposed n/a): an item
@@ -1094,7 +1143,8 @@ components:
   statistic:
     fomantic: views/statistic
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-08
     tiers:
       3: "n/a: statistic.css declares no transition or animation (confirmed by the user 2026-12-08)"
       4: "n/a: a statistic is static markup with no input behaviour (confirmed by the user 2026-12-08)"

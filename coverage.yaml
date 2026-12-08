@@ -347,8 +347,8 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      3: "n/a: PENDING USER: container.css declares no transition or animation"
-      4: "n/a: PENDING USER: a container is static with no input behaviour"
+      3: "n/a: container.css declares no transition or animation (confirmed by the user 2026-12-08)"
+      4: "n/a: a container is static with no input behaviour (confirmed by the user 2026-12-08)"
     notes: >-
       Large-monitor layout only (the harness page is 1401 px wide): plain, fluid,
       wide, text container, and the left / center / right aligned and justified
@@ -549,8 +549,8 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      3: "n/a: PENDING USER: image.css declares no transition or animation"
-      4: "n/a: PENDING USER: an image is static with no input behaviour"
+      3: "n/a: image.css declares no transition or animation (confirmed by the user 2026-12-08)"
+      4: "n/a: an image is static with no input behaviour (confirmed by the user 2026-12-08)"
     notes: >-
       Generated pictures only (written by harness/components/image.py with PIL: a 200 x
       50 px `wide` one in four vertical stripes and a 120 x 120 px `square` one in four
@@ -618,7 +618,7 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      4: "n/a: PENDING USER: a placeholder is static markup with no input behaviour; its only dynamics is the shimmer animation, compared in tier 3"
+      4: "n/a: a placeholder is static markup with no input behaviour; its only dynamics is the shimmer animation, compared in tier 3 (confirmed by the user 2026-12-08)"
     notes: >-
       Paragraph, header + paragraph, image header + paragraph, card (image, header,
       paragraph), paragraph + image, `square` and `rectangular` images (inline
@@ -714,8 +714,8 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      3: "n/a: PENDING USER: text.css declares no transition or animation"
-      4: "n/a: PENDING USER: a text span is static with no input behaviour"
+      3: "n/a: text.css declares no transition or animation (confirmed by the user 2026-12-08)"
+      4: "n/a: a text span is static with no input behaviour (confirmed by the user 2026-12-08)"
     notes: >-
       Every rule of text.css: the plain 14 px span, the sizes mini to massive, the
       15 text colours and their `inverted` forms and the error / info / success /
@@ -1096,8 +1096,8 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      3: "n/a: PENDING USER: statistic.css declares no transition or animation"
-      4: "n/a: PENDING USER: a statistic is static markup with no input behaviour"
+      3: "n/a: statistic.css declares no transition or animation (confirmed by the user 2026-12-08)"
+      4: "n/a: a statistic is static markup with no input behaviour (confirmed by the user 2026-12-08)"
     notes: >-
       A value over a label, a label over a value, a text value (`<br>`), `horizontal`
       (also with a text value, where the text rule's size wins), the sizes mini to

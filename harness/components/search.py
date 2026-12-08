@@ -24,8 +24,8 @@ exists for tier 3 only. A part that only exists while the box is displayed uses
 
 from __future__ import annotations
 
-from harness.component import (BrowserState, Component, Mutation, Observable, Part, Specimen,
-                               TokenSpec, TransitionSample)
+from harness.component import (BrowserState, Component, Mutation, Observable, Part, RingProbe,
+                               Specimen, TokenSpec, TransitionSample)
 
 SOURCE_JS = """[
  {title: 'Argentina', description: 'Buenos Aires'},
@@ -336,6 +336,20 @@ class SearchComponent(Component):
                "prompt-top": (o + 120, o), "prompt-bottom": (o + 120, o + 37),
                "prompt-left": (o, mid)}
         return pts
+
+    def ring_probes_for(self, specimen_id, scale, img, style, state="default"):
+        """The loading ring read at every angle: the track (`::before`) over the whole
+        circumference the arc (`::after`) leaves, the arc over a quarter of it."""
+        if specimen_id != "se-loading" or state != "loading":
+            return ()
+        from fomantic_qt import search as s
+        widget = s.Search(SOURCE, width=WIDTH, loading=True)
+        ring, c = widget.ring_rect(), widget.ring_rect().center()
+        # the ring is the icon's pseudo-elements: the icon's opacity (0.5 at rest) covers both
+        k = widget._icon.value
+        return (RingProbe("loading", (OUTSET + c.x()) * scale, (OUTSET + c.y()) * scale,
+                          (ring.width() / 2 - widget.ring_width() / 2) * scale,
+                          track=f"rgba(0, 0, 0, {0.1 * k:g})", arc=f"rgba(0, 0, 0, {0.87 * k:g})"),)
 
     def probe_points_for(self, specimen_id, img, style):
         from fomantic_qt import search as s

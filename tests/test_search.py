@@ -295,6 +295,21 @@ class Behaviour(QtCleanup, unittest.TestCase):
         self.assertAlmostEqual(b, 1.0, places=2)     # a Bezier, so not exact to the digit)
         w.close()
 
+    def test_the_loading_ring_is_covered_by_the_icons_opacity(self):
+        # the ring is the icon's ::before / ::after, so `.ui.icon.input > i.icon { opacity: .5 }`
+        # fades the whole of it: the track is 0.1 x 0.5 black and the arc 0.87 x 0.5 over it
+        w = make()
+        w.set_loading(True)
+        w._spin.pause()
+        w._spin.setCurrentTime(0)
+        img = w.grab().toImage()
+        ring = w.ring_rect()
+        top = img.pixelColor(round(ring.center().x()), round(ring.top()) + 1).red()
+        bottom = img.pixelColor(round(ring.center().x()), round(ring.bottom()) - 2).red()
+        self.assertAlmostEqual(top, 255 * (1 - 0.1 * 0.5) * (1 - 0.87 * 0.5), delta=3)
+        self.assertAlmostEqual(bottom, 255 * (1 - 0.1 * 0.5), delta=2)
+        w.close()
+
     def test_unknown_type_is_refused(self):
         qt_driver.app()
         with self.assertRaises(ValueError):

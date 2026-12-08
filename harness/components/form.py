@@ -34,8 +34,8 @@ from __future__ import annotations
 
 import json
 
-from harness.component import (Component, FrameValue, Mutation, Observable, Part, Specimen,
-                               TokenSpec, TransitionSample)
+from harness.component import (Component, FrameValue, Mutation, Observable, Part, RingProbe,
+                               Specimen, TokenSpec, TransitionSample)
 
 FORM_W = 368
 PAGE_PAD = 16
@@ -51,6 +51,10 @@ INPUT_PROPS = PADDING + BORDERS + RADII + ("lineHeight", "fontSize", "fontWeight
 LABEL_PROPS = ("fontSize", "fontWeight", "lineHeight", "marginBottom")
 BODY_COLOUR = "rgba(0, 0, 0, 0.87)"
 SPIN_RADIUS = "7000px"      # `border-radius: 500rem`
+# The loading ring: 3em (42 px) square, its 2 px border band centred on a radius of 21 - 1 px,
+# the track `@loaderFillColor` and the arc the form's text colour.
+RING_RADIUS = 20.0
+RING_TRACK = "rgba(0, 0, 0, 0.1)"
 
 NUMBERS = {8: "eight"}
 COUNTS = {2: "two", 3: "three"}
@@ -227,6 +231,30 @@ def _spinner_counter_clockwise() -> str:
     return "form_ui.rotation: anticlockwise"
 
 
+def _ring_half_track() -> str:
+    """Only half of the ring's track is drawn: the left and bottom border sides paint nothing,
+    where the compass points (the middle of each side) would still show them if drawn."""
+    from fomantic_qt import _box
+    original = _box._side_region
+
+    def side_region(rect, widths, side, radius=0.0):
+        if side in (2, 3):
+            from PySide6.QtGui import QPainterPath
+            return QPainterPath()
+        return original(rect, widths, side, radius)
+    _box._side_region = side_region
+    return "_box._side_region: the bottom and left border sides are empty"
+
+
+def _ring_fragments() -> str:
+    """The regression behind GitHub issue 5: a border side stops at the inner corner, so a
+    circle's four sides are four thin strips round the compass points."""
+    from fomantic_qt import _box
+    original = _box._side_region
+    _box._side_region = lambda rect, widths, side, radius=0.0: original(rect, widths, side, 0.0)
+    return "_box._side_region: the corner split ignores the radius"
+
+
 def _prompt_scale() -> str:
     """The inline prompt scales in from 0.9, not the transition module's 0.8."""
     from fomantic_qt import form
@@ -272,6 +300,10 @@ MUTATIONS = (
              "an inline field's input starts 2 px further right"),
     Mutation("spinner-border", 2, _spinner_unfloored,
              "declared border width 2.8 px where Chromium paints (and reports) 2 px"),
+    Mutation("ring-half-track", 2, _ring_half_track,
+             "half of the loading ring's track is missing; every compass-point probe still agrees"),
+    Mutation("ring-fragments", 2, _ring_fragments,
+             "the track and arc are strips round the compass points (GitHub issue 5)"),
     Mutation("duration", 3, _field_token("defaultDuration", "150ms"),
              "the input's colour fades take 150 ms instead of 100 ms"),
     Mutation("speed", 3, _token("loaderSpeed", "500ms"),
@@ -388,6 +420,21 @@ class FormComponent(Component):
         if variant == "inline" and img.size[1] > 200:       # the prompts are shown
             return PROMPT_PROBES
         return PROBES[variant]
+
+    def probe_scales_for(self, specimen_id):
+        return (2,) if specimen_id == "form-loading" else ()
+
+    def scaled_probe_points_for(self, specimen_id, scale, img, style):
+        return {"dim-corner": (0, 0), "centre": (184 * scale, 31 * scale)}
+
+    def ring_probes_for(self, specimen_id, scale, img, style, state="default"):
+        """The loading ring's whole circumference: the compass-point probes above sit where a
+        ring painted as four fragments is still right (the middle of each border side), so the
+        track and the arc are also read at every angle."""
+        if specimen_id != "form-loading":
+            return ()
+        cx, cy, r = (184.0 * scale, 31.0 * scale, RING_RADIUS * scale)
+        return (RingProbe("loading", cx, cy, r, track=RING_TRACK, arc=BODY_COLOUR),)
 
     def qt_tokens(self):
         from fomantic_qt.form_ui import TOKENS

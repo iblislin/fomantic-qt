@@ -107,8 +107,10 @@ VARIANTS: dict[str, tuple[str, ...]] = {
 }
 
 
-def inner_html(name: str) -> str:
-    specs, _, _ = _steps(name)
+def inner_html(name: str, specs: list | None = None) -> str:
+    """The steps' markup (``specs``: those of another table than ``_steps``)."""
+    if specs is None:
+        specs, _, _ = _steps(name)
     out = []
     for s in specs:
         words = [w for w, on in (("completed", s.completed), ("active", s.active),
@@ -430,6 +432,12 @@ class StepComponent(Component):
                                 inner_html=inner_html(v), text="", states=states))
         return out
 
+    def layout_of(self, specimen_id: str):
+        """(variant, the Qt layout of the specimen, its StepSpecs): where the probes are placed
+        from. The responsive component lays them out at the specimen's own width."""
+        v = specimen_id.removeprefix("steps-")
+        return v, _layout(v), _steps(v)[0]
+
     def pseudo_for(self, state):
         return [] if state == "default" else ["hover"]
 
@@ -443,9 +451,7 @@ class StepComponent(Component):
     def probe_points_for(self, specimen_id, img, style):
         """Two blank corners, the root's border, each step's background, rule and (below it)
         the root's, each arrow's interior and the page beyond its tip, and every text run."""
-        v = specimen_id.removeprefix("steps-")
-        lay = _layout(v)
-        specs = _steps(v)[0]
+        v, lay, specs = self.layout_of(specimen_id)
         o = OUTSET
         w, h = img.size
         pts = {"corner-top-left": (0, 0), "corner-bottom-right": (w - 1, h - 1)}
@@ -503,12 +509,13 @@ class StepComponent(Component):
     # out to be that corner left out, see the paint-arrow-point mutation).
     SMALL_TEXT_SCALE = 3
 
-    def _small(self, v: str):
+    def _small(self, specimen_id: str):
         """(text runs [(px, width, x, baseline)] whose 1x flags have no ink probe, arrows
         [(k, centre x, centre y, tip distance)]), in the 1x capture's coordinates."""
         from fomantic_qt._box import text_width
+        v, lay, _ = self.layout_of(specimen_id)
         o, runs, arrows = OUTSET, [], []
-        for k, st in enumerate(_layout(v).steps):
+        for k, st in enumerate(lay.steps):
             if st.arrow is not None:
                 arrows.append((k, o + st.arrow.centre.x(), o + st.arrow.centre.y(),
                                st.arrow.size * math.sqrt(0.5)))
@@ -519,14 +526,14 @@ class StepComponent(Component):
         return runs, arrows
 
     def probe_scales_for(self, specimen_id):
-        runs, arrows = self._small(specimen_id.removeprefix("steps-"))
+        runs, arrows = self._small(specimen_id)
         return (self.SMALL_TEXT_SCALE,) if runs or arrows else ()
 
     def scaled_probe_points_for(self, specimen_id, scale, img, style):
         """``_ink.scaled_run_probes`` on the small runs, and on each arrow the centre of the
         square where its two 1 px rules overlap at the point: 0.7 px inside the tip on the
         axis, solid rule colour on both sides at 3x, background if the point is blunt."""
-        runs, arrows = self._small(specimen_id.removeprefix("steps-"))
+        runs, arrows = self._small(specimen_id)
         pts = scaled_run_probes(img, runs, scale, ref=img.getpixel((0, 0)))
         for k, cx, cy, tip in arrows:
             pts[f"arrow-{k}-point"] = (math.floor((cx + tip - 0.7071) * scale),
@@ -655,7 +662,7 @@ def _measure(widget):
                 "color": css_colour(widget.colour_of(i, "arrow")),
                 "backgroundColor": css_colour(widget.background_of(i, "arrow")),
                 "width": _px(a.size), "height": _px(a.size),
-                "transform": S.arrow_matrix(a.size), "position": "absolute",
+                "transform": S.arrow_matrix(a.size, a.angle), "position": "absolute",
                 "borderTopWidth": "0px", "borderRightWidth": _px(a.border[1]),
                 "borderBottomWidth": _px(a.border[2]), "borderRightColor": rule,
                 "borderBottomColor": rule, "opacity": "1"})}
@@ -664,14 +671,16 @@ def _measure(widget):
             parts[f"num{k}"] = {"style": plain_part({
                 "color": css_colour(cols.number if cols.number != cols.colour else col),
                 "fontSize": _px(npx), "fontWeight": "700", "lineHeight": line,
-                "marginRight": _px(computed(T["iconDistance"])), "display": "block",
+                "marginRight": "0px" if lay.stacked else _px(computed(T["iconDistance"])),
+                "display": "block",
                 "width": _px(st.number.width()), "height": _px(st.number.height())})}
         if st.icon is not None:
             ipx = computed(T["iconSize"], computed(T[o["size"] or "medium"]))
             parts[f"icon{k}"] = {"rect": _rect(st.icon, off), "style": plain_part({
                 "color": css_colour(col if cols.icon == cols.colour else cols.icon),
                 "fontSize": _px(ipx), "width": _px(st.icon.width()),
-                "height": _px(st.icon.height()), "marginRight": _px(computed(T["iconDistance"])),
+                "height": _px(st.icon.height()),
+                "marginRight": "0px" if lay.stacked else _px(computed(T["iconDistance"])),
                 "lineHeight": _px(ipx), "display": "block"})}
             parts[f"glyph{k}"] = {"style": plain_part({
                 "color": css_colour(cols.glyph if spec.completed else
@@ -696,7 +705,8 @@ def _measure(widget):
     side = _px(computed(T["attachedHorizontalOffset"]) if attached else 0.0)
     style = {**Box(background=QColor(0, 0, 0, 0), color=page, font_px=14.0,
                    radius=lay.radius).css(),
-             "display": "flex" if o["fluid"] else "inline-flex", "flexDirection": "column" if o["vertical"] else "row",
+             "display": "flex" if o["fluid"] else "inline-flex",
+             "flexDirection": "column" if o["vertical"] or lay.stacked else "row",
              "alignItems": "stretch", "marginTop": "0px", "marginBottom": "0px",
              "marginLeft": side, "marginRight": side, "lineHeight": line,
              "borderTopWidth": "1px", "borderBottomWidth": "1px", "borderLeftWidth": "1px",

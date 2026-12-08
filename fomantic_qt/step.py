@@ -97,6 +97,8 @@ TOKENS: dict[str, str] = {
     "mini": "0.78571429rem",
     "tiny": "0.85714286rem",
     "small": "0.92857143rem",
+    # the media query that stacks the steps (site.variables' @largestMobileScreen)
+    "largestMobileScreen": "767.98px",
     "medium": "1rem",
     "large": "1.14285714rem",
     "big": "1.28571429rem",
@@ -200,6 +202,7 @@ class Arrow:
     border: tuple[float, float, float, float]   # t r b l of the square, before it turns
     width: float = 0.0         # the painted box: the layout box snapped to whole pixels
     height: float = 0.0
+    angle: float = -45.0       # the turn, in degrees: -45 points right, 45 (a stacked step) down
 
 
 @dataclass
@@ -225,6 +228,7 @@ class StepsLayout:
     steps: list[StepLayout]
     radius: tuple[float, float, float, float]
     line_height: float
+    stacked: bool = False      # a mobile screen: one step above the other, content centred
 
 
 def _round(v: float) -> int:
@@ -309,10 +313,110 @@ def _radii(first: bool, last: bool, vertical: bool, attached: str | None, r: flo
     return tl, tr, br, bl
 
 
+def is_stacked(viewport_width: float, unstackable: bool = False) -> bool:
+    """Whether step.css's mobile block applies: `max-width: 767.98px`, unless the steps are
+    `unstackable`."""
+    return not unstackable and viewport_width <= length(TOKENS["largestMobileScreen"])
+
+
+def _layout_stacked(specs: list[StepSpec], size: str | None, ordered: bool) -> StepsLayout:
+    """The steps on a mobile screen (step.css's "Mobile (Default)" block): an `inline-flex`
+    column as wide as its widest step, every step as wide as the column, with its icon (or
+    counter) over its content, both centred, and the arrow at the bottom edge's middle, turned
+    +45 degrees, to point at the step below."""
+    T = TOKENS
+    fpx = length(T[size or "medium"])
+    line_h = lu_round(float(T["lineHeight"][:-2]) * length(T["emSize"]))
+    pad_v, pad_h = length(T["verticalPadding"], fpx), length(T["horizontalPadding"], fpx)
+    rule = length(T["borderWidth"])
+    radius = length(T["stepsBorderRadius"])
+    arrow_size = length(T["arrowSize"], fpx)
+    gap = length(T["iconDistance"])            # `margin: 0 0 1rem 0` of the icon and the counter
+    n = len(specs)
+    if n < 2:
+        raise ValueError("a stacked row of one step is not ported (first and last child at once)")
+    nat = []
+    for i, spec in enumerate(specs):
+        c = _content(spec, fpx, line_h, i + 1 if ordered else None, False)
+        lead = c["lead"]                       # (kind, width + gap, height, extra) or None
+        lead_w = lead[1] - gap if lead else 0.0
+        body = c["content"]
+        body_w = body[1] if body else 0.0
+        h = (lead[2] + gap if lead else 0.0) + (body[2] if body else 0.0)
+        nat.append((c, lead_w, body_w, h))
+    inner_w = max(max(lw, bw) for _, lw, bw, _ in nat) + 2 * pad_h
+    last = n - 1
+    heights = [pad_v * 2 + h + (rule if i != last else 0.0) for i, (_, _, _, h) in enumerate(nat)]
+    box_w, box_h = inner_w + 2 * rule, sum(heights) + 2 * rule
+    steps: list[StepLayout] = []
+    y = rule
+    for i, ((c, lead_w, body_w, h), spec) in enumerate(zip(nat, specs, strict=True)):
+        rect = QRectF(rule, y, inner_w, heights[i])
+        st = StepLayout(rect, (pad_v, pad_h, pad_v, pad_h), 0.0, rule if i != last else 0.0,
+                        _radii(i == 0, i == last, True, None, radius), font_px=fpx)
+        cx0, cw = rule + pad_h, inner_w - 2 * pad_h
+        top = y + pad_v
+        lead, body = c["lead"], c["content"]
+        if lead:
+            kind, _, ih, extra = lead
+            x = cx0 + _center(cw, lead_w)
+            if kind == "icon":
+                st.icon = QRectF(x, top, lead_w, ih)
+            else:
+                st.number = QRectF(x, top, lead_w, ih)
+                st.runs.append(Run(str(i + 1), x, top + baseline_of(extra, line_h, 700), extra,
+                                   700, "number"))
+            top += ih + gap
+        if body:
+            kind, bw, bh, extra = body
+            x = cx0 + _center(cw, bw)
+            st.content = QRectF(x, top, bw, bh)
+            if kind == "text":
+                st.runs.append(Run(spec.text, x, top + baseline_of(fpx, line_h, 400), fpx, 400,
+                                   "text"))
+            else:
+                tpx, dpx, lh_t, lh_d, tw, dw = extra
+                ty = top
+                if spec.title:        # `.content { text-align: center }`
+                    st.title = QRectF(x, ty, bw, lh_t)
+                    st.runs.append(Run(spec.title, x + _center(bw, tw), ty + baseline_of(
+                        tpx, lh_t, 700), tpx, 700, "title"))
+                    ty += lh_t
+                if spec.description:
+                    if spec.title:
+                        ty += length(T["descriptionDistance"], dpx)
+                    st.description = QRectF(x, ty, bw, lh_d)
+                    st.runs.append(Run(spec.description, x + _center(bw, dw), ty + baseline_of(
+                        dpx, lh_d, 400), dpx, 400, "description"))
+        if i != last:
+            # `bottom: -1.14285714em; right: 50%`, then `translateY(-50%) translateX(50%)
+            # rotate(45deg)`: the box's top edge is the padding box's bottom edge and its right
+            # edge the padding box's middle, so the turned square is centred on the rule
+            right = rule + inner_w / 2
+            top_a = y + heights[i] - st.border_bottom
+            left_edge, top_edge = snap_edge(right - arrow_size), snap_edge(top_a)
+            pw = snap_edge(right) - left_edge
+            st.arrow = Arrow(QPointF(left_edge + pw / 2 + arrow_size / 2,
+                                     top_edge + pw / 2 - arrow_size / 2), arrow_size,
+                             (0.0, rule, rule, 0.0), float(pw), float(pw), angle=45.0)
+        steps.append(st)
+        y += heights[i]
+    return StepsLayout(QRectF(0.0, 0.0, box_w, box_h), steps,
+                       _radii(True, True, False, None, radius), line_h, stacked=True)
+
+
 def layout(specs: list[StepSpec], size: str | None = None, ordered: bool = False,
            vertical: bool = False, fluid: bool = False, attached: str | None = None,
-           available_width: float = 920.0) -> StepsLayout:
-    """The boxes of one row (or column) of steps."""
+           available_width: float = 920.0, viewport_width: float = 1000.0,
+           unstackable: bool = False) -> StepsLayout:
+    """The boxes of one row (or column) of steps. On a mobile screen (``viewport_width``) the
+    steps are stacked (see ``_layout_stacked``) unless they are ``unstackable``; the
+    combinations of that with `vertical`, `fluid` and `attached` are not ported."""
+    if is_stacked(viewport_width, unstackable):
+        if vertical or fluid or attached:
+            raise ValueError("stacked steps are not ported together with vertical, fluid or "
+                             "attached steps")
+        return _layout_stacked(specs, size, ordered)
     T = TOKENS
     fpx = length(T[size or "medium"])                     # a `.step`'s own font size
     line_h = lu_round(float(T["lineHeight"][:-2]) * length(T["emSize"]))   # the steps' 16 px
@@ -424,10 +528,11 @@ def layout(specs: list[StepSpec], size: str | None = None, ordered: bool = False
                                                                      attached, radius), line_h)
 
 
-def arrow_matrix(size: float) -> str:
-    """The arrow's computed `transform`: `translateY(-50%) translateX(50%) rotate(-45deg)`."""
-    c = math.cos(math.radians(-45.0))
-    s = math.sin(math.radians(-45.0))
+def arrow_matrix(size: float, angle: float = -45.0) -> str:
+    """The arrow's computed `transform`: `translateY(-50%) translateX(50%) rotate(-45deg)`
+    (`rotate(45deg)` of a stacked step's)."""
+    c = math.cos(math.radians(angle))
+    s = math.sin(math.radians(angle))
 
     def n(v: float) -> str:
         return f"{round(v, 6) + 0.0:g}"
@@ -446,7 +551,8 @@ class Steps(BoxWidget):
 
     def __init__(self, specs: list[StepSpec], size: str | None = None, ordered: bool = False,
                  vertical: bool = False, fluid: bool = False, attached: str | None = None,
-                 available_width: float = 920.0, parent: QWidget | None = None):
+                 available_width: float = 920.0, viewport_width: float = 1000.0,
+                 unstackable: bool = False, parent: QWidget | None = None):
         super().__init__(parent)
         if size is not None and size not in SIZES:
             raise ValueError(f"unknown steps size {size!r}")
@@ -454,7 +560,8 @@ class Steps(BoxWidget):
             raise ValueError(f"unknown attached side {attached!r}")
         self.specs = list(specs)
         self.opts = dict(size=size, ordered=ordered, vertical=vertical, fluid=fluid,
-                         attached=attached, available_width=available_width)
+                         attached=attached, available_width=available_width,
+                         viewport_width=viewport_width, unstackable=unstackable)
         self._hover: int | None = None
         self._layout = layout(self.specs, **self.opts)
         self.margins = (float(OUTSET),) * 4
@@ -632,7 +739,7 @@ def paint_arrow(p: QPainter, a: Arrow, background: QColor, rule: QColor) -> None
     p.save()
     t = QTransform()
     t.translate(a.centre.x(), a.centre.y())
-    t.rotate(-45.0)
+    t.rotate(a.angle)
     p.setTransform(t, True)
     fill, ring = arrow_shape(a)
     p.fillPath(fill, background)

@@ -267,8 +267,8 @@ components:
     milestone: 3
     status: in-progress
     tiers:
-      3: "n/a: PENDING USER: grid.css declares no transition or animation"
-      4: "n/a: PENDING USER: a grid is static with no input behaviour"
+      3: "n/a: grid.css declares no transition or animation (confirmed by the user 2026-12-08)"
+      4: "n/a: a grid is static with no input behaviour (confirmed by the user 2026-12-08)"
     notes: >-
       Large-monitor layout only (the harness page is 1401 px wide), in 48 gallery
       cells each holding a padded wrapper (the root, the `1rem` Fomantic's negative

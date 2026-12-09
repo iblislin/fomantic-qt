@@ -89,8 +89,8 @@ def _focus_beats_error() -> str:
     from fomantic_qt import input as fin
     original = fin.resolve
 
-    def resolve(state="default", error=False, icon=None, label=False, label_side="left"):
-        return original(state, error and state != "focus", icon, label, label_side)
+    def resolve(state="default", error=False, icon=None, label=False, label_side="left", **kw):
+        return original(state, error and state != "focus", icon, label, label_side, **kw)
     fin.resolve = resolve
     return "resolve: a focused error input loses its error colours"
 
@@ -99,8 +99,8 @@ def _labeled_left_border_kept() -> str:
     from fomantic_qt import input as fin
     original = fin.resolve
 
-    def resolve(state="default", error=False, icon=None, label=False, label_side="left"):
-        s = original(state, error, icon, label, label_side)
+    def resolve(state="default", error=False, icon=None, label=False, label_side="left", **kw):
+        s = original(state, error, icon, label, label_side, **kw)
         s.field.side_colors = None
         return s
     fin.resolve = resolve
@@ -113,8 +113,8 @@ def _right_seam_on_the_left() -> str:
     from fomantic_qt import input as fin
     original = fin.resolve
 
-    def resolve(state="default", error=False, icon=None, label=False, label_side="left"):
-        s = original(state, error, icon, label, label_side)
+    def resolve(state="default", error=False, icon=None, label=False, label_side="left", **kw):
+        s = original(state, error, icon, label, label_side, **kw)
         if label_side == "right":
             t, r, b, left = s.field.side_colors
             s.field.side_colors = (t, left, b, r)

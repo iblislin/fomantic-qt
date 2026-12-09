@@ -73,6 +73,16 @@ class FieldStyleTest(unittest.TestCase):
         err = fin.resolve(label=True, label_side="right", error=True).field
         self.assertEqual(err.border_colors[1].alpha(), 0)
 
+    def test_in_form_colours_the_focused_text_as_form_css_does(self):
+        # `.ui.form input:focus` colours the text .95; input.css alone says .8. Error wins.
+        self.assertEqual(rgba(fin.resolve(state="focus", in_form=True).field.color),
+                         "rgba(0, 0, 0, 0.95)")
+        self.assertEqual(rgba(fin.resolve(state="focus").field.color), "rgba(0, 0, 0, 0.8)")
+        self.assertEqual(rgba(fin.resolve(state="default", in_form=True).field.color),
+                         "rgba(0, 0, 0, 0.87)")
+        self.assertEqual(rgba(fin.resolve(state="focus", error=True, in_form=True).field.color),
+                         "rgba(159, 58, 56, 1)")
+
     def test_unknown_label_side_is_refused(self):
         with self.assertRaises(ValueError):
             fin.resolve(label=True, label_side="top")
@@ -136,6 +146,18 @@ class InputWidgetTest(unittest.TestCase):
         plain = fin.Input()
         plain.resize(400, 38)
         self.assertEqual(plain.field_rect().width(), 201.0)       # not fluid: size=20 width
+
+    def test_in_form_swaps_the_box_shadow_transition_for_the_forms_color_one(self):
+        w = fin.Input()
+        self.assertEqual([t.prop for t in w.tracks()], ["box-shadow", "border-color"])
+        self.assertEqual([d["property"] for d in fin.declared_transitions(w)],
+                         ["box-shadow", "border-color"])
+        w.set_in_form(True)
+        self.assertEqual([t.prop for t in w.tracks()], ["color", "border-color"])
+        self.assertEqual([d["property"] for d in fin.declared_transitions(w)],
+                         ["color", "border-color"])
+        w.set_in_form(False)
+        self.assertEqual([t.prop for t in w.tracks()], ["box-shadow", "border-color"])
 
     def test_set_error_restyles(self):
         w = fin.Input()

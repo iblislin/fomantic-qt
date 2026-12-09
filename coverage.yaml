@@ -112,14 +112,25 @@ components:
   form-field:
     fomantic: collections/form
     milestone: 1
-    status: done
+    status: in-progress
     reviewed: 2026-12-08
     notes: >-
       `.ui.form .field` with a label and a text input: plain, required (the
       `*` mark), error (also focused) with its `basic red pointing prompt
       label`. The form validation behaviour, other input types, textarea,
       select, inline fields and `.fields` groups belong to the `form` row or
-      are pending.
+      are pending. Added 2026-12-09 for the app (U5d; the gallery review of
+      these is open, the 2026-12-08 review covers the rest): a field that wraps
+      a control, `FormField(label, control=...)`: the same field around a
+      `.ui.input` (plain, error with its prompt, `right labeled` text and
+      number with a unit). Inside a form the input's focused text is .95 black
+      and it transitions `color` and `border-color` (not input.css's .8 and
+      box-shadow), and `.ui.form .field .ui.input` is `width: 100%`; the unit
+      label's box is compared as the part `unit`. A control that is not an
+      `Input` (a toggle, a dropdown) is placed under the label at its size
+      hint (or the field's width if it expands) and gets no specimen here: its
+      own row owns its look. Pending: required with a control, a control
+      other than `.ui.input`, `inline` fields.
   label:
     fomantic: elements/label
     milestone: 1

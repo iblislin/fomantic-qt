@@ -24,6 +24,7 @@ from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPalette, QRawFont
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
+from fomantic_qt import form as _form
 from fomantic_qt import icon as _icon
 from fomantic_qt import label as _label
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
@@ -90,14 +91,16 @@ def _t(name: str) -> str:
 
 
 def resolve(state: str = "default", error: bool = False, icon: str | None = None,
-            label: bool = False, label_side: str = "left") -> InputStyle:
+            label: bool = False, label_side: str = "left", in_form: bool = False) -> InputStyle:
     """input.css's cascade for one variant x state, flattened.
 
     ``state``: default | focus | disabled. `.ui.input.error > input` comes
     after `.ui.input > input:focus` in input.css with equal specificity, so
     an error input keeps its error look when focused. ``label_side``: the side
     of the adjacent `.ui.label` (`left`: `.ui.labeled.input`, `right`:
-    `.ui.right.labeled.input`).
+    `.ui.right.labeled.input`). ``in_form``: the input sits in a `.ui.form .field`,
+    whose `.ui.form input:focus` colours the focused text (form.css 0.95) instead of
+    input.css's 0.8.
     """
     if state not in ("default", "focus", "disabled"):
         raise ValueError(f"unknown input state {state!r}")
@@ -113,7 +116,9 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
     bw = px(_t("borderWidth"))
     bg, fg, border = colour(_t("background")), QColor(text), colour(_t("borderColor"))
     if state == "focus":
-        bg, fg, border = (colour(_t("focusBackground")), colour(_t("focusColor")),
+        bg, fg, border = (colour(_t("focusBackground")),
+                          colour(_form.TOKENS["inputFocusColor"] if in_form
+                                 else _t("focusColor")),
                           colour(_t("focusBorderColor")))
     if error:
         bg, fg, border = (colour(_t("negativeBackgroundColor")),
@@ -208,6 +213,7 @@ class Input(BoxWidget):
         self.icon, self.label_text, self.error = icon, label, error
         self.label_icon, self.label_side = label_icon, label_side
         self.fluid = fluid
+        self.in_form = False
         resolve(icon=icon, label=self.has_label(), label_side=label_side)  # validate early
         if fluid:
             self.set_fluid(True)
@@ -260,12 +266,37 @@ class Input(BoxWidget):
         return "focus" if self.field.hasFocus() else "default"
 
     def style_now(self) -> InputStyle:
-        return resolve(self.state(), self.error, self.icon, self.has_label(), self.label_side)
+        return resolve(self.state(), self.error, self.icon, self.has_label(), self.label_side,
+                       self.in_form)
 
     def set_error(self, error: bool) -> None:
         """Toggle the `error` class (the colours and the border colour transition)."""
         self.error = bool(error)
         self._restyle()
+
+    def set_in_form(self, in_form: bool = True) -> None:
+        """The input sits in a `.ui.form .field` (a ``FormField`` sets this on its control).
+
+        form.css restyles the <input>: its focused text is .95 black, and it transitions
+        `color` and `border-color` (`.ui.form input { transition: color, border-color }`)
+        where input.css transitions `box-shadow` and `border-color`; the text colour then
+        fades like the border does."""
+        in_form = bool(in_form)
+        if in_form == self.in_form:
+            return
+        self.in_form = in_form
+        old, new = ("box-shadow", "color") if in_form else ("color", "box-shadow")
+        index = next(i for i, t in enumerate(self._tracks) if t.prop == old)
+        self._tracks[index].anim.stop()
+        s = self.style_now()
+        self._tracks[index] = Track(
+            self, new, s.field.color if new == "color" else 0.0, ms(_t("defaultDuration")),
+            _t("defaultEasing"), self._apply if new == "color" else self.update)
+        self._restyle()
+
+    def _text_colour(self, style: InputStyle) -> QColor:
+        """The <input>'s text colour now: animated when a form transitions `color`."""
+        return self._track("color").value if self.in_form else style.field.color
 
     def set_fluid(self, fluid: bool = True) -> None:
         """`.ui.fluid.input`: the `<input>` takes the width the layout gives, less the label's."""
@@ -308,6 +339,8 @@ class Input(BoxWidget):
     def _restyle(self) -> None:
         s = self.style_now()
         self._track("border-color").retarget(s.field.border_color)
+        if self.in_form:
+            self._track("color").retarget(s.field.color)
         if self.icon:
             self._track("opacity").retarget(s.icon_opacity)
         self._apply()
@@ -318,7 +351,7 @@ class Input(BoxWidget):
             pal = editor.palette()
             for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
                           QPalette.ColorGroup.Disabled):
-                pal.setColor(group, QPalette.ColorRole.Text, s.field.color)
+                pal.setColor(group, QPalette.ColorRole.Text, self._text_colour(s))
                 pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
                 pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
             editor.setPalette(pal)
@@ -475,11 +508,14 @@ class Input(BoxWidget):
 def declared_transitions(widget: Input) -> list[dict]:
     """Timing read back from the live animations of the <input> (tier 3)."""
     out = []
-    for spec in TRANSITIONS:
-        anim = widget._track(spec["property"]).anim
+    # the <input>'s own transitions: `.ui.input > input`'s, or the form's when it is in one
+    names = ("color", "border-color") if widget.in_form else tuple(
+        spec["property"] for spec in TRANSITIONS)
+    for prop in names:
+        anim = widget._track(prop).anim
         curve = anim.easingCurve()
-        out.append({"part": "field", "property": spec["property"],
+        out.append({"part": "field", "property": prop,
                     "duration_ms": float(anim.duration()),
-                    "delay_ms": spec["delay_ms"], "easing_type": curve.type().name,
+                    "delay_ms": 0.0, "easing_type": curve.type().name,
                     "bezier": bezier_of(curve)})
     return out

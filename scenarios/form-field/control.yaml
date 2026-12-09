@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A form field that wraps a control (`.field > label + .ui.input`): the label has no `for`, so a
+# click on it focuses nothing; a click on the control focuses it and typing edits it; Up steps
+# the number input of the second field. The fields are not the first gallery inputs, so the
+# steps click instead of tabbing (the browser's Tab order is the whole gallery's).
+component: form-field
+fixture:
+  c: {specimen: field-control}
+  n: {specimen: field-control-number}
+steps:
+  - click: {target: c, part: label}
+  - expect: {focused: null}
+  - click: {target: c, part: input}
+  - expect: {focused: c}
+  - type: "Ada"
+  - expect: {value: {c: "Ada", n: "30"}}
+  - click: {target: n, part: input}
+  - expect: {focused: n}
+  - press: Up
+  - expect: {value: {c: "Ada", n: "31"}}

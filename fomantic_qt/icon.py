@@ -55,6 +55,9 @@ PHOSPHOR: dict[str, str] = {
     # calendar header arrows
     "chevron left": "caret-left",
     "chevron right": "caret-right",
+    # input label icons (a `ui labeled input` with an icon label)
+    "mail": "envelope",
+    "lock": "lock",
 }
 
 # Advance width, in em, of the Font Awesome glyph Fomantic's `icons` font draws
@@ -65,7 +68,7 @@ PHOSPHOR: dict[str, str] = {
 ADVANCE_EM: dict[str, float] = {
     "search": 1.0, "home": 1.125, "dropdown": 0.625, "settings": 1.25,
     "notched circle": 1.0, "folder": 1.0, "file": 0.75, "plane": 1.125, "like": 1.0,
-    "truck": 1.25, "credit card": 1.125, "info": 0.375,
+    "truck": 1.25, "credit card": 1.125, "info": 0.375, "mail": 1.0, "lock": 0.875,
 }
 
 

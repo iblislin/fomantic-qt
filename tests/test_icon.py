@@ -107,6 +107,22 @@ class IconElementTest(unittest.TestCase):
         for name in ("search", "settings", "notched circle", "folder", "file"):
             self.assertTrue(icon.svg_path(name, "regular").is_file())
 
+    def test_mail_and_lock_are_phosphor_envelope_and_lock(self):
+        self.assertEqual(icon.PHOSPHOR["mail"], "envelope")
+        self.assertEqual(icon.PHOSPHOR["lock"], "lock")
+        for name, base in (("mail", "envelope"), ("lock", "lock")):
+            for weight, file in (("regular", f"{base}.svg"), ("thin", f"{base}-thin.svg")):
+                with self.subTest(name=name, weight=weight):
+                    path = icon.svg_path(name, weight)
+                    self.assertEqual(path.name, file)
+                    self.assertTrue(path.is_file())
+                    self.assertIn(b"<svg", path.read_bytes())
+
+    def test_mail_and_lock_advances_are_the_measured_font_awesome_widths(self):
+        # measured in Chromium at 1000 px, the same way as every other entry
+        self.assertEqual(icon.ADVANCE_EM["mail"], 1.0)
+        self.assertEqual(icon.ADVANCE_EM["lock"], 0.875)
+
 
 if __name__ == "__main__":
     unittest.main()

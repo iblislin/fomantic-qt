@@ -217,9 +217,10 @@ licence text is in fomantic_qt/icons/phosphor/LICENSE.
   The SVG files under fomantic_qt/icons/phosphor/<weight>/ are copied
   unmodified from the package's assets/<weight>/ folder (magnifying-glass, house,
   caret-down, caret-left, caret-right, tray, x, gear, circle-notch, folder, file, truck,
-  credit-card, info, check and heart, regular and thin; fomantic_qt/icon.py maps the Fomantic
-  names search, home, dropdown, inbox, close, settings, notched circle, folder, file, truck,
-  credit card, info, check, like, chevron left and chevron right onto them, and caret-right is
+  credit-card, info, check, heart, envelope and lock, regular and thin; fomantic_qt/icon.py maps
+  the Fomantic names search, home, dropdown, inbox, close, settings, notched circle, folder,
+  file, truck, credit card, info, check, like, chevron left, chevron right, mail and lock onto
+  them, and caret-right is
   the accordion's arrow and the breadcrumb's `right angle` and `right chevron` dividers).
 
   fomantic_qt/icons/phosphor/fill/ holds star-fill.svg and heart-fill.svg, copied unmodified

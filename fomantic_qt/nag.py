@@ -50,6 +50,7 @@ from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms
+from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
 __all__ = ["Nag", "MemoryStorage", "TOKENS", "TRANSITIONS", "SLIDE", "COLOURS", "SIZES",
@@ -150,12 +151,12 @@ SLIDE = {"duration_ms": 500.0, "easing": QEasingCurve.Type.OutQuad}
 
 def length(value: str, font_px: float | None = None) -> float:
     """'<n>px' / '<n>em' / '<n>rem' -> px; em at ``font_px`` (default: @emSize)."""
-    base = float(T["emSize"][:-2])
+    base = root_px()
     fpx = base if font_px is None else font_px
     v = value.strip()
     if v == "0":
         return 0.0
-    for unit, factor in (("rem", base), ("em", fpx), ("px", 1.0)):
+    for unit, factor in (("rem", base), ("em", fpx), ("px", css_px(1.0))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * factor, 4)
     raise ValueError(f"not a length: {value!r}")

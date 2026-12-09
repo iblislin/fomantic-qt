@@ -19,7 +19,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter, QPain
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._css import css_colour, fmt_px
-from fomantic_qt.fonts import load_fonts
+from fomantic_qt.config import family, root_px
 
 
 @dataclass
@@ -48,7 +48,7 @@ class Box:
     radius: float | tuple[float, float, float, float] = 0.0  # all, or tl tr br bl
     shadows: list[Shadow] = field(default_factory=list)
     opacity: float = 1.0
-    font_px: float = 14.0
+    font_px: float = field(default_factory=lambda: root_px())
     font_weight: int = 400
     # Per-side colours (t r b l) when the sides differ; None: border_color.
     side_colors: tuple[QColor, QColor, QColor, QColor] | None = None
@@ -87,13 +87,13 @@ class Box:
 
 
 def font(px_size: float, weight: int, hinting: bool = False) -> QFont:
-    """Lato at a CSS pixel size.
+    """The text family (Lato unless configured) at a CSS pixel size.
 
     Painting uses unhinted outlines (closest to Chromium's rasterisation);
     layout uses full hinting, whose integer advances match headless
     Chromium's text layout (docs/spike-report.md).
     """
-    f = QFont(load_fonts())
+    f = QFont(family())
     if float(px_size).is_integer():
         f.setPixelSize(round(px_size))
     else:  # fractional px: points at the harness's fixed 96 DPI

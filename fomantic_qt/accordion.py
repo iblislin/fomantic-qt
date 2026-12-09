@@ -35,6 +35,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms, px
+from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
 
 __all__ = ["Accordion", "TOKENS", "TRANSITIONS", "SETTINGS", "VARIANTS", "layout",
@@ -212,23 +213,23 @@ def layout(variant: str, texts: list[str], slides: list[float | None], width: fl
     for i in range(n):
         ts = resolve_title(variant, i, False, False)
         t, r, b, left = ts.padding
-        h = ts.border_top + t + TITLE_LINE + b
+        h = ts.border_top + t + css_px(TITLE_LINE) + b
         title = QRectF(x0, y, w, h)
         top = y + ts.border_top + t
         icon = QRectF(x0 + left, top, icon_w, icon_h)
         tx = x0 + left + icon_w + gap
-        base = top + TITLE_BASELINE
+        base = top + css_px(TITLE_BASELINE)
         y += h
         content = para = None
         pbase = 0.0
         if slides[i] is not None:
             e = slides[i]
             ct, cr, cb, cl = content_padding(variant, i == n - 1)
-            natural = ct + PARAGRAPH_LINE + cb
+            natural = ct + css_px(PARAGRAPH_LINE) + cb
             content = QRectF(x0, y, w, e * natural)
             ptop = y + e * ct
-            para = QRectF(x0 + cl, ptop, w - cl - cr, PARAGRAPH_LINE)
-            pbase = baseline(ptop, PARAGRAPH_LINE, fpx, 400)
+            para = QRectF(x0 + cl, ptop, w - cl - cr, css_px(PARAGRAPH_LINE))
+            pbase = baseline(ptop, css_px(PARAGRAPH_LINE), fpx, 400)
             y += e * natural
         items.append(ItemGeometry(title, icon, tx, base, content, para, pbase))
     return AccordionGeometry(QRectF(x0, float(margins), w, y - margins), items)

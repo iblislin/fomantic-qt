@@ -58,6 +58,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt import container as _container
 from fomantic_qt._box import BoxWidget, Shadow, draw_text, font, text_width
 from fomantic_qt._css import colour
+from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
 from fomantic_qt.text import inline_box
@@ -128,8 +129,8 @@ TOKENS: dict[str, str] = {
 def _len(value: str) -> float:
     """'<n>px' / '<n>em' / '<n>rem' in px (the page's 14 px is both the em and the rem here)."""
     v = value.strip()
-    base = float(TOKENS["emSize"][:-2])
-    for unit, mul in (("rem", base), ("em", base), ("px", 1.0)):
+    base = root_px()
+    for unit, mul in (("rem", base), ("em", base), ("px", css_px(1.0))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * mul, 6)
     raise ValueError(f"not a length: {value!r}")
@@ -795,9 +796,10 @@ def _lay_columns(g: str, r: str | None, cols: tuple[Column, ...], width: float, 
 
 
 def layout(cls: str, children: tuple[Row | Column, ...], available_width: float = 1369.0,
-           viewport_width: float = 1401.0, padding: float = 14.0):
+           viewport_width: float = 1401.0, padding: float | None = None):
     """(grid style, the grid's border box as (x, y, width, height) in the containing block's
     own coordinates, placed children in grid coordinates, the containing block's height)."""
+    padding = root_px() if padding is None else padding
     gs = grid_style(cls, available_width - 2 * padding, viewport_width)
     vw = viewport_width
     avail = available_width - 2 * padding
@@ -869,7 +871,7 @@ class Grid(BoxWidget):
 
     def __init__(self, children: tuple[Row | Column, ...], cls: str = "ui grid",
                  available_width: float = 1369.0, viewport_width: float = 1401.0,
-                 padding: float = 14.0, parent: QWidget | None = None):
+                 padding: float | None = None, parent: QWidget | None = None):
         super().__init__(parent)
         self.cls = cls
         self.children_spec = tuple(children)

@@ -38,7 +38,7 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt.button import EASINGS, _mix, colour
-from fomantic_qt.fonts import load_fonts
+from fomantic_qt.config import css_px, family
 
 CheckState = Qt.CheckState
 
@@ -142,7 +142,7 @@ CHECK_FONT = Path(__file__).resolve().parent / "assets" / "fonts" / "fomantic" /
 def _px(name: str) -> float:
     v = T[name]
     assert v.endswith("px"), (name, v)
-    return float(v[:-2])
+    return css_px(float(v[:-2]))
 
 
 def _ms(name: str) -> float:
@@ -329,7 +329,7 @@ class Checkbox(QAbstractButton):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self._hovered = False
         self._indeterminate = False
-        font = QFont(load_fonts())
+        font = QFont(family())
         font.setPixelSize(round(_px("labelFontSize")))
         font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
         self.setFont(font)
@@ -628,7 +628,7 @@ class Checkbox(QAbstractButton):
             return
         glyph, size_token = GLYPHS[s.mark]
         f = QFont(_check_font_family())
-        f.setPixelSize(round(_px(size_token)) if size_token else INDETERMINATE_GLYPH_PX)
+        f.setPixelSize(round(_px(size_token) if size_token else css_px(INDETERMINATE_GLYPH_PX)))
         f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
         fm = QFontMetricsF(f)
         # Where Chromium puts a centred glyph in a 17 px line box: integer

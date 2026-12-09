@@ -37,6 +37,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import BoxWidget, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms
+from fomantic_qt.config import root_px
 from fomantic_qt._len import length
 from fomantic_qt._snap import snap, snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round
@@ -218,7 +219,7 @@ class StepLayout:
     content: QRectF | None = None
     title: QRectF | None = None
     description: QRectF | None = None
-    font_px: float = 14.0
+    font_px: float = field(default_factory=lambda: root_px())
     arrow: Arrow | None = None
 
 

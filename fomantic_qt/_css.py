@@ -9,6 +9,8 @@ from __future__ import annotations
 from PySide6.QtCore import QEasingCurve, QObject, QPointF, QVariantAnimation
 from PySide6.QtGui import QColor
 
+from fomantic_qt.config import css_px
+
 # CSS easing keywords -> cubic-bezier control points (CSS Easing Level 1).
 EASINGS = {
     "linear": (0.0, 0.0, 1.0, 1.0),
@@ -42,11 +44,12 @@ def css_colour(c: QColor) -> str:
 
 
 def px(value: str) -> float:
-    """'<n>px' -> n."""
+    """'<n>px' (a token value, in Fomantic's 14-px design) -> px at the configured root em
+    (n itself at the default)."""
     v = value.strip()
     if not v.endswith("px"):
         raise ValueError(f"not a px length: {value!r}")
-    return float(v[:-2])
+    return css_px(float(v[:-2]))
 
 
 def ms(value: str) -> float:

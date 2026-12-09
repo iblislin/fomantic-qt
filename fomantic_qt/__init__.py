@@ -6,6 +6,7 @@ Spike state: only the button element exists, as a measurement target for the
 acceptance harness (see docs/acceptance-spec.md and docs/spike-report.md).
 """
 
-__all__ = ["load_fonts"]
+__all__ = ["configure", "load_fonts"]
 
+from fomantic_qt.config import configure
 from fomantic_qt.fonts import load_fonts

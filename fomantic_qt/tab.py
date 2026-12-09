@@ -30,6 +30,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt import menu as _menu
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part
 from fomantic_qt._css import colour, fmt_px, px
+from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
 
 __all__ = ["Tab", "TOKENS", "layout", "pane_box", "measure", "frame_colours"]
@@ -79,7 +80,8 @@ def pane_box() -> Box:
 
 def pane_height() -> float:
     b = pane_box()
-    return b.border_width[0] + b.padding[0] + PARAGRAPH_LINE + b.padding[2] + b.border_width[2]
+    return (b.border_width[0] + b.padding[0] + css_px(PARAGRAPH_LINE) + b.padding[2]
+            + b.border_width[2])
 
 
 def layout(menu_height: float, width: float, margin: float = PAINT_OUTSET):
@@ -183,7 +185,7 @@ class Tab(BoxWidget):
         pane = self.pane_rect()
         paint_box(p, pane, box)
         t, _, _, left = box.padding
-        y = baseline(pane.y() + box.border_width[0] + t, PARAGRAPH_LINE, box.font_px, 400)
+        y = baseline(pane.y() + box.border_width[0] + t, css_px(PARAGRAPH_LINE), box.font_px, 400)
         p.setFont(font(box.font_px, 400))
         p.setPen(box.color)
         draw_text(p, QPointF(pane.x() + box.border_width[3] + left, y),

@@ -38,6 +38,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._css import colour, ms, px
+from fomantic_qt.config import root_px
 
 __all__ = ["Placeholder", "Node", "line", "paragraph", "header", "image", "TOKENS", "layout",
            "Layout", "lu", "snap", "LENGTH_OUTDENT", "GRADIENT"]
@@ -78,7 +79,6 @@ TOKENS: dict[str, str] = {
     "placeholderVeryShortLineOutdent": "80%",
 }
 
-PAGE_PX = 14.0          # `@emSize`: the em of the surrounding text and the rem
 GRADIENT = ("linear-gradient(to right, rgba(0, 0, 0, 0.08) 0px, rgba(0, 0, 0, 0.15) 15%, "
             "rgba(0, 0, 0, 0.08) 30%)")   # as a browser serialises the computed value
 INVERTED_GRADIENT = ("linear-gradient(to right, rgba(255, 255, 255, 0.08) 0px, "
@@ -103,15 +103,16 @@ def lu(v: float) -> float:
     return math.floor(v * 64 + 1e-6) / 64
 
 
-def em_len(token: str, context_px: float = PAGE_PX) -> float:
+def em_len(token: str, context_px: float | None = None) -> float:
     """A token length in px. An `em` / `rem` is a float32 product (Chromium computes lengths
     in single precision: 0.64285714em of 14 px is exactly 9, not 8.99999996), then floored to
     a LayoutUnit."""
+    context_px = root_px() if context_px is None else context_px
     v = TOKENS[token].strip()
     if v == "0":
         return 0.0
     if v.endswith("rem"):
-        return lu(float(np.float32(v[:-3]) * np.float32(PAGE_PX)))
+        return lu(float(np.float32(v[:-3]) * np.float32(root_px())))
     if v.endswith("em"):
         return lu(float(np.float32(v[:-2]) * np.float32(context_px)))
     return px(v)

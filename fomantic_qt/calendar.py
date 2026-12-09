@@ -41,6 +41,7 @@ from fomantic_qt import popup as _popup
 from fomantic_qt import table as _table
 from fomantic_qt._box import Box, baseline, draw_text, font, text_width
 from fomantic_qt._css import colour, px
+from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt.input import Input
 
@@ -506,13 +507,14 @@ class CalendarModel:
 
 
 # -- layout and painting (table.css, calendar.css) ---------------------------------------------
+# The metrics below are px of Fomantic's 14 px design; every use scales them with css_px()
+# (the table's own 1 px rules stay 1 px). `root_px()` is the em of the table's text.
 
-EM = 14.0
 LINE = 19.984375                  # a 1.4285em line, to the 1/64 px Chromium stores
 HEAD_H = {"day": 34.0, "other": 35.0}
 DAYS_H = 27.984375                # the weekday row: 2.8 + 4.2 padding, a line, a 1px rule
 ROW_FIRST, ROW_NEXT = 34.0, 35.0  # a body row, and one with the 1px top border
-ICON_W, ICON_H = 1.18 * EM, EM
+ICON_W_EM = 1.18                  # `i.icon { width: 1.18em }`
 MIN_WIDTH_EM = {"day": 18.0, "hour": 20.0, "month": 15.0, "year": 15.0, "minute": 15.0}
 
 
@@ -542,7 +544,7 @@ class TableLayout:
 
 def table_width(mode: str, container: float) -> float:
     """`width: 100%` of the container, never below the mode's `min-width`."""
-    return max(container, MIN_WIDTH_EM[mode] * EM)
+    return max(container, MIN_WIDTH_EM[mode] * root_px())
 
 
 def layout(grid: Grid, container: float) -> TableLayout:
@@ -551,24 +553,25 @@ def layout(grid: Grid, container: float) -> TableLayout:
     inner = w - 2.0
     col_w = inner / grid.columns
     day = grid.mode == "day"
-    head = HEAD_H["day"] if day else HEAD_H["other"]
+    head = css_px(HEAD_H["day"] if day else HEAD_H["other"])
     y = 1.0
     title = QRectF(1.0, y, inner, head)
     link_w = inner * float(TOKENS["widthPrevNext"]) / 100.0
     pad_top = float(px(TOKENS["cellPadding"]))
-    icon_y = y + pad_top + 3.0
-    prev_box = QRectF(1.0, y + pad_top, link_w, 20.0)
-    next_box = QRectF(1.0 + inner - link_w, y + pad_top, link_w, 20.0)
-    prev_icon = QRectF(prev_box.center().x() - ICON_W / 2, icon_y, ICON_W, ICON_H)
-    next_icon = QRectF(next_box.center().x() - ICON_W / 2, icon_y, ICON_W, ICON_H)
+    icon_y = y + pad_top + css_px(3.0)
+    prev_box = QRectF(1.0, y + pad_top, link_w, css_px(20.0))
+    next_box = QRectF(1.0 + inner - link_w, y + pad_top, link_w, css_px(20.0))
+    icon_w, icon_h = ICON_W_EM * root_px(), root_px()
+    prev_icon = QRectF(prev_box.center().x() - icon_w / 2, icon_y, icon_w, icon_h)
+    next_icon = QRectF(next_box.center().x() - icon_w / 2, icon_y, icon_w, icon_h)
     y += head
     days = None
     if day:
-        days = QRectF(1.0, y, inner, DAYS_H)
-        y += DAYS_H
+        days = QRectF(1.0, y, inner, css_px(DAYS_H))
+        y += css_px(DAYS_H)
     cells: list[list[QRectF]] = []
     for r, row in enumerate(grid.rows):
-        h = ROW_FIRST if r == 0 else ROW_NEXT
+        h = css_px(ROW_FIRST if r == 0 else ROW_NEXT)
         cells.append([QRectF(1.0 + c * col_w, y, col_w, h) for c in range(len(row))])
         y += h
     return TableLayout(w, y + 1.0, col_w, title, days, cells, prev_icon, next_icon, prev_box,
@@ -617,8 +620,8 @@ class CalendarView:
         return None
 
     def _link_rect(self, g: Grid, lay: TableLayout) -> QRectF:
-        w = text_width(g.header, EM, 700)
-        return QRectF(lay.title.center().x() - w / 2, lay.title.y() + 7.0, w, 20.0)
+        w = text_width(g.header, root_px(), 700)
+        return QRectF(lay.title.center().x() - w / 2, lay.title.y() + css_px(7.0), w, css_px(20.0))
 
     def paint(self, p: QPainter, origin: QPointF, container: float, ring: bool = False) -> None:
         g = self.grid()
@@ -640,28 +643,30 @@ class CalendarView:
         p.fillRect(QRectF(1, 1, lay.width - 2, sn(lay.title.bottom()) - 1), head_bg)
         if not day:
             p.fillRect(QRectF(1, sn(lay.title.bottom()) - 1, lay.width - 2, 1), RULE)
-        p.setFont(font(EM, 700))
+        p.setFont(font(root_px(), 700))
         p.setPen(_tbl("headerColor"))
         cx = lay.title.center().x()
-        w = text_width(g.header, EM, 700)
-        draw_text(p, QPointF(cx - w / 2, baseline(lay.title.y() + 7.0, 20.0, EM, 700)), g.header)
+        em = root_px()
+        w = text_width(g.header, em, 700)
+        title_base = baseline(lay.title.y() + css_px(7.0), css_px(20.0), em, 700)
+        draw_text(p, QPointF(cx - w / 2, title_base), g.header)
         for box, icon_rect, name, off in ((lay.prev_box, lay.prev_icon, "chevron left",
                                            g.prev_disabled),
                                           (lay.next_box, lay.next_icon, "chevron right",
                                            g.next_disabled)):
             c = _tbl("disabledTextColor") if off else _tbl("headerColor")
-            img = _icon.render(name, round(EM), c)
-            p.drawImage(QPointF(icon_rect.center().x() - EM / 2, icon_rect.y()), img)
+            img = _icon.render(name, round(em), c)
+            p.drawImage(QPointF(icon_rect.center().x() - em / 2, icon_rect.y()), img)
         if lay.days is not None:
             d = lay.days
             p.fillRect(QRectF(d.x(), sn(d.y()), d.width(), sn(d.bottom()) - sn(d.y())), head_bg)
             p.fillRect(QRectF(d.x(), sn(d.bottom()) - 1, d.width(), 1), RULE)
-            p.setFont(font(EM, 700))
+            p.setFont(font(em, 700))
             for c, name in enumerate(g.day_names):
                 x0 = d.x() + c * lay.col_w
-                tw = text_width(name, EM, 700)
+                tw = text_width(name, em, 700)
                 draw_text(p, QPointF(x0 + (lay.col_w - tw) / 2,
-                                     baseline(d.y() + 2.8, LINE, EM, 700)), name)
+                                     baseline(d.y() + css_px(2.8), css_px(LINE), em, 700)), name)
         # body
         for r, row in enumerate(g.rows):
             for c, cell in enumerate(row):
@@ -682,14 +687,14 @@ class CalendarView:
                                  QRectF(x0, y0, 1, box.height()),
                                  QRectF(x1 - 1, y0, 1, box.height())):
                         p.fillRect(edge, FOCUS_RING)
-                p.setFont(font(EM, weight))
+                p.setFont(font(em, weight))
                 p.setPen(fg)
-                tw = text_width(cell.text, EM, weight)
+                tw = text_width(cell.text, em, weight)
                 left = rect.left() + (1.0 if c > 0 else 0.0)
                 inner_w = rect.width() - (1.0 if c > 0 else 0.0)
                 top = rect.top() + (1.0 if r > 0 else 0.0) + float(px(TOKENS["cellPadding"]))
-                draw_text(p, QPointF(left + (inner_w - tw) / 2, baseline(top, LINE, EM, weight)),
-                             cell.text)
+                draw_text(p, QPointF(left + (inner_w - tw) / 2,
+                                     baseline(top, css_px(LINE), em, weight)), cell.text)
         p.restore()
         # the table's own border, over the clipped content
         p.save()

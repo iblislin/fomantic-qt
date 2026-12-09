@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px
+from fomantic_qt.config import css_px
 from fomantic_qt._snap import snap
 
 __all__ = ["Slider", "TOKENS", "TRANSITIONS", "SETTINGS", "layout", "declared_transitions",
@@ -166,11 +167,11 @@ def layout(width: float, minimum: float, maximum: float, value: float,
         ratio = (v - minimum) / (maximum - minimum)
         center = m + pad_h + (width - 2 * pad_h) * ratio
         w = text_width(text, fpx, 400)
-        h = lu_floor(2 * pad) + LINE
+        h = lu_floor(2 * pad) + css_px(LINE)
         rect = QRectF(center - w / 2, inner.y() - h, w, h)
         tick = QRectF(rect.x() + w / 2, rect.bottom(), _px("labelWidth"), _px("height"))
         out.labels.append(LabelGeometry(rect, tick, text, rect.x(),
-                                        baseline(rect.y() + pad, LINE, fpx, 400)))
+                                        baseline(rect.y() + pad, css_px(LINE), fpx, 400)))
     return out
 
 

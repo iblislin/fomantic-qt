@@ -38,6 +38,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._box import BoxWidget
 from fomantic_qt._css import easing_curve, ms
 
+from fomantic_qt.config import css_px
 __all__ = ["Reveal", "TOKENS", "KINDS", "resolve", "pose", "declared_transitions",
            "OUTSET"]
 
@@ -206,7 +207,7 @@ class Reveal(BoxWidget):
         self.box_w = self.iw
         # the root's height: `move` takes it from the floated visible content; the others
         # from the hidden one's line box, whose strut reaches STRUT under the baseline
-        self.box_h = self.ih if self._style.float_left else self.ih + STRUT
+        self.box_h = self.ih if self._style.float_left else self.ih + css_px(STRUT)
         self.margins = (float(OUTSET),) * 4
         self._arming = False
         self.anim = QVariantAnimation(self)

@@ -112,16 +112,22 @@ components:
   segment:
     fomantic: elements/segment
     milestone: 1
-    status: done
-    reviewed: 2026-12-08
+    status: in-progress
     tiers:
       3: "n/a: segment.css declares no transition or animation for the ported variants (only the unported .loading state animates)"
       4: "n/a: a segment is a static container with no input behaviour"
     notes: >-
       Default, basic, raised, stacked, padded, vertical (one line of text).
       Vertical is the :first-child case in the gallery (no top border); the
-      Qt widget takes first=False for a later sibling. Pending: loading,
-      piled, tall stacked, very padded, compact, circular, attached,
+      Qt widget takes first=False for a later sibling. `top attached` (text)
+      and `bottom attached` (holding a child widget through `content_layout`,
+      not text): border #d4d4d5, one rounded end, the bottom shadow, and the
+      `margin: 0 -1px` overhang (the Qt box is 2 px wider than its container's
+      cell). As the only child of its cell, a bottom attached segment keeps its
+      top border; `follows_attached=True` drops it (`.ui.attached + .ui.attached
+      .segment:not(.top)`) and is unit-tested only, like `first=False`. Pending:
+      loading, piled, tall stacked, very padded, compact, circular, the middle
+      `attached` position, attached variants other than the default segment,
       inverted, colours, emphasis, fitted, floated, aligned, placeholder and
       `.ui.segments` groups.
   menu:

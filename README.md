@@ -15,12 +15,13 @@ pip install fomantic-qt
 ```
 
 ```python
-from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QVBoxLayout, QWidget
 
 import fomantic_qt
 from fomantic_qt.button import Button
 from fomantic_qt.form import FormField
 from fomantic_qt.header import Header
+from fomantic_qt.input import Input
 
 app = QApplication([])
 fomantic_qt.configure()
@@ -29,15 +30,19 @@ window = QWidget()
 window.setStyleSheet("background: white")
 layout = QVBoxLayout(window)
 layout.addWidget(Header("Sign in", width=None))
-layout.addWidget(FormField("Email", width=None))
-layout.addWidget(FormField("Password", required=True, width=None))
+layout.addWidget(FormField("Email", width=None, control=Input(label_icon="mail")))
+password = Input(label_icon="lock")
+password.field.setEchoMode(QLineEdit.Password)
+layout.addWidget(FormField("Password", required=True, width=None, control=password))
 layout.addWidget(Button("Sign in", "primary"))
 window.resize(360, window.sizeHint().height())
 window.show()
 app.exec()
 ```
 
-<img src="docs/images/quickstart.png" width="360" alt="The quick-start window: a Sign in header, Email and Password fields and a blue Sign in button">
+<img src="docs/images/quickstart.png" width="360" alt="The quick-start window: a Sign in header, Email and Password fields with mail and lock icon labels, and a blue Sign in button">
+
+The icons need fomantic-qt 0.2.0 or later.
 
 Python 3.10 or later; installs `PySide6-Essentials` and `numpy`. The same program is
 [`examples/quickstart.py`](examples/quickstart.py).

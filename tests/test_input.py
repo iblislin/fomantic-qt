@@ -128,6 +128,17 @@ class InputWidgetTest(unittest.TestCase):
         self.assertEqual(ir.height(), 14.0)
         self.assertAlmostEqual(ir.center().x(), w.label_rect().center().x(), delta=0.5)
 
+    def test_mail_and_lock_icon_labels_use_their_own_advance(self):
+        from fomantic_qt import icon
+        for name in ("mail", "lock"):
+            with self.subTest(name=name):
+                w = fin.Input(label_icon=name)
+                b = w.style_now().label
+                want = round(b.padding[3] + icon.ADVANCE_EM[name] * 14.0 + b.padding[1])
+                self.assertEqual(w.label_width(), want)
+        self.assertGreater(fin.Input(label_icon="mail").label_width(),
+                           fin.Input(label_icon="lock").label_width())
+
     def test_a_label_holds_text_or_an_icon(self):
         with self.assertRaises(ValueError):
             fin.Input(label="x", label_icon="search")

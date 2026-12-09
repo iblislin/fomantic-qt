@@ -3,9 +3,13 @@
 """fomantic_qt.slider: geometry, value mapping and the module's input rules."""
 
 import unittest
+from unittest import mock
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
+from PySide6.QtGui import QEnterEvent, QKeyEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import (QApplication, QComboBox, QLineEdit, QListWidget, QPushButton,
+                               QSpinBox, QVBoxLayout, QWidget)
 
 from fomantic_qt import slider
 from harness import qt_driver
@@ -19,6 +23,19 @@ def make(**kw):
     w = slider.Slider(0, 10, 3, 1, width=368, **kw)
     w.resize(w.sizeHint())
     return w
+
+
+class _KeySpy(QObject):
+    """Records the key presses its parent receives. It never consumes one."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.keys = []
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        if event.type() == QEvent.Type.KeyPress:
+            self.keys.append(event.key())
+        return False
 
 
 class Geometry(unittest.TestCase):
@@ -118,6 +135,63 @@ class Input(QtCleanup):
         self.assertTrue(w._over_thumb(c))
         corner = w.thumb_rect().topLeft()
         self.assertFalse(w._over_thumb(corner))     # inside the square, outside the circle
+
+    def test_a_hidden_slider_never_takes_a_key_even_after_an_enter(self):
+        # Qt can send an enter to a slider that is hidden (a stale under-mouse widget). It must
+        # not then hold the application-wide key filter and swallow arrows meant for others.
+        w = make()
+        self.addCleanup(QApplication.instance().removeEventFilter, w)
+        other = QWidget()
+        self.addCleanup(other.deleteLater)
+        enter = QEnterEvent(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5))
+        QApplication.sendEvent(w, enter)
+        right = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+        with mock.patch.object(slider.Slider, 'underMouse', return_value=True):
+            QApplication.sendEvent(other, right)
+            self.assertFalse(w.eventFilter(w, right))
+        self.assertEqual(w.value(), 3)
+
+    def press_right_on_a_focused(self, focused_cls):
+        """A visible slider the pointer is over, without focus, and a `focused_cls` that has
+        focus: one Right arrow is pressed on the focused widget. Returns (the slider's value,
+        the keys the focused widget received, which widget has focus afterwards)."""
+        qt_driver.app()
+        win = QWidget()
+        layout = QVBoxLayout(win)
+        w = slider.Slider(0, 10, 3, 1, width=368)
+        layout.addWidget(w)
+        focused = focused_cls()
+        layout.addWidget(focused)
+        spy = _KeySpy(focused)
+        focused.installEventFilter(spy)
+        self.shown(win)
+        focused.setFocus()
+        QApplication.processEvents()
+        enter = QEnterEvent(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5))
+        QApplication.sendEvent(w, enter)  # a visible slider now holds the application filter
+        try:
+            with mock.patch.object(slider.Slider, 'underMouse', return_value=True):
+                QTest.keyClick(focused, Qt.Key.Key_Right)
+            owner = QApplication.focusWidget()
+            name = 'slider' if owner is w else 'focused' if owner is focused else repr(owner)
+            return w.value(), spy.keys, name
+        finally:
+            QApplication.instance().removeEventFilter(w)
+
+    def test_a_focused_text_field_spin_box_combo_or_list_keeps_the_arrow_keys(self):
+        for cls in (QLineEdit, QSpinBox, QComboBox, QListWidget):
+            with self.subTest(focused=cls.__name__):
+                value, keys, owner = self.press_right_on_a_focused(cls)
+                self.assertEqual(value, 3)
+                self.assertEqual(keys, [Qt.Key.Key_Right.value])
+                self.assertEqual(owner, 'focused')
+
+    def test_a_focused_button_leaves_the_arrow_keys_to_the_slider(self):
+        # Control: a widget that does not use the arrow keys does not stop the slider taking them.
+        value, keys, owner = self.press_right_on_a_focused(QPushButton)
+        self.assertEqual(value, 4)
+        self.assertEqual(keys, [])
+        self.assertEqual(owner, 'slider')
 
 
 class DragStepOnTheRealDriver(QtCleanup):

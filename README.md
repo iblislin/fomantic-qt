@@ -1,11 +1,38 @@
 # fomantic-qt
 
+[![PyPI](https://img.shields.io/pypi/v/fomantic-qt)](https://pypi.org/project/fomantic-qt/)
+[![Python](https://img.shields.io/pypi/pyversions/fomantic-qt)](https://pypi.org/project/fomantic-qt/)
+[![License](https://img.shields.io/pypi/l/fomantic-qt)](LICENSE)
+
 An unofficial one-to-one port of [Fomantic-UI](https://fomantic-ui.com/) (pinned `2.9.4`) to Qt
 Widgets for Python (PySide6). Icons: [Phosphor](https://phosphoricons.com/)
 (MIT).
 
 Status: **specification + acceptance harness.** Packaged as `fomantic-qt` (import package
 `fomantic_qt`); see [Install](#install) and [Releasing](#releasing).
+
+## Quick start
+
+```
+pip install fomantic-qt
+```
+
+```python
+from PySide6.QtWidgets import QApplication
+import fomantic_qt
+from fomantic_qt.button import Button
+
+app = QApplication([])
+fomantic_qt.configure()          # 14 px em, Lato; see the API section
+button = Button("Save", "primary")
+button.show()
+app.exec()
+```
+
+Python 3.10 or later; installs `PySide6-Essentials` and `numpy`. More in [Install](#install)
+and [API](#api).
+
+## Background
 
 - What "one-to-one" means and how it is verified: [`docs/acceptance-spec.md`](docs/acceptance-spec.md)
 - What the button spike proved: [`docs/spike-report.md`](docs/spike-report.md) (its

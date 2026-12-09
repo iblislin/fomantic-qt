@@ -47,11 +47,11 @@ Released under the MIT license.
   texts and default settings of the form module (form.js), including its upstream
   `minValue` defect.
 
-  fonts/fomantic/Checkbox.woff is the "Checkbox" icon font (check and dash
-  glyphs) that Fomantic-UI 2.9.4 embeds as a data URI in
+  fomantic_qt/assets/fonts/fomantic/Checkbox.woff is the "Checkbox" icon font
+  (check and dash glyphs) that Fomantic-UI 2.9.4 embeds as a data URI in
   dist/components/checkbox.css, decoded and stored unmodified.
 
-  images/fomantic/divider-horizontal.png is the 1440 x 2 line image that
+  fomantic_qt/assets/images/fomantic/divider-horizontal.png is the 1440 x 2 line image that
   Fomantic-UI 2.9.4 embeds as a data URI in dist/components/divider.css (the
   background of a horizontal divider's two outer cells), decoded and stored
   unmodified.
@@ -200,12 +200,13 @@ Released under the MIT license.
   SOFTWARE.
 
 ------------------------------------------------------------------------------
-Lato (fonts/lato/LatoLatin-Regular.woff2, fonts/lato/LatoLatin-Bold.woff2,
-fonts/lato/LatoLatin-Italic.woff2)
+Lato (fomantic_qt/assets/fonts/lato/LatoLatin-Regular.woff2,
+fomantic_qt/assets/fonts/lato/LatoLatin-Bold.woff2,
+fomantic_qt/assets/fonts/lato/LatoLatin-Italic.woff2)
 Copyright (c) 2010-2015, Lukasz Dziedzic (dziedzic@typoland.com),
 with Reserved Font Name Lato.
 Licensed under the SIL Open Font License, Version 1.1; the full licence text
-is in fonts/lato/LICENSE_Lato.txt. Copied unmodified from Fomantic-UI 2.9.4
+is in fomantic_qt/assets/fonts/lato/LICENSE_Lato.txt. Copied unmodified from Fomantic-UI 2.9.4
 src/themes/default/assets/fonts/.
 
 ------------------------------------------------------------------------------

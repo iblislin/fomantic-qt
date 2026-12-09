@@ -13,7 +13,7 @@ animation for a divider, so there is no transition table.
   borders are the rule (a hidden one keeps the space and paints nothing).
 - horizontal: a table of three cells, `::before`, the text, `::after`. The
   two outer cells share what the text leaves and each draws Fomantic's own
-  1440 x 2 line image (``images/fomantic/divider-horizontal.png``, decoded
+  1440 x 2 line image (``assets/images/fomantic/divider-horizontal.png``, decoded
   unmodified from the data URI in divider.css), right- / left-aligned 1em
   from the text.
 - vertical: absolutely positioned at the centre of its box, `::before` and
@@ -37,7 +37,7 @@ from fomantic_qt._textflow import lu_round
 __all__ = ["Divider", "TOKENS", "VARIANTS", "resolve", "layout", "LINE_IMAGE"]
 
 VARIANTS = ("plain", "hidden", "section", "horizontal", "vertical")
-LINE_IMAGE = Path(__file__).resolve().parent.parent / "images" / "fomantic" / \
+LINE_IMAGE = Path(__file__).resolve().parent / "assets" / "images" / "fomantic" / \
     "divider-horizontal.png"
 MARGIN = "1rem"      # `@margin: 1rem 0` is a two-value shorthand, not a token tier 1 can read
 

@@ -9,7 +9,7 @@ One widget, two variants:
 
 - ``"checkbox"``: a 17 px box with Fomantic's own check / dash glyphs (the
   ``Checkbox`` icon font that checkbox.css embeds, shipped unmodified as
-  ``fonts/fomantic/Checkbox.woff``); checked, unchecked or indeterminate.
+  ``fomantic_qt/assets/fonts/fomantic/Checkbox.woff``); checked, unchecked or indeterminate.
 - ``"toggle"``: a 49 x 21 px lane with a 21 px knob that slides in 300 ms.
 
 Behaviour follows Fomantic's checkbox module: a click anywhere on the widget
@@ -136,7 +136,7 @@ TRANSITIONS: dict[str, list[dict]] = {
 VARIANTS = ("checkbox", "toggle")
 GLYPHS = {"checked": ("", "checkboxCheckFontSize"), "indeterminate": ("", None)}
 INDETERMINATE_GLYPH_PX = 12  # checkbox.css theme override: `font-size: 12px`
-CHECK_FONT = Path(__file__).resolve().parent.parent / "fonts" / "fomantic" / "Checkbox.woff"
+CHECK_FONT = Path(__file__).resolve().parent / "assets" / "fonts" / "fomantic" / "Checkbox.woff"
 
 
 def _px(name: str) -> float:

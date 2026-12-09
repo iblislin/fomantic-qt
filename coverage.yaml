@@ -485,7 +485,7 @@ components:
       4: "n/a: a divider is a static rule with no input behaviour"
     notes: >-
       Plain, hidden, section, horizontal with text (Fomantic's own 1440 x 2
-      line image, decoded unmodified into images/fomantic/, in the two outer
+      line image, decoded unmodified into fomantic_qt/assets/images/fomantic/, in the two outer
       table cells) and vertical (in a `position: relative` box with no
       class, the gallery's own stand-in for a grid column; its text and the
       two 2 px lines above and below it are parts). Pending: icon dividers,

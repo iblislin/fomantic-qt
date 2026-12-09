@@ -6,9 +6,8 @@ import base64
 import re
 import unittest
 
+from fomantic_qt.checkbox import CHECK_FONT as FONT
 from harness import paths
-
-FONT = paths.ROOT / "fonts" / "fomantic" / "Checkbox.woff"
 
 
 @unittest.skipUnless(paths.FOMANTIC.exists(), "reference/node_modules not installed")

@@ -52,6 +52,11 @@ an improvement, not a blocker.
 
 ## Inventory of third-party files
 
+Paths are those at `7c1cbc4`. The packaging commit that follows this audit moved
+`fonts/lato/`, `fonts/fomantic/` and `images/fomantic/` to `fomantic_qt/assets/fonts/lato/`,
+`fomantic_qt/assets/fonts/fomantic/` and `fomantic_qt/assets/images/fomantic/`, and `NOTICE`
+with them.
+
 Every non-maintainer file tracked at `main`, with its origin, licence (the licence text it
 ships with), whether it may be public, whether it belongs in the wheel, and the NOTICE text it
 needs. "NOTICE ✓" means the current `NOTICE` already carries an adequate entry.

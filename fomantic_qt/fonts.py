@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtGui import QFontDatabase
 
-FONT_DIR = Path(__file__).resolve().parent.parent / "fonts" / "lato"
+FONT_DIR = Path(__file__).resolve().parent / "assets" / "fonts" / "lato"
 FONT_FILES = ("LatoLatin-Regular.woff2", "LatoLatin-Bold.woff2")
 
 _family: str | None = None

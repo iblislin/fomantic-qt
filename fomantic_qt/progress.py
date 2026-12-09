@@ -51,6 +51,11 @@ TOKENS: dict[str, str] = {
     "errorColor": "#db2828",
     "successHeaderColor": "#1a531b",
     "errorHeaderColor": "#912d2b",
+    # `.ui.tiny.progress { font-size: @tiny }` (12/14 rem) and `.bar { height: @tinyBarHeight }`
+    # (0.5em, held here at the 14-px design em like every other em length of this table; the
+    # tiny em scales it).
+    "tiny": "12px",
+    "tinyBarHeight": "7px",
 }
 
 # `.ui.progress .bar { transition: width, background-color }` (@barTransition).
@@ -63,6 +68,7 @@ TRANSITIONS: list[dict] = [
 # @defaultEasing): opacity max -> 0 and scale(0, 1) -> scale(1).
 SHEEN_EASING = "defaultEasing"
 STATES = ("default", "success", "error")
+SIZES = ("default", "tiny")
 
 
 @dataclass
@@ -96,14 +102,23 @@ class ProgressStyle:
 _WEIGHTS = {"bold": 700, "normal": 400}
 
 
-def resolve(state: str = "default", active: bool = False) -> ProgressStyle:
-    """progress.css for one state, flattened. success / error stop the sheen
-    (`.ui.ui.progress.success .bar::after { animation: none }`)."""
+def resolve(state: str = "default", active: bool = False, size: str = "default") -> ProgressStyle:
+    """progress.css for one state and size, flattened. success / error stop the sheen
+    (`.ui.ui.progress.success .bar::after { animation: none }`).
+
+    ``size="tiny"`` is `.ui.tiny.progress`: its font-size is ``@tiny`` and every em length
+    below it (the bar's min-width, the percentage text and its offset, the label's offset) is
+    that em; the bar's height is ``@tinyBarHeight``. Lengths in rem or px (the radius, the
+    label's inherited line height) do not change."""
     T = TOKENS
     if state not in STATES:
         raise ValueError(f"unknown progress state {state!r}")
+    if size not in SIZES:
+        raise ValueError(f"unknown progress size {size!r}")
     r = px(T["borderRadius"])
-    em = px(T["emSize"])
+    design_em = px(T["emSize"])
+    em = px(T["tiny"]) if size == "tiny" else design_em
+    k = em / design_em           # an em length of the 14-px design, in this size's em
     track = Box(background=colour(T["background"]), color=colour(T["labelColor"]), radius=r,
                 font_px=em, font_weight=400)
     bar_bg = {"default": T["barBackground"], "success": T["successColor"],
@@ -114,15 +129,16 @@ def resolve(state: str = "default", active: bool = False) -> ProgressStyle:
                     "error": T["errorHeaderColor"]}[state]
     label = Box(background=QColor(0, 0, 0, 0), color=colour(label_colour), font_px=em,
                 font_weight=_WEIGHTS[T["labelFontWeight"]])
-    pfont = px(T["progressSize"])
+    pfont = px(T["progressSize"]) * k
+    bar_height = px(T["tinyBarHeight" if size == "tiny" else "barHeight"]) * k
     sheen = None
     if active and state == "default":
         sheen = Sheen(colour(T["activePulseColor"]), float(T["activePulseMaxOpacity"]),
                       ms(T["activePulseDuration"]), T[SHEEN_EASING])
-    return ProgressStyle(track, bar, px(T["barHeight"]), px(T["barMinWidth"]), pfont,
+    return ProgressStyle(track, bar, bar_height, px(T["barMinWidth"]) * k, pfont,
                          _WEIGHTS[T["progressFontWeight"]], colour(T["progressColor"]),
-                         px(T["progressRight"]) * pfont / em, label,
-                         px(T["labelOffset"]), px(T["lineHeight"]), sheen)
+                         px(T["progressRight"]) * pfont / design_em, label,
+                         px(T["labelOffset"]) * k, px(T["lineHeight"]), sheen)
 
 
 def bar_width(track_width: float, percent: float, min_width: float) -> float:
@@ -139,16 +155,23 @@ def _snap(v: float) -> float:
 class Progress(BoxWidget):
     """`.ui.progress` with a percentage text in the bar and an optional label.
 
+    ``size="tiny"`` is `.ui.tiny.progress`, a 6 px bar; pass ``show_percent=False`` for the
+    bar with no text (an empty `.bar`, which has no min-width).
+
     ``width=None``: the track takes the width its layout gives (see ``_box.LayoutWidth``)."""
 
     _width = LayoutWidth()
 
     def __init__(self, percent: float = 0.0, label: str = "", active: bool = False,
                  state: str = "default", width: float | None = 300.0, show_percent: bool = True,
-                 auto_success: bool = True, parent: QWidget | None = None):
+                 auto_success: bool = True, size: str = "default",
+                 parent: QWidget | None = None):
         super().__init__(parent)
         if state not in STATES:
             raise ValueError(f"unknown progress state {state!r}")
+        if size not in SIZES:
+            raise ValueError(f"unknown progress size {size!r}")
+        self.size_name = size
         self._percent, self.label_text, self.active = float(percent), label, active
         self._state, self._width = state, width
         self.show_percent, self.auto_success = show_percent, auto_success
@@ -180,7 +203,7 @@ class Progress(BoxWidget):
         return f"{round(self._percent)}%"
 
     def style_now(self) -> ProgressStyle:
-        return resolve(self._state, self.active)
+        return resolve(self._state, self.active, self.size_name)
 
     def set_percent(self, value: float) -> None:
         """Move the bar (animated, as the width transition) and apply autoSuccess."""
@@ -231,7 +254,8 @@ class Progress(BoxWidget):
     # -- geometry ---------------------------------------------------------
     def _target_width(self) -> float:
         s = self.style_now()
-        return bar_width(self._width, self._percent, s.min_bar_width)
+        # `.bar:not(:empty) { min-width }`: a bar without its percentage text has none
+        return bar_width(self._width, self._percent, s.min_bar_width if self.show_percent else 0.0)
 
     def bar_rect(self) -> QRectF:
         b = self.box_rect()
@@ -295,11 +319,14 @@ class Progress(BoxWidget):
             p.restore()
         p.restore()
         if self.show_percent:
+            p.save()
+            p.setClipPath(rounded(bar, s.bar.radius))  # the text is a child of the clipping .bar
             pr = self.percent_rect()
             p.setFont(font(s.percent_font_px, s.percent_weight))
             p.setPen(s.percent_color)
             draw_text(p, QPointF(pr.left(), baseline(pr.top(), pr.height(), s.percent_font_px,
                                                      s.percent_weight)), self.percent_text())
+            p.restore()
         lr = self.label_rect()
         if lr is not None:
             lb = s.label

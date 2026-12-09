@@ -5,9 +5,8 @@
 [![License](https://img.shields.io/pypi/l/fomantic-qt)](LICENSE)
 
 An unofficial one-to-one port of [Fomantic-UI](https://fomantic-ui.com/) (pinned `2.9.4`) to Qt
-Widgets for Python (PySide6). Icons: [Phosphor](https://phosphoricons.com/) (MIT). Status:
-**specification + acceptance harness.** Packaged as `fomantic-qt` (import package
-`fomantic_qt`); see [Install](#install) and [Releasing](docs/releasing.md).
+Widgets for Python (PySide6), checked against the real Fomantic-UI in a browser, widget by widget.
+Icons: [Phosphor](https://phosphoricons.com/) (MIT).
 
 ## Quick start
 
@@ -16,52 +15,40 @@ pip install fomantic-qt
 ```
 
 ```python
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+
 import fomantic_qt
 from fomantic_qt.button import Button
+from fomantic_qt.form import FormField
+from fomantic_qt.header import Header
 
 app = QApplication([])
-fomantic_qt.configure()          # 14 px em, Lato; see the API section
-button = Button("Save", "primary")
-button.show()
+fomantic_qt.configure()
+
+window = QWidget()
+window.setStyleSheet("background: white")
+layout = QVBoxLayout(window)
+layout.addWidget(Header("Sign in", width=None))
+layout.addWidget(FormField("Email", width=None))
+layout.addWidget(FormField("Password", required=True, width=None))
+layout.addWidget(Button("Sign in", "primary"))
+window.resize(360, window.sizeHint().height())
+window.show()
 app.exec()
 ```
 
-Python 3.10 or later; installs `PySide6-Essentials` and `numpy`. More in [Install](#install)
-and [API](#api).
+<img src="docs/images/quickstart.png" width="360" alt="The quick-start window: a Sign in header, Email and Password fields and a blue Sign in button">
 
-## How it is verified
-Each component is checked against the pinned Fomantic-UI reference, in four tiers:
+Python 3.10 or later; installs `PySide6-Essentials` and `numpy`. The same program is
+[`examples/quickstart.py`](examples/quickstart.py).
 
-- **Tier 1**: the Fomantic tokens, resolved by the pinned `lessc`, must equal the Qt token table exactly.
-- **Tier 2**: declared values must match exactly; sampled pixels and measured boxes match within tolerance.
-- **Tier 3**: transitions must match in declared timing and in frames sampled at the same times.
-- **Tier 4**: scripted interactions run in the browser and in Qt; every checkpoint must match on both sides.
+## Documentation
 
-- `python -m harness.run --all`: every registered component, all four tiers.
-- `python -m harness.run --mutations`: every registered mutation must be caught.
-
-- What "one-to-one" means and how it is verified: [`docs/acceptance-spec.md`](docs/acceptance-spec.md)
-- What the button spike proved: [`docs/spike-report.md`](docs/spike-report.md) (its `harness.run_spike` commands are superseded by `harness.run` above)
-
-Setup, reports, tolerances, scenario steps and adding a component: [`docs/harness.md`](docs/harness.md).
-
-## Install
-
-```
-pip install fomantic-qt
-```
-
-Requires Python 3.10 or later, `PySide6-Essentials>=6.12` and `numpy`. Packaging details are in [docs/api.md](docs/api.md#installation-details); the harness, which is not packaged, is in [docs/harness.md](docs/harness.md).
-
-To cut a release, see [docs/releasing.md](docs/releasing.md).
-
-## API
-Public entry points, with details in [docs/api.md](docs/api.md):
-
-- `fomantic_qt.configure()`
-- `width=None`
-- Widget modules, such as `fomantic_qt.button`
+- [API and installation details](docs/api.md)
+- [How each widget is verified](docs/harness.md): the four tiers, the harness, adding a component
+- [Acceptance specification](docs/acceptance-spec.md): what "one-to-one" means
+- [Spike report](docs/spike-report.md): what the first (button) spike proved
+- [Releasing](docs/releasing.md)
 
 ## Licence
 

@@ -36,12 +36,14 @@ PHOSPHOR: dict[str, str] = {
     "accordion-arrow": "caret-right",
     "inbox": "tray",
     "close": "x",
+    "delete": "x",     # label.css `.delete.icon`: the same glyph as `close`
     "settings": "gear",
     "notched circle": "circle-notch",
     "folder": "folder",
     "file": "file",
     "plane": "airplane",
     "like": "heart",
+    "heart": "heart",       # the button.html example's icon (the same glyph as `like`)
     # breadcrumb icon dividers (`right angle icon divider`)
     "right angle": "caret-right",
     "right chevron": "caret-right",

@@ -31,6 +31,28 @@ components:
     notes: >-
       Spike variants only (default, primary, basic) x default, hover, focus,
       active, disabled. Loading, active class, icon buttons and sizes pending.
+  button-loading:
+    fomantic: elements/button
+    status: in-progress
+    notes: >-
+      `ui loading button` (U5b): default, primary and basic x default and hover. The text
+      goes transparent (the button keeps its size); a ring (`::before`, 18 px square, 2 px
+      border: Chromium floors 0.2em) and a quarter arc (`::after`) turn once every 0.6 s. The
+      ring and arc colours swap for a basic button. Colours change at once (`transition:
+      all 0s`). The animation is held at time 0 for static captures and seeked for tier 3;
+      tier 2 reads both rings at 720 angles. Pending: loading with icons, labeled, inverted,
+      coloured and the `loading` icon.
+  button-icon:
+    fomantic: elements/button
+    status: in-progress
+    notes: >-
+      Icon buttons (U5b): `ui icon button` (also primary), `ui labeled icon button` and
+      `ui right labeled icon button` (a 36 px tinted square at the edge, padding 57 px on
+      its side), and a `ui button` with an inline icon left of its text or, with the `right`
+      icon, right of it (basic). Hover, focus and active as the plain button. The icon is a
+      Phosphor glyph (shape n/a); its box, colour, opacity (0.9 alone, 0.8 otherwise) and
+      tint are compared. Pending: icon buttons in groups, compact, circular, animated,
+      vertical, sizes, loading icons.
   button-group:
     fomantic: elements/button
     milestone: 1

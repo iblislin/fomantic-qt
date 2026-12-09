@@ -24,11 +24,22 @@ VARIANTS = {  # variant -> (class list, percent, label, Progress kwargs)
     "active": ("ui active progress", 40, "Uploading files", {"active": True}),
     "success": ("ui success progress", 100, "Done", {"state": "success"}),
     "error": ("ui error progress", 100, "Upload failed", {"state": "error"}),
+    # a share column's bar: an empty `.bar` (no percentage text, so no min-width), no label
+    "tiny": ("ui tiny progress", 40, "", {"size": "tiny", "show_percent": False}),
+    # a 2 % bar with an empty `.bar`: no min-width, so 2 % of the track; an error bar
+    "tiny-error": ("ui tiny error progress", 2, "",
+                   {"size": "tiny", "show_percent": False, "state": "error"}),
 }
-MARKUP = "\n".join(
-    f'<div class="{cls}" data-percent="{pct}"><div class="bar" style="width: {pct}%">'
-    f'<div class="progress">{pct}%</div></div><div class="label">{label}</div></div>'
-    for cls, pct, label, _ in VARIANTS.values())
+
+
+def _markup(cls: str, pct: int, label: str) -> str:
+    text = f'<div class="progress">{pct}%</div>' if label else ""
+    tail = f'<div class="label">{label}</div>' if label else ""
+    return (f'<div class="{cls}" data-percent="{pct}"><div class="bar" style="width: {pct}%">'
+            f'{text}</div>{tail}</div>')
+
+
+MARKUP = "\n".join(_markup(cls, pct, label) for cls, pct, label, _ in VARIANTS.values())
 
 TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("emSize", "length"),
@@ -56,6 +67,8 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("errorColor", "colour"),
     TokenSpec("successHeaderColor", "colour"),
     TokenSpec("errorHeaderColor", "colour"),
+    TokenSpec("tiny", "length"),
+    TokenSpec("tinyBarHeight", "length"),
 )
 
 
@@ -74,8 +87,8 @@ def _error_label_uses_bar_colour() -> str:
     from fomantic_qt import progress
     original = progress.resolve
 
-    def resolve(state="default", active=False):
-        s = original(state, active)
+    def resolve(state="default", active=False, size="default"):
+        s = original(state, active, size)
         if state == "error":
             s.label.color = progress.colour(progress.TOKENS["errorColor"])
         return s
@@ -92,9 +105,21 @@ def _sheen_keyframes() -> str:
     return "Sheen.at: opacity falls quadratically (wrong keyframe interpolation)"
 
 
+def _empty_bar_min_width() -> str:
+    from fomantic_qt import progress
+
+    def target(self):
+        s = self.style_now()
+        return progress.bar_width(self._width, self._percent, s.min_bar_width)
+    progress.Progress._target_width = target
+    return "Progress._target_width: an empty bar gets the percentage text's min-width"
+
+
 MUTATIONS = (
     Mutation("token-colour", 1, _token("successColor", "#21ba46")),
     Mutation("bar-height", 2, _token("barHeight", "26px")),
+    Mutation("tiny-bar-height", 2, _token("tinyBarHeight", "10px")),
+    Mutation("empty-bar-min-width", 2, _empty_bar_min_width),
     Mutation("cascade", 2, _error_label_uses_bar_colour),
     Mutation("sheen-keyframes", 3, _sheen_keyframes, "only the sampled frames can see it"),
     Mutation("sheen-duration", 3, _token("activePulseDuration", "1500ms")),
@@ -117,6 +142,16 @@ class ProgressComponent(Component):
         w = img.size[0] - 2 * o
         return {"track": (o + w - 6, o + 12), "bar-start": (o + 10, o + 4),
                 "bar-mid": (o + int(w * 0.3), o + 4)}
+
+    def probe_points_for(self, specimen_id, img, style):
+        """A tiny bar is 6 px tall and (at 2 %) 7 px wide: the same three points, moved
+        into it (the middle of its height, its first pixels)."""
+        if not VARIANTS[specimen_id.removeprefix("progress-")][3].get("size") == "tiny":
+            return self.probe_points(img, style)
+        o = OUTSET
+        w = img.size[0] - 2 * o
+        return {"track": (o + w - 6, o + 3), "bar-start": (o + 3, o + 3),
+                "bar-mid": (o + int(w * 0.3), o + 3)}
 
     def qt_tokens(self):
         from fomantic_qt.progress import TOKENS
@@ -151,11 +186,12 @@ class ProgressComponent(Component):
                                          "backgroundColor": css_colour(s.bar.background),
                                          "borderTopLeftRadius": fmt_px(s.bar.radius),
                                          "borderTopRightRadius": fmt_px(s.bar.radius)})},
-            "percent": {"rect": rect(widget.percent_rect()),
-                        "style": plain_part({"color": css_colour(s.percent_color),
-                                             "fontSize": fmt_px(s.percent_font_px),
-                                             "fontWeight": str(s.percent_weight)})},
         }
+        if widget.show_percent:
+            parts["percent"] = {"rect": rect(widget.percent_rect()),
+                                "style": plain_part({"color": css_colour(s.percent_color),
+                                                     "fontSize": fmt_px(s.percent_font_px),
+                                                     "fontWeight": str(s.percent_weight)})}
         lr = widget.label_rect()
         if lr is not None:
             parts["label"] = {"rect": rect(lr), "style": plain_part({

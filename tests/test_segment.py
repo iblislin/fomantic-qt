@@ -65,6 +65,41 @@ class SegmentStyleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             segment.resolve("piled")
 
+    def test_top_attached(self):
+        # `.ui.attached.segment:not(.basic) { border: 1px solid @solidBorderColor }`,
+        # `.ui.segment[class*="top attached"] { border-radius: r r 0 0 }`
+        b = segment.resolve(attached="top").box
+        self.assertEqual(b.border_width, (1.0, 1.0, 1.0, 1.0))
+        self.assertEqual({rgba(c) for c in b.border_colors}, {"rgba(212, 212, 213, 1)"})
+        self.assertEqual(b.radius, (4.0, 4.0, 0.0, 0.0))
+        self.assertEqual(b.shadows, [])         # `.ui.attached.segment { box-shadow: none }`
+        self.assertEqual(b.padding, (14.0, 14.0, 14.0, 14.0))
+
+    def test_bottom_attached(self):
+        b = segment.resolve(attached="bottom").box
+        self.assertEqual(b.radius, (0.0, 0.0, 4.0, 4.0))
+        self.assertEqual([sh.css() for sh in b.shadows],
+                         ["0px 2px 1px -1px rgba(34, 36, 38, 0.15)"])    # @bottomShadow
+
+    def test_a_segment_after_an_attached_element_drops_its_top_border(self):
+        # `.ui.attached + .ui.attached.segment:not(.top) { border-top: none }`
+        b = segment.resolve(attached="bottom", follows_attached=True).box
+        self.assertEqual(b.border_width, (0.0, 1.0, 1.0, 1.0))
+        # a top attached segment is the `:not(.top)` exception
+        top = segment.resolve(attached="top", follows_attached=True).box
+        self.assertEqual(top.border_width, (1.0, 1.0, 1.0, 1.0))
+
+    def test_attached_overhangs_its_container_by_a_border(self):
+        # `margin: 0 -1px; width: calc(100% + 2px)`
+        self.assertEqual(segment.resolve(attached="top").overhang, 1.0)
+        self.assertEqual(segment.resolve().overhang, 0.0)
+
+    def test_attached_is_the_default_variant_only(self):
+        with self.assertRaises(ValueError):
+            segment.resolve("raised", attached="top")
+        with self.assertRaises(ValueError):
+            segment.resolve(attached="left")
+
 
 class SegmentWidgetTest(unittest.TestCase):
     @classmethod
@@ -77,6 +112,46 @@ class SegmentWidgetTest(unittest.TestCase):
         self.assertEqual(w.box_height(), 50.0)  # 1 + 14 + 20 + 14 + 1
         w2 = segment.Segment("Segment", "stacked")
         self.assertAlmostEqual(w2.box_height(), 55.6, places=3)
+
+    def test_attached_box_overhangs_the_widget_rect_less_than_a_plain_one(self):
+        w = segment.Segment(attached="top", width=None)
+        w.resize(400, 120)
+        self.assertEqual(w.margins, (18.0, 17.0, 18.0, 17.0))
+        self.assertEqual(w.box_rect().width(), 366.0)     # 400 - 2 * 17: the container + 2 px
+        plain = segment.Segment(width=None)
+        plain.resize(400, 120)
+        self.assertEqual(plain.box_rect().width(), 364.0)
+
+    def test_a_segment_holds_a_child_layout(self):
+        from PySide6.QtCore import QRect
+        from PySide6.QtWidgets import QWidget
+        w = segment.Segment(attached="bottom", width=300)
+        child = QWidget()
+        child.setFixedHeight(30)
+        w.content_layout.addWidget(child)
+        # outset 18 + border 1 + padding 14 above and below the 30 px child
+        self.assertEqual(w.sizeHint().height(), 18 + 1 + 14 + 30 + 14 + 1 + 18)
+        self.assertEqual(w.sizeHint().width(), 300 + 2 * 17)
+        w.resize(w.sizeHint())
+        w.layout().activate()
+        # x: outset 17 (attached) + border 1 + padding 14; width: 300 less both
+        self.assertEqual(child.geometry(), QRect(32, 33, 300 - 2 - 28, 30))
+
+    def test_the_child_layout_follows_the_borders_of_a_vertical_segment(self):
+        from PySide6.QtCore import QRect
+        from PySide6.QtWidgets import QWidget
+        w = segment.Segment(variant="vertical", width=300, first=False)
+        child = QWidget()
+        child.setFixedHeight(10)
+        w.content_layout.addWidget(child)
+        w.resize(w.sizeHint())
+        w.layout().activate()
+        # a later vertical segment has a 1 px top border and no horizontal padding
+        self.assertEqual(child.geometry(), QRect(18, 18 + 1 + 14, 300, 10))
+
+    def test_text_segments_keep_their_size(self):
+        w = segment.Segment("Segment", width=300)
+        self.assertEqual(w.sizeHint().height(), 50 + 36)
 
 
 if __name__ == "__main__":

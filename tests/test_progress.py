@@ -48,6 +48,26 @@ class ProgressStyleTest(unittest.TestCase):
         self.assertAlmostEqual(o, 0.15)
         self.assertAlmostEqual(sc, 0.5)
 
+    def test_tiny_scales_every_em_to_the_12px_size(self):
+        # `.ui.tiny.progress { font-size: @tiny }` and `.bar { height: @tinyBarHeight }`:
+        # 0.5em of 12 px; the percentage text (0.92857em) and its offset follow the 12 px.
+        s = progress.resolve(size="tiny")
+        self.assertEqual(s.bar_height, 6.0)
+        self.assertEqual(s.track.font_px, 12.0)
+        self.assertEqual(s.label.font_px, 12.0)
+        self.assertAlmostEqual(s.percent_font_px, 13.0 * 12 / 14, places=4)
+        self.assertAlmostEqual(s.percent_right, 0.5 * 13.0 * 12 / 14, places=4)
+        self.assertAlmostEqual(s.label_offset, 2.4, places=4)    # 0.2em of 12 px
+        self.assertEqual(s.track.radius, 4.0)                    # @defaultBorderRadius is rem
+        self.assertEqual(s.line_height, 19.999)                  # inherited as a length
+
+    def test_default_size_is_unchanged(self):
+        self.assertEqual(progress.resolve().bar_height, progress.resolve(size="default").bar_height)
+
+    def test_unknown_size(self):
+        with self.assertRaises(ValueError):
+            progress.resolve(size="gigantic")
+
     def test_bar_width(self):
         self.assertAlmostEqual(progress.bar_width(368.0, 40.0, 35.0), 147.2)
         self.assertEqual(progress.bar_width(368.0, 2.0, 35.0), 35.0)  # min-width
@@ -80,6 +100,22 @@ class ProgressWidgetTest(unittest.TestCase):
         self.assertEqual(width.anim.duration(), 100)
         width.anim.setCurrentTime(width.anim.duration())
         self.assertAlmostEqual(width.value, 368 * 0.6)
+
+    def test_tiny_bar_is_six_px_tall_and_has_no_minimum_width(self):
+        w = progress.Progress(2, width=200, size="tiny", show_percent=False)
+        w.resize(w.sizeHint())
+        self.assertEqual(w.height(), 6)
+        self.assertEqual(w.box_rect().height(), 6.0)
+        self.assertEqual(w.bar_rect().width(), 4.0)     # 2 % of 200; an empty bar has no min-width
+        self.assertEqual(w.sizeHint().height(), 6)
+
+    def test_percent_text_bar_keeps_its_minimum_width(self):
+        w = progress.Progress(2, width=200)
+        self.assertEqual(w.bar_rect().width(), 35.0)
+
+    def test_tiny_with_percent_text_keeps_the_scaled_minimum(self):
+        w = progress.Progress(2, width=200, size="tiny")
+        self.assertEqual(w.bar_rect().width(), 30.0)    # 2.5em of 12 px
 
     def test_layout(self):
         w = progress.Progress(40, "Uploading files", width=368)

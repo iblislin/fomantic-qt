@@ -112,16 +112,22 @@ components:
   segment:
     fomantic: elements/segment
     milestone: 1
-    status: done
-    reviewed: 2026-12-08
+    status: in-progress
     tiers:
       3: "n/a: segment.css declares no transition or animation for the ported variants (only the unported .loading state animates)"
       4: "n/a: a segment is a static container with no input behaviour"
     notes: >-
       Default, basic, raised, stacked, padded, vertical (one line of text).
       Vertical is the :first-child case in the gallery (no top border); the
-      Qt widget takes first=False for a later sibling. Pending: loading,
-      piled, tall stacked, very padded, compact, circular, attached,
+      Qt widget takes first=False for a later sibling. `top attached` (text)
+      and `bottom attached` (holding a child widget through `content_layout`,
+      not text): border #d4d4d5, one rounded end, the bottom shadow, and the
+      `margin: 0 -1px` overhang (the Qt box is 2 px wider than its container's
+      cell). As the only child of its cell, a bottom attached segment keeps its
+      top border; `follows_attached=True` drops it (`.ui.attached + .ui.attached
+      .segment:not(.top)`) and is unit-tested only, like `first=False`. Pending:
+      loading, piled, tall stacked, very padded, compact, circular, the middle
+      `attached` position, attached variants other than the default segment,
       inverted, colours, emphasis, fitted, floated, aligned, placeholder and
       `.ui.segments` groups.
   menu:
@@ -178,17 +184,18 @@ components:
   progress:
     fomantic: modules/progress
     milestone: 1
-    status: done
-    reviewed: 2026-12-08
+    status: in-progress
     tiers:
       4: "n/a: the progress module has no pointer or keyboard behaviour; its behaviour is API-driven (set percent, autoSuccess), which tier 4's input steps cannot express. The Qt API is unit-tested (tests/test_progress.py), not compared with Fomantic's JS"
     notes: >-
       Bar with percentage text and label: 40 % plain and active (sheen
       keyframes), success and error at 100 %. The gallery markup carries what
       the JS module would write (data-percent, the bar's inline width).
-      Pending: indicating, warning, disabled, indeterminate, multiple bars,
-      attached, inverted, colours, sizes, right aligned, and a tier 4 that
-      drives Fomantic's progress JS.
+      `ui tiny progress` with an empty `.bar` (no percentage text, no label;
+      40 % and a 2 % error bar, which has no min-width): `size="tiny"`,
+      `show_percent=False`. Pending: indicating, warning, disabled,
+      indeterminate, multiple bars, attached, inverted, colours, the other
+      sizes, right aligned, and a tier 4 that drives Fomantic's progress JS.
 
   # -- Globals and behaviours ---------------------------------------------
   site:
@@ -336,8 +343,7 @@ components:
   table:
     fomantic: collections/table
     milestone: 2
-    status: done
-    reviewed: 2026-12-08
+    status: in-progress
     notes: >-
       `ui table` with a header row and two columns (default, `celled`, `striped`,
       `compact`, `very basic`) and a `selectable` table with a plain, an `active`, a
@@ -353,7 +359,17 @@ components:
       row's cells, which are `pointer-events: none`, is no row), click counting, no
       focus and `.active` staying put. Chromium's pixel snapping of the cells is
       reproduced; a 768 px table is used because table.css stacks tables below
-      768 px. Pending: `definition`, `structured`, `sortable`, `fixed`, `collapsing`,
+      768 px. A `compact celled striped selectable` table with three columns
+      (`app`) is filled the way an application fills one: `Table(headers)`, then
+      `set_rows(rows, indents)`. Its third column and one cell of the second hold
+      widgets (an empty block of a fixed size in the markup, a QWidget in Qt): the
+      column is the block's max-content wide, the row at least as tall, a shorter
+      cell is `vertical-align: middle` (the block's real position is compared, to
+      half a pixel), and the pointer over a widget cell is over its row (tier 4
+      `widget-hover`). `indents` is not Fomantic's: the nested row's first cell
+      has 1.5em more `padding-left` per level (an inline `padding-left` in the
+      markup). `set_text` changes a text cell in place and is unit-tested only. Pending:
+      `definition`, `structured`, `sortable`, `fixed`, `collapsing`,
       `padded`, `attached`, `inverted`, the colours and `marked` rows, cell states
       (`td.positive`), `tfoot`, plain `basic`, alignment, `single line`, the sizes,
       selectable cells and links, text that wraps in a cell, and striped + selectable

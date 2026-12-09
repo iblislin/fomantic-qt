@@ -1,0 +1,23 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The pointer over a widget cell is over its row (`tr:hover`), as over a text cell: a block in a
+# `td` is inside the `tr`. Moving between a widget cell, a text cell and the header follows the
+# row under the pointer.
+component: table
+fixture:
+  a: {specimen: table-app}
+steps:
+  - expect: {hovered: null, hover-row: {a: -1}}
+  - hover: {target: a, part: w1c3}
+  - expect: {hovered: a, hover-row: {a: 0}}
+  - hover: {target: a, part: r2c1}
+  - expect: {hover-row: {a: 1}}
+  - hover: {target: a, part: w3c2}
+  - expect: {hover-row: {a: 2}}
+  - hover: {target: a, part: w3c3}
+  - expect: {hover-row: {a: 2}}
+  - hover: {target: a, part: w1c3}
+  - expect: {hover-row: {a: 0}}
+  - hover: {target: a, part: th2}
+  - expect: {hovered: a, hover-row: {a: -1}}

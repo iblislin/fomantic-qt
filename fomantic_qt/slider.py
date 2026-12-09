@@ -291,7 +291,11 @@ class Slider(BoxWidget):
 
     # -- events -------------------------------------------------------------------------
     def enterEvent(self, event) -> None:  # noqa: N802
-        QApplication.instance().installEventFilter(self)  # the module's document keydown
+        # A hidden slider can still be sent an enter (Qt keeps a stale under-mouse widget when
+        # one is hidden or awaits deletion) and would then hold the application filter, with
+        # no leave or hide ever coming to remove it.
+        if self.isVisible():
+            QApplication.instance().installEventFilter(self)  # the module's document keydown
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802
@@ -300,6 +304,10 @@ class Slider(BoxWidget):
             self._hover_thumb = False
             self._restyle()
         super().leaveEvent(event)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        QApplication.instance().removeEventFilter(self)
+        super().hideEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         over = self.isEnabled() and self._over_thumb(event.position())
@@ -363,9 +371,10 @@ class Slider(BoxWidget):
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         """`activateFocus`: over the slider, without focus, a movement key focuses it and
-        takes its first step."""
-        if (event.type() == QEvent.Type.KeyPress and self.isEnabled() and not self.hasFocus()
-                and self.underMouse() and self._key_steps(event.key()) is not None):
+        takes its first step. A hidden slider takes no key."""
+        if (event.type() == QEvent.Type.KeyPress and self.isVisible() and self.isEnabled()
+                and not self.hasFocus() and self.underMouse()
+                and self._key_steps(event.key()) is not None):
             self._jump(self._key_steps(event.key()))
             self.setFocus(Qt.FocusReason.OtherFocusReason)
             return True

@@ -3,9 +3,12 @@
 """fomantic_qt.slider: geometry, value mapping and the module's input rules."""
 
 import unittest
+from unittest import mock
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QEnterEvent, QKeyEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt import slider
 from harness import qt_driver
@@ -118,6 +121,21 @@ class Input(QtCleanup):
         self.assertTrue(w._over_thumb(c))
         corner = w.thumb_rect().topLeft()
         self.assertFalse(w._over_thumb(corner))     # inside the square, outside the circle
+
+    def test_a_hidden_slider_never_takes_a_key_even_after_an_enter(self):
+        # Qt can send an enter to a slider that is hidden (a stale under-mouse widget). It must
+        # not then hold the application-wide key filter and swallow arrows meant for others.
+        w = make()
+        self.addCleanup(QApplication.instance().removeEventFilter, w)
+        other = QWidget()
+        self.addCleanup(other.deleteLater)
+        enter = QEnterEvent(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5))
+        QApplication.sendEvent(w, enter)
+        right = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+        with mock.patch.object(slider.Slider, 'underMouse', return_value=True):
+            QApplication.sendEvent(other, right)
+            self.assertFalse(w.eventFilter(w, right))
+        self.assertEqual(w.value(), 3)
 
 
 class DragStepOnTheRealDriver(QtCleanup):

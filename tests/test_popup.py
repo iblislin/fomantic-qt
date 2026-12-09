@@ -87,6 +87,46 @@ class LayoutTest(unittest.TestCase):
         # of 12 px rounded to 1/64): the height Chromium reports for a tiny popup
         self.assertEqual(lay.height, 2 + 2 * 9.984375 + 17.140625)
 
+    CJK = "按下錄音鍵後開始說話，放開時會把辨識出的文字貼到目前的視窗裡。「繁體中文」的標點不應該出現在行首，例如，句號。"
+
+    def test_cjk_text_wraps_between_characters_at_max_width(self):
+        lay = popup.layout(popup.resolve(), self.CJK)
+        self.assertEqual(lay.width, 250.0)
+        self.assertGreater(len(lay.content_lines), 2)
+        self.assertEqual("".join(lay.content_lines), self.CJK)
+
+    def test_no_cjk_line_starts_with_a_closing_mark_or_ends_with_an_opening_one(self):
+        lay = popup.layout(popup.resolve(), self.CJK)
+        for line in lay.content_lines:
+            self.assertNotIn(line[0], "，。、」』）；：！？")
+            self.assertNotIn(line[-1], "「『（")
+
+    def test_a_newline_is_a_line_break_in_the_text_and_the_header(self):
+        lay = popup.layout(popup.resolve(), "Save\nchanges", "Heads\nup")
+        self.assertEqual(lay.content_lines, ["Save", "changes"])
+        self.assertEqual(lay.header_lines, ["Heads", "up"])
+        # 2 px border + 2 x 11.65625 + two 20 px lines, two 19.1875 px header lines and the gap
+        self.assertEqual(lay.height, 2 + 2 * 11.65625 + 2 * 20 + 2 * 19.1875 + 7)
+
+    def test_the_width_is_the_widest_paragraph(self):
+        wide = popup.layout(popup.resolve(), "Save changes").width
+        self.assertEqual(popup.layout(popup.resolve(), "Save\nchanges\nSave changes").width, wide)
+
+    def test_max_width_is_250_px_at_the_default_root_em(self):
+        self.assertEqual(popup.resolve().max_width, 250.0)
+
+    def test_max_width_scales_with_the_configured_root_em(self):
+        from tests.test_configure import _run
+        res = _run("""
+            import fomantic_qt
+            fomantic_qt.configure(em_px=28.0)
+            from fomantic_qt import popup
+            print(json.dumps({"max": popup.resolve().max_width,
+                              "width": popup.layout(popup.resolve(), "word " * 80).width}))
+        """)
+        self.assertEqual(res["max"], 500.0)
+        self.assertEqual(res["width"], 500.0)
+
 
 class PlacementTest(unittest.TestCase):
     TARGET = QRectF(140, 84, 80, 31)
@@ -114,6 +154,31 @@ class PlacementTest(unittest.TestCase):
         narrow = QRectF(100, 50, 30, 20)   # <= 2 x arrowPixelsFromEdge wide
         box = popup.place("top left", narrow, 113.0, 45.0, 10.0)
         self.assertAlmostEqual(box.left(), 100 + 15 - 20)
+
+    def test_right_aligned_positions_use_the_same_offset_direction_as_popup_js(self):
+        # popup.js: `right: parent.width - target.left - target.width - offset`, i.e. the
+        # popup's right edge is at target.right + offset; `left: target.left + offset`.
+        for position in ("top right", "bottom right"):
+            self.assertAlmostEqual(popup.place(position, self.TARGET, 113.0, 45.0, 10.0,
+                                               offset=5.0).right(), 225.0)
+        for position in ("top left", "bottom left"):
+            self.assertAlmostEqual(popup.place(position, self.TARGET, 113.0, 45.0, 10.0,
+                                               offset=5.0).left(), 145.0)
+
+    def test_a_narrow_target_gets_its_arrow_centred_for_every_edge_aligned_position(self):
+        narrow = QRectF(100, 50, 8, 20)    # an 8 px heatmap cell
+        style = popup.resolve()
+        for position in ("top left", "bottom left", "top right", "bottom right"):
+            box = popup.place(position, narrow, 113.0, 45.0, 10.0)
+            arrow = popup.arrow_centre(style, QRectF(0, 0, 113.0, 45.0), position)
+            # popup.js aims 20 px (arrowPixelsFromEdge) from the edge: the arrow sits 14 px
+            # + half its width from the padding box, 1 px inside the border box's edge
+            self.assertAlmostEqual(box.left() + arrow.x(), narrow.center().x(), msg=position)
+
+    def test_a_target_wider_than_two_arrow_edges_is_not_corrected(self):
+        wide = QRectF(100, 50, 41, 20)
+        self.assertAlmostEqual(popup.place("top right", wide, 113.0, 45.0, 10.0).right(), 141.0)
+        self.assertAlmostEqual(popup.place("top left", wide, 113.0, 45.0, 10.0).left(), 100.0)
 
     def test_offstage_has_a_two_pixel_jitter(self):
         window = QRectF(0, 0, 400, 400)

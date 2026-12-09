@@ -12,6 +12,12 @@ flip to another position when the popup would leave the window (module
 default ``prefer: 'opposite'``), a 50 ms show delay and a 70 ms hide delay on
 hover, and the module's default ``scale`` transition (200 ms, `ease`).
 
+The text breaks lines at spaces and between CJK characters (kinsoku applied: no closing
+mark starts a line, no opening one ends it), and a newline is a line break, as under CSS
+``white-space: pre-line`` (popup.css itself leaves ``white-space`` alone, so Fomantic's own
+popup folds a newline; its multi-line tooltip uses ``pre-line``). ``max-width: 250px`` scales
+with ``configure(em_px=...)``.
+
 Every visual value comes from ``TOKENS`` (the popup's LESS scope: site.variables
 then popup.variables); the module's own JS defaults (delays, transition) are
 ``SETTINGS``. Not ported: click / focus triggers, ``hoverable``, ``wide`` /
@@ -32,6 +38,7 @@ from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, 
 from fomantic_qt._css import easing_curve, fmt_px, px, mark_px
 from fomantic_qt._css import colour as css
 from fomantic_qt._textflow import lu_floor, lu_round, max_content, wrap
+from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
 
 __all__ = ["Popup", "TOKENS", "SETTINGS", "POSITIONS", "SIZES", "resolve", "place", "layout",
@@ -177,7 +184,12 @@ def resolve(position: str = "top center", size: str = "medium",
                       header_line_height=float(T["headerLineHeight"]) * px(T["headerFontSize"]) * em,
                       header_weight=_WEIGHTS[T["headerFontWeight"]],
                       header_gap=px(T["headerDistance"]) * em,
-                      max_width=px(T["maxWidth"]), distance=px(T["popupDistanceAway"]) * em,
+                      # `max-width: 250px` is a length in the 14 px design that follows the
+                      # root em (the one px length of this table that does: it is a width of
+                      # running text, which grows with the text), so the popup keeps the same
+                      # number of characters per line at any root size.
+                      max_width=css_px(float(T["maxWidth"].removesuffix("px"))),
+                      distance=px(T["popupDistanceAway"]) * em,
                       arrow=arrow)
 
 
@@ -190,17 +202,20 @@ class Layout:
 
 
 def layout(style: PopupStyle, text: str, header: str = "") -> Layout:
-    """Shrink-to-fit width (max-content, at most ``max-width``) and the wrapped lines."""
+    """Shrink-to-fit width (max-content, at most ``max-width``) and the wrapped lines.
+
+    Text breaks at spaces and between CJK characters (kinsoku applied), and a newline is
+    a line break: the lines are those of ``white-space: pre-line`` (``_textflow.wrap``)."""
     b = style.box
     t, r, bo, left = b.padding
     bw = b.border_width
     chrome_w = bw[3] + left + r + bw[1]
     c_px, c_w = b.font_px, b.font_weight
-    widest = max(max_content(text, c_px, c_w),
-                 max_content(header, style.header_px, style.header_weight))
+    widest = max(max_content(text, c_px, c_w, hard_breaks=True),
+                 max_content(header, style.header_px, style.header_weight, hard_breaks=True))
     inner = min(widest, style.max_width - chrome_w)
-    h_lines = wrap(header, inner, style.header_px, style.header_weight)
-    c_lines = wrap(text, inner, c_px, c_w)
+    h_lines = wrap(header, inner, style.header_px, style.header_weight, hard_breaks=True)
+    c_lines = wrap(text, inner, c_px, c_w, hard_breaks=True)
     # Chromium stores lengths in 1/64 px units: em paddings and the product of
     # a number line-height truncate, a fixed (px) line-height rounds.
     height = bw[0] + lu_floor(t) + lu_floor(bo) + bw[2]
@@ -261,6 +276,14 @@ def place(position: str, target: QRectF, width: float, height: float, distance: 
     popup.js: `top center` sets `bottom: parent.height - target.top + distanceAway`
     and `left: target.left + target.width / 2 - popup.width / 2 + offset`; the
     popup's own margin (``distance``) then keeps it that far from the target.
+
+    ``offset`` moves the popup along its aligned axis the way popup.js's does: to the
+    right for a positive value at every alignment (`left: target.left + offset`,
+    `right: parent.width - target.right - offset`, which puts the popup's right edge at
+    ``target.right + offset``). For a target narrower than twice
+    ``arrow_pixels_from_edge`` popup.js adds ``target.width / 2 - arrowPixelsFromEdge``
+    to the offset of `left` positions and subtracts it for `right` ones, so the arrow
+    ends up over the target's centre.
     """
     if arrow_pixels_from_edge is None:
         arrow_pixels_from_edge = SETTINGS["arrow_pixels_from_edge"]
@@ -274,7 +297,7 @@ def place(position: str, target: QRectF, width: float, height: float, distance: 
         y = target.top() - distance - height if side == "top" else target.bottom() + distance
         x = {"left": target.left() + offset,
              "center": target.left() + target.width() / 2 - width / 2 + offset,
-             "right": target.right() - width - offset}[align]
+             "right": target.right() - width + offset}[align]
     else:
         y = target.top() + target.height() / 2 - height / 2 + offset
         x = target.left() - distance - width if side == "left" else target.right() + distance

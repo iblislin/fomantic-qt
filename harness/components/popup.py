@@ -43,10 +43,25 @@ SCENE_W, SCENE_H = 360, 180
 TARGET = (140, 84, 80, 31)
 TARGET_EVEN = (140, 84, 80, 30)
 TARGET_EDGE = (140, 10, 80, 31)  # so close to the window's top that `top` cannot fit
+TARGET_LEFT = (10, 84, 80, 31)    # near the left edge: a wide popup fits to its right
+NARROW_RIGHT = (200, 84, 8, 31)   # 8 px wide: a popup aligned to its right edge sits left of it
+NARROW_LEFT = (40, 84, 8, 31)     # ... and to its left edge sits right of it
 TARGET_BG = "#e0e1e2"
 AWAY = (0, 0, 12, 12)           # an empty corner of the scene: the pointer leaves the target there
 TEXT = "Save changes"
 HEADER = "Heads up"
+# 45 characters, one 14 px em each: a 220 px line holds 15. The 16th character of the first
+# line is the closing `，`, so a break that ignores kinsoku starts line 2 with it; the 15th of
+# the second is the opening `「`, so the same break ends line 2 with it. With kinsoku the text
+# is four lines (14, 14, 15 and 2 characters), without it three: the box height tells them apart.
+CJK_TEXT = "按下錄音鍵後開始說話放開時會把，辨識出的文字貼到目前視窗「繁體中文」的標點不應出現在行首。"
+# A paragraph break and a blank line (the library lays a newline out as `white-space:
+# pre-line` does; see PRE_LINE).
+NEWLINE_TEXT = "Save changes\nDiscard\n\nCancel"
+# popup.css sets no `white-space` on `.ui.popup`, so the browser folds a newline into a
+# space; Fomantic's own multi-line tooltip (`data-variation="multiline"`) is `pre-line`. The
+# library lays '\n' out as a line break (GitHub issue 6), so the reference's text is `pre-line`.
+PRE_LINE = "white-space:pre-line"
 # Invisible text in both Lato faces: the popup is hidden at load, so without it
 # nothing asks for the fonts and the first `popup('show')` would measure the
 # popup in the fallback font (the load blocks `load`, so goto waits for it).
@@ -65,6 +80,7 @@ class Scene:
     header: str = ""
     target: tuple = TARGET
     edges: bool = True          # probe the box's edge and shadow (see EDGELESS)
+    text: str = TEXT
 
 
 SCENES = (
@@ -81,15 +97,31 @@ SCENES = (
     # the other way not, so its top and bottom rows cannot be pinned (edges=False:
     # only interior and arrow probes).
     Scene("pop-header", "ui top left popup", "top left", header=HEADER, edges=False),
+    # Text that wraps (GitHub issue 6). To the right of a target near the scene's left edge,
+    # so that the four-line box fits beside it.
+    Scene("pop-cjk", "ui right center popup", "right center", target=TARGET_LEFT,
+          text=CJK_TEXT),
+    Scene("pop-newline", "ui right center popup", "right center", text=NEWLINE_TEXT),
+    # An 8 px target, narrower than 2 x arrowPixelsFromEdge (GitHub issue 7): popup.js
+    # moves the box so that the arrow points at the target's centre.
+    Scene("pop-narrow-top-right", "ui top right popup", "top right", target=NARROW_RIGHT),
+    Scene("pop-narrow-bottom-right", "ui bottom right popup", "bottom right",
+          target=NARROW_RIGHT),
+    Scene("pop-narrow-top-left", "ui top left popup", "top left", target=NARROW_LEFT),
+    Scene("pop-narrow-bottom-left", "ui bottom left popup", "bottom left", target=NARROW_LEFT),
 )
 # `pop-edge` shares its classes with `pop-top`: the extractor picks the first
 # element of each class set, so the markup holds one popup per distinct set.
 _EXTRACTED = {s.classes: s for s in SCENES}
 
 
+def _inner_html(s: Scene) -> str:
+    head = f'<div class="header" style="{PRE_LINE}">{s.header}</div>' if s.header else ""
+    return f'{head}<div class="content" style="{PRE_LINE}">{s.text}</div>'
+
+
 def _popup_markup(s: Scene) -> str:
-    head = f'<div class="header">{HEADER}</div>' if s.header else ""
-    return f'<div class="{s.classes}">{head}<div class="content">{TEXT}</div></div>'
+    return f'<div class="{s.classes}">{_inner_html(s)}</div>'
 
 
 MARKUP = "\n".join(_popup_markup(s) for s in _EXTRACTED.values())
@@ -198,6 +230,51 @@ def _placement_too_close() -> str:
     return "popup.place: the distance to the target is 2 px short"
 
 
+def _kinsoku_dropped() -> str:
+    """Line breaking between CJK characters without kinsoku: a closing mark may start a line
+    and an opening one end it."""
+    from fomantic_qt import _textflow
+    _textflow._NO_START = frozenset()
+    _textflow._NO_END = frozenset()
+    return "_textflow: no mark is kept off the start or the end of a line"
+
+
+def _cjk_not_broken() -> str:
+    """CJK text breaks at spaces only, like Latin: a paragraph without spaces is one unbreakable
+    run (what the library did before GitHub issue 6)."""
+    from fomantic_qt import _textflow
+    _textflow._is_cjk = lambda char: False
+    return "_textflow._is_cjk: no character is CJK"
+
+
+def _newline_folded() -> str:
+    """A newline is white space again: the paragraphs of a popup's text run together."""
+    from fomantic_qt import _textflow, popup
+    wrap, max_content = _textflow.wrap, _textflow.max_content
+    popup.wrap = lambda text, width, px_size, weight, hard_breaks=False: wrap(
+        text, width, px_size, weight)
+    popup.max_content = lambda text, px_size, weight, hard_breaks=False: max_content(
+        text, px_size, weight)
+    return "popup.layout: a newline is a space"
+
+
+def _narrow_right_sign() -> str:
+    """The right-aligned correction for a narrow target shifts the box the wrong way (the
+    sign of GitHub issue 7): the popup's right edge ends 2 x (20 - w/2) px too far left."""
+    from fomantic_qt import popup
+    original = popup.place
+
+    def place(position, target, width, height, distance, *a, **kw):
+        box = original(position, target, width, height, distance, *a, **kw)
+        edge = popup.SETTINGS["arrow_pixels_from_edge"]
+        if position.endswith("right") and position.split()[0] in ("top", "bottom") \
+                and target.width() <= 2 * edge:
+            box.translate(-2 * (edge - target.width() / 2), 0)
+        return box
+    popup.place = place
+    return "popup.place: a narrow target's right-aligned popup is shifted the wrong way"
+
+
 MUTATIONS = (
     Mutation("token-border", 1, _token("borderColor", "#d4d4d6"),
              "off-by-one border colour in the token table"),
@@ -207,6 +284,14 @@ MUTATIONS = (
              "the popup sits 2 px too close to its target (placement, not box)"),
     Mutation("arrow-outline", 2, _arrow_shadow_dropped,
              "a cascade bug no token reveals: the arrow's outline is lost below the target"),
+    Mutation("kinsoku", 2, _kinsoku_dropped,
+             "a CJK paragraph breaks anywhere: its line count, so the box height, changes"),
+    Mutation("cjk-break", 2, _cjk_not_broken,
+             "CJK text only breaks at spaces: the popup is one long line, not a 250 px box"),
+    Mutation("newline-folded", 2, _newline_folded,
+             "a newline is a space: the paragraphs run together and the box is shorter"),
+    Mutation("narrow-sign", 2, _narrow_right_sign,
+             "the arrow of a right-aligned popup misses an 8 px target by 2 x (20 - w/2) px"),
     Mutation("duration", 3, _setting("duration", 300),
              "the scale transition takes 300 ms instead of 200 ms"),
     Mutation("origin", 3, _origin_wrong,
@@ -219,7 +304,7 @@ MUTATIONS = (
 
 
 class PopupComponent(Component):
-    def _scene_html(self, s: Scene, popup_el) -> str:
+    def _scene_html(self, s: Scene) -> str:
         x, y, w, h = s.target
         ax, ay, aw, ah = AWAY
         return (
@@ -227,16 +312,16 @@ class PopupComponent(Component):
             f'left:{x}px;top:{y}px;width:{w}px;height:{h}px;background:{TARGET_BG}"></div>'
             f'<div data-role="away" style="position:absolute;left:{ax}px;top:{ay}px;'
             f'width:{aw}px;height:{ah}px;color:transparent">{FONT_WARMUP}</div>'
-            f'<div id="{s.id}-popup" class="{s.classes}">{popup_el.inner_html}</div>')
+            f'<div id="{s.id}-popup" class="{s.classes}">{_inner_html(s)}</div>')
 
     def specimens(self) -> list[Specimen]:
         found = self.extract()
         out = []
         for s in SCENES:
-            el = found[s.classes]
+            assert s.classes in found, s.classes   # the class set is in MARKUP (the policy)
             out.append(Specimen(
                 id=s.id, variant=s.id.removeprefix("pop-"), tag="div", classes="",
-                inner_html=self._scene_html(s, el), text="",
+                inner_html=self._scene_html(s), text="",
                 states=("visible",),
                 attrs={"style": f"position:relative;width:{SCENE_W}px;height:{SCENE_H}px"}))
         return out
@@ -262,7 +347,7 @@ class PopupComponent(Component):
         window = QRectF(-PAD, -(PAD + index * CELL), self.viewport[0], self.viewport[1])
         x, y, w, h = s.target
         position, box = popup.find_position(QRectF(x, y, w, h), window, s.position, s.size,
-                                            s.inverted, TEXT, s.header)
+                                            s.inverted, s.text, s.header)
         # The pixels Chromium paints: every edge snapped to a whole pixel.
         l, t = popup.snap(box.left()), popup.snap(box.top())
         box = QRectF(l, t, popup.snap(box.right()) - l, popup.snap(box.bottom()) - t)
@@ -397,7 +482,7 @@ class _Scene(QWidget):
         ax, ay, aw, ah = AWAY
         self.away = QWidget(self)
         self.away.setGeometry(QRect(ax, ay, aw, ah))
-        self.popup = Popup(self.target, TEXT, scene.header, scene.position, scene.size,
+        self.popup = Popup(self.target, scene.text, scene.header, scene.position, scene.size,
                            scene.inverted, parent=self)
 
 

@@ -250,7 +250,7 @@ components:
   popup:
     fomantic: modules/popup
     milestone: 1
-    status: done
+    status: in-progress
     reviewed: 2026-12-08
     notes: >-
       The popup module used as a hover tooltip (`$(target).popup({popup,
@@ -259,10 +259,18 @@ components:
       and small; the popup shown (tier 2), its scale-in sampled at five
       times (tier 3) and, in tier 4, the module's 50 ms show and 70 ms hide
       delays, the position search near the window edge (`prefer: opposite`)
-      and the in / shown / out phases. Pending: the CSS-only `data-tooltip`,
-      click and focus triggers, `hoverable`, the other four sizes, wide /
-      fixed / fluid / basic / coloured, the loading state, the scale-out
-      transition's frames, and text that wraps at max-width.
+      and the in / shown / out phases. Reviewed on 2026-12-08: those nine
+      specimens. Added since and NOT yet reviewed in the gallery (GitHub
+      issues 6 and 7): a 45-character CJK paragraph that wraps at max-width
+      (break between characters, kinsoku), a text with a newline and a blank
+      line (the reference's text is `white-space: pre-line`, as Fomantic's
+      multi-line tooltip is, because popup.css itself folds newlines), and
+      four popups aligned to the edge of an 8 px target (`top` / `bottom` x
+      `left` / `right`). Pending: the CSS-only `data-tooltip`, click and
+      focus triggers, `hoverable`, the other four sizes, wide / fixed /
+      fluid / basic / coloured, the loading state, the scale-out
+      transition's frames, and Latin text where ASCII punctuation touches a
+      word (Chromium may break after `?`, the library breaks at spaces).
   modal:
     fomantic: modules/modal
     milestone: 1

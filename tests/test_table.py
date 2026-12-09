@@ -207,5 +207,156 @@ class WidgetTest(QtCase):
             table.Table(HEADERS, (table.RowSpec(("only one",)),))
 
 
+def sized(w, h):
+    """A widget cell of a fixed size, as a QWidgetItem sees it."""
+    from PySide6.QtWidgets import QWidget
+    x = QWidget()
+    x.setFixedSize(w, h)
+    return x
+
+
+class SetRowsTest(QtCase):
+    def make(self, **kw):
+        kw.setdefault("selectable", True)
+        return table.Table(HEADERS, width=768, **kw)
+
+    def move_to(self, w, point):
+        QApplication.sendEvent(w, QMouseEvent(
+            QEvent.Type.MouseMove, QPointF(point), w.mapToGlobal(QPointF(point)),
+            Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+
+    def test_rows_are_optional_and_set_rows_replaces_the_body(self):
+        w = self.make()
+        head = 1 + 47 + 1                                       # the borders and the header row
+        self.assertEqual((len(w.rows), w.height()), (0, head))
+        w.set_rows([("John", "Pending"), ("Jamie", "Approved")])
+        self.assertEqual([r.cells for r in w.rows], [("John", "Pending"), ("Jamie", "Approved")])
+        self.assertEqual(w.height(), head + 42 + 43)
+        w.set_rows([("Jill", "Denied")])
+        self.assertEqual((len(w.rows), w.height()), (1, head + 42))
+
+    def test_set_rows_pads_a_short_row_and_refuses_a_long_one(self):
+        w = self.make()
+        w.set_rows([("only",)])
+        self.assertEqual(w.rows[0].cells, ("only", ""))
+        with self.assertRaises(ValueError):
+            w.set_rows([("a", "b", "c")])
+
+    def test_a_row_may_carry_its_state(self):
+        w = self.make()
+        w.set_rows([table.RowSpec(("a", "b"), "positive")])
+        self.assertEqual(w.row_style(0).background.name(), "#fcfff5")
+
+    def test_indents_move_the_first_cell_of_a_row_in(self):
+        w = self.make()
+        w.set_rows([("Total", "1"), ("Child", "2"), ("Grandchild", "3")], indents=[0, 1, 2])
+        boxes = w.layout().boxes
+        self.assertEqual([b[0].pad[3] for b in boxes], [11.0, 11.0 + 21.0, 11.0 + 42.0])
+        self.assertEqual([b[1].pad[3] for b in boxes], [11.0] * 3)      # only the first cell
+        # a level the list does not reach, or 0, is no indent
+        w.set_rows([("a", "1"), ("b", "2")], indents=[1])
+        self.assertEqual([b[0].pad[3] for b in w.layout().boxes], [32.0, 11.0])
+
+    def test_the_indent_widens_the_first_column(self):
+        flat, nested = self.make(), self.make()
+        flat.set_rows([("Total", "1")])
+        nested.set_rows([("Total", "1")], indents=[2])
+        self.assertGreater(nested.layout().col_w[0], flat.layout().col_w[0])
+
+    def test_a_widget_cell_sets_its_columns_width_and_its_rows_height(self):
+        w = self.make(compact=True)
+        child = sized(56, 30)
+        w.set_rows([("Total", child), ("Other", "text")])
+        lay = w.layout()
+        # compact: 7 px above and below; the first body row has no top border
+        self.assertEqual(lay.rows[0].height(), 7 + 30 + 7)
+        self.assertEqual(lay.rows[1].height(), 1 + 7 + 20 + 7)
+        # the widget sits at the cell's content box: left padding in, vertically centred
+        c = lay.cells[0][1]
+        self.assertEqual(lay.contents[0][1].topLeft().toPoint().x(), round(c.left() + 9.8))
+        self.assertEqual(lay.contents[0][1].size().toSize().width(), 56)
+        self.assertEqual(child.geometry().size().width(), 56)
+        self.assertEqual(child.geometry().y(), round(lay.rows[0].top() + 7))
+        self.assertIs(child.parentWidget(), w)
+
+    def test_a_widget_cell_is_laid_out_in_its_column(self):
+        w = self.make()
+        child = sized(60, 24)
+        w.set_rows([("a", child)])
+        lay = w.layout()
+        self.assertGreaterEqual(lay.col_w[1], 60 + 22)           # its max-content and paddings
+        self.assertEqual(child.x(), round(lay.col_x[1] + 11))
+
+    def test_text_in_a_row_made_taller_by_a_widget_is_centred(self):
+        w = self.make()
+        w.set_rows([("Total", sized(40, 30))])
+        lay = w.layout()
+        # row: 11 + 30 + 11 = 52; a text cell is 11 + 20 + 11 = 42: 5 px more above its text
+        self.assertEqual(lay.contents[0][0].top() - lay.rows[0].top(), 11 + 5)
+        self.assertEqual(lay.contents[0][1].top() - lay.rows[0].top(), 11)
+
+    def test_a_widget_taller_than_the_line_in_every_cell_of_a_row(self):
+        w = self.make()
+        w.set_rows([(sized(10, 25), sized(10, 31))])
+        self.assertEqual(w.layout().rows[0].height(), 11 + 31 + 11)
+
+    def test_set_rows_deletes_the_old_widget_cells(self):
+        import shiboken6
+        from PySide6.QtCore import QEvent as E
+        w = self.make()
+        child = sized(10, 10)
+        w.set_rows([("a", child)])
+        w.set_rows([("a", "b")])
+        QApplication.sendPostedEvents(None, E.Type.DeferredDelete)
+        self.assertFalse(shiboken6.isValid(child))
+
+    def test_set_text_changes_a_cell_in_place_and_keeps_the_hover(self):
+        w = self.make()
+        w.set_rows([("John", "Pending"), ("Jamie", "Approved")])
+        self.move_to(w, w.layout().rows[1].center())
+        track = w.row_track(1, "color")
+        before = w.layout().col_w[1]
+        w.set_text(1, 1, "Approved by the committee")
+        self.assertEqual(w.rows[1].cells, ("Jamie", "Approved by the committee"))
+        self.assertEqual(w.hover_row(), 1)
+        self.assertIs(w.row_track(1, "color"), track)           # not rebuilt: no restarted fade
+        self.assertGreater(w.layout().col_w[1], before)         # the column follows its content
+        self.assertEqual(w.state(), "hover-2")
+
+    def test_set_text_refuses_a_widget_cell(self):
+        w = self.make()
+        w.set_rows([("a", sized(5, 5))])
+        with self.assertRaises(ValueError):
+            w.set_text(0, 1, "text")
+
+    def test_the_pointer_over_a_widget_cell_is_over_its_row(self):
+        from PySide6.QtGui import QEnterEvent
+        w = self.make()
+        child = sized(40, 24)
+        w.set_rows([("a", "b"), ("c", child)])
+        w.show()
+        pos = QPointF(child.width() / 2, child.height() / 2)
+        QApplication.sendEvent(child, QEnterEvent(pos, child.mapTo(w, pos.toPoint()),
+                                                  child.mapToGlobal(pos)))
+        self.assertEqual(w.hover_row(), 1)
+        # the pointer leaving the table clears it, as it does from a text cell
+        QApplication.sendEvent(w, QEvent(QEvent.Type.Leave))
+        self.assertEqual(w.hover_row(), -1)
+        w.hide()
+
+    def test_a_widget_inside_a_widget_cell_also_hovers_the_row(self):
+        from PySide6.QtGui import QEnterEvent
+        from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+        w = self.make()
+        box = QWidget()
+        QHBoxLayout(box).addWidget(inner := QLabel("x"))
+        w.set_rows([("a", "b"), ("c", box)])
+        w.show()
+        pos = QPointF(2, 2)
+        QApplication.sendEvent(inner, QEnterEvent(pos, pos, inner.mapToGlobal(pos)))
+        self.assertEqual(w.hover_row(), 1)
+        w.hide()
+
+
 if __name__ == "__main__":
     unittest.main()

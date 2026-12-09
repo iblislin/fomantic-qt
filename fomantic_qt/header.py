@@ -29,7 +29,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
-from fomantic_qt._css import colour, px
+from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import lu_round
 
 __all__ = ["Header", "TOKENS", "TAGS", "SIZES", "resolve", "layout"]
@@ -63,6 +63,8 @@ TOKENS: dict[str, str] = {
     "dividedBorderWidth": "1px",
     "dividedBorderPadding": "3px",       # 0.21428571rem
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "dividedBorderWidth")
 
 _WEIGHTS = {"bold": 700, "normal": 400}
 

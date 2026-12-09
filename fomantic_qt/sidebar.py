@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Shadow
-from fomantic_qt._css import colour, css_colour, fmt_px, px
+from fomantic_qt._css import colour, css_colour, fmt_px, px, mark_px
 from fomantic_qt.config import root_px
 from fomantic_qt._pushable import (DIRECTIONS, OUTSET, SCALE_DOWN, TRANSITIONS, Context, Panel,
                                    paint_panel, parse_shadow)
@@ -62,6 +62,10 @@ TOKENS: dict[str, str] = {
     "veryWideWidth": "475px",
     "height": "36px",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "blurredEndFilter", "boxShadow", "height", "horizontalBoxShadow", "perspective",
+        "thinWidth", "verticalBoxShadow", "veryThinWidth", "veryWideWidth", "wideWidth",
+        "width")
 
 # The sidebar module's defaults (`transition: 'auto'`, `closable: true`) and the transition's
 # duration and easing (sidebar.css: `transition: transform 500ms ease`).

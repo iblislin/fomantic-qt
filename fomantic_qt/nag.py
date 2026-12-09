@@ -49,8 +49,9 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
-from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms
-from fomantic_qt.config import css_px, root_px
+from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
+                              mark_px, px_unit)
+from fomantic_qt.config import root_px
 from fomantic_qt._snap import snap
 
 __all__ = ["Nag", "MemoryStorage", "TOKENS", "TRANSITIONS", "SLIDE", "COLOURS", "SIZES",
@@ -130,6 +131,8 @@ TOKENS: dict[str, str] = {
     "brown": "#a5673f", "lightBrown": "#d67c1c", "grey": "#767676", "lightGrey": "#dcddde",
     "black": "#1b1c1d", "lightBlack": "#545454",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "boxShadow")
 T = TOKENS
 # The nag scope shadows site.variables' `@lineHeight` with its own unused `@lineHeight: 1em`
 # (token `lineHeight`); what the nag inherits is the page's `body { line-height: 1.4285em }`.
@@ -156,7 +159,7 @@ def length(value: str, font_px: float | None = None) -> float:
     v = value.strip()
     if v == "0":
         return 0.0
-    for unit, factor in (("rem", base), ("em", fpx), ("px", css_px(1.0))):
+    for unit, factor in (("rem", base), ("em", fpx), ("px", px_unit(value))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * factor, 4)
     raise ValueError(f"not a length: {value!r}")

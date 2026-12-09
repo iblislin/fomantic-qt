@@ -22,9 +22,8 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
-from fomantic_qt._css import colour, px
+from fomantic_qt._css import colour, px, mark_px
 
-from fomantic_qt.config import css_px
 __all__ = ["Segment", "TOKENS", "VARIANTS", "resolve", "PAINT_OUTSET"]
 
 VARIANTS = ("default", "basic", "raised", "stacked", "padded", "vertical")
@@ -50,8 +49,10 @@ TOKENS: dict[str, str] = {
     "stackedBorderColor": "rgba(34, 36, 38, 0.15)",
     "paddedSegmentPadding": "21px",    # 1.5em
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "borderWidth", "boxShadow", "raisedBoxShadow", "stackedHeight")
 
-_STACKED_OFFSET = 3.0  # `bottom: -3px` is a literal in segment.less, not a variable
+_STACKED_OFFSET = 3.0  # `bottom: -3px`, a literal in segment.less: CSS px, not scaled
 
 
 @dataclass
@@ -107,7 +108,7 @@ def resolve(variant: str = "default", first: bool = True) -> SegmentStyle:
         box.shadows = shadows(T["raisedBoxShadow"])
     elif variant == "stacked":
         box.padding = (vp, hp, px(T["stackedPadding"]), hp)
-        page = Page(px(T["stackedHeight"]), css_px(_STACKED_OFFSET),
+        page = Page(px(T["stackedHeight"]), _STACKED_OFFSET,
                     colour(T["stackedPageBackground"]), bw, colour(T["stackedBorderColor"]))
     elif variant == "padded":
         p = px(T["paddedSegmentPadding"])

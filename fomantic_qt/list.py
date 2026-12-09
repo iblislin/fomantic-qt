@@ -28,7 +28,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
-from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._textflow import lu_floor, lu_round
 
 __all__ = ["List", "ItemSpec", "TOKENS", "TRANSITIONS", "VARIANTS", "resolve_root",
@@ -71,6 +71,8 @@ TOKENS: dict[str, str] = {
     "selectionListActiveBackground": "rgba(0, 0, 0, 0.05)",
     "selectionListActiveColor": "rgba(0, 0, 0, 0.95)",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "dividedBorderWidth")
 
 # Machine-readable animation table (tier 3): `.ui.selection.list > .item
 # { transition: color, padding-left, background-color }`, each

@@ -45,7 +45,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
-from fomantic_qt._css import bezier_of, colour, easing_curve, fmt_px, ms
+from fomantic_qt._css import bezier_of, colour, easing_curve, fmt_px, ms, mark_px, px_unit
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
@@ -79,6 +79,8 @@ TOKENS: dict[str, str] = {
     "cubeFontSize": "2em",
     "textColor": "rgba(0, 0, 0, 0.87)",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "cubeBoxShadow", "perspective")
 T = TOKENS
 
 LINE_HEIGHT = 20.0   # `line-height: 1.4285em` is 19.999 px on body and lays out as 20
@@ -100,7 +102,7 @@ def length(value: str, font_px: float | None = None) -> float:
     v = value.strip()
     if v == "0":
         return 0.0
-    for unit, factor in (("rem", base), ("em", fpx), ("px", css_px(1.0))):
+    for unit, factor in (("rem", base), ("em", fpx), ("px", px_unit(value))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * factor, 4)
     raise ValueError(f"not a length: {value!r}")

@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication
 
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
-from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px
+from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
 from fomantic_qt.config import css_px
 from fomantic_qt._snap import snap
 
@@ -73,6 +73,8 @@ TOKENS: dict[str, str] = {
     "white": "#ffffff",
     "whiteHover": "#f2f2f2",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "labelWidth", "thumbShadow", "trackBorderRadius", "trackFillBorderRadius")
 T = TOKENS
 
 # The module's JS defaults: the page-key multiplier and the key set.

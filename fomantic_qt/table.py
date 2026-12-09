@@ -42,7 +42,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import BoxWidget, baseline, draw_text, font, rounded, text_width
-from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round
 
@@ -87,6 +87,8 @@ TOKENS: dict[str, str] = {
     "warningColor": "#573a08", "warningBackgroundColor": "#fffaf3",
     "warningBackgroundHover": "#fff4e4", "warningColorHover": "#493107",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "borderWidth")
 
 # `.ui.table th, .ui.table td { transition: background 0.1s ease, color 0.1s ease }`
 TRANSITIONS: list[dict] = [

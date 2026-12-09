@@ -35,7 +35,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, baseline, draw_text, font, plain_part
-from fomantic_qt._css import bezier_of, colour, css_colour, easing_curve, fmt_px, px
+from fomantic_qt._css import bezier_of, colour, css_colour, easing_curve, fmt_px, px, mark_px
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._pushable import (DIRECTIONS, OUTSET, Context, Panel, paint_panel, parse_shadow,
                                    snap_px)
@@ -108,6 +108,10 @@ TOKENS: dict[str, str] = {
     "invertedActionBorder": "1px solid rgba(34, 36, 38, 0.85)",
     "invertedActionColor": "#ffffff",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "actionBorder", "blurredEndFilter", "boxShadow", "headerBorder", "height",
+        "horizontalBoxShadow", "invertedActionBorder", "perspective", "thinWidth",
+        "verticalBoxShadow", "veryThinWidth", "veryWideWidth", "wideWidth", "width")
 
 # The flyout module's defaults and the transition's duration and easing (flyout.css:
 # `transition: transform 500ms ease`).

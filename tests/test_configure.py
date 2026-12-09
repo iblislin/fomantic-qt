@@ -50,12 +50,12 @@ DEFAULT_HINTS = {
 }
 
 # How a sample widget's sizeHint follows the em: the axes that are content (a fixed `width`
-# argument is the caller's geometry, not content) and the fixed paint margin on each side
-# (shadow room, which is not scaled).
+# argument is the caller's geometry, not content; an axis that is all CSS px is not scaled
+# either) and the fixed paint margin on each side (shadow room, which is not scaled).
 SCALED = {
     "button.Button": ("wh", 0),
     "calendar.Calendar": ("wh", 0),
-    "checkbox.Checkbox": ("wh", 0),
+    "checkbox.Checkbox": ("w", 0),          # the box is `17px` tall: only the label pad scales
     "icon.Icon": ("wh", 0),
     "label.Label": ("wh", 0),
     "rating.Rating": ("wh", 0),
@@ -68,6 +68,12 @@ SCALED = {
     "segment.Segment": ("h", "PAINT_OUTSET"),
     "slider.Slider": ("h", "PAINT_OUTSET"),
 }
+# CSS px inside a sample's content (width, height), which stays px: the calendar table's
+# 1 px frame on each side and, at height, its weekday rule plus one rule above each of the
+# five body rows after the first.
+FIXED_PX = {"calendar.Calendar": (2, 8)}
+# Samples whose height is all CSS px (`.ui.checkbox` box and line height are `17px`).
+PX_HEIGHT = {"checkbox.Checkbox"}
 
 
 def _make(spec: str, args: tuple):
@@ -157,15 +163,20 @@ class ConfiguredTest(unittest.TestCase):
                 mod = importlib.import_module("fomantic_qt." + spec.split(".")[0])
                 margin = getattr(mod, margin)
             w1, h1 = self.hints[spec]
+            fw, fh = FIXED_PX.get(spec, (0, 0))
             with self.subTest(spec):
                 if "w" in axes:
-                    self.assertLessEqual(abs((w1 - 2 * margin) - (w0 - 2 * margin) * ratio), 1.0,
-                                         (w0, w1))
+                    self.assertLessEqual(
+                        abs((w1 - 2 * margin - fw) - (w0 - 2 * margin - fw) * ratio), 1.0,
+                        (w0, w1))
                 else:
-                    self.assertEqual(w1, w0)        # the caller's width, not content
+                    self.assertEqual(w1, w0)        # the caller's width, or all CSS px
                 if "h" in axes:
-                    self.assertLessEqual(abs((h1 - 2 * margin) - (h0 - 2 * margin) * ratio), 1.0,
-                                         (h0, h1))
+                    self.assertLessEqual(
+                        abs((h1 - 2 * margin - fh) - (h0 - 2 * margin - fh) * ratio), 1.0,
+                        (h0, h1))
+                elif spec in PX_HEIGHT:
+                    self.assertEqual(h1, h0)        # all CSS px: a browser keeps it
 
     def test_the_family_reaches_text_bearing_widgets(self):
         got = _run("""
@@ -261,7 +272,8 @@ class SourceScanTest(unittest.TestCase):
                  if re.search(r"^from fomantic_qt\.config import", p.read_text(), re.M)]
         self.assertGreaterEqual(len(users), 30, sorted(users))
         css = (PKG / "_css.py").read_text()
-        self.assertIn("return css_px(float(v[:-2]))", css)
+        self.assertIn("return float(v[:-2]) * px_unit(value)", css)
+        self.assertIn("return 1.0 if isinstance(value, CssPx) else css_px(1.0)", css)
 
 
 if __name__ == "__main__":

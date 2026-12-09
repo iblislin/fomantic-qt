@@ -35,7 +35,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Box, BoxWidget, paint_box, rounded
-from fomantic_qt._css import colour
+from fomantic_qt._css import colour, mark_px, px_unit
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 from fomantic_qt._textflow import lu_floor
@@ -64,6 +64,9 @@ TOKENS: dict[str, str] = {
     "medium": "1rem", "large": "1.14285714rem", "big": "1.28571429rem",
     "huge": "1.42857143rem", "massive": "1.71428571rem",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "bigWidth", "hugeWidth", "largeWidth", "massiveWidth", "mediumWidth",
+        "miniWidth", "smallWidth", "tinyWidth")
 # `@imageBorder: 1px solid rgba(0, 0, 0, 0.1)`, a three-part value the harness cannot compare as one
 # token; image.css's `.ui.bordered.image` rules and tests/test_image.py pin it.
 BORDER_WIDTH = 1.0
@@ -81,7 +84,7 @@ _OK = {"ui", "image", "images", "rounded", "circular", "bordered", "fluid", "ava
 def _len(value: str, font_px: float) -> float:
     v = value.strip()
     root = root_px()
-    for unit, base in (("rem", root), ("em", font_px), ("px", css_px(1.0))):
+    for unit, base in (("rem", root), ("em", font_px), ("px", px_unit(value))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * base, 6)
     raise ValueError(f"not a length: {value!r}")

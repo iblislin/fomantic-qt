@@ -20,7 +20,8 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter,
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt import tokens as _tokens
-from fomantic_qt.config import css_px, family
+from fomantic_qt._css import px_unit
+from fomantic_qt.config import family
 
 T = _tokens.TOKENS
 
@@ -46,7 +47,7 @@ TRANSITIONS: list[dict] = [
 def _px(name: str) -> float:
     v = T[name]
     assert v.endswith("px"), (name, v)
-    return css_px(float(v[:-2]))
+    return float(v[:-2]) * px_unit(v)
 
 
 def _ms(name: str) -> float:

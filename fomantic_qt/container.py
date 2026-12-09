@@ -35,7 +35,7 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import BoxWidget, draw_text, font, text_width
-from fomantic_qt._css import colour, px
+from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
 from fomantic_qt.text import inline_box
 
@@ -70,6 +70,12 @@ TOKENS: dict[str, str] = {
     "textLineHeight": "1.5",
     "textSize": "1.14285714rem",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "computerBreakpoint", "computerMinimumGutter", "computerWideWidth",
+        "computerWidth", "largeMonitorBreakpoint", "largeMonitorMinimumGutter",
+        "largeMonitorWideWidth", "largeMonitorWidth", "largestMobileScreen",
+        "largestSmallMonitor", "largestTabletScreen", "scrollbarWidth", "tabletBreakpoint",
+        "tabletMinimumGutter", "tabletWideWidth", "tabletWidth", "textWidth")
 
 
 def breakpoint(viewport_width: float) -> str:

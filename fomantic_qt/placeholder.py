@@ -37,7 +37,7 @@ from PySide6.QtCore import QEasingCurve, QRectF, QSize, QTimer, QVariantAnimatio
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._css import colour, ms, px
+from fomantic_qt._css import colour, ms, px, mark_px
 from fomantic_qt.config import root_px
 
 __all__ = ["Placeholder", "Node", "line", "paragraph", "header", "image", "TOKENS", "layout",
@@ -78,6 +78,8 @@ TOKENS: dict[str, str] = {
     "placeholderShortLineOutdent": "65%",
     "placeholderVeryShortLineOutdent": "80%",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "placeholderImageHeight", "placeholderLoadingGradientWidth")
 
 GRADIENT = ("linear-gradient(to right, rgba(0, 0, 0, 0.08) 0px, rgba(0, 0, 0, 0.15) 15%, "
             "rgba(0, 0, 0, 0.08) 30%)")   # as a browser serialises the computed value

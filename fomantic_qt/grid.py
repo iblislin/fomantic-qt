@@ -57,8 +57,8 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import container as _container
 from fomantic_qt._box import BoxWidget, Shadow, draw_text, font, text_width
-from fomantic_qt._css import colour
-from fomantic_qt.config import css_px, root_px
+from fomantic_qt._css import colour, mark_px, px_unit
+from fomantic_qt.config import root_px
 from fomantic_qt._snap import snap
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
 from fomantic_qt.text import inline_box
@@ -124,13 +124,18 @@ TOKENS: dict[str, str] = {
     "purple": "#a333c8", "pink": "#e03997", "brown": "#a5673f", "grey": "#767676",
     "black": "#1b1c1d",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "celledColumnDivider", "celledGridDivider", "celledRowDivider", "celledWidth",
+        "computerBreakpoint", "dividedBorder", "largeMonitorBreakpoint", "largestLargeMonitor",
+        "largestMobileScreen", "largestSmallMonitor", "largestTabletScreen", "mobileBreakpoint",
+        "tabletBreakpoint", "verticallyDividedBorder", "widescreenMonitorBreakpoint")
 
 
 def _len(value: str) -> float:
     """'<n>px' / '<n>em' / '<n>rem' in px (the page's 14 px is both the em and the rem here)."""
     v = value.strip()
     base = root_px()
-    for unit, mul in (("rem", base), ("em", base), ("px", css_px(1.0))):
+    for unit, mul in (("rem", base), ("em", base), ("px", px_unit(value))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * mul, 6)
     raise ValueError(f"not a length: {value!r}")

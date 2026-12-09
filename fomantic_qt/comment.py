@@ -30,8 +30,8 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import draw_text, font, rounded, text_width
-from fomantic_qt._css import Track, bezier_of, colour, ms
-from fomantic_qt.config import css_px, root_px
+from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
+from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.text import inline_box
 
@@ -117,6 +117,8 @@ TOKENS: dict[str, str] = {
     "unselectedTextColor": "rgba(0, 0, 0, 0.4)",
     "bold": "bold",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "maxWidth", "threadedCommentBoxShadow")
 
 # Machine-readable animation table (tier 3): a `minimal` comment's `.actions` fade their
 # opacity in `minimalDuration` `minimalEasing` after `minimalTransitionDelay`. No other rule of
@@ -151,7 +153,7 @@ def length(value: str, em: float | None = None, root: float | None = None) -> fl
     if v.endswith("em"):
         return _lu(f32(f32(float(v[:-2])) * f32(em)))
     if v.endswith("px"):
-        return css_px(float(v[:-2]))
+        return float(v[:-2]) * px_unit(v)
     raise ValueError(f"not a length: {value!r}")
 
 

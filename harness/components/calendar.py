@@ -111,8 +111,8 @@ def _token(name: str, value: str):
 
 
 def _row_height() -> str:
-    _cal.ROW_NEXT = 36.0
-    return "calendar.ROW_NEXT: 35 -> 36 (every body row is taller)"
+    _cal.ROW_H = 35.0
+    return "calendar.ROW_H: 34 -> 35 (every body row is taller)"
 
 
 def _wrong_first_day_header() -> str:

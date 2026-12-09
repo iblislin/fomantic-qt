@@ -38,8 +38,8 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Box, Shadow, draw_text, font, paint_box, rounded, text_width
-from fomantic_qt._css import Track, bezier_of, colour, mix, ms, px
-from fomantic_qt.config import css_px, root_px
+from fomantic_qt._css import Track, bezier_of, colour, mix, ms, px, mark_px, px_unit
+from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.text import inline_box
 
@@ -213,6 +213,14 @@ TOKENS: dict[str, str] = {
     "black": "#1b1c1d",
     "blackHover": "#27292a",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "basicRaisedShadow", "basicRaisedShadowHover", "borderShadow", "borderWidth",
+        "boxShadow", "coloredShadowDistance", "contentDivider", "extraDivider",
+        "horizontalImageWidth", "horizontalMinWidth", "horizontalWidth", "invertedBoxShadow",
+        "invertedContentDivider", "invertedExtraDivider", "largestMobileScreen",
+        "largestTabletScreen", "linkHoverBoxShadow", "linkHoverRaiseDistance",
+        "linkHoverTransform", "raisedShadow", "raisedShadowHover", "shadowBoxShadow",
+        "shadowDistance", "shadowHoverBoxShadow", "tabletBreakpoint", "width")
 
 COUNTS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 COLOURS = ("primary", "secondary", "red", "orange", "yellow", "olive", "green", "teal", "blue",
@@ -286,7 +294,7 @@ def length(value: str, em: float | None = None, root: float | None = None) -> fl
     if v.endswith("em"):
         return _lu(f32(f32(float(v[:-2])) * f32(em)))
     if v.endswith("px"):
-        return css_px(float(v[:-2]))
+        return float(v[:-2]) * px_unit(v)
     raise ValueError(f"not a length: {value!r}")
 
 
@@ -310,7 +318,7 @@ def width_of(value: str, base: float, em: float) -> float:
     the percentage's base, the group's content width."""
     v = value.strip()
     if v.endswith("px"):
-        return css_px(float(v[:-2]))
+        return float(v[:-2]) * px_unit(v)
     if v.endswith("%") and "calc" not in v:
         return _lu(float(v[:-1]) / 100.0 * base)
     m = _CALC.fullmatch(v)
@@ -339,10 +347,10 @@ def shadows(value: str) -> list[Shadow]:
     """'x y blur spread colour, ...' (px lengths, no inset; `none`: no shadow) -> [Shadow]."""
     if value.strip() == "none":
         return []
-    out = []
+    out, unit = [], px_unit(value)     # taken before _split_commas drops the CssPx mark
     for part in _split_commas(value):
         x, y, blur, spread, rest = part.split(None, 4)
-        out.append(Shadow(*(css_px(float(v[:-2])) if v.endswith("px") else float(v)
+        out.append(Shadow(*(float(v[:-2]) * unit if v.endswith("px") else float(v)
                             for v in (x, y, blur, spread)), colour(rest)))
     return out
 

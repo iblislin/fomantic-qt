@@ -44,7 +44,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, rounded, text_width
-from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
+from fomantic_qt._css import CssPx, Track, bezier_of, colour, easing_curve, ms, px, mark_px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
 
@@ -99,6 +99,8 @@ TOKENS: dict[str, str] = {
     "mini": "11px", "tiny": "12px", "small": "13px", "medium": "14px",
     "large": "16px", "big": "18px", "huge": "20px", "massive": "24px",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "borderWidth", "boxShadow")
 
 # message.css literals that are no LESS variable.
 CLOSE_HOVER_OPACITY = 1.0          # `.ui.message > .close.icon:hover { opacity: 1 }`
@@ -140,6 +142,8 @@ def parse_shadows(value: str) -> list[Shadow]:
         else:
             cur.append(ch)
     parts.append("".join(cur))
+    if isinstance(value, CssPx):        # joined characters lose the px mark: put it back
+        parts = [CssPx(p) for p in parts]
     for part in parts:
         part = part.strip()
         if not part:

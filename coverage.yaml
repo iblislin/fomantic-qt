@@ -225,7 +225,8 @@ components:
   form:
     fomantic: [collections/form, behaviors/form]
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-09
     notes: >-
       Layout and validation beyond `form-field`, in an 800 px page (form.css stacks
       `.fields` rows below 768 px; see the report's n/a proposals). Static: stacked
@@ -601,7 +602,8 @@ components:
   loader:
     fomantic: elements/loader
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-09
     tiers:
       4: "n/a: a loader has no input behaviour; its only behaviour is the endless rotation, sampled in tier 3"
     notes: >-
@@ -811,7 +813,8 @@ components:
   dimmer:
     fomantic: modules/dimmer
     milestone: 2
-    status: in-progress
+    status: done
+    reviewed: 2026-12-09
     notes: >-
       `.ui.dimmer` and `.ui.inverted.dimmer` on a segment with a `.content` line,
       the dimmer module initialised with `on: 'hover'`: inactive and active
@@ -890,7 +893,8 @@ components:
   search:
     fomantic: modules/search
     milestone: 3
-    status: in-progress
+    status: done
+    reviewed: 2026-12-09
     notes: >-
       `.ui.search` over a LOCAL `source` (never `apiSettings`): the prompt of an
       `ui icon input` x default and focus, the results box (a standard box of two

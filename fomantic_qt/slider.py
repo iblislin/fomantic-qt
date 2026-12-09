@@ -36,7 +36,8 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox,
+                               QWidget)
 
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
@@ -185,6 +186,16 @@ def value_from_position(x: float, track_left: float, track_length: float, minimu
     value = ratio * (maximum - minimum)
     diff = value if step == 0 else math.floor(value / step + 0.5) * step
     return diff + minimum
+
+
+def _owns_arrow_keys(widget) -> bool:
+    """Whether `widget` uses the arrow keys itself: a spin box, drop-down, item view, or a
+    text input (an enabled input method, which a line edit or text edit has)."""
+    if widget is None:
+        return False
+    if isinstance(widget, (QAbstractSpinBox, QComboBox, QAbstractItemView)):
+        return True
+    return bool(widget.inputMethodQuery(Qt.InputMethodQuery.ImEnabled))
 
 
 # -- the widget ------------------------------------------------------------------
@@ -371,10 +382,12 @@ class Slider(BoxWidget):
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         """`activateFocus`: over the slider, without focus, a movement key focuses it and
-        takes its first step. A hidden slider takes no key."""
+        takes its first step (unless the focused widget uses that key itself). A hidden
+        slider takes no key."""
         if (event.type() == QEvent.Type.KeyPress and self.isVisible() and self.isEnabled()
                 and not self.hasFocus() and self.underMouse()
-                and self._key_steps(event.key()) is not None):
+                and self._key_steps(event.key()) is not None
+                and not _owns_arrow_keys(QApplication.focusWidget())):
             self._jump(self._key_steps(event.key()))
             self.setFocus(Qt.FocusReason.OtherFocusReason)
             return True

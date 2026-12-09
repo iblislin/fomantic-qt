@@ -5,7 +5,7 @@ circular, bordered, inverted circular, link (hover fade) and loading (spin).
 
 Own markup (the markup policy in harness.component): one `<i>` per variant.
 The reference draws Font Awesome glyphs from Fomantic's icon font, the Qt
-side Phosphor glyphs (the README's icon-part rule): the whole icon box is one
+side Phosphor glyphs (docs/harness.md, Tiers and tolerances): the whole icon box is one
 icon part, so its box, colour and transform are compared and the glyph shape
 is reported `n/a: different icon set` and masked out of the diff image.
 """

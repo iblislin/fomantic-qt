@@ -4,5 +4,5 @@
 
 Module file name = component name with '-' replaced by '_'
 (``button-group`` -> ``button_group.py``). See harness/component.py for the
-contract and README.md for how to add one.
+contract and docs/harness.md ("Adding a component") for how to add one.
 """

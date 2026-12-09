@@ -39,8 +39,8 @@ from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPat
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox,
                                QWidget)
 
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
-                              plain_part, text_width)
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
+                              paint_box, plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
 from fomantic_qt.config import css_px
 from fomantic_qt._snap import snap
@@ -205,13 +205,17 @@ def _owns_arrow_keys(widget) -> bool:
 
 class Slider(BoxWidget):
     """A `.ui.slider` (horizontal, one thumb). ``labels`` are (value, text) pairs;
-    ``ticked`` shows each label's tick."""
+    ``ticked`` shows each label's tick.
+
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
+
+    _width = LayoutWidth()
 
     valueChanged = Signal(float)
     clicked = Signal()          # a click inside the slider (the harness counts it)
 
     def __init__(self, minimum: float = 0, maximum: float = 10, value: float = 0,
-                 step: float = 1, labels=(), ticked: bool = False, width: float = 300.0,
+                 step: float = 1, labels=(), ticked: bool = False, width: float | None = 300.0,
                  parent: QWidget | None = None):
         super().__init__(parent)
         if maximum <= minimum:
@@ -282,9 +286,13 @@ class Slider(BoxWidget):
     def layout(self) -> SliderGeometry:
         return layout(self._width, self.minimum, self.maximum, self._value, self._labels)
 
+    def natural_width(self) -> float:
+        """No intrinsic width in Fomantic: the horizontal padding around one thumb."""
+        return 2 * PADDING_EM[1] * _em() + _px("thumbHeight")
+
     def sizeHint(self) -> QSize:  # noqa: N802
         m = self.margins
-        return QSize(round(self._width + m[1] + m[3]), round(root_height() + m[0] + m[2]))
+        return QSize(round(self.width_hint() + m[1] + m[3]), round(root_height() + m[0] + m[2]))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()

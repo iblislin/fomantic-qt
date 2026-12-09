@@ -297,6 +297,16 @@ fomantic_qt.configure(em_px=17.0, family="Noto Sans")   # before any widget exis
 - **Pixel comparisons against Fomantic hold only at the defaults.** The acceptance harness
   never calls `configure()`.
 
+### `width=None`: a widget that follows its layout
+
+`Progress`, `Message`, `Table`, `Header`, `Slider`, `FormField` and `Segment` take
+`width=None` to mean "the width the layout gives": the horizontal size policy is `Expanding`,
+the widget lays itself out again on every resize, and `sizeHint().width()` (and
+`minimumSizeHint()`) is Fomantic's shrink-to-fit width for the content. A number keeps the
+fixed border-box width, as before (the acceptance harness passes numbers). A compact
+`Message` shrinks to its content whatever the width; a message's or a table's height is set
+from its layout at each width.
+
 ## Releasing
 
 Releases are cut by tag; `.github/workflows/publish.yml` does the rest.

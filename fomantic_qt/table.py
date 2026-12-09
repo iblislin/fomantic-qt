@@ -41,7 +41,8 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import BoxWidget, baseline, draw_text, font, rounded, text_width
+from fomantic_qt._box import (BoxWidget, LayoutWidth, baseline, draw_text, font, rounded,
+                              text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round
@@ -196,8 +197,10 @@ def _cell_box(header: bool, col: int, ncols: int, body_row: int, compact: bool, 
 
 
 def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = False,
-           compact: bool = False, very_basic: bool = False, width: float = 768.0) -> Layout:
-    """Column widths, row heights and every cell rect, as Chromium lays the table out."""
+           compact: bool = False, very_basic: bool = False,
+           width: float | None = 768.0) -> Layout:
+    """Column widths, row heights and every cell rect, as Chromium lays the table out;
+    ``width=None``: the shrink-to-fit width (every column at its max-content)."""
     T = TOKENS
     n = len(headers)
     em = px(T["emSize"])
@@ -219,8 +222,10 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
         for i, r in enumerate(rows):
             w = max(w, text_width(r.cells[j], em, 400) + extra(bboxes[i][j]))
         maxc.append(w)
-    avail = width - 2 * bw
     total = sum(maxc)
+    if width is None:
+        width = total + 2 * bw
+    avail = width - 2 * bw
     if avail < total:
         raise ValueError("the table is narrower than its content (wrapping cells are not ported)")
     spare = avail - total
@@ -263,13 +268,17 @@ def snapped(r: QRectF) -> QRectF:
 # -- the widget -----------------------------------------------------------------------
 
 class Table(BoxWidget):
-    """`.ui.table`; see the module docstring."""
+    """`.ui.table`; see the module docstring.
+
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
+
+    _width = LayoutWidth()
 
     clicked = Signal()
 
     def __init__(self, headers: tuple[str, ...], rows: tuple, celled: bool = False,
                  striped: bool = False, selectable: bool = False, compact: bool = False,
-                 very_basic: bool = False, width: float = 768.0,
+                 very_basic: bool = False, width: float | None = 768.0,
                  parent: QWidget | None = None):
         super().__init__(parent)
         self.headers = tuple(headers)
@@ -282,7 +291,7 @@ class Table(BoxWidget):
         self.celled, self.striped, self.selectable = celled, striped, selectable
         self.compact, self.very_basic = compact, very_basic
         self._width = width
-        self._layout = layout(self.headers, self.rows, celled, compact, very_basic, width)
+        self._layout = layout(self.headers, self.rows, celled, compact, very_basic, self._width)
         self._hover = -1
         self.setMouseTracking(True)
 
@@ -299,7 +308,22 @@ class Table(BoxWidget):
             st = self._row_style(i)
             self._row_tracks.append({"background": track("background", TRANSPARENT),
                                      "color": track("color", self._cell_color(i, st))})
-        self.setFixedSize(snap(self._layout.width), snap(self._layout.height))
+        self._resize_to_layout()
+
+    def _resize_to_layout(self) -> None:
+        if self.follows_layout():
+            self.setFixedHeight(snap(self._layout.height))      # the width is the layout's
+        else:
+            self.setFixedSize(snap(self._layout.width), snap(self._layout.height))
+
+    def natural_width(self) -> float:
+        return layout(self.headers, self.rows, self.celled, self.compact, self.very_basic,
+                      None).width
+
+    def relayout(self) -> None:
+        self._layout = layout(self.headers, self.rows, self.celled, self.compact,
+                              self.very_basic, self._width)
+        self._resize_to_layout()
 
     # -- state ----------------------------------------------------------------------
     def state(self) -> str:
@@ -356,7 +380,7 @@ class Table(BoxWidget):
 
     # -- geometry --------------------------------------------------------------------
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(snap(self._layout.width), snap(self._layout.height))
+        return QSize(snap(self.width_hint()), snap(self._layout.height))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()

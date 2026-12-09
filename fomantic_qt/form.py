@@ -28,8 +28,8 @@ from PySide6.QtGui import QColor, QPainter, QPalette
 from PySide6.QtWidgets import QLineEdit, QWidget
 
 from fomantic_qt import label as _label
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
-                              text_width)
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
+                              paint_box, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 
 __all__ = ["FormField", "TOKENS", "TRANSITIONS", "resolve"]
@@ -171,13 +171,17 @@ class _FocusWatch(QObject):
 
 class FormField(BoxWidget):
     """`.ui.form .field`: ``label`` text, ``required`` mark, ``error`` state
-    and an optional ``prompt`` (shown only with ``error``)."""
+    and an optional ``prompt`` (shown only with ``error``).
+
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
+
+    _width = LayoutWidth()
 
     clicked = Signal()
     prompt_gone = Signal()     # a prompt that scaled out has been removed (the field is shorter)
 
     def __init__(self, label: str = "", required: bool = False, error: bool = False,
-                 prompt: str | None = None, width: float = 300.0,
+                 prompt: str | None = None, width: float | None = 300.0,
                  parent: QWidget | None = None):
         super().__init__(parent)
         self.label_text, self.required, self.error = label, required, error
@@ -352,10 +356,23 @@ class FormField(BoxWidget):
         self.field.setGeometry(round(tr.left()) - 2, round(tr.top()) - 1,
                                round(tr.width()) + 4, round(tr.height()) + 2)
 
+    def natural_width(self) -> float:
+        """Shrink-to-fit: the wider of the label and the input's intrinsic `size=20` box
+        (`width: 100%` of a shrink-to-fit field contributes the input's own width)."""
+        from fomantic_qt.input import intrinsic_width
+        s = self.style_now()
+        i, lb = s.input, s.label
+        field = (i.border_width[3] + i.padding[3] + intrinsic_width(i.font_px)
+                 + i.padding[1] + i.border_width[1])
+        return max(field, text_width(self.label_text, lb.font_px, lb.font_weight))
+
+    def relayout(self) -> None:
+        self._place_field()
+
     def sizeHint(self) -> QSize:
         pr = self.prompt_rect()
         bottom = pr.bottom() if pr is not None else self.input_rect().bottom()
-        return QSize(round(self._width), round(bottom))
+        return QSize(round(self.width_hint()), round(bottom))
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()

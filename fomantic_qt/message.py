@@ -43,7 +43,8 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, rounded, text_width
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
+                              rounded, text_width)
 from fomantic_qt._css import CssPx, Track, bezier_of, colour, easing_curve, ms, px, mark_px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
@@ -260,8 +261,9 @@ def _flow(blocks: list[Block], x: float, y0: float) -> float:
 
 def layout(header: str = "", text: str = "", items: tuple[str, ...] = (), icon: str | None = None,
            closable: bool = False, size: str = "medium", compact: bool = False,
-           width: float = 300.0) -> Layout:
-    """The message's geometry (CSS px, as laid out) for the given content."""
+           width: float | None = 300.0) -> Layout:
+    """The message's geometry (CSS px, as laid out) for the given content; ``width=None``:
+    the shrink-to-fit width (the widest block's max-content, as a compact message)."""
     T = TOKENS
     if size not in SIZES:
         raise ValueError(f"unknown message size {size!r}")
@@ -286,7 +288,7 @@ def layout(header: str = "", text: str = "", items: tuple[str, ...] = (), icon: 
 
     spec = ([("header", header)] if header else []) + ([("text", text)] if text else []) + \
            [("item", s) for s in items]
-    if compact:
+    if compact or width is None:
         # inline-block: shrinks to the widest max-content of its blocks
         w = 0.0
         for kind, s in spec:
@@ -377,14 +379,19 @@ def is_item(name: str) -> bool:
 # -- the widget ------------------------------------------------------------------------
 
 class Message(BoxWidget):
-    """`.ui.message`; see the module docstring."""
+    """`.ui.message`; see the module docstring.
+
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``).
+    A compact message shrinks to its content whatever the width."""
+
+    _width = LayoutWidth()
 
     closed = Signal()      # the fade out has finished (the message is `display: none`)
     clicked = Signal()     # a click inside the box
 
     def __init__(self, header: str = "", text: str = "", items: tuple[str, ...] = (),
                  icon: str | None = None, closable: bool = False, kind: str = "default",
-                 size: str = "medium", compact: bool = False, width: float = 300.0,
+                 size: str = "medium", compact: bool = False, width: float | None = 300.0,
                  parent: QWidget | None = None):
         super().__init__(parent)
         if kind not in KINDS:
@@ -397,6 +404,7 @@ class Message(BoxWidget):
             raise ValueError(f"no Phosphor glyph mapped for icon {icon!r}")
         self._args = dict(header=header, text=text, items=tuple(items), icon=icon,
                           closable=closable, size=size, compact=compact, width=width)
+        self._width = width
         self.kind, self.size_name = kind, size
         self._layout = layout(**self._args)
         s = resolve(kind)
@@ -533,10 +541,22 @@ class Message(BoxWidget):
     # -- geometry --------------------------------------------------------------------
     def _resize_to_layout(self) -> None:
         lay = self._layout
-        self.setFixedSize(snap(lay.width), snap(lay.height))
+        if self.follows_layout():
+            self.setFixedHeight(snap(lay.height))       # the width is the layout's
+        else:
+            self.setFixedSize(snap(lay.width), snap(lay.height))
+
+    def natural_width(self) -> float:
+        return layout(**{**self._args, "width": None}).width
+
+    def relayout(self) -> None:
+        self._args["width"] = self._width
+        self._layout = layout(**self._args)
+        self._resize_to_layout()
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(snap(self._layout.width), snap(self._layout.height))
+        w = self._layout.width if not self.follows_layout() else self.width_hint()
+        return QSize(snap(w), snap(self._layout.height))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()

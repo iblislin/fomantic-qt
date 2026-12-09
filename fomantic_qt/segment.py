@@ -21,7 +21,8 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
+                              paint_box, text_width)
 from fomantic_qt._css import colour, px, mark_px
 
 __all__ = ["Segment", "TOKENS", "VARIANTS", "resolve", "PAINT_OUTSET"]
@@ -131,9 +132,13 @@ def resolve(variant: str = "default", first: bool = True) -> SegmentStyle:
 
 
 class Segment(BoxWidget):
-    """`.ui.segment` holding one line of text."""
+    """`.ui.segment` holding one line of text.
 
-    def __init__(self, text: str = "", variant: str = "default", width: float = 300.0,
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
+
+    _width = LayoutWidth()
+
+    def __init__(self, text: str = "", variant: str = "default", width: float | None = 300.0,
                  first: bool = True, parent: QWidget | None = None):
         super().__init__(parent)
         self._text, self.variant, self.first = text, variant, first
@@ -157,9 +162,15 @@ class Segment(BoxWidget):
         return (b.border_width[0] + t + round(px(TOKENS["lineHeight"])) + bo
                 + b.border_width[2])
 
+    def natural_width(self) -> float:
+        """Shrink-to-fit: the text's line inside the padding and borders."""
+        b = self.style_now().box
+        text = text_width(self._text, b.font_px, b.font_weight)
+        return b.border_width[3] + b.padding[3] + text + b.padding[1] + b.border_width[1]
+
     def sizeHint(self) -> QSize:
         o = 2 * PAINT_OUTSET
-        return QSize(round(self._width) + o, round(self.box_height()) + o)
+        return QSize(round(self.width_hint()) + o, round(self.box_height()) + o)
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()

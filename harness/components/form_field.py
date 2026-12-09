@@ -21,13 +21,32 @@ FIELDS = {
     "error": ("field error", "<label>Name</label><input type=\"text\">"
                              f'<div class="ui basic red pointing prompt label">{PROMPT}</div>'),
 }
+# Fields that wrap a control (`FormField(label, control=...)`): the same field around a
+# `.ui.input` instead of a bare <input>. They follow the three above in the markup, so
+# ``wanted`` (the first element with a class set) still finds those; ``specimens()`` builds
+# these from here.
+CONTROL = '<input type="text">'
+CONTROL_NUMBER = '<input type="number" value="30" min="0" max="100" step="1">'
+CONTROL_FIELDS = {
+    "control": ("field", f'<label>Name</label><div class="ui input">{CONTROL}</div>'),
+    "control-error": ("field error", f'<label>Name</label><div class="ui input">{CONTROL}</div>'
+                                     f'<div class="ui basic red pointing prompt label">'
+                                     f'{PROMPT}</div>'),
+    "control-unit": ("field", '<label>Name</label><div class="ui right labeled input">'
+                              f'{CONTROL}<div class="ui label">sec</div></div>'),
+    "control-number": ("field", '<label>Name</label><div class="ui right labeled input">'
+                                f'{CONTROL_NUMBER}<div class="ui label">sec</div></div>'),
+}
 MARKUP = "\n".join(f'<div class="ui form"><div class="{cls}">{inner}</div></div>'
-                   for cls, inner in FIELDS.values())
+                   for cls, inner in (*FIELDS.values(), *CONTROL_FIELDS.values()))
 STATES = {"default": ("default", "focus"), "required": ("default",),
-          "error": ("default", "focus")}
+          "error": ("default", "focus"), "control": ("default", "focus"),
+          "control-error": ("default", "focus"), "control-unit": ("default", "focus"),
+          "control-number": ("default", "focus")}
 QT_KWARGS = {"default": {}, "required": {"required": True},
              "error": {"error": True, "prompt": PROMPT}}
 VIEWPORT_W, PAGE_PAD = 400, 16
+FIELD_COUNT = len(FIELDS) + len(CONTROL_FIELDS)
 
 SIDES = ("Top", "Right", "Bottom", "Left")
 CORNERS = ("TopLeft", "TopRight", "BottomRight", "BottomLeft")
@@ -120,11 +139,36 @@ def _label_click_focuses() -> str:
     return "FormField.mousePressEvent: a click on the label focuses the input (no `for`)"
 
 
+def _control_keeps_its_width() -> str:
+    """A wrapped control no longer stretches to the field's width (form.css gives
+    `.ui.form .field .ui.input` `width: 100%`)."""
+    from fomantic_qt import form
+    form.FormField._control_stretches = lambda self: False
+    return "FormField._control_stretches: the control keeps its size hint width"
+
+
+def _control_not_in_form() -> str:
+    """A wrapped Input is not told it sits in a form: its focused text keeps input.css's
+    colour and it transitions box-shadow, not color."""
+    from fomantic_qt import input as fin
+    fin.Input.set_in_form = lambda self, in_form=True: None
+    return "Input.set_in_form: a no-op (focused text .8 not .95, no colour transition)"
+
+
+def _control_error_not_forwarded() -> str:
+    from fomantic_qt import form
+    form.FormField._forward_error = lambda self: None
+    return "FormField._forward_error: the control never learns the field is in error"
+
+
 MUTATIONS = (
     Mutation("token-colour", 1, _token("formErrorBorder", "#e0b4b5")),
     Mutation("padding", 2, _token("inputHorizontalPadding", "15px")),
     Mutation("cascade", 2, _prompt_keeps_label_red),
     Mutation("label-line", 2, _label_line("24px")),
+    Mutation("control-width", 2, _control_keeps_its_width),
+    Mutation("control-error", 2, _control_error_not_forwarded),
+    Mutation("control-form", 2, _control_not_in_form),
     Mutation("duration", 3, _token("defaultDuration", "150ms")),
     Mutation("easing", 3, _token("defaultEasing", "linear")),
     Mutation("behaviour", 4, _label_click_focuses),
@@ -134,11 +178,16 @@ MUTATIONS = (
 class FormFieldComponent(Component):
     def specimens(self) -> list[Specimen]:
         found = self.extract()
-        return [Specimen(id=f"field-{v}", variant=v, tag="div", classes="ui form",
-                         inner_html=f'<{el.tag} class="{self.wanted[v]}">{el.inner_html}'
-                                    f"</{el.tag}>",
-                         text=el.text, states=STATES[v])
-                for v, el in found.items()]
+        out = [Specimen(id=f"field-{v}", variant=v, tag="div", classes="ui form",
+                        inner_html=f'<{el.tag} class="{self.wanted[v]}">{el.inner_html}'
+                                   f"</{el.tag}>",
+                        text=el.text, states=STATES[v])
+               for v, el in found.items()]
+        out += [Specimen(id=f"field-{v}", variant=v, tag="div", classes="ui form",
+                         inner_html=f'<div class="{cls}">{inner}</div>', text="",
+                         states=STATES[v])
+                for v, (cls, inner) in CONTROL_FIELDS.items()]
+        return out
 
     def probe_points(self, img, style):
         """Input background (top-right padding) and right edge, at the input's
@@ -159,8 +208,21 @@ class FormFieldComponent(Component):
     # -- Qt adapter -------------------------------------------------------
     def qt_build(self, specimen, parent):
         from fomantic_qt.form import FormField
-        w = FormField("Name", width=VIEWPORT_W - 2 * PAGE_PAD, parent=parent,
-                      **QT_KWARGS[specimen.variant])
+        from fomantic_qt.input import Input
+        from fomantic_qt.number_input import NumberInput
+        control = {"control": lambda: Input(),
+                   "control-error": lambda: Input(),
+                   "control-unit": lambda: Input(label="sec", label_side="right"),
+                   "control-number": lambda: NumberInput(0, 100, 1, 30, unit="sec"),
+                   }.get(specimen.variant)
+        if control is not None:
+            kwargs = {"error": True, "prompt": PROMPT} if specimen.variant == "control-error" \
+                else {}
+            w = FormField("Name", width=VIEWPORT_W - 2 * PAGE_PAD, parent=parent,
+                          control=control(), **kwargs)
+        else:
+            w = FormField("Name", width=VIEWPORT_W - 2 * PAGE_PAD, parent=parent,
+                          **QT_KWARGS[specimen.variant])
         w.resize(w.sizeHint())
         return w
 
@@ -183,16 +245,23 @@ class FormFieldComponent(Component):
 
         s = widget.style_now()
         i = s.input
+        input_rect, input_line = widget.input_rect(), s.input_line
+        if widget.control is not None:
+            # a wrapped Input: its <input> box is the control's own
+            cs = widget.control.style_now()
+            i, input_line = cs.field, cs.line_height
+            input_rect = widget.control.field_rect().translated(widget.control.pos().x(),
+                                                                widget.control.pos().y())
         lb = s.label
         root = Box(background=QColor(0, 0, 0, 0), color=QColor(0, 0, 0, round(0.87 * 255)),
                    font_px=14.0, font_weight=400)
         root_style = root.css()
         root_style["color"] = "rgba(0, 0, 0, 0.87)"  # inherited body colour, exact
         parts = {
-            "input": {"rect": rect(widget.input_rect()), "style": plain_part({
+            "input": {"rect": rect(input_rect), "style": plain_part({
                 **i.css(), **i.border_css(),
                 **{k: fmt_px(v) for k, v in zip(RADII, radii(i.radius))},
-                "lineHeight": fmt_px(s.input_line)})},
+                "lineHeight": fmt_px(input_line)})},
             "label": {"rect": {"x": 0.0, "y": 0.0, "width": float(widget.width()),
                                "height": float(round(s.line_height))},
                       "style": plain_part({"color": css_colour(lb.color),
@@ -201,6 +270,12 @@ class FormFieldComponent(Component):
                                            "lineHeight": fmt_px(s.line_height),
                                            "marginBottom": fmt_px(s.label_gap)})},
         }
+        if widget.control is not None and widget.control.label_rect() is not None:
+            # a wrapped Input's adjacent label (the unit): its box and fill
+            cs = widget.control.style_now()
+            lr = widget.control.label_rect().translated(widget.control.pos().x(),
+                                                        widget.control.pos().y())
+            parts["unit"] = {"rect": rect(lr), "style": plain_part(cs.label.part_css())}
         if s.required:
             r = s.required
             parts["required"] = {"style": plain_part({
@@ -234,6 +309,10 @@ class FormFieldComponent(Component):
 
     def qt_frame_parts(self, widget):
         from fomantic_qt._css import css_colour
+        if widget.control is not None:
+            return {"input": {
+                "borderTopColor": css_colour(widget.control._track("border-color").value),
+                "color": css_colour(widget.control._track("color").value)}}
         return {"input": {"borderTopColor": css_colour(widget.tracks()[1].value),
                           "color": css_colour(widget.tracks()[0].value)}}
 
@@ -243,13 +322,15 @@ class FormFieldComponent(Component):
     def qt_part_at(self, widget, part):
         from PySide6.QtCore import QPoint
         if part == "input":
-            return widget.field, QPoint(widget.field.width() // 2, widget.field.height() // 2)
+            field = widget.control.field if widget.control is not None else widget.field
+            return field, QPoint(field.width() // 2, field.height() // 2)
         if part == "label":
             return widget, QPoint(10, 10)  # on the label text "Name"
         return super().qt_part_at(widget, part)
 
     def qt_value(self, widget):
-        return widget.value()
+        value = widget.value()      # an <input>'s value is a string, a number control's is not
+        return value if isinstance(value, str) else str(value)
 
 
 COMPONENT = FormFieldComponent(
@@ -259,7 +340,7 @@ COMPONENT = FormFieldComponent(
     markup=MARKUP,
     wanted={v: cls for v, (cls, _) in FIELDS.items()},
     css=("reset", "site", "form", "input", "label"),
-    viewport=(VIEWPORT_W, 2 * PAGE_PAD + 120 * len(FIELDS)),
+    viewport=(VIEWPORT_W, 2 * PAGE_PAD + 120 * FIELD_COUNT),
     cell_px=120,
     page_pad_px=PAGE_PAD,
     token_specs=TOKEN_SPECS,
@@ -267,13 +348,15 @@ COMPONENT = FormFieldComponent(
            Part("required", "label", pseudo="::after",
                 declared=("content", "marginTop", "marginLeft")),
            Part("input", "input", declared=INPUT_PROPS + ("color",)),
+           Part("unit", ".input > .label", declared=("backgroundColor", "color") + PADDING),
            Part("prompt", ".prompt", declared=PROMPT_PROPS),
            Part("arrow", ".prompt", pseudo="::before", declared=BORDERS,
                 measured=("width", "height"))),
     state_selector={"focus": "input"},
     timing_parts=("input",),
     frame_values=(FrameValue("color", None, "color", "alpha"),),
-    transitions=(TransitionSample("field-default", "focus"),),
+    transitions=(TransitionSample("field-default", "focus"),
+                 TransitionSample("field-control", "focus")),
     timing_specimen="field-default",
     observables=(Observable("value", js="el.querySelector('input').value", qt="qt_value"),),
     scenario_parts={"label": "label", "input": "input"},

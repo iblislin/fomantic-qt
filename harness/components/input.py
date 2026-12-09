@@ -20,13 +20,24 @@ VARIANTS = {
     "disabled": ("ui disabled input", '<input type="text">'),
     "icon": ("ui icon input", '<input type="text"><i class="search icon"></i>'),
     "labeled": ("ui labeled input", '<div class="ui label">http://</div><input type="text">'),
+    "right-labeled": ("ui right labeled input",
+                      '<input type="text"><div class="ui label">sec</div>'),
+    "icon-labeled": ("ui labeled input",
+                     '<div class="ui icon label"><i class="search icon"></i></div>'
+                     '<input type="text">'),
 }
 MARKUP = "\n".join(f'<div class="{cls}">{inner}</div>' for cls, inner in VARIANTS.values())
 STATES = {"default": ("default", "focus"), "error": ("default", "focus"),
           "disabled": ("disabled",), "icon": ("default", "focus"),
-          "labeled": ("default", "focus")}
+          "labeled": ("default", "focus"), "right-labeled": ("default", "focus"),
+          "icon-labeled": ("default", "focus")}
+# x of the <input>'s border column that touches the label (the probe "seam"): the label's
+# width for a left label, the <input>'s last column for the right one.
+SEAM_X = {"left": 64, "icon": 37, "right": 200}
 QT_KWARGS = {"default": {}, "error": {"error": True}, "disabled": {"disabled": True},
-             "icon": {"icon": "search"}, "labeled": {"label": "http://"}}
+             "icon": {"icon": "search"}, "labeled": {"label": "http://"},
+             "right-labeled": {"label": "sec", "label_side": "right"},
+             "icon-labeled": {"label_icon": "search"}}
 
 SIDES = ("Top", "Right", "Bottom", "Left")
 CORNERS = ("TopLeft", "TopRight", "BottomRight", "BottomLeft")
@@ -78,8 +89,8 @@ def _focus_beats_error() -> str:
     from fomantic_qt import input as fin
     original = fin.resolve
 
-    def resolve(state="default", error=False, icon=None, label=False):
-        return original(state, error and state != "focus", icon, label)
+    def resolve(state="default", error=False, icon=None, label=False, label_side="left", **kw):
+        return original(state, error and state != "focus", icon, label, label_side, **kw)
     fin.resolve = resolve
     return "resolve: a focused error input loses its error colours"
 
@@ -88,12 +99,39 @@ def _labeled_left_border_kept() -> str:
     from fomantic_qt import input as fin
     original = fin.resolve
 
-    def resolve(state="default", error=False, icon=None, label=False):
-        s = original(state, error, icon, label)
+    def resolve(state="default", error=False, icon=None, label=False, label_side="left", **kw):
+        s = original(state, error, icon, label, label_side, **kw)
         s.field.side_colors = None
         return s
     fin.resolve = resolve
     return "resolve: the labeled input keeps its left border colour"
+
+
+def _right_seam_on_the_left() -> str:
+    """A right labeled input takes the left labeled one's seam: the transparent border is on
+    the wrong side."""
+    from fomantic_qt import input as fin
+    original = fin.resolve
+
+    def resolve(state="default", error=False, icon=None, label=False, label_side="left", **kw):
+        s = original(state, error, icon, label, label_side, **kw)
+        if label_side == "right":
+            t, r, b, left = s.field.side_colors
+            s.field.side_colors = (t, left, b, r)
+        return s
+    fin.resolve = resolve
+    return "resolve: a right labeled input's transparent border moves to its left side"
+
+
+def _icon_label_off_centre() -> str:
+    from fomantic_qt import input as fin
+    original = fin.Input.label_icon_rect
+
+    def label_icon_rect(self):
+        r = original(self)
+        return None if r is None else r.translated(2.0, 0.0)
+    fin.Input.label_icon_rect = label_icon_rect
+    return "Input.label_icon_rect: the icon sits 2 px right of its place in the label"
 
 
 def _icon_duration() -> str:
@@ -115,6 +153,8 @@ MUTATIONS = (
     Mutation("padding", 2, _token("horizontalPadding", "15px")),
     Mutation("cascade", 2, _focus_beats_error, "error x focus specificity"),
     Mutation("labeled-border", 2, _labeled_left_border_kept),
+    Mutation("right-seam", 2, _right_seam_on_the_left),
+    Mutation("label-icon-place", 2, _icon_label_off_centre),
     Mutation("duration", 3, _token("defaultDuration", "150ms")),
     Mutation("icon-duration", 3, _icon_duration,
              "the icon fade's duration is in no declared-timing row"),
@@ -137,6 +177,19 @@ class InputComponent(Component):
         w, h = img.size
         return {"background": (w - 8, 4), "edge-right": (w - 1, h // 2),
                 "edge-top": (w - 30, 0), "left": (4, 4)}
+
+    def probe_points_for(self, specimen_id, img, style):
+        """The base points, plus the seam between a label and the <input>: the `<input>`'s
+        border column next to the label (transparent, or the focus colour while focused)."""
+        pts = dict(self.probe_points(img, style))
+        _, h = img.size
+        if specimen_id == "input-right-labeled":
+            pts["seam"] = (SEAM_X["right"], h // 2)
+        elif specimen_id == "input-icon-labeled":
+            pts["seam"] = (SEAM_X["icon"], h // 2)
+        elif specimen_id == "input-labeled":
+            pts["seam"] = (SEAM_X["left"], h // 2)
+        return pts
 
     def qt_tokens(self):
         from fomantic_qt.input import TOKENS
@@ -186,6 +239,10 @@ class InputComponent(Component):
             parts["label"] = {"rect": rect(widget.label_rect()),
                               "style": plain_part({**s.label.css(), **s.label.border_css(),
                                                    **corners(s.label)})}
+        if widget.label_icon is not None:
+            parts["label-icon"] = {"rect": rect(widget.label_icon_rect()),
+                                   "style": plain_part({"color": css_colour(s.label.color),
+                                                        "opacity": "1"})}
         return {"style": s.root.css(), "parts": parts, "box": widget.box_dict()}
 
     def qt_animations(self, widget):
@@ -232,8 +289,9 @@ COMPONENT = InputComponent(
     viewport=(400, 32 + 60 * len(VARIANTS)),
     token_specs=TOKEN_SPECS,
     parts=(Part("field", "input", declared=FIELD_PROPS),
-           Part("icon", "i.icon", kind="icon", declared=("opacity",)),
-           Part("label", ".label", declared=LABEL_PROPS)),
+           Part("icon", ".input > i.icon", kind="icon", declared=("opacity",)),
+           Part("label", ".label", declared=LABEL_PROPS),
+           Part("label-icon", ".label > i.icon", kind="icon", declared=("opacity",))),
     state_selector={"focus": "input"},
     timing_parts=("field",),
     frame_values=(FrameValue("color", None, "color", "alpha"),),

@@ -4,6 +4,8 @@
 
 import unittest
 
+from PySide6.QtWidgets import QApplication
+
 from fomantic_qt import form
 from fomantic_qt._css import css_colour as rgba
 
@@ -76,6 +78,107 @@ class FieldWidgetTest(unittest.TestCase):
         self.assertIs(w.focusProxy(), w.field)
         w.field.setText("x")
         self.assertEqual(w.value(), "x")
+
+
+class WrappedControlTest(unittest.TestCase):
+    """``FormField(label, control=...)``: the field around any widget."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    def test_an_input_fills_the_field_under_the_label(self):
+        from fomantic_qt.input import Input
+        c = Input()
+        w = form.FormField("Name", width=368, control=c)
+        self.assertIs(c.parent(), w)
+        self.assertEqual((w.input_rect().x(), w.input_rect().y()), (0.0, 24.0))
+        self.assertEqual((w.input_rect().width(), w.input_rect().height()), (368.0, 38.0))
+        self.assertEqual(c.geometry().getRect(), (0, 24, 368, 38))
+        self.assertTrue(c.fluid and c.in_form)             # `.ui.form .field .ui.input`
+        self.assertEqual(w.sizeHint().height(), 62)
+
+    def test_a_control_that_cannot_stretch_keeps_its_size_hint(self):
+        from PySide6.QtWidgets import QCheckBox
+        c = QCheckBox("Enable")
+        w = form.FormField("Name", width=368, control=c)
+        hint = c.sizeHint()
+        self.assertEqual(c.geometry().getRect(), (0, 24, hint.width(), hint.height()))
+        self.assertEqual(w.input_rect().height(), float(hint.height()))
+        self.assertEqual(w.sizeHint().height(), 24 + hint.height())
+
+    def test_a_control_wider_than_the_field_is_held_to_it(self):
+        from PySide6.QtWidgets import QCheckBox
+        c = QCheckBox("a long label " * 20)
+        form.FormField("Name", width=200, control=c)
+        self.assertEqual(c.geometry().width(), 200)
+
+    def test_the_prompt_sits_under_the_control(self):
+        from fomantic_qt.input import Input
+        w = form.FormField("Name", error=True, prompt="Please enter a value", width=368,
+                           control=Input())
+        self.assertEqual(w.prompt_rect().y(), 74.0)        # 24 + 38 + 12
+        self.assertEqual(w.sizeHint().height(), 100)
+
+    def test_error_reaches_the_control(self):
+        from fomantic_qt.input import Input
+        c = Input()
+        w = form.FormField("Name", width=368, control=c)
+        self.assertFalse(c.error)
+        w.set_error(True, "Bad")
+        self.assertTrue(c.error)
+        self.assertEqual(w.prompt_text, "Bad")
+        w.set_error(False)
+        self.assertFalse(c.error)
+        constructed = form.FormField("Name", error=True, prompt="Bad", control=Input())
+        self.assertTrue(constructed.control.error)
+
+    def test_a_control_without_set_error_is_left_alone(self):
+        from PySide6.QtWidgets import QCheckBox
+        w = form.FormField("Name", error=True, prompt="Bad", control=QCheckBox("x"))
+        w.set_error(False)                                  # no AttributeError
+
+    def test_value_and_focus_are_the_controls(self):
+        from fomantic_qt.input import Input
+        from fomantic_qt.number_input import NumberInput
+        c = Input()
+        w = form.FormField("Name", control=c)
+        w.show()
+        self.assertIs(w.focusProxy(), c)
+        self.assertIs(w.field, c)
+        c.field.setText("Ada")
+        self.assertEqual(w.value(), "Ada")
+        n = form.FormField("Age", control=NumberInput(0, 100, 1, 30))
+        self.assertEqual(n.value(), 30)
+
+    def test_a_labeled_control_leaves_the_label_its_room(self):
+        from fomantic_qt.number_input import NumberInput
+        c = NumberInput(0, 100, 1, 30, unit="sec")
+        form.FormField("Name", width=368, control=c)
+        self.assertEqual(c.field_rect().width(), 368 - c.label_width())
+        self.assertEqual(c.label_rect().right(), 368.0)
+
+    def test_the_input_in_a_form_fades_its_text_colour(self):
+        from fomantic_qt.input import Input
+        c = Input()
+        w = form.FormField("Name", control=c)
+        w.show()
+        self.assertEqual([t.prop for t in w.tracks()], ["color", "border-color"])
+        c.field.setFocus()
+        QApplication.processEvents()
+        self.assertEqual(c.state(), "focus")
+        track = c._track("color")
+        self.assertEqual(track.end.alpha(), round(0.95 * 255))   # form.css: .95, not .8
+        self.assertEqual(track.anim.duration(), 100)
+        self.assertEqual([t.prop for t in Input().tracks()], ["box-shadow", "border-color"])
+
+    def test_the_own_text_input_still_works(self):
+        from PySide6.QtWidgets import QLineEdit
+        w = form.FormField("Name")
+        self.assertIsNone(w.control)
+        self.assertIsInstance(w.field, QLineEdit)
+        self.assertEqual([t.prop for t in w.tracks()], ["color", "border-color"])
 
 
 if __name__ == "__main__":

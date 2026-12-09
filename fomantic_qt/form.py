@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPalette
-from PySide6.QtWidgets import QLineEdit, QWidget
+from PySide6.QtWidgets import QLineEdit, QSizePolicy, QWidget
 
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
@@ -173,6 +173,15 @@ class FormField(BoxWidget):
     """`.ui.form .field`: ``label`` text, ``required`` mark, ``error`` state
     and an optional ``prompt`` (shown only with ``error``).
 
+    ``control`` is any widget the field wraps instead of its own text input
+    (`<div class="field"><label>..</label> <control> <prompt></div>`). It is placed under
+    the label at the field's width when it can stretch (an expanding size policy; an
+    ``Input`` is made ``fluid``, as form.css gives `.ui.form .field .ui.input` `width:
+    100%`) and at its size hint otherwise (a toggle keeps its own width), and is as tall as
+    its size hint. The field's ``error`` state is forwarded to a control that has a
+    ``set_error(bool)`` (an ``Input`` does); the prompt and the label colour are the field's
+    own. ``field`` is then the control, and the field takes its keyboard focus.
+
     ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
 
     _width = LayoutWidth()
@@ -182,10 +191,11 @@ class FormField(BoxWidget):
 
     def __init__(self, label: str = "", required: bool = False, error: bool = False,
                  prompt: str | None = None, width: float | None = 300.0,
-                 parent: QWidget | None = None):
+                 parent: QWidget | None = None, *, control: QWidget | None = None):
         super().__init__(parent)
         self.label_text, self.required, self.error = label, required, error
         self.prompt_text = prompt if error else None
+        self.control = control
         self._width = width
         self._prompt_phase = "shown"          # 'shown', 'in' (scaling in) or 'out'
         self._prompt_scale, self._prompt_opacity = 1.0, 1.0
@@ -196,19 +206,51 @@ class FormField(BoxWidget):
         self._prompt_anim.setEasingCurve(easing_curve(PROMPT_TRANSITION["easing"]))
         self._prompt_anim.valueChanged.connect(self._prompt_step)
         self._prompt_anim.finished.connect(self._prompt_finished)
-        self.field = QLineEdit(self)
-        self.field.setFrame(False)
-        self.field.setFont(font(px(TOKENS["emSize"]), 400))
-        self.setFocusProxy(self.field)
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)   # propagates to the proxy ...
-        self.field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # ... so set it after
-        self.field.installEventFilter(_FocusWatch(self))
+        if control is not None:
+            self._adopt(control)
+        else:
+            self.field = QLineEdit(self)
+            self.field.setFrame(False)
+            self.field.setFont(font(px(TOKENS["emSize"]), 400))
+            self.setFocusProxy(self.field)
+            self.setFocusPolicy(Qt.FocusPolicy.TabFocus)   # propagates to the proxy ...
+            self.field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # ... so set it after
+            self.field.installEventFilter(_FocusWatch(self))
         s = self.style_now()
         self._color = Track(self, "color", s.input.color, ms(TOKENS["defaultDuration"]),
                             TOKENS["defaultEasing"], self._apply)
         self._border = Track(self, "border-color", s.input.border_color,
                              ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"], self.update)
         self._apply()
+
+    def _adopt(self, control: QWidget) -> None:
+        """Take ``control`` as the field's input: reparent it, make an ``Input`` fluid (form.css
+        `.ui.form .field .ui.input { width: 100% }`) and forward the field's error to it."""
+        from fomantic_qt.input import Input
+        control.setParent(self)
+        self.field = control
+        if isinstance(control, Input):
+            control.set_in_form(True)
+            if not control.fluid:
+                control.set_fluid(True)
+        self.setFocusProxy(control)
+        self._forward_error()
+
+    def _forward_error(self) -> None:
+        set_error = getattr(self.control, "set_error", None)
+        if set_error is not None and getattr(self.control, "error", None) != self.error:
+            set_error(self.error)
+
+    def _control_stretches(self) -> bool:
+        policy = self.control.sizePolicy().horizontalPolicy()
+        return policy in (QSizePolicy.Policy.Expanding, QSizePolicy.Policy.MinimumExpanding,
+                          QSizePolicy.Policy.Ignored)
+
+    def _control_size(self) -> tuple[float, float]:
+        hint = self.control.sizeHint()
+        width = round(self._width)
+        return (float(width) if self._control_stretches()
+                else float(min(hint.width(), width))), float(hint.height())
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:
@@ -217,8 +259,13 @@ class FormField(BoxWidget):
     def style_now(self) -> FieldStyle:
         return resolve(self.state(), self.error, self.required, bool(self.prompt_text))
 
-    def value(self) -> str:
-        return self.field.text()
+    def value(self):
+        """The input's value: a control's own ``value()`` (else its ``text()``), the text of the
+        field's own input."""
+        if self.control is None:
+            return self.field.text()
+        value = getattr(self.control, "value", None)
+        return value() if callable(value) else self.control.text()
 
     def set_error(self, error: bool, prompt: str | None = None) -> None:
         """Toggle the `error` class and its inline prompt label (a prompt shows only
@@ -291,15 +338,22 @@ class FormField(BoxWidget):
             self.update()
 
     def tracks(self) -> list[Track]:
+        if self.control is not None:      # the control animates itself, if it does
+            return list(self.control.tracks()) if hasattr(self.control, "tracks") else []
         return [self._color, self._border]
 
     def _restyle(self) -> None:
         s = self.style_now()
         self._color.retarget(s.input.color)
         self._border.retarget(s.input.border_color)
+        self._forward_error()
         self._apply()
 
     def _apply(self) -> None:
+        if self.control is not None:
+            self._place_field()
+            self.update()
+            return
         pal = self.field.palette()
         for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
             pal.setColor(group, QPalette.ColorRole.Text, self._color.value)
@@ -310,8 +364,9 @@ class FormField(BoxWidget):
 
     def mousePressEvent(self, event) -> None:
         # A press on the input's padding focuses it (the editor covers only
-        # the text); the label has no `for`, so a press on it does not.
-        if self.input_rect().contains(event.position()):
+        # the text); the label has no `for`, so a press on it does not. A wrapped control
+        # covers its own box and takes its own presses.
+        if self.control is None and self.input_rect().contains(event.position()):
             self.field.setFocus(Qt.FocusReason.MouseFocusReason)
         super().mousePressEvent(event)
 
@@ -327,6 +382,9 @@ class FormField(BoxWidget):
 
     def input_rect(self) -> QRectF:
         s = self.style_now()
+        if self.control is not None:
+            w, h = self._control_size()
+            return QRectF(0.0, round(s.line_height) + s.label_gap, w, h)
         i = s.input
         h = 2 * i.border_width[0] + i.padding[0] + s.input_line + i.padding[2]
         return QRectF(0.0, round(s.line_height) + s.label_gap, round(self._width), round(h))
@@ -352,6 +410,11 @@ class FormField(BoxWidget):
                       s.input_line)
 
     def _place_field(self) -> None:
+        if self.control is not None:
+            r = self.input_rect()
+            self.control.setGeometry(round(r.x()), round(r.y()), round(r.width()),
+                                     round(r.height()))
+            return
         tr = self.text_rect()  # QLineEdit's own 2 px / 1 px inner margin compensated
         self.field.setGeometry(round(tr.left()) - 2, round(tr.top()) - 1,
                                round(tr.width()) + 4, round(tr.height()) + 2)
@@ -362,8 +425,11 @@ class FormField(BoxWidget):
         from fomantic_qt.input import intrinsic_width
         s = self.style_now()
         i, lb = s.input, s.label
-        field = (i.border_width[3] + i.padding[3] + intrinsic_width(i.font_px)
-                 + i.padding[1] + i.border_width[1])
+        if self.control is not None:
+            field = float(self.control.sizeHint().width())
+        else:
+            field = (i.border_width[3] + i.padding[3] + intrinsic_width(i.font_px)
+                     + i.padding[1] + i.border_width[1])
         return max(field, text_width(self.label_text, lb.font_px, lb.font_weight))
 
     def relayout(self) -> None:
@@ -394,7 +460,8 @@ class FormField(BoxWidget):
                  + s.required.margin_left)
             p.setPen(s.required.color)
             draw_text(p, QPointF(x, y + s.required.margin_top), s.required.text)
-        paint_box(p, self.input_rect(), s.input, border=self._border.value)
+        if self.control is None:
+            paint_box(p, self.input_rect(), s.input, border=self._border.value)
         pr = self.prompt_rect()
         if pr is not None:
             b = s.prompt.box
@@ -415,6 +482,11 @@ class FormField(BoxWidget):
 
 
 def declared_transitions(widget: FormField) -> list[dict]:
+    if widget.control is not None:      # a wrapped control declares its own timing
+        from fomantic_qt import input as _input
+        if isinstance(widget.control, _input.Input):
+            return [{**d, "part": "input"} for d in _input.declared_transitions(widget.control)]
+        return []
     out = []
     for spec, track in zip(TRANSITIONS, widget.tracks(), strict=True):
         curve = track.anim.easingCurve()

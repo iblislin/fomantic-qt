@@ -4,7 +4,8 @@ An unofficial one-to-one port of [Fomantic-UI](https://fomantic-ui.com/) (pinned
 Widgets for Python (PySide6 first, PyQt6 via `qtpy`). Icons: [Phosphor](https://phosphoricons.com/)
 (MIT).
 
-Status: **specification + acceptance harness.** Not published; local repository.
+Status: **specification + acceptance harness.** Packaged as `fomantic-qt` (import package
+`fomantic_qt`); see [Install](#install) and [Releasing](#releasing).
 
 - What "one-to-one" means and how it is verified: [`docs/acceptance-spec.md`](docs/acceptance-spec.md)
 - What the button spike proved: [`docs/spike-report.md`](docs/spike-report.md) (its
@@ -245,6 +246,38 @@ the deviation's `components` / `applies_when` is an error, not a skip.
 
 No harness module changes: `harness.registry` discovers the module, and the runner refuses to run
 if the module and `coverage.yaml` disagree or a tier lacks a mutation.
+
+## Install
+
+```
+pip install fomantic-qt
+```
+
+Runtime dependencies: `PySide6-Essentials>=6.12` and `numpy`; Python 3.10 or later. The wheel
+holds only `fomantic_qt/`: the code and the runtime assets under `fomantic_qt/assets/` (Lato,
+the Fomantic checkbox font, the divider line image), `fomantic_qt/icons/` (Phosphor) and
+`fomantic_qt/noto/` (Noto emoji and flags), each with its licence text, plus `LICENSE` and
+`NOTICE`. The harness, tests, scenarios and `reference/` are not packaged.
+
+Build locally with `python -m build` (sdist and wheel into `dist/`).
+
+## Releasing
+
+Releases are cut by tag; `.github/workflows/publish.yml` does the rest.
+
+1. Once, before the first release: register a **pending publisher** on PyPI (Account settings →
+   Publishing → Add a new pending publisher) with PyPI project name `fomantic-qt`, owner
+   `iblislin`, repository `fomantic-qt`, workflow `publish.yml`, environment `pypi`; and create
+   the `pypi` environment in the GitHub repository settings (optionally with required
+   reviewers). Trusted Publishing uses GitHub's OIDC token, so no PyPI token is stored as a
+   secret.
+2. Set `version` in `pyproject.toml`, commit, then tag and push the tag:
+   `git tag -a v0.1.0 -m 'fomantic-qt 0.1.0' && git push github v0.1.0`.
+3. The workflow refuses a tag that differs from `v<version>`, builds the sdist and wheel once,
+   attaches both to the GitHub release of the tag (creating it if needed), and publishes them
+   to PyPI from the `pypi` environment.
+
+A version number can be uploaded to PyPI only once; fix a bad release with a new version.
 
 ## Licence
 

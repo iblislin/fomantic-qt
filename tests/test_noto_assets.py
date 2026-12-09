@@ -73,7 +73,8 @@ class BundledLicenceTest(unittest.TestCase):
         for needle in ("fomantic_qt/noto/emoji/NotoEmoji-subset.ttf", "fomantic_qt/noto/emoji/OFL.txt",
                        "fomantic_qt/noto/flags/", "LICENSE_NotoColorEmoji.txt",
                        "LICENSE_region-flags.txt", "SIL Open Font License",
-                       "tools/vendor_noto.py", "fonts/lato/LatoLatin-Italic.woff2",
+                       "tools/vendor_noto.py",
+                       "fomantic_qt/assets/fonts/lato/LatoLatin-Italic.woff2",
                        self.tool.FONTS_COMMIT, self.tool.EMOJI_COMMIT,
                        "743e1f4a92b7d2dac49d7e6af509af63a71f0b45", "CC-BY 4.0"):
             with self.subTest(needle=needle):

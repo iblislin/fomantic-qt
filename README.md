@@ -1,7 +1,7 @@
 # fomantic-qt
 
 An unofficial one-to-one port of [Fomantic-UI](https://fomantic-ui.com/) (pinned `2.9.4`) to Qt
-Widgets for Python (PySide6 first, PyQt6 via `qtpy`). Icons: [Phosphor](https://phosphoricons.com/)
+Widgets for Python (PySide6). Icons: [Phosphor](https://phosphoricons.com/)
 (MIT).
 
 Status: **specification + acceptance harness.** Packaged as `fomantic-qt` (import package

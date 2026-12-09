@@ -52,6 +52,17 @@ components:
       all 0s`). The animation is held at time 0 for static captures and seeked for tier 3;
       tier 2 reads both rings at 720 angles. Pending: loading with icons, labeled, inverted,
       coloured and the `loading` icon.
+  button-group-attached:
+    fomantic: elements/button
+    status: in-progress
+    notes: >-
+      `ui three top attached buttons` (U5b): a group of three with the middle one `.active`,
+      as wide as the page's content with an equal share each, only the outer top corners round
+      (the bottom ones square), x default, member hover, active-member hover and pressed. The
+      -1 px side margins of `.ui.attached.buttons` are removed on the specimen: where a layout
+      puts the group is its own business. Selection is the `button-group-selection` decision,
+      as for `button-group`. Pending: `bottom` attached, `left` / `right` attached, other
+      counts, icon members.
   button-icon:
     fomantic: elements/button
     status: in-progress

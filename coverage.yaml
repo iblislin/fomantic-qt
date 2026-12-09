@@ -121,6 +121,16 @@ components:
       inverted, groups (`.ui.labels`) and coloured/basic link hover. The
       0.14285714em horizontal margin between adjacent labels is not modelled
       (every gallery label is its cell's first and last child).
+  label-delete:
+    fomantic: elements/label
+    status: in-progress
+    notes: >-
+      A removable label (U5h): `.ui.label` with a `.delete.icon` after its text (default,
+      red, basic, small and big), icon at rest and under the pointer. The icon is
+      0.92857143em of the label, 1.18em x 1em with a 0.5em left margin and half opaque
+      (fully opaque on hover), sitting on the text's baseline, so it also makes the label
+      taller and moves its text down. The Phosphor `x` glyph stands for Font Awesome's
+      `times` (shape n/a). `deleteClicked` is the Qt spelling of the page's click handler.
   segment:
     fomantic: elements/segment
     milestone: 1

@@ -1,0 +1,20 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The removable label's `.delete.icon`: half opaque, fully opaque only while the pointer is over
+# the icon itself (hovering the label's text leaves it at 0.5), and a click on the icon is a
+# click on the label. Fomantic's label has no JS: what removing does is the page's handler.
+component: label-delete
+fixture:
+  a: {specimen: label-delete-default}
+  b: {specimen: label-delete-red}
+steps:
+  - expect: {icon-opacity: {a: "0.5", b: "0.5"}, clicks: {a: 0, b: 0}, hovered: null}
+  - hover: a
+  - expect: {icon-opacity: {a: "0.5"}, hovered: a}
+  - hover: {target: a, part: icon}
+  - expect: {icon-opacity: {a: "1", b: "0.5"}, hovered: a}
+  - hover: b
+  - expect: {icon-opacity: {a: "0.5", b: "0.5"}, hovered: b}
+  - click: {target: b, part: icon}
+  - expect: {icon-opacity: {a: "0.5", b: "1"}, clicks: {a: 0, b: 1}, hovered: b}

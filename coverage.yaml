@@ -45,18 +45,24 @@ components:
   input:
     fomantic: elements/input
     milestone: 1
-    status: done
+    status: in-progress
     reviewed: 2026-12-08
     notes: >-
       Default, focus, error (also focused), disabled, right icon input
       (Phosphor magnifying-glass for `search`), left labeled input. The
       <input> width is Chromium's intrinsic width for size=20, reproduced
-      from Lato's OS/2 and head tables. Pending: :active (down), loading,
-      left icon, right labeled, corner labels, action inputs, transparent,
-      inverted, fluid, sizes, the info/success/warning states and
-      placeholder colours. Platform difference not compared: clicking a
-      non-focusable area blurs the focused input in the browser but not in
-      Qt.
+      from Lato's OS/2 and head tables. Added 2026-12-09 for the app (U5c;
+      the gallery review of these is open, the 2026-12-08 review covers the
+      rest): `right labeled` (a unit label after the <input>; the seam
+      border is transparent, the focus colour on focus, `!important` so it
+      wins over error) and a `labeled` input whose label holds only an icon
+      (`ui icon label`, `width: auto` glyph); `fluid` (`Input(fluid=True)`,
+      width follows the layout) is Qt API only, not a specimen. Pending:
+      :active (down), loading, left icon, corner labels, action inputs,
+      transparent, inverted, fluid specimens, sizes, the info/success/warning
+      states, placeholder colours, and the label's own error tint (form.css
+      scope). Platform difference not compared: clicking a non-focusable area
+      blurs the focused input in the browser but not in Qt.
   checkbox:
     fomantic: modules/checkbox
     milestone: 1

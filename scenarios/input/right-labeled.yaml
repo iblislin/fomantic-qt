@@ -1,0 +1,15 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A right-labeled input: the adjacent `div.ui.label` is not focusable, so a click
+# on it focuses nothing; a click on the <input> focuses it and typing edits it.
+component: input
+fixture:
+  l: {specimen: input-right-labeled}
+steps:
+  - click: {target: l, part: label}
+  - expect: {focused: null, value: ""}
+  - click: {target: l, part: field}
+  - expect: {focused: l}
+  - type: "30"
+  - expect: {value: "30"}

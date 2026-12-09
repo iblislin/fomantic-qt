@@ -60,6 +60,23 @@ class FieldStyleTest(unittest.TestCase):
         focus = fin.resolve(label=True, state="focus").field
         self.assertEqual(rgba(focus.border_colors[3]), "rgba(133, 183, 217, 1)")
 
+    def test_right_labeled_mirrors_the_left_one(self):
+        s = fin.resolve(label=True, label_side="right")
+        self.assertEqual(s.field.radius, (4.0, 0.0, 0.0, 4.0))
+        self.assertEqual(s.field.border_colors[1].alpha(), 0)   # right border transparent
+        self.assertEqual(rgba(s.field.border_colors[3]), "rgba(34, 36, 38, 0.15)")
+        self.assertEqual(s.label.radius, (0.0, 4.0, 4.0, 0.0))
+        self.assertEqual(rgba(s.label.background), "rgba(232, 232, 232, 1)")
+        # `!important`: the seam takes the focus colour on focus, and wins over error
+        focus = fin.resolve(label=True, label_side="right", state="focus").field
+        self.assertEqual(rgba(focus.border_colors[1]), "rgba(133, 183, 217, 1)")
+        err = fin.resolve(label=True, label_side="right", error=True).field
+        self.assertEqual(err.border_colors[1].alpha(), 0)
+
+    def test_unknown_label_side_is_refused(self):
+        with self.assertRaises(ValueError):
+            fin.resolve(label=True, label_side="top")
+
     def test_intrinsic_width_of_size_20(self):
         from harness import qt_driver
         qt_driver.app()
@@ -78,6 +95,55 @@ class InputWidgetTest(unittest.TestCase):
         self.assertEqual(fin.Input().sizeHint().width(), 201)   # 1 + 14 + 171 + 14 + 1
         self.assertEqual(fin.Input().sizeHint().height(), 38)   # 1 + 9.5 + 17 + 9.5 + 1
         self.assertEqual(fin.Input(icon="search").sizeHint().width(), 224)
+
+    def test_right_label_follows_the_field(self):
+        w = fin.Input(label="sec", label_side="right")
+        fr, lr = w.field_rect(), w.label_rect()
+        self.assertEqual(fr.x(), 0.0)
+        self.assertEqual(lr.x(), fr.right())
+        self.assertEqual(lr.height(), fr.height())
+        self.assertEqual(w.sizeHint().width(), round(fr.width() + lr.width()))
+        left = fin.Input(label="sec")
+        self.assertEqual(left.label_rect().x(), 0.0)
+        self.assertEqual(left.field_rect().x(), left.label_width())
+        self.assertEqual(left.sizeHint(), w.sizeHint())
+
+    def test_icon_label_is_as_wide_as_its_glyph_plus_padding(self):
+        from fomantic_qt import icon
+        w = fin.Input(label_icon="search")
+        b = w.style_now().label
+        want = round(b.padding[3] + icon.ADVANCE_EM["search"] * 14.0 + b.padding[1])
+        self.assertEqual(w.label_width(), want)
+        ir = w.label_icon_rect()
+        self.assertEqual(ir.height(), 14.0)
+        self.assertAlmostEqual(ir.center().x(), w.label_rect().center().x(), delta=0.5)
+
+    def test_a_label_holds_text_or_an_icon(self):
+        with self.assertRaises(ValueError):
+            fin.Input(label="x", label_icon="search")
+        with self.assertRaises(ValueError):
+            fin.Input(label_icon="no-such-icon")
+
+    def test_fluid_input_takes_the_width_less_the_label(self):
+        w = fin.Input(label="sec", label_side="right", fluid=True)
+        w.resize(400, w.sizeHint().height())
+        self.assertEqual(w.field_rect().width(), 400 - w.label_width())
+        self.assertEqual(w.label_rect().right(), 400.0)
+        self.assertEqual(w.sizeHint().width(), fin.Input(label="sec", label_side="right"
+                                                         ).sizeHint().width())
+        w.resize(100, w.sizeHint().height())
+        self.assertEqual(w.field_rect().width(), 100 - w.label_width())
+        plain = fin.Input()
+        plain.resize(400, 38)
+        self.assertEqual(plain.field_rect().width(), 201.0)       # not fluid: size=20 width
+
+    def test_set_error_restyles(self):
+        w = fin.Input()
+        w.set_error(True)
+        self.assertTrue(w.style_now().field.background.red() == 255
+                        and w.style_now().field.background.green() == 246)
+        w.set_error(False)
+        self.assertEqual(w.style_now().field.background.green(), 255)
 
     def test_focus_proxy_and_value(self):
         w = fin.Input()

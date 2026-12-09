@@ -32,6 +32,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import draw_text, font, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round, wrap
 from fomantic_qt.text import inline_box
 
@@ -196,9 +197,10 @@ def _lu(v: float) -> float:
     return math.floor(v * 64 + 1e-6) / 64
 
 
-def length(value: str, em: float = 14.0) -> float:
+def length(value: str, em: float | None = None) -> float:
     """A token length in px: `px`, `em` (of ``em``), `rem` (of the page's 14 px); an `em` or `rem`
     is a float32 product floored to a LayoutUnit."""
+    em = root_px() if em is None else em
     v = value.strip()
     if v == "0":
         return 0.0
@@ -209,7 +211,7 @@ def length(value: str, em: float = 14.0) -> float:
     return px(v)
 
 
-def box4(value: str, em: float = 14.0) -> tuple[float, float, float, float]:
+def box4(value: str, em: float | None = None) -> tuple[float, float, float, float]:
     """A `margin` / `padding` shorthand as top, right, bottom, left."""
     v = [length(p, em) for p in value.split()]
     if len(v) == 1:

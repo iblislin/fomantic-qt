@@ -54,6 +54,7 @@ from fomantic_qt import transition as _transition
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms
+from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
 __all__ = ["Search", "TOKENS", "TRANSITIONS", "SCALE", "search_object", "layout_results",
@@ -164,12 +165,12 @@ _WEIGHTS = {"bold": 700, "normal": 400}
 
 def length(value: str, font_px: float | None = None) -> float:
     """'<n>px' / '<n>em' / '<n>rem' -> px; em at ``font_px`` (default: @emSize)."""
-    base = float(T["emSize"][:-2])
+    base = root_px()
     fpx = base if font_px is None else font_px
     v = value.strip()
     if v == "0":
         return 0.0
-    for unit, factor in (("rem", base), ("em", fpx), ("px", 1.0)):
+    for unit, factor in (("rem", base), ("em", fpx), ("px", css_px(1.0))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * factor, 4)
     raise ValueError(f"not a length: {value!r}")
@@ -331,12 +332,14 @@ def _result_height(entry: Entry, border: bool, fpx: float) -> float:
 
 def message_height(fpx: float) -> float:
     pad = _len("messageVerticalPadding", fpx)
-    return 2 * pad + BODY_LINE_HEIGHT + _len("messageDescriptionDistance") + BODY_LINE_HEIGHT
+    line = css_px(BODY_LINE_HEIGHT)
+    return 2 * pad + line + _len("messageDescriptionDistance") + line
 
 
 def layout_results(entries: list[Entry], kind: str = "standard", fluid_width: float | None = None,
-                   fpx: float = 14.0) -> Layout:
+                   fpx: float | None = None) -> Layout:
     """The results box for ``entries`` (empty: the "No Results" message)."""
+    fpx = root_px() if fpx is None else fpx
     bw, _ = _border("resultsBorder")
     category = kind == "category"
     width = (_len("categoryResultsWidth", fpx) if category else
@@ -1061,13 +1064,13 @@ class Search(BoxWidget):
         p.setFont(font(hfs, 700))
         p.setPen(_c("messageHeaderColor"))
         draw_text(p, QPointF(rect.x() + pad_x,
-                             baseline(rect.y() + pad_y, BODY_LINE_HEIGHT, hfs, 700)),
+                             baseline(rect.y() + pad_y, css_px(BODY_LINE_HEIGHT), hfs, 700)),
                   EMPTY_HEADER)
         dfs = _len("messageDescriptionFontSize", fpx)
         p.setFont(font(dfs, 400))
         p.setPen(_c("messageDescriptionColor"))
-        top = rect.y() + pad_y + BODY_LINE_HEIGHT + _len("messageDescriptionDistance")
-        draw_text(p, QPointF(rect.x() + pad_x, baseline(top, BODY_LINE_HEIGHT, dfs, 400)),
+        top = rect.y() + pad_y + css_px(BODY_LINE_HEIGHT) + _len("messageDescriptionDistance")
+        draw_text(p, QPointF(rect.x() + pad_x, baseline(top, css_px(BODY_LINE_HEIGHT), dfs, 400)),
                      EMPTY_TEXT)
 
 

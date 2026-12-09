@@ -20,7 +20,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter,
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt import tokens as _tokens
-from fomantic_qt.fonts import load_fonts
+from fomantic_qt.config import css_px, family
 
 T = _tokens.TOKENS
 
@@ -46,7 +46,7 @@ TRANSITIONS: list[dict] = [
 def _px(name: str) -> float:
     v = T[name]
     assert v.endswith("px"), (name, v)
-    return float(v[:-2])
+    return css_px(float(v[:-2]))
 
 
 def _ms(name: str) -> float:
@@ -241,7 +241,7 @@ class Button(QAbstractButton):
         # Rounded corners (top-left, top-right, bottom-right, bottom-left);
         # a `.ui.buttons` member rounds only the group's outer corners.
         self.corners: tuple[bool, bool, bool, bool] = (True, True, True, True)
-        font = QFont(load_fonts())
+        font = QFont(family())
         font.setPixelSize(round(_px("medium")))
         # Painting uses unhinted outlines (closest to Chromium's glyph
         # rasterisation); layout uses full-hinted metrics, see _layout_font().

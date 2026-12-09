@@ -36,6 +36,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, baseline, draw_text, font, plain_part
 from fomantic_qt._css import bezier_of, colour, css_colour, easing_curve, fmt_px, px
+from fomantic_qt.config import css_px, root_px
 from fomantic_qt._pushable import (DIRECTIONS, OUTSET, Context, Panel, paint_panel, parse_shadow,
                                    snap_px)
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
@@ -163,8 +164,8 @@ def layout(direction: str, ctx_w: float, ctx_h: float, width_key: str, title: st
     w = _px(WIDTHS[width_key]) if horizontal else float(ctx_w)
     vp, hp = _px("headerVerticalPadding"), _px("headerHorizontalPadding")
     cp, ap = _px("contentPadding"), _px("actionPadding")
-    header_lines = wrap(title, w - 2 * hp, HEADER_PX, HEADER_WEIGHT)
-    header_h = (2 * vp + len(header_lines) * lu_round(HEADER_LINE_EM * HEADER_PX) + 1.0
+    header_lines = wrap(title, w - 2 * hp, css_px(HEADER_PX), HEADER_WEIGHT)
+    header_h = (2 * vp + len(header_lines) * lu_round(HEADER_LINE_EM * css_px(HEADER_PX)) + 1.0
                 if header_lines else 0.0)
     content_px = _px("contentFontSize")
     content_lines = wrap(text, w - 2 * cp, content_px, 400)
@@ -176,7 +177,7 @@ def layout(direction: str, ctx_w: float, ctx_h: float, width_key: str, title: st
         content_h = max(content_h, ctx_h - header_h - actions_h)
     height = float(ctx_h) if horizontal else header_h + content_h + actions_h
     top = header_h + content_h + 1.0 + ap
-    margin = 0.25 * 14.0
+    margin = 0.25 * root_px()
     right = w - ap - margin
     rects: list[QRectF] = []
     for s in reversed(button_sizes):
@@ -293,12 +294,13 @@ class Flyout(Panel):
             p.fillRect(QRectF(x0, y0 + top, w, round(rect.height()) - top), _c("actionBackground"))
             p.fillRect(QRectF(x0, y0 + top, w, 1), border)
         vp, hp = _px("headerVerticalPadding"), _px("headerHorizontalPadding")
-        line = lu_round(HEADER_LINE_EM * HEADER_PX)
+        line = lu_round(HEADER_LINE_EM * css_px(HEADER_PX))
         p.setPen(_c("headerColor"))
-        p.setFont(font(HEADER_PX, HEADER_WEIGHT))
+        p.setFont(font(css_px(HEADER_PX), HEADER_WEIGHT))
         y = vp
         for text in lay.header_lines:
-            draw_text(p, QPointF(x0 + hp, y0 + baseline(y, line, HEADER_PX, HEADER_WEIGHT)), text)
+            text_base = baseline(y, line, css_px(HEADER_PX), HEADER_WEIGHT)
+            draw_text(p, QPointF(x0 + hp, y0 + text_base), text)
             y += line
         cp = _px("contentPadding")
         cpx = _px("contentFontSize")
@@ -427,22 +429,22 @@ def measure(widget: FlyoutContext) -> dict:
     ctx = widget
     fl = ctx.flyout
     body, border = BODY, BORDER
-    root = Box(background=ctx.background, color=body, font_px=14.0).css()
+    root = Box(background=ctx.background, color=body, font_px=root_px()).css()
     g = ctx.panel_box()
     lay = fl.layout_now()
-    box = Box(background=_c("headerBackground"), color=body, font_px=14.0,
+    box = Box(background=_c("headerBackground"), color=body, font_px=root_px(),
               shadows=[fl.shadow()] if fl.visible_class() else [])
     parts = {"flyout": {"rect": _rect(g), "style": {**box.part_css(),
                                                     "transform": ctx.panel_transform()}}}
     vp, hp = _px("headerVerticalPadding"), _px("headerHorizontalPadding")
     header = Box(background=_c("headerBackground"), color=_c("headerColor"),
                  padding=(vp, hp, vp, hp), border_width=(0, 0, 1, 0), border_color=border,
-                 font_px=HEADER_PX, font_weight=HEADER_WEIGHT)
+                 font_px=css_px(HEADER_PX), font_weight=HEADER_WEIGHT)
     if lay.header_h:
         parts["header"] = {
             "rect": {"x": g.x(), "y": g.y(), "width": g.width(), "height": lay.header_h},
             "style": {**header.part_css(), **header.border_css(),
-                      "lineHeight": fmt_px(HEADER_LINE_EM * HEADER_PX)}}
+                      "lineHeight": fmt_px(HEADER_LINE_EM * css_px(HEADER_PX))}}
     cp, ap = _px("contentPadding"), _px("actionPadding")
     cpx = _px("contentFontSize")
     content = Box(background=_c("contentBackground"), color=body, padding=(cp,) * 4, font_px=cpx)
@@ -453,7 +455,7 @@ def measure(widget: FlyoutContext) -> dict:
                   "lineHeight": fmt_px(float(TOKENS["contentLineHeight"]) * cpx)}}
     if lay.actions_h:
         actions = Box(background=_c("actionBackground"), color=body, padding=(ap,) * 4,
-                      border_width=(1, 0, 0, 0), border_color=border, font_px=14.0)
+                      border_width=(1, 0, 0, 0), border_color=border, font_px=root_px())
         parts["actions"] = {
             "rect": {"x": g.x(), "y": g.y() + lay.header_h + lay.content_h, "width": g.width(),
                      "height": lay.actions_h},

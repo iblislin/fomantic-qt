@@ -31,6 +31,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms
+from fomantic_qt.config import css_px, root_px
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.text import inline_box
 
@@ -137,9 +138,11 @@ def f32(v: float) -> float:
     return float(np.float32(v))
 
 
-def length(value: str, em: float = 14.0, root: float = 14.0) -> float:
+def length(value: str, em: float | None = None, root: float | None = None) -> float:
     """A token length in px: `px`, `em` (of ``em``), `rem` (of ``root``), a float32 product
     truncated to a LayoutUnit."""
+    em = root_px() if em is None else em
+    root = root_px() if root is None else root
     v = value.strip()
     if v in ("0", "0px"):
         return 0.0
@@ -148,11 +151,11 @@ def length(value: str, em: float = 14.0, root: float = 14.0) -> float:
     if v.endswith("em"):
         return _lu(f32(f32(float(v[:-2])) * f32(em)))
     if v.endswith("px"):
-        return float(v[:-2])
+        return css_px(float(v[:-2]))
     raise ValueError(f"not a length: {value!r}")
 
 
-def box4(value: str, em: float = 14.0) -> tuple[float, float, float, float]:
+def box4(value: str, em: float | None = None) -> tuple[float, float, float, float]:
     """A `margin` / `padding` shorthand as top, right, bottom, left."""
     v = [length(p, em) for p in value.split()]
     if len(v) == 1:

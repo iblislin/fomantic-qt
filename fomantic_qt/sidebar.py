@@ -30,6 +30,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Shadow
 from fomantic_qt._css import colour, css_colour, fmt_px, px
+from fomantic_qt.config import root_px
 from fomantic_qt._pushable import (DIRECTIONS, OUTSET, SCALE_DOWN, TRANSITIONS, Context, Panel,
                                    paint_panel, parse_shadow)
 
@@ -150,7 +151,7 @@ def measure(widget: Pushable, button=None) -> dict:
     from fomantic_qt._box import Box, plain_part
     ctx = widget
     body = colour("rgba(0, 0, 0, 0.87)")
-    root = Box(background=ctx.background, color=body, font_px=14.0).css()
+    root = Box(background=ctx.background, color=body, font_px=root_px()).css()
     sb = ctx.panel_box()
     shadow = ctx.sidebar.shadow().css() if ctx.sidebar.visible_class() else "none"
     parts = {

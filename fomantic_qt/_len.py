@@ -14,8 +14,7 @@ import math
 import numpy as np
 
 from fomantic_qt._css import px
-
-ROOT_PX = 14.0   # `@emSize`, the page's font size: what a `rem` is
+from fomantic_qt.config import root_px   # `@emSize`, the page's font size: what a `rem` is
 
 
 def lu(v: float) -> float:
@@ -23,8 +22,11 @@ def lu(v: float) -> float:
     return math.floor(v * 64 + 1e-6) / 64
 
 
-def length(value: str, em: float = ROOT_PX, root: float = ROOT_PX) -> float:
-    """A token length in px: `0`, `px`, `em` (of ``em``) or `rem` (of ``root``)."""
+def length(value: str, em: float | None = None, root: float | None = None) -> float:
+    """A token length in px: `0`, `px`, `em` (of ``em``) or `rem` (of ``root``); both default
+    to the configured root em."""
+    em = root_px() if em is None else em
+    root = root_px() if root is None else root
     v = value.strip()
     if v == "0":
         return 0.0
@@ -35,9 +37,11 @@ def length(value: str, em: float = ROOT_PX, root: float = ROOT_PX) -> float:
     return px(v)
 
 
-def computed(value: str, em: float = ROOT_PX, root: float = ROOT_PX) -> float:
+def computed(value: str, em: float | None = None, root: float | None = None) -> float:
     """The same length as ``getComputedStyle`` reports it: the float32 product, which is not
     the LayoutUnit layout uses (0.6em of 14 px computes to 8.4 and is laid out as 8.390625)."""
+    em = root_px() if em is None else em
+    root = root_px() if root is None else root
     v = value.strip()
     if v == "0":
         return 0.0
@@ -48,7 +52,7 @@ def computed(value: str, em: float = ROOT_PX, root: float = ROOT_PX) -> float:
     return px(v)
 
 
-def box4(value: str, em: float = ROOT_PX, root: float = ROOT_PX
+def box4(value: str, em: float | None = None, root: float | None = None
          ) -> tuple[float, float, float, float]:
     """A `margin` / `padding` shorthand (1 to 4 lengths) as top, right, bottom, left."""
     v = [length(p, em, root) for p in value.split()]

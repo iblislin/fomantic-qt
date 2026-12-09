@@ -45,6 +45,7 @@ from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part,
                               rounded)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms, px
+from fomantic_qt.config import css_px
 from fomantic_qt._snap import snap
 from fomantic_qt.segment import shadows as parse_shadows
 
@@ -173,8 +174,8 @@ class ToastGeometry:
 
 def box_height(title: bool) -> float:
     em = _px("emSize")
-    header = lu_floor(HEADER_LINE_EM * HEADER_PX) if title else 0.0
-    toast = 2 * lu_floor(PADDING_EM[0] * em) + header + lu_round(MESSAGE_LINE)
+    header = lu_floor(HEADER_LINE_EM * css_px(HEADER_PX)) if title else 0.0
+    toast = 2 * lu_floor(PADDING_EM[0] * em) + header + lu_round(css_px(MESSAGE_LINE))
     return 2.0 + toast + lu_trunc(_px("toastMarginBottom"))
 
 
@@ -189,8 +190,8 @@ def layout(host_w: float, host_h: float, position: str, title: bool, close: bool
     dist = _px("toastContainerDistance")
     width = _px("toastWidth")
     pad_v, pad_h = lu_floor(PADDING_EM[0] * em), PADDING_EM[1] * em
-    header_h = lu_floor(HEADER_LINE_EM * HEADER_PX) if title else 0.0
-    message_h = lu_round(MESSAGE_LINE)
+    header_h = lu_floor(HEADER_LINE_EM * css_px(HEADER_PX)) if title else 0.0
+    message_h = lu_round(css_px(MESSAGE_LINE))
     toast_h = 2 * pad_v + header_h + message_h
     bh = box_height(title)
     ch = bh + _px("toastBoxMarginBottom")
@@ -212,7 +213,7 @@ def layout(host_w: float, host_h: float, position: str, title: bool, close: bool
         closer = QRectF(toast.right() - _px("toastCloseRightDistance") - w,
                         toast.y() + _px("toastCloseTopDistance"), w, em)
     wait = QRectF(tx, mtop + message_h, 0.0, 0.0)
-    hb = baseline(top, header_h, HEADER_PX, HEADER_WEIGHT) if title else 0.0
+    hb = baseline(top, header_h, css_px(HEADER_PX), HEADER_WEIGHT) if title else 0.0
     mb = baseline(mtop, message_h, em, 400)
     return ToastGeometry(container, box, toast, header, message, closer, wait, tx, hb, mb)
 
@@ -538,7 +539,7 @@ class Toast(BoxWidget):
         paint_box(p, snap(g.box), self.box_box())
         p.fillPath(rounded(snap(g.toast), _px("toastBorderRadius")), bg)
         if g.header is not None:
-            p.setFont(font(HEADER_PX, HEADER_WEIGHT))
+            p.setFont(font(css_px(HEADER_PX), HEADER_WEIGHT))
             p.setPen(fg)
             draw_text(p, QPointF(g.text_x, g.header_baseline), c["title"])
         p.setFont(font(_px("emSize"), 400))
@@ -604,11 +605,12 @@ def measure(widget: Toast) -> dict:
         "marginRight": fmt_px(-_px("toastLeftRightMargin"))})}
     if g.header is not None:
         parts["header"] = {"rect": _rect(g.header), "style": plain_part({
-            "color": css_colour(fg), "fontSize": fmt_px(HEADER_PX), "fontWeight": str(HEADER_WEIGHT),
-            "lineHeight": fmt_px(HEADER_LINE_EM * HEADER_PX)})}
+            "color": css_colour(fg), "fontSize": fmt_px(css_px(HEADER_PX)),
+            "fontWeight": str(HEADER_WEIGHT),
+            "lineHeight": fmt_px(HEADER_LINE_EM * css_px(HEADER_PX))})}
     parts["message"] = {"rect": _rect(g.message), "style": plain_part({
         "color": css_colour(fg), "fontSize": fmt_px(em), "fontWeight": "400",
-        "lineHeight": fmt_px(MESSAGE_LINE)})}
+        "lineHeight": fmt_px(css_px(MESSAGE_LINE))})}
     if g.close is not None:
         parts["close"] = {"rect": _rect(g.close), "style": plain_part({
             "color": css_colour(fg), "opacity": f"{round(widget._close_opacity.value, 4):g}"})}

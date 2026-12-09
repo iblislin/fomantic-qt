@@ -46,6 +46,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
 from fomantic_qt._css import bezier_of, colour, easing_curve, fmt_px, ms
+from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
 __all__ = ["Shape", "TOKENS", "TRANSITIONS", "DIRECTIONS", "flip_matrices", "project"]
@@ -94,12 +95,12 @@ TRANSITIONS: dict[str, list[dict]] = {
 
 
 def length(value: str, font_px: float | None = None) -> float:
-    base = float(T["emSize"][:-2])
+    base = root_px()
     fpx = base if font_px is None else font_px
     v = value.strip()
     if v == "0":
         return 0.0
-    for unit, factor in (("rem", base), ("em", fpx), ("px", 1.0)):
+    for unit, factor in (("rem", base), ("em", fpx), ("px", css_px(1.0))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * factor, 4)
     raise ValueError(f"not a length: {value!r}")
@@ -314,7 +315,7 @@ class Shape(BoxWidget):
             pad = length(T["cubePadding"], f)
             tw = text_width(self._sides[index], length(T["cubeFontSize"], f), 400)
             return max(size, tw + 2 * pad), size
-        return text_width(self._sides[index], self.font_px(), 400), LINE_HEIGHT
+        return text_width(self._sides[index], self.font_px(), 400), css_px(LINE_HEIGHT)
 
     def shape_size(self) -> tuple[float, float]:
         """The shape's box: the active side's, and fixed at that while it animates."""
@@ -340,12 +341,12 @@ class Shape(BoxWidget):
         w, h = self.shape_size() if index is None else self.side_size(i)
         f = self.font_px()
         if self._kind == "text":
-            return QRectF(0, 0, text_width(self._sides[i], f, 400), LINE_HEIGHT)
+            return QRectF(0, 0, text_width(self._sides[i], f, 400), css_px(LINE_HEIGHT))
         pad = length(T["cubePadding"], f)
         fs = length(T["cubeFontSize"], f)
         tw = text_width(self._sides[i], fs, 400)
-        return QRectF(pad + (w - 2 * pad - tw) / 2, pad + (h - 2 * pad - LINE_HEIGHT) / 2, tw,
-                      LINE_HEIGHT)
+        line = css_px(LINE_HEIGHT)
+        return QRectF(pad + (w - 2 * pad - tw) / 2, pad + (h - 2 * pad - line) / 2, tw, line)
 
     def content_rect(self) -> QRectF:
         """A cube side's `.content > div`: a table cell filling the padded box."""
@@ -413,12 +414,12 @@ class Shape(BoxWidget):
             cr = self.text_rect(index)
             p.setFont(font(fs, 400))
             p.setPen(_c("cubeTextColor"))
-            y = baseline(origin.y() + cr.y(), LINE_HEIGHT, fs, 400)
+            y = baseline(origin.y() + cr.y(), css_px(LINE_HEIGHT), fs, 400)
             draw_text(p, QPointF(origin.x() + cr.x(), y), self._sides[index])
         else:
             p.setFont(font(f, 400))
             p.setPen(_c("textColor"))
-            draw_text(p, QPointF(origin.x(), baseline(origin.y(), LINE_HEIGHT, f, 400)),
+            draw_text(p, QPointF(origin.x(), baseline(origin.y(), css_px(LINE_HEIGHT), f, 400)),
                          self._sides[index])
 
     def paintEvent(self, event) -> None:  # noqa: N802

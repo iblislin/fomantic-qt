@@ -39,6 +39,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Box, Shadow, draw_text, font, paint_box, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, mix, ms, px
+from fomantic_qt.config import css_px, root_px
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.text import inline_box
 
@@ -272,9 +273,11 @@ def f32(v: float) -> float:
     return float(np.float32(v))
 
 
-def length(value: str, em: float = 14.0, root: float = 14.0) -> float:
+def length(value: str, em: float | None = None, root: float | None = None) -> float:
     """A token length in px: `px`, `em` (of ``em``), `rem` (of the page's ``root`` px). An `em` or
     `rem` is a float32 product truncated to a LayoutUnit."""
+    em = root_px() if em is None else em
+    root = root_px() if root is None else root
     v = value.strip()
     if v in ("0", "0px"):
         return 0.0
@@ -283,11 +286,11 @@ def length(value: str, em: float = 14.0, root: float = 14.0) -> float:
     if v.endswith("em"):
         return _lu(f32(f32(float(v[:-2])) * f32(em)))
     if v.endswith("px"):
-        return float(v[:-2])
+        return css_px(float(v[:-2]))
     raise ValueError(f"not a length: {value!r}")
 
 
-def box4(value: str, em: float = 14.0) -> tuple[float, float, float, float]:
+def box4(value: str, em: float | None = None) -> tuple[float, float, float, float]:
     """A `margin` / `padding` shorthand as top, right, bottom, left."""
     v = [length(p, em) for p in value.split()]
     if len(v) == 1:
@@ -307,7 +310,7 @@ def width_of(value: str, base: float, em: float) -> float:
     the percentage's base, the group's content width."""
     v = value.strip()
     if v.endswith("px"):
-        return float(v[:-2])
+        return css_px(float(v[:-2]))
     if v.endswith("%") and "calc" not in v:
         return _lu(float(v[:-1]) / 100.0 * base)
     m = _CALC.fullmatch(v)
@@ -339,7 +342,7 @@ def shadows(value: str) -> list[Shadow]:
     out = []
     for part in _split_commas(value):
         x, y, blur, spread, rest = part.split(None, 4)
-        out.append(Shadow(*(float(v[:-2]) if v.endswith("px") else float(v)
+        out.append(Shadow(*(css_px(float(v[:-2])) if v.endswith("px") else float(v)
                             for v in (x, y, blur, spread)), colour(rest)))
     return out
 
@@ -384,12 +387,13 @@ class CardStyle:
     link: bool
 
 
-def resolve(font_px: float = 14.0, *, raised: bool = False, basic: bool = False,
+def resolve(font_px: float | None = None, *, raised: bool = False, basic: bool = False,
             inverted: bool = False, colour_name: str | None = None,
             link: bool = False) -> CardStyle:
     """card.css's cascade for one card. `raised`, `basic`, a colour and `inverted` are each
     ported alone (the rules that combine them are not), and an inverted link card is not ported:
     its hover shadow comes from a rule more specific than `inverted`'s."""
+    font_px = root_px() if font_px is None else font_px
     T = TOKENS
     if sum(map(bool, (raised, basic, colour_name, inverted))) > 1:
         raise ValueError("raised, basic, coloured and inverted cards are not combined")
@@ -758,9 +762,9 @@ def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: s
         if len(specs) != 1:
             raise ValueError("a `ui card` is one card")
         spec = specs[0]
-        st = resolve(14.0, link=link, **card_flags(spec, raised, basic, inverted))
+        st = resolve(root_px(), link=link, **card_flags(spec, raised, basic, inverted))
         w = avail if fluid else horizontal_width(avail) if horizontal else float(px(T["width"]))
-        lay = layout_card(spec, 14.0, w, horizontal=horizontal)
+        lay = layout_card(spec, root_px(), w, horizontal=horizontal)
         x = _lu((avail - w) / 2) if centered else 0.0
         rect = QRectF(x, 0.0, w, lay.height)
         return Arrangement(QRectF(rect), [Placed(spec, st, rect, lay, (0.0, 0.0, 0.0, 0.0))],
@@ -773,7 +777,7 @@ def arrange(specs: list[CardSpec], *, avail: float, group: bool = True, count: s
     gml = length(dbl[0]) if dbl else length(T[f"{count}CardOffset"]) if count else gm[3]
     gmr = gml
     group_w = avail - gml - gmr
-    font_px = COUNT_FONT_PX.get(count, 14.0) if count else 14.0
+    font_px = COUNT_FONT_PX.get(count, root_px()) if count else root_px()
     if stackable and dev == "mobile":
         return _arrange_stacked(specs, avail, gm, gml, group_w, font_px, link,
                                 (raised, basic, inverted))

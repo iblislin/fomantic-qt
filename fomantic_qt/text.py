@@ -29,6 +29,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import BoxWidget, draw_text, font, text_width
 from fomantic_qt._css import colour
+from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
 
 __all__ = ["Text", "TOKENS", "COLOURS", "STATES", "SIZES", "resolve", "layout", "inline_box"]
@@ -90,13 +91,14 @@ def _em(value: str, context_px: float) -> float:
 
 def resolve(colour_name: str | None = None, inverted: bool = False, state: str | None = None,
             size: str | None = None, disabled: bool = False,
-            context_px: float = 14.0) -> TextStyle:
+            context_px: float | None = None) -> TextStyle:
     """text.css's cascade for one class set, flattened.
 
     ``state`` (error / info / success / warning) is declared after the colours in
     text.css, so it wins over a colour; ``inverted`` only changes a colour.
     """
     T = TOKENS
+    context_px = root_px() if context_px is None else context_px
     if size is not None and size not in SIZES:
         raise ValueError(f"unknown text size {size!r}")
     if state is not None and state not in STATES:
@@ -142,7 +144,7 @@ class Text(BoxWidget):
 
     def __init__(self, text: str = "", colour_name: str | None = None, inverted: bool = False,
                  state: str | None = None, size: str | None = None, disabled: bool = False,
-                 context_px: float = 14.0, parent: QWidget | None = None):
+                 context_px: float | None = None, parent: QWidget | None = None):
         super().__init__(parent)
         self._text = text
         self.variant = dict(colour_name=colour_name, inverted=inverted, state=state, size=size,

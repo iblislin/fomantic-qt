@@ -36,6 +36,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Box, BoxWidget, paint_box, rounded
 from fomantic_qt._css import colour
+from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 from fomantic_qt._textflow import lu_floor
 
@@ -79,8 +80,8 @@ _OK = {"ui", "image", "images", "rounded", "circular", "bordered", "fluid", "ava
 
 def _len(value: str, font_px: float) -> float:
     v = value.strip()
-    root = float(TOKENS["emSize"][:-2])
-    for unit, base in (("rem", root), ("em", font_px), ("px", 1.0)):
+    root = root_px()
+    for unit, base in (("rem", root), ("em", font_px), ("px", css_px(1.0))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * base, 6)
     raise ValueError(f"not a length: {value!r}")
@@ -127,7 +128,7 @@ def resolve(cls: str, kind: str = "img", last_child: bool = True) -> ImageStyle:
         raise ValueError(f"unsupported image class {bad} in {cls!r}")
     T = TOKENS
     group = kind == "child"
-    em = float(T["emSize"][:-2])
+    em = root_px()
     size = next((s for s in SIZES if _tok(cls, s)), None)
     font_px = _len(T[size], em) if size else 0.0 if group else em   # `.ui.images { font-size: 0 }`
     display = "inline-block" if (kind == "div" or group) else "block"
@@ -288,8 +289,8 @@ def layout(classes: tuple[str, ...] | str, kind: str, natural: tuple[int, int], 
 
 def _group(cls: str, natural: tuple[int, int], count: int, available: float) -> ImageLayout:
     st = resolve(cls, "child")
-    hm = _len(TOKENS["imageHorizontalMargin"], 14.0)
-    vm = _len(TOKENS["imageVerticalMargin"], 14.0)
+    hm = _len(TOKENS["imageHorizontalMargin"], root_px())
+    vm = _len(TOKENS["imageVerticalMargin"], root_px())
     width = available + 2 * hm
     sizes = [_fit(st, natural, width) for _ in range(count)]
     centered = _tok(cls, "centered")
@@ -313,7 +314,8 @@ def _group(cls: str, natural: tuple[int, int], count: int, available: float) -> 
             free = width - sum(sizes[i][0] + 2 * hm for i in line)
             cursor = lu_floor(free / 2) if free > 0 else 0.0
         else:                                          # inline-blocks on a baseline, strut 20 px
-            above, below = max(max(sizes[i][1] + vm for i in line), STRUT / 2), STRUT / 2
+            half = css_px(STRUT) / 2
+            above, below = max(max(sizes[i][1] + vm for i in line), half), half
             cursor = 0.0
         for i in line:
             w, h = sizes[i]

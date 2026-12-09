@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._box import Box, BoxWidget, font
 from fomantic_qt._css import colour, px
 from fomantic_qt._len import computed, length
+from fomantic_qt.config import is_default
 from fomantic_qt.fonts import load_italic
 from fomantic_qt.icon import glyph_matrix
 
@@ -35,7 +36,8 @@ def italic_font(px_size: float, hinting: bool) -> QFont:
     with Fomantic's own `LatoLatin-Italic` face, whose advances are not the regular face's
     (a no-break space is 3 px wide there at 14 px, 4 px in the regular face)."""
     f = font(px_size, 400, hinting)
-    f.setFamily(load_italic())
+    if is_default():     # a configured family keeps its own italic (font() set it)
+        f.setFamily(load_italic())
     f.setItalic(True)
     return f
 

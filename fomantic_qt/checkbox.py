@@ -21,6 +21,9 @@ fires for the pointer only; ``toggled`` / ``stateChanged`` fire for both.
 A disabled widget is neither focusable nor activatable (Qt's model; the
 project's ``disabled-follows-qt`` decision).
 
+``paint_toggle(p, rect, checked, state)`` paints a toggle's lane and knob with a painter, for an
+item delegate that has no widget; the ``Checkbox`` widget draws its toggle through the same code.
+
 Every visual value comes from ``TOKENS`` (Fomantic's checkbox-scope LESS
 variables) and every animation from ``TRANSITIONS``; the harness reads both.
 """
@@ -31,8 +34,8 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation,
-                            Signal)
+from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, QSizeF, Qt,
+                            QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
                            QLinearGradient, QPainter, QPainterPath)
 from PySide6.QtWidgets import QAbstractButton, QWidget
@@ -651,30 +654,88 @@ class Checkbox(QAbstractButton):
         p.restore()
 
     def _paint_toggle(self, p: QPainter, s: Style) -> None:
-        w, h = _px("toggleLaneWidth"), _px("toggleHandleSize")
-        lane = QPainterPath()
-        lane.addRoundedRect(QRectF(0, 0, w, h), h / 2, h / 2)
-        p.fillPath(lane, s.box_background)
-        size = _px("toggleHandleSize")
-        knob_r = QRectF(self._paint_knob_left(), 0, size, size)
-        knob = QPainterPath()
-        knob.addEllipse(knob_r)
-        # Outer shadow (0 1px 2px 0): outside the border box only.
-        p.save()
-        outside = QPainterPath()
-        outside.addRect(QRectF(self.rect()).adjusted(-10, -10, 10, 10))
-        p.setClipPath(outside.subtracted(knob))
-        shadow = _outer_shadow(size, colour(KNOB_SHADOWS[0].split(" 0px")[0]))
-        p.drawImage(QPointF(knob_r.x() - _SHADOW_PAD, knob_r.y() + 1 - _SHADOW_PAD), shadow)
-        p.restore()
-        p.fillPath(knob, colour(KNOB_BACKGROUND))
-        g = QLinearGradient(knob_r.topLeft(), knob_r.bottomLeft())
-        g.setColorAt(0.0, colour(KNOB_GRADIENT[0]))
-        g.setColorAt(1.0, colour(KNOB_GRADIENT[1]))
-        p.fillPath(knob, g)
-        ring = QPainterPath()
-        ring.addEllipse(knob_r.adjusted(1, 1, -1, -1))
-        p.fillPath(knob.subtracted(ring), colour(KNOB_SHADOWS[1].split(" 0px")[0]))
+        _draw_toggle(p, 0.0, 0.0, s, self._paint_knob_left())
+
+
+def _draw_toggle(p: QPainter, x: float, y: float, s: Style, knob_left: float) -> None:
+    """The lane and the knob of a toggle whose border box starts at (x, y), the knob ``knob_left``
+    px from the lane's left edge: what ``label::before`` and ``label::after`` paint, at full
+    opacity (the caller fades the group)."""
+    w, h = _px("toggleLaneWidth"), _px("toggleHandleSize")
+    lane = QPainterPath()
+    lane.addRoundedRect(QRectF(x, y, w, h), h / 2, h / 2)
+    p.fillPath(lane, s.box_background)
+    size = _px("toggleHandleSize")
+    knob_r = QRectF(x + knob_left, y, size, size)
+    knob = QPainterPath()
+    knob.addEllipse(knob_r)
+    # Outer shadow (0 1px 2px 0): outside the border box only.
+    p.save()
+    outside = QPainterPath()
+    outside.addRect(knob_r.adjusted(-10, -10, 10, 10))
+    p.setClipPath(outside.subtracted(knob), Qt.ClipOperation.IntersectClip)
+    shadow = _outer_shadow(size, colour(KNOB_SHADOWS[0].split(" 0px")[0]))
+    p.drawImage(QPointF(knob_r.x() - _SHADOW_PAD, knob_r.y() + 1 - _SHADOW_PAD), shadow)
+    p.restore()
+    p.fillPath(knob, colour(KNOB_BACKGROUND))
+    g = QLinearGradient(knob_r.topLeft(), knob_r.bottomLeft())
+    g.setColorAt(0.0, colour(KNOB_GRADIENT[0]))
+    g.setColorAt(1.0, colour(KNOB_GRADIENT[1]))
+    p.fillPath(knob, g)
+    ring = QPainterPath()
+    ring.addEllipse(knob_r.adjusted(1, 1, -1, -1))
+    p.fillPath(knob.subtracted(ring), colour(KNOB_SHADOWS[1].split(" 0px")[0]))
+
+
+INTERACTIONS = ("default", "hover", "focus", "active", "disabled")
+
+
+def toggle_size() -> QSizeF:
+    """The size of a toggle's lane (``toggleLaneWidth`` x ``toggleHandleSize``), in px."""
+    return QSizeF(_px("toggleLaneWidth"), _px("toggleHandleSize"))
+
+
+def paint_toggle(p: QPainter, rect: QRectF, checked: bool, state: str = "default") -> None:
+    """Paint a toggle's lane and knob (no text) with ``p``, for an item delegate.
+
+    It paints what ``Checkbox(variant="toggle")`` paints for its lane and knob (the widget draws
+    through the same code), at rest: no slide is animated. ``state`` is the interaction, one of
+    ``INTERACTIONS`` (``"default"``, ``"hover"``, ``"focus"``, ``"active"`` for pressed,
+    ``"disabled"``); anything else raises ``ValueError``. A lane is always ``toggle_size()``,
+    whatever ``rect``: it is centred in ``rect`` (on whole pixels), so a ``rect`` of that size
+    paints exactly in it. A disabled toggle is faded as one group (a knob does not show the
+    lane through it). ``p``'s state, hints and clip are left as found.
+    """
+    if state not in INTERACTIONS:
+        raise ValueError(f"unknown toggle state {state!r}; one of {INTERACTIONS}")
+    if checked:
+        composite = "checked" if state == "default" else f"checked-{state}"
+    else:
+        composite = state
+    s = resolve_style("toggle", composite)
+    size = toggle_size()
+    x = math.floor(rect.x() + (rect.width() - size.width()) / 2 + 0.5)
+    y = math.floor(rect.y() + (rect.height() - size.height()) / 2 + 0.5)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    if s.label_opacity >= 1.0:
+        _draw_toggle(p, x, y, s, s.mark_left)
+    else:
+        # Opacity applies to the lane and its knob as ONE group (see Checkbox.paintEvent).
+        dpr = p.device().devicePixelRatioF()
+        pad = _SHADOW_PAD + 1
+        layer = QImage(math.ceil((size.width() + 2 * pad) * dpr),
+                       math.ceil((size.height() + 2 * pad) * dpr),
+                       QImage.Format.Format_ARGB32_Premultiplied)
+        layer.setDevicePixelRatio(dpr)
+        layer.fill(Qt.GlobalColor.transparent)
+        lp = QPainter(layer)
+        lp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        _draw_toggle(lp, pad, pad, s, s.mark_left)
+        lp.end()
+        p.setOpacity(p.opacity() * s.label_opacity)
+        p.drawImage(QPointF(x - pad, y - pad), layer)
+    p.restore()
 
 
 _SHADOW_PAD = 4
@@ -745,5 +806,5 @@ def declared_transitions(widget: Checkbox) -> list[dict]:
     return out
 
 
-__all__ = ["CheckState", "Checkbox", "TOKENS", "TRANSITIONS", "declared_transitions",
-           "resolve_style"]
+__all__ = ["CheckState", "Checkbox", "INTERACTIONS", "TOKENS", "TRANSITIONS",
+           "declared_transitions", "paint_toggle", "resolve_style", "toggle_size"]

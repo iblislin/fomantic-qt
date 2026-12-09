@@ -1,0 +1,17 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A `ui loading button` is still a native <button>: not disabled, `pointer-events: auto`. Tab
+# focuses it, a click, Space and Enter activate it; whether anything should happen while it
+# loads is the page's decision, not the stylesheet's.
+component: button-loading
+fixture:
+  a: {specimen: btnl-default}
+steps:
+  - expect: {focused: null, clicks: {a: 0}}
+  - click: a
+  - expect: {clicks: {a: 1}, focused: a, hovered: a}
+  - press: Space
+  - expect: {clicks: {a: 2}, focused: a}
+  - press: Enter
+  - expect: {clicks: {a: 3}, focused: a}

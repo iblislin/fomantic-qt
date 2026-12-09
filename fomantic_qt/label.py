@@ -11,16 +11,18 @@ site.variables then label.variables) and the one transition from
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 
-__all__ = ["Label", "TOKENS", "TRANSITIONS", "COLOURS", "SIZES", "resolve", "colour"]
+__all__ = ["Label", "DeleteLayout", "delete_layout", "TOKENS", "TRANSITIONS", "COLOURS", "SIZES", "resolve", "colour"]
 
 COLOURS = ("red", "orange", "yellow", "olive", "green", "teal", "blue", "violet",
            "purple", "pink", "brown", "grey", "black")
@@ -67,6 +69,26 @@ TRANSITIONS: list[dict] = [
     {"property": "background", "duration": "labelTransitionDuration",
      "easing": "labelTransitionEasing", "delay_ms": 0.0},
 ]
+
+# label.css `.ui.label > .delete.icon` and icon.css `i.icon`.
+DELETE_ICON_EM = 0.92857143    # font-size, in em of the label
+# `.ui.label > .icon { width: auto }` beats icon.css's 1.18em: the icon is as wide as its glyph's
+# advance, which Chromium rounds to a whole pixel. The Font Awesome `times` (`\f00d`) is 0.6875 em
+# (the label's icon is 8 px at 11.14 px, 6 / 6 / 7 / 9 / 11 / 13 / 15 px at the other sizes).
+ICON_ADVANCE_EM = 0.6875
+# The `icons` font's metrics (ascent 0.875 em, descent 0.125 em): they place the glyph's line
+# inside the inline-block, whose baseline is that line's, and so where the icon sits on the
+# label's text baseline (measured in the pinned reference at the eight label sizes).
+ICON_ASCENT_EM = 0.875
+ICON_DESCENT_EM = 0.125
+DELETE_GAP_EM = 0.5            # `.ui.label:not(.icon) > .delete.icon { margin: 0 0 0 0.5em }`
+DELETE_OPACITY = 0.5
+DELETE_HOVER_OPACITY = 1.0
+
+# `.ui.label > .delete.icon { transition: background @labelTransitionDuration ... }`
+DELETE_TRANSITION: dict = {"part": "icon", "property": "background",
+                           "duration": "labelTransitionDuration",
+                           "easing": "labelTransitionEasing", "delay_ms": 0.0}
 
 _WEIGHTS = {"bold": 700, "normal": 400}
 # Border widths (top, right, bottom, left) of the arrow per direction.
@@ -140,18 +162,77 @@ def _c(value: str) -> QColor:
     return colour(value)
 
 
+@dataclass
+class DeleteLayout:
+    """A removable label's single line: the text, then the `.delete.icon` inline-block.
+
+    The icon is ``width: auto`` (its glyph's advance, a whole number of px) and ``1em`` tall, in
+    its own font size (``0.92857143em`` of the label's), with ``margin-left: 0.5em`` of that
+    size. It is an inline-block with a line of its own (the glyph), so it sits on the text's
+    baseline by that line's baseline, ``icon_baseline`` below its top: the line box takes the
+    larger ascent and the larger descent of the strut and the icon, ``above`` and ``below``
+    (the text's baseline is ``above`` below the line's top).
+    """
+    icon_em: float       # the icon's font size and height
+    icon_width: float
+    icon_gap: float      # margin-left
+    icon_baseline: float # the icon's top to its baseline
+    above: float         # line box top to the baseline
+    below: float         # baseline to the line box bottom
+
+    @property
+    def line(self) -> float:
+        return self.above + self.below
+
+    @property
+    def icon_top(self) -> float:
+        """The icon's top, from the line box's top."""
+        return self.above - self.icon_baseline
+
+
+def _half_up(v: float) -> int:
+    return math.floor(v + 0.5)
+
+
+def delete_layout(font_px: float, font_weight: int) -> DeleteLayout:
+    em = font_px * DELETE_ICON_EM
+    # the icon's own line (line-height: 1 = its font size): integer ascent and descent, the
+    # half-leading floored, as the label's text line is placed (see _box.baseline)
+    a, d = _half_up(ICON_ASCENT_EM * em), _half_up(ICON_DESCENT_EM * em)
+    icon_baseline = math.floor((em - (a + d)) / 2) + a
+    strut_above = baseline(0.0, font_px, font_px, font_weight)     # line-height: 1
+    above = max(strut_above, icon_baseline)
+    below = max(font_px - strut_above, em - icon_baseline)
+    return DeleteLayout(em, float(_half_up(ICON_ADVANCE_EM * em)), DELETE_GAP_EM * em,
+                        float(icon_baseline), above, below)
+
+
 class Label(BoxWidget):
-    """`.ui.label`; ``link=True`` is `a.ui.label` (hover style + transition)."""
+    """`.ui.label`; ``link=True`` is `a.ui.label` (hover style + transition).
+
+    ``delete=True`` adds label.css's removable `.delete.icon` after the text: half opaque, fully
+    opaque while the pointer is over it, and a click on it emits ``deleteClicked`` (Fomantic
+    leaves what removing does to the page's own handler)."""
+
+    deleteClicked = Signal()
 
     def __init__(self, text: str = "", colour: str | None = None, basic: bool = False,
                  size: str = "medium", pointing: str | None = None, link: bool = False,
-                 parent: QWidget | None = None):
+                 delete: bool = False, parent: QWidget | None = None):
         super().__init__(parent)
         self._text = text
+        self._delete = bool(delete)
+        self._delete_hovered = False
+        self._delete_pressed = False
+        # Rounded corners (top-left, top-right, bottom-right, bottom-left): a label joined to a
+        # button (`.ui.labeled.button > .label`) squares its inner side.
+        self.corners: tuple[bool, bool, bool, bool] = (True, True, True, True)
+        self._centred = False
         self.variant = dict(colour=colour, basic=basic, size=size, pointing=pointing,
                             link=link)
         self._hovered = False
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, link)
+        self.setMouseTracking(self._delete)
         s = self.style_now()
         self.margins = tuple(float(round(m)) for m in s.margins)
         spec = TRANSITIONS[0]
@@ -160,6 +241,11 @@ class Label(BoxWidget):
 
     def text(self) -> str:
         return self._text
+
+    def set_text(self, text: str) -> None:
+        self._text = text
+        self.updateGeometry()
+        self.update()
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:
@@ -182,17 +268,83 @@ class Label(BoxWidget):
 
     def leaveEvent(self, event) -> None:
         self._hovered = False
+        self._set_delete_hovered(False)
         self._restyle()
         super().leaveEvent(event)
 
     # -- geometry ---------------------------------------------------------
+    def set_corners(self, corners: tuple[bool, bool, bool, bool]) -> None:
+        self.corners = tuple(bool(c) for c in corners)
+        self.update()
+
+    def set_text_centred(self, on: bool) -> None:
+        """`display: flex; align-items: center` (what `.ui.labeled.button > .label` does): the
+        text's line is centred in a label taller than its own content."""
+        self._centred = bool(on)
+        self.update()
+
+    def text_centred(self) -> bool:
+        return self._centred
+
+    def _delete_layout(self, b: Box) -> DeleteLayout | None:
+        return delete_layout(b.font_px, b.font_weight) if self._delete else None
+
     def box_size(self) -> tuple[float, float]:
         b = self.style_now().box
         t, r, bo, left = b.padding
         bw = b.border_width
-        w = bw[3] + left + text_width(self._text, b.font_px, b.font_weight) + r + bw[1]
-        h = bw[0] + t + b.font_px + bo + bw[2]  # line-height: 1
-        return w, h
+        content = text_width(self._text, b.font_px, b.font_weight)
+        line = b.font_px  # line-height: 1
+        d = self._delete_layout(b)
+        if d is not None:
+            content += d.icon_gap + d.icon_width
+            line = d.line
+        return bw[3] + left + content + r + bw[1], bw[0] + t + line + bo + bw[2]
+
+    # -- the delete icon ----------------------------------------------------
+    def delete_rect(self) -> QRectF | None:
+        """The ``.delete.icon``'s box in widget coordinates, or None without ``delete``."""
+        b = self.style_now().box
+        d = self._delete_layout(b)
+        if d is None:
+            return None
+        rect = self.box_rect()
+        t, r, bo, left = b.padding
+        bw = b.border_width
+        x = (rect.x() + bw[3] + left + text_width(self._text, b.font_px, b.font_weight)
+             + d.icon_gap)
+        y = rect.y() + bw[0] + t + d.icon_top
+        return QRectF(x, y, d.icon_width, d.icon_em)
+
+    def delete_opacity(self) -> float:
+        return DELETE_HOVER_OPACITY if self._delete_hovered else DELETE_OPACITY
+
+    def _over_delete(self, pos) -> bool:
+        r = self.delete_rect()
+        return r is not None and r.contains(QPointF(pos))
+
+    def _set_delete_hovered(self, on: bool) -> None:
+        if on != self._delete_hovered:
+            self._delete_hovered = on
+            self.setCursor(Qt.CursorShape.PointingHandCursor if on
+                           else Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        self._set_delete_hovered(self._over_delete(event.position()))
+        super().mouseMoveEvent(event)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        self._delete_pressed = (event.button() == Qt.MouseButton.LeftButton
+                                and self._over_delete(event.position()))
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        pressed, self._delete_pressed = self._delete_pressed, False
+        if (pressed and event.button() == Qt.MouseButton.LeftButton
+                and self._over_delete(event.position())):
+            self.deleteClicked.emit()
+        super().mouseReleaseEvent(event)
 
     def sizeHint(self) -> QSize:
         w, h = self.box_size()
@@ -211,15 +363,32 @@ class Label(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         rect = self.box_rect()
         bg = self._bg.value
+        if not all(self.corners):
+            b.radius = tuple(b.radius if c else 0.0 for c in self.corners)
         paint_box(p, rect, b, background=bg)
         if s.arrow:
             paint_arrow(p, rect, s.arrow, bg)
         t, r, bo, left = b.padding
         bw = b.border_width
-        y = baseline(rect.y() + bw[0] + t, b.font_px, b.font_px, b.font_weight)
+        d = self._delete_layout(b)
+        top = rect.y() + bw[0] + t
+        if self._centred and d is None:
+            y = baseline(rect.y() + (rect.height() - b.font_px) / 2, b.font_px, b.font_px,
+                         b.font_weight)
+        elif d is None:
+            y = baseline(top, b.font_px, b.font_px, b.font_weight)
+        else:
+            y = top + d.above      # the icon reaches above the strut: the baseline moves down
         p.setFont(font(b.font_px, b.font_weight))
         p.setPen(b.color)
         draw_text(p, QPointF(rect.x() + bw[3] + left, y), self._text)
+        if d is not None:
+            size = round(d.icon_em)
+            r_icon = self.delete_rect()
+            img = _icon.render("delete", size, b.color)
+            p.setOpacity(self.delete_opacity())
+            p.drawImage(QPointF(round(r_icon.center().x() - size / 2),
+                                round(r_icon.center().y() - size / 2)), img)
         p.end()
 
 
@@ -249,11 +418,20 @@ def paint_arrow(p: QPainter, rect: QRectF, arrow: Arrow, background: QColor) -> 
 
 
 def declared_transitions(widget: Label) -> list[dict]:
-    """Read the timing back from the live QVariantAnimation (tier 3)."""
+    """Read the timing back from the live QVariantAnimation (tier 3); a removable label also
+    declares its icon's (a transition on a property that never changes: no animation to read)."""
     out = []
     for spec, track in zip(TRANSITIONS, widget.tracks(), strict=True):
         curve = track.anim.easingCurve()
         out.append({"property": spec["property"], "duration_ms": float(track.anim.duration()),
+                    "delay_ms": spec["delay_ms"], "easing_type": curve.type().name,
+                    "bezier": bezier_of(curve)})
+    if widget._delete:
+        from fomantic_qt._css import easing_curve
+        spec = DELETE_TRANSITION
+        curve = easing_curve(TOKENS[spec["easing"]])
+        out.append({"part": spec["part"], "property": spec["property"],
+                    "duration_ms": float(round(ms(TOKENS[spec["duration"]]))),
                     "delay_ms": spec["delay_ms"], "easing_type": curve.type().name,
                     "bezier": bezier_of(curve)})
     return out

@@ -40,7 +40,7 @@ deviations:
     # taken by the user before that.
     decided: 2026-12-06
     tiers: [4]
-    components: [button-group]
+    components: [button-group, button-group-attached]
     checks: [active]
     decision: >-
       A `.ui.buttons` group is a single-selection control in Qt: one member

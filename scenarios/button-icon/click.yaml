@@ -1,0 +1,22 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# An icon is not a control of its own: a click on the icon of an icon-only button, of a labeled
+# icon button (its tinted square) or of an inline icon is a click on the button. A native
+# <button> takes Space and Enter from the keyboard, whatever it holds.
+component: button-icon
+fixture:
+  a: {specimen: bi-icon}
+  b: {specimen: bi-labeled}
+  c: {specimen: bi-inline}
+steps:
+  - expect: {focused: null, clicks: {a: 0, b: 0, c: 0}}
+  - click: {target: a, part: icon}
+  - expect: {clicks: {a: 1, b: 0, c: 0}, hovered: a}
+  - click: {target: b, part: icon}
+  - expect: {clicks: {a: 1, b: 1, c: 0}, hovered: b}
+  - click: {target: c, part: icon}
+  - expect: {clicks: {a: 1, b: 1, c: 1}, hovered: c}
+  - expect: {focused: c}
+  - press: Enter
+  - expect: {clicks: {a: 1, b: 1, c: 2}, focused: c}

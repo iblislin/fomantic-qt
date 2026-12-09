@@ -1,0 +1,23 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Keyboard behaviour of `<input type="number" min="0" max="100" step="1" value="30">` (the
+# reference is the browser's own number input under Fomantic's CSS): a click focuses it,
+# Backspace and typing edit the text, and Up / Down step the value by `step`.
+component: number-input
+fixture:
+  n: {specimen: number-default}
+steps:
+  - expect: {focused: null, value: "30"}
+  - click: {target: n, part: field}
+  - expect: {focused: n, value: "30"}
+  - press: End
+  - press: Backspace
+  - expect: {value: "3"}
+  - type: "1"
+  - expect: {value: "31"}
+  - press: Up
+  - expect: {value: "32"}
+  - press: Down
+  - press: Down
+  - expect: {value: "30"}

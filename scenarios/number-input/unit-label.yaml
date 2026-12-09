@@ -1,0 +1,15 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A number input with a unit: the adjacent `div.ui.label` is not focusable, so a click on it
+# focuses nothing and changes nothing; Up on the focused <input> steps the value.
+component: number-input
+fixture:
+  u: {specimen: number-unit}
+steps:
+  - click: {target: u, part: label}
+  - expect: {focused: null, value: "30"}
+  - click: {target: u, part: field}
+  - expect: {focused: u}
+  - press: Up
+  - expect: {value: "31"}

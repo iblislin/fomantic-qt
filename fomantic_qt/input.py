@@ -16,6 +16,7 @@ horizontal padding from ``fomantic_qt.label.TOKENS``.
 
 from __future__ import annotations
 
+import math
 import struct
 from dataclasses import dataclass
 
@@ -68,6 +69,11 @@ TRANSITIONS: list[dict] = [
 ICON_TRANSITION = {"property": "opacity", "duration": "300ms", "easing": "defaultEasing",
                    "delay_ms": 0.0}
 SIZE_ATTRIBUTE = 20  # an <input>'s default `size`
+
+
+def snap(x: float) -> int:
+    """Chromium's pixel snapping: halves go up (Python's ``round`` goes to the even pixel)."""
+    return math.floor(x + 0.5)
 
 
 @dataclass
@@ -216,7 +222,9 @@ class Input(BoxWidget):
         self.setFocusProxy(self.field)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.field.installEventFilter(_FocusWatch(self))
+        watch = _FocusWatch(self)
+        for source in self._focus_sources():
+            source.installEventFilter(watch)
         s = self.style_now()
         self._tracks = [
             Track(self, t["property"], s.field.border_color if t["property"] == "border-color"
@@ -236,6 +244,11 @@ class Input(BoxWidget):
         editor = QLineEdit(self)
         editor.setFrame(False)
         return editor
+
+    def _focus_sources(self) -> list[QWidget]:
+        """The widgets whose focus events restyle the box (the editor, and any child of it
+        that takes the focus in its place)."""
+        return [self.field]
 
     # -- state ------------------------------------------------------------
     def has_label(self) -> bool:
@@ -301,13 +314,14 @@ class Input(BoxWidget):
 
     def _apply(self) -> None:
         s = self.style_now()
-        pal = self.field.palette()
-        for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
-                      QPalette.ColorGroup.Disabled):
-            pal.setColor(group, QPalette.ColorRole.Text, s.field.color)
-            pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
-            pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
-        self.field.setPalette(pal)
+        for editor in self._focus_sources():
+            pal = editor.palette()
+            for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
+                          QPalette.ColorGroup.Disabled):
+                pal.setColor(group, QPalette.ColorRole.Text, s.field.color)
+                pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
+                pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
+            editor.setPalette(pal)
         if s.root.opacity < 1.0:
             effect = QGraphicsOpacityEffect(self)
             effect.setOpacity(s.root.opacity)
@@ -332,18 +346,32 @@ class Input(BoxWidget):
         b = s.label
         return round(b.padding[3] + self.label_content_width() + b.padding[1])
 
+    def _size_chars(self) -> int:
+        """The `<input size>` the intrinsic width counts: the default 20."""
+        return SIZE_ATTRIBUTE
+
+    def _decoration_width(self) -> float:
+        """Room at the right of the text area that the browser reserves for the control's own
+        decoration (a number input's spin button); counted in the width and left out of the
+        text area."""
+        return 0.0
+
+    def _paint_decoration(self, p: QPainter, style: InputStyle) -> None:
+        """Paint that the browser draws inside the <input> (hook for the spin button)."""
+
     def field_size(self, natural: bool = False) -> tuple[float, float]:
         """The `<input>` box: its `size=20` width, or (fluid, once placed) what the layout gives.
         ``natural`` asks for the former (sizeHint must not feed the geometry back)."""
         s = self.style_now()
         f = s.field
         t, r, b, left = f.padding
-        w = 2 * f.border_width[1] + left + intrinsic_width(f.font_px) + r
+        w = (2 * f.border_width[1] + left
+             + intrinsic_width(f.font_px, self._size_chars()) + self._decoration_width() + r)
         h = 2 * f.border_width[0] + t + s.line_height + b
         if self.fluid and not natural and self.testAttribute(Qt.WidgetAttribute.WA_Resized):
             # `.ui.fluid.input > input { width: 0 !important; flex: 1 0 auto }`: it takes
             # what the label leaves over (never less than its own padding and borders).
-            floor = 2 * f.border_width[1] + left + r
+            floor = 2 * f.border_width[1] + left + self._decoration_width() + r
             w = max(float(self.width()) - self.label_width(), floor)
         return w, h
 
@@ -380,15 +408,19 @@ class Input(BoxWidget):
         t, r, b, left = f.padding
         bw = f.border_width
         return QRectF(fr.left() + bw[3] + left, fr.top() + bw[0] + t,
-                      fr.width() - bw[3] - left - r - bw[1], s.line_height)
+                      fr.width() - bw[3] - left - r - bw[1] - self._decoration_width(),
+                      s.line_height)
 
     def _place_field(self) -> None:
         # QLineEdit keeps a 2 px horizontal / 1 px vertical inner margin
         # (QLineEditPrivate): widen the editor by it so the text starts at
-        # the CSS content edge.
+        # the CSS content edge. A content edge on a half pixel (the 17 px line box starts at
+        # 10.5) is snapped up, as Chromium does when it paints the text: Python's round() goes
+        # to the even pixel, which put the text a pixel above Chromium's (measured on a number
+        # input's value: ink rows 15-24 there, 14-23 here).
         tr = self.text_rect()
-        self.field.setGeometry(round(tr.left()) - 2, round(tr.top()) - 1,
-                               round(tr.width()) + 4, round(tr.height()) + 2)
+        self.field.setGeometry(snap(tr.left()) - 2, snap(tr.top()) - 1,
+                               snap(tr.width()) + 4, snap(tr.height()) + 2)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -428,6 +460,7 @@ class Input(BoxWidget):
                 p.setPen(b.color)
                 draw_text(p, QPointF(lr.left() + b.padding[3], y), self.label_text)
         paint_box(p, self.field_rect(), s.field, border=self._track("border-color").value)
+        self._paint_decoration(p, s)
         ir = self.icon_rect()
         if ir is not None:
             size = round(s.field.font_px)

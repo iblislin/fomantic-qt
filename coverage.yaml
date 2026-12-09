@@ -63,6 +63,25 @@ components:
       states, placeholder colours, and the label's own error tint (form.css
       scope). Platform difference not compared: clicking a non-focusable area
       blurs the focused input in the browser but not in Qt.
+  number-input:
+    fomantic: elements/input
+    status: in-progress
+    notes: >-
+      `.ui.input` holding `<input type="number" min="0" max="100" step="1"
+      value="30">` (input.less styles it as a text input; the Qt editor is a
+      spin box): a plain one and a `right labeled` one with a unit, each
+      default and focus. Chromium's width for such an input (size from the
+      longest of min / max / step, plus its 15 px spin button) and the spin
+      button drawn while focused (15 x 16 px, pixel-exact arrows) are probed,
+      and so is the value's last glyph (the first carries Qt's caret; the
+      reference's forced `:focus` has none). The value text's position is
+      pinned in tests/test_number_input.py, not by the harness: a 14 px
+      regular run has no pixel both renderers agree on. Behaviour: typing,
+      Backspace, Up / Down. Not compared (unit-tested only): the wheel, which
+      steps only while the input has focus, Page Up / Down, clicking the spin
+      button. Pending: the spin button's hover and pressed colours, decimal
+      values, a value out of range, an empty value, `min` / `max` validation
+      styling.
   checkbox:
     fomantic: modules/checkbox
     milestone: 1

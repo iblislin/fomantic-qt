@@ -14,7 +14,7 @@ import math
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt,
-                            QVariantAnimation)
+                            QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter,
                            QPainterPath, QPolygonF, QTransform)
 from PySide6.QtWidgets import QAbstractButton, QWidget
@@ -262,6 +262,7 @@ class _Track:
 
 
 ICON_SIDES = ("left", "right")
+LABEL_OVERLAP_PX = 1      # `.ui.labeled.button > .label { margin: 0 0 0 -1px }`
 ARC_SPAN_DEGREES = 90.0   # the arc is the top border's sector, between the box's diagonals
 
 
@@ -689,6 +690,103 @@ class Button(QAbstractButton):
         p.fillPath(tr.map(band.intersected(wedge)), arc_colour)
 
 
+class LabeledButton(QWidget):
+    """`ui labeled button`: a button joined to a `ui basic label` on its right (button.css:
+    ``.ui.labeled.button``).
+
+    The label is a 14 px basic label (``font-size: 1em`` of the button) as tall as the button
+    with its text centred, it overlaps the button's last pixel column (``margin: 0 0 0 -1px``),
+    and the two square their joined corners. Only the button is a tab stop; ``clicked`` fires
+    for the button and for a click on the label (the label is a link in Fomantic's example).
+    In a wider widget the label keeps its width at the right edge and the button takes the rest.
+    """
+
+    clicked = Signal()
+
+    def __init__(self, text: str = "", label: str = "", variant: str = "default",
+                 parent: QWidget | None = None):
+        super().__init__(parent)
+        from fomantic_qt.label import Label
+        if variant not in VARIANTS:
+            raise ValueError(variant)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.button = Button(text, variant, self)
+        self.button.set_corners((True, False, False, True))
+        self.button.clicked.connect(self.clicked)
+        self.label_widget = Label(label, basic=True, size="large", parent=self)
+        self.label_widget.set_corners((False, True, True, False))
+        self.label_widget.set_text_centred(True)
+        self.label_widget.installEventFilter(self)
+        self.label_widget.raise_()
+        self._place()
+
+    # -- content ----------------------------------------------------------
+    def text(self) -> str:
+        return self.button.text()
+
+    def set_text(self, text: str) -> None:
+        self.button.setText(text)
+        self._refresh()
+
+    def label(self) -> str:
+        return self.label_widget.text()
+
+    def set_label(self, label: str) -> None:
+        self.label_widget.set_text(label)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        self.updateGeometry()
+        self._place()
+
+    # -- geometry ---------------------------------------------------------
+    def _label_size(self) -> tuple[int, int]:
+        w, h = self.label_widget.box_size()
+        return round(w), round(h)
+
+    def sizeHint(self) -> QSize:
+        b = self.button.sizeHint()
+        lw, lh = self._label_size()
+        return QSize(b.width() + lw - LABEL_OVERLAP_PX, max(b.height(), lh))
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def _rects(self) -> tuple[QRectF, QRectF]:
+        """(the button's box, the label's box) in the widget as it is now."""
+        b = self.button.sizeHint()
+        lw, _lh = self._label_size()
+        sized = self.testAttribute(Qt.WidgetAttribute.WA_Resized)
+        h = max(self.height(), 1) if sized else self.sizeHint().height()
+        button_w = max(b.width(), self.width() - lw + LABEL_OVERLAP_PX) if sized else b.width()
+        return (QRectF(0, 0, button_w, h),
+                QRectF(button_w - LABEL_OVERLAP_PX, 0, lw, h))
+
+    def _place(self) -> None:
+        b, lab = self._rects()
+        self.button.setGeometry(b.toRect())
+        self.label_widget.setGeometry(lab.toRect())
+        self.label_widget.raise_()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._place()
+
+    def button_rect(self) -> QRectF:
+        return self._rects()[0]
+
+    def label_rect(self) -> QRectF:
+        return self._rects()[1]
+
+    # -- events -----------------------------------------------------------
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if (obj is self.label_widget and event.type() == event.Type.MouseButtonRelease
+                and event.button() == Qt.MouseButton.LeftButton
+                and obj.rect().contains(event.position().toPoint())):
+            self.clicked.emit()
+        return False
+
+
 def rounded_path(r: QRectF, radii: list[float]) -> QPainterPath:
     """A rectangle with per-corner radii (top-left, top-right, bottom-right,
     bottom-left). Equal radii give exactly ``addRoundedRect``'s path."""
@@ -786,4 +884,4 @@ def declared_transitions(button: Button) -> list[dict]:
     return out
 
 
-__all__ = ["Button", "TRANSITIONS", "declared_transitions", "resolve_style"]
+__all__ = ["Button", "LabeledButton", "TRANSITIONS", "declared_transitions", "resolve_style"]

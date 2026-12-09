@@ -31,6 +31,16 @@ components:
     notes: >-
       Spike variants only (default, primary, basic) x default, hover, focus,
       active, disabled. Loading, active class, icon buttons and sizes pending.
+  button-labeled:
+    fomantic: elements/button
+    status: in-progress
+    notes: >-
+      `ui labeled button` (U5b): a `ui button` joined to a `ui basic label` (default and
+      primary) x default, hover, focus and active of the button. The label is a 14 px basic
+      label as tall as the button with its text centred, overlapping the button's last pixel
+      column (`margin: 0 0 0 -1px`); the joined corners are square. Hover on the label is
+      not styled (not a link). Pending: `left labeled`, tag / pointing labels, icon labels,
+      coloured and basic buttons, sizes.
   button-loading:
     fomantic: elements/button
     status: in-progress

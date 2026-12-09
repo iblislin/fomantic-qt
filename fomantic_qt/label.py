@@ -224,6 +224,10 @@ class Label(BoxWidget):
         self._delete = bool(delete)
         self._delete_hovered = False
         self._delete_pressed = False
+        # Rounded corners (top-left, top-right, bottom-right, bottom-left): a label joined to a
+        # button (`.ui.labeled.button > .label`) squares its inner side.
+        self.corners: tuple[bool, bool, bool, bool] = (True, True, True, True)
+        self._centred = False
         self.variant = dict(colour=colour, basic=basic, size=size, pointing=pointing,
                             link=link)
         self._hovered = False
@@ -237,6 +241,11 @@ class Label(BoxWidget):
 
     def text(self) -> str:
         return self._text
+
+    def set_text(self, text: str) -> None:
+        self._text = text
+        self.updateGeometry()
+        self.update()
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:
@@ -264,6 +273,19 @@ class Label(BoxWidget):
         super().leaveEvent(event)
 
     # -- geometry ---------------------------------------------------------
+    def set_corners(self, corners: tuple[bool, bool, bool, bool]) -> None:
+        self.corners = tuple(bool(c) for c in corners)
+        self.update()
+
+    def set_text_centred(self, on: bool) -> None:
+        """`display: flex; align-items: center` (what `.ui.labeled.button > .label` does): the
+        text's line is centred in a label taller than its own content."""
+        self._centred = bool(on)
+        self.update()
+
+    def text_centred(self) -> bool:
+        return self._centred
+
     def _delete_layout(self, b: Box) -> DeleteLayout | None:
         return delete_layout(b.font_px, b.font_weight) if self._delete else None
 
@@ -341,6 +363,8 @@ class Label(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         rect = self.box_rect()
         bg = self._bg.value
+        if not all(self.corners):
+            b.radius = tuple(b.radius if c else 0.0 for c in self.corners)
         paint_box(p, rect, b, background=bg)
         if s.arrow:
             paint_arrow(p, rect, s.arrow, bg)
@@ -348,7 +372,10 @@ class Label(BoxWidget):
         bw = b.border_width
         d = self._delete_layout(b)
         top = rect.y() + bw[0] + t
-        if d is None:
+        if self._centred and d is None:
+            y = baseline(rect.y() + (rect.height() - b.font_px) / 2, b.font_px, b.font_px,
+                         b.font_weight)
+        elif d is None:
             y = baseline(top, b.font_px, b.font_px, b.font_weight)
         else:
             y = top + d.above      # the icon reaches above the strut: the baseline moves down

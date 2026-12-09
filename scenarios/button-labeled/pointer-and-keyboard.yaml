@@ -1,0 +1,18 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `ui labeled button`: the wrapper is a div holding a native <button> and a label. A click on
+# either is a click inside the pair; Tab reaches only the <button>; Enter and Space activate it.
+component: button-labeled
+fixture:
+  a: {specimen: lb-default}
+steps:
+  - expect: {focused: null, clicks: {a: 0}}
+  - click: {target: a, part: label}
+  - expect: {clicks: {a: 1}, hovered: a}
+  - click: {target: a, part: button}
+  - expect: {clicks: {a: 2}, focused: a, hovered: a}
+  - press: Enter
+  - expect: {clicks: {a: 3}, focused: a}
+  - press: Space
+  - expect: {clicks: {a: 4}, focused: a}

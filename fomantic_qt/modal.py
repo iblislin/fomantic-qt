@@ -33,7 +33,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
-from fomantic_qt._css import colour as css
+from fomantic_qt._css import colour as css, mark_px
 from fomantic_qt._css import easing_curve, px
 from fomantic_qt import dimmer as _dimmer
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
@@ -83,6 +83,11 @@ TOKENS: dict[str, str] = {
     "tinyWidescreenMonitorWidth": "570px",
     "smallWidescreenMonitorWidth": "760px",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "boxShadow", "computerWidth", "largeMonitorWidth", "miniComputerWidth",
+        "miniLargeMonitorWidth", "miniWidescreenMonitorWidth", "smallComputerWidth",
+        "smallLargeMonitorWidth", "smallWidescreenMonitorWidth", "tinyComputerWidth",
+        "tinyLargeMonitorWidth", "tinyWidescreenMonitorWidth", "widescreenMonitorWidth")
 
 # dimmer.variables (`.ui.dimmer`) are fomantic_qt.dimmer's tokens (tier 1 of the
 # dimmer component); the modal reads its colour and padding from there, and its

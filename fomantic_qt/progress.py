@@ -19,8 +19,8 @@ from PySide6.QtCore import QPointF, QRectF, QSize, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, rounded,
-                              text_width)
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
+                              rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 
 __all__ = ["Progress", "TOKENS", "TRANSITIONS", "resolve", "bar_width"]
@@ -137,10 +137,14 @@ def _snap(v: float) -> float:
 
 
 class Progress(BoxWidget):
-    """`.ui.progress` with a percentage text in the bar and an optional label."""
+    """`.ui.progress` with a percentage text in the bar and an optional label.
+
+    ``width=None``: the track takes the width its layout gives (see ``_box.LayoutWidth``)."""
+
+    _width = LayoutWidth()
 
     def __init__(self, percent: float = 0.0, label: str = "", active: bool = False,
-                 state: str = "default", width: float = 300.0, show_percent: bool = True,
+                 state: str = "default", width: float | None = 300.0, show_percent: bool = True,
                  auto_success: bool = True, parent: QWidget | None = None):
         super().__init__(parent)
         if state not in STATES:
@@ -247,9 +251,23 @@ class Progress(BoxWidget):
         s = self.style_now()
         return QRectF(0.0, s.bar_height + s.label_offset, self._width, round(s.line_height))
 
+    def natural_width(self) -> float:
+        """A block's shrink-to-fit width: the bar's `min-width`, or the label's line."""
+        s = self.style_now()
+        lb = s.label
+        label_w = (text_width(self.label_text, lb.font_px, lb.font_weight)
+                   if self.label_text else 0.0)
+        return float(math.ceil(max(s.min_bar_width, label_w)))
+
+    def relayout(self) -> None:
+        """A new track width moves the bar at once (a resize is not a value change)."""
+        t = self._tracks["width"]
+        t.anim.stop()
+        t.start = t.end = t.value = self._target_width()
+
     def sizeHint(self) -> QSize:
         s = self.style_now()
-        return QSize(round(self._width), round(_snap(s.bar_height) + self.margins[2]))
+        return QSize(round(self.width_hint()), round(_snap(s.bar_height) + self.margins[2]))
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()

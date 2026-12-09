@@ -13,10 +13,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath,
                            QPolygonF)
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt._css import css_colour, fmt_px
 from fomantic_qt.config import family, root_px
@@ -329,6 +329,38 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
     return img, pad
 
 
+class LayoutWidth:
+    """A BoxWidget's border-box width that may follow its layout.
+
+    Declared on a widget class as ``_width = LayoutWidth()``; the widget's code keeps reading
+    ``self._width``. Assigned a number it is a fixed width, exactly as before. Assigned None
+    (the constructor's ``width=None``), the widget takes the width its layout gives: its
+    horizontal size policy becomes Expanding, ``self._width`` is its geometry less the
+    horizontal margins once it has been placed (its ``natural_width()`` before that, and never
+    less), a resize re-runs ``relayout()`` and repaints, and ``sizeHint().width()`` is the
+    natural width (``width_hint()``).
+    """
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        fixed = obj._fixed_width
+        if fixed is not None:
+            return fixed
+        natural = obj.natural_width()
+        if not obj.testAttribute(Qt.WidgetAttribute.WA_Resized):
+            return natural
+        m = obj.margins
+        return max(float(obj.width()) - m[1] - m[3], natural)
+
+    def __set__(self, obj, value) -> None:
+        obj._fixed_width = value
+        if value is None:
+            policy = obj.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Policy.Expanding)
+            obj.setSizePolicy(policy)
+
+
 class BoxWidget(QWidget):
     """A widget whose CSS border box sits inside its own rect at ``margins``.
 
@@ -338,6 +370,32 @@ class BoxWidget(QWidget):
     """
 
     margins: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    _fixed_width: float | None = 0.0    # see LayoutWidth; None: the width follows the layout
+
+    # -- layout-driven width (``width=None``, see LayoutWidth) -------------------------------
+    def follows_layout(self) -> bool:
+        """Whether the border box takes the width the layout gives (``width=None``)."""
+        return self._fixed_width is None
+
+    def natural_width(self) -> float:
+        """The border-box width with no width given: Fomantic's natural width for the
+        content. A widget that accepts ``width=None`` defines it."""
+        raise NotImplementedError(f"{type(self).__name__} has no natural width")
+
+    def width_hint(self) -> float:
+        """The border-box width sizeHint reports: the fixed width, else the natural one (never
+        the geometry, which would feed the layout's answer back into its question)."""
+        return self._fixed_width if self._fixed_width is not None else self.natural_width()
+
+    def relayout(self) -> None:
+        """Re-run whatever the widget computed from its width, after the width changed. A
+        widget that caches a layout overrides it; one that lays out on paint need not."""
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        if self.follows_layout():
+            self.relayout()
+            self.update()
+        super().resizeEvent(event)
 
     def box_rect(self) -> QRectF:
         top, right, bottom, left = self.margins

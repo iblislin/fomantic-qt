@@ -30,7 +30,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import segment as _segment
 from fomantic_qt._box import baseline, draw_text, font, paint_box
-from fomantic_qt._css import colour
+from fomantic_qt._css import colour, mark_px
 from fomantic_qt._len import computed, length
 from fomantic_qt._snap import snap
 
@@ -65,6 +65,8 @@ TOKENS: dict[str, str] = {
     "huge": "1.42857143rem",
     "massive": "1.71428571rem",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "dividingBorder", "dividingWidth", "width")
 
 
 @dataclass(frozen=True)

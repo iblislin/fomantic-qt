@@ -40,9 +40,10 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt import icon as _icon
+from fomantic_qt._css import (px_unit, mark_px, Track, bezier_of, colour, css_colour,
+                              easing_curve, fmt_px, ms)
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
-from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms)
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
@@ -105,6 +106,9 @@ TOKENS: dict[str, str] = {
     "selectedBackground": "#f7f7f7",
     "selectedColor": "rgba(0, 0, 0, 0.95)",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "menuBorderWidth", "menuBoxShadow", "raisedShadow", "selectionMenuBoxShadow",
+        "selectionVisibleBoxShadow")
 T = TOKENS
 
 # Literals in dropdown.variables / dropdown.css / the Icons font that are not
@@ -154,7 +158,7 @@ def length(value: str, font_px: float | None = None) -> float:
     base = root_px()
     fpx = base if font_px is None else font_px
     v = value.strip()
-    for unit, factor in (("rem", base), ("em", fpx), ("px", css_px(1.0))):
+    for unit, factor in (("rem", base), ("em", fpx), ("px", px_unit(value))):
         if v.endswith(unit):  # LESS writes 0.28571429rem for 4 px: round the 8th digit away
             return round(float(v[:-len(unit)]) * factor, 4)
     raise ValueError(f"not a length: {value!r}")

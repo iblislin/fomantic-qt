@@ -31,7 +31,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import draw_text, font, text_width
-from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round, wrap
 from fomantic_qt.text import inline_box
@@ -176,6 +176,9 @@ TOKENS: dict[str, str] = {
     "lightTextColor": "rgba(0, 0, 0, 0.4)",
     "linkHoverColor": "#1e70bf",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "dividedBorder", "imageWidth", "invertedDividedBorder", "mobileImageMaxHeight",
+        "tabletImageWidth", "unstackableMobileImageWidth")
 
 # Machine-readable animation table (tier 3): `.ui.items > .item { transition: box-shadow }`,
 # `.extra { transition: color }`, and `a:not(.ui)` in the content (`a.header`) `color`; each

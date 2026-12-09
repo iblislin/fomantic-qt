@@ -34,8 +34,8 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import draw_text, font, rounded, text_width
-from fomantic_qt._css import Track, bezier_of, colour, ms
-from fomantic_qt.config import css_px, root_px
+from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
+from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.statistic import icon_baseline
 from fomantic_qt.text import inline_box
@@ -141,6 +141,8 @@ TOKENS: dict[str, str] = {
     "defaultEasing": "ease",
     "disabledOpacity": "0.45",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "extraTextMaxWidth")
 
 # Machine-readable animation table (tier 3): the `.like` link fades its colour in 0.2 s
 # (`.meta .like { transition: 0.2s color ease }`, more specific than the 0.1 s of `.meta a`).
@@ -173,7 +175,7 @@ def length(value: str, em: float | None = None, root: float | None = None) -> fl
     if v.endswith("em"):
         return _lu(f32(f32(float(v[:-2])) * f32(em)))
     if v.endswith("px"):
-        return css_px(float(v[:-2]))
+        return float(v[:-2]) * px_unit(v)
     raise ValueError(f"not a length: {value!r}")
 
 

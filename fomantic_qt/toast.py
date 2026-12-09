@@ -44,7 +44,8 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part,
                               rounded)
-from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms, px
+from fomantic_qt._css import (CssPx, Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
+                              px, mark_px)
 from fomantic_qt.config import css_px
 from fomantic_qt._snap import snap
 from fomantic_qt.segment import shadows as parse_shadows
@@ -79,6 +80,8 @@ TOKENS: dict[str, str] = {
     "toastCloseOpacity": "0.7",
     "toastOpacityOnHover": "1",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "toastLeftRightMargin", "toastWidth")
 T = TOKENS
 
 # The module's JS defaults ($.fn.toast.settings) and the transition module's
@@ -97,8 +100,8 @@ SETTINGS: dict = {
 
 # Literals of toast.css / header.css / icon.css that are not LESS variables.
 BORDER_COLOUR = "rgba(34, 36, 38, 0.12)"   # `@toastBoxBorder`
-BOX_SHADOW = ("0px 2px 4px 0px rgba(34, 36, 38, 0.12), "
-              "0px 2px 10px 0px rgba(34, 36, 38, 0.15)")  # `.toast-box.floating`
+BOX_SHADOW = CssPx("0px 2px 4px 0px rgba(34, 36, 38, 0.12), "
+                   "0px 2px 10px 0px rgba(34, 36, 38, 0.15)")  # `.toast-box.floating`
 PADDING_EM = (0.78571429, 1.0)             # `.ui.toast { padding: 0.78571429em 1em }` (@inputPadding)
 HEADER_PX = 18.0                            # `.ui.header` default size (1.28571429rem)
 HEADER_WEIGHT = 700                         # `.ui.toast > .content > .header { font-weight: bold }`

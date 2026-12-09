@@ -29,7 +29,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import menu as _menu
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part
-from fomantic_qt._css import colour, fmt_px, px
+from fomantic_qt._css import colour, fmt_px, px, mark_px
 from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
 
@@ -48,6 +48,8 @@ TOKENS: dict[str, str] = {
     "defaultBorderRadius": "4px",
     "bottomShadow": "0px 2px 1px -1px rgba(34, 36, 38, 0.15)",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "bottomShadow")
 T = TOKENS
 
 # Literals of segment.less / segment.css that are not tab variables: the pane's

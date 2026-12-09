@@ -36,7 +36,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import BoxWidget, draw_text, font, rounded, text_width
-from fomantic_qt._css import Track, bezier_of, colour, ms
+from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px
 from fomantic_qt.config import root_px
 from fomantic_qt._len import length
 from fomantic_qt._snap import snap, snap_edge
@@ -106,6 +106,9 @@ TOKENS: dict[str, str] = {
     "huge": "1.42857143rem",
     "massive": "1.71428571rem",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "arrowBorderWidth", "attachedHorizontalOffset", "borderWidth", "divider",
+        "largestMobileScreen", "stepsBorder")
 
 # Machine-readable animation table (tier 3): `.step` and its `::after`, one 0.1 s transition
 # per property (step.variables' `@transition`).

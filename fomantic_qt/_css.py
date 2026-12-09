@@ -43,13 +43,83 @@ def css_colour(c: QColor) -> str:
     return f"rgba({c.red()}, {c.green()}, {c.blue()}, {round(c.alphaF(), 4):g})"
 
 
+class CssPx(str):
+    """A token value Fomantic writes in CSS ``px``: a 1 px border, a box-shadow's offsets, a
+    fixed width or breakpoint.
+
+    A browser does not change such a length with the root font size, so ``px`` (and every
+    module's own length parser, through ``px_unit``) returns it unscaled. Every other
+    ``<n>px`` token value is an em or rem length resolved at the 14-px design and follows the
+    configured root. Which tokens are px is what lessc reports for the Fomantic variable
+    (tests/test_px_lengths.py holds each table to it); ``mark_px`` applies it.
+
+    Stripping, slicing and splitting keep the mark, so a parser that takes a compound value
+    (a box-shadow list, a border shorthand) apart still sees it on every piece.
+    """
+
+    def strip(self, *a):
+        return CssPx(str.strip(self, *a))
+
+    def lstrip(self, *a):
+        return CssPx(str.lstrip(self, *a))
+
+    def rstrip(self, *a):
+        return CssPx(str.rstrip(self, *a))
+
+    def removesuffix(self, s):
+        return CssPx(str.removesuffix(self, s))
+
+    def removeprefix(self, s):
+        return CssPx(str.removeprefix(self, s))
+
+    def replace(self, *a):
+        return CssPx(str.replace(self, *a))
+
+    def lower(self):
+        return CssPx(str.lower(self))
+
+    def __getitem__(self, key):
+        return CssPx(str.__getitem__(self, key))
+
+    def __add__(self, other):
+        return CssPx(str.__add__(self, other))
+
+    def __radd__(self, other):
+        return CssPx(str.__add__(other, self))
+
+    def split(self, *a, **k):
+        return [CssPx(s) for s in str.split(self, *a, **k)]
+
+    def rsplit(self, *a, **k):
+        return [CssPx(s) for s in str.rsplit(self, *a, **k)]
+
+    def partition(self, sep):
+        return tuple(CssPx(s) for s in str.partition(self, sep))
+
+    def rpartition(self, sep):
+        return tuple(CssPx(s) for s in str.rpartition(self, sep))
+
+
+def mark_px(table: dict, *names: str) -> None:
+    """Mark the token values ``names`` of ``table`` as written in CSS px (see ``CssPx``)."""
+    for n in names:
+        table[n] = CssPx(table[n])
+
+
+def px_unit(value: str) -> float:
+    """What one `px` of ``value`` is at the configured root: 1 for a CSS px token
+    (``CssPx``), the root's scale for an em/rem length resolved to design px."""
+    return 1.0 if isinstance(value, CssPx) else css_px(1.0)
+
+
 def px(value: str) -> float:
-    """'<n>px' (a token value, in Fomantic's 14-px design) -> px at the configured root em
-    (n itself at the default)."""
+    """'<n>px' (a token value) -> px at the configured root em: n itself for a length
+    Fomantic writes in px (``CssPx``), else n of the 14-px design scaled by the root (n
+    itself at the default)."""
     v = value.strip()
     if not v.endswith("px"):
         raise ValueError(f"not a px length: {value!r}")
-    return css_px(float(v[:-2]))
+    return float(v[:-2]) * px_unit(value)
 
 
 def ms(value: str) -> float:

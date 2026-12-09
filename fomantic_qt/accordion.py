@@ -34,7 +34,8 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part
-from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms, px
+from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
+                              px, mark_px)
 from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
 
@@ -68,6 +69,8 @@ TOKENS: dict[str, str] = {
     "styledActiveTitleBackground": "rgba(0, 0, 0, 0)",
     "styledActiveTitleColor": "rgba(0, 0, 0, 0.95)",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "styledBoxShadow", "styledWidth")
 T = TOKENS
 
 # The module's JS defaults: `duration: 350`, `easing: 'easeOutQuad'` for the

@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
-from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 
 __all__ = ["Label", "TOKENS", "TRANSITIONS", "COLOURS", "SIZES", "resolve", "colour"]
 
@@ -58,6 +58,8 @@ TOKENS: dict[str, str] = {
     "black": "#1b1c1d",
     **{f"{c}TextColor": "#ffffff" for c in COLOURS},
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "basicBorderWidth", "pointingBorderWidth")
 
 # Machine-readable animation table (tier 3): `.ui.label { transition:
 # background @labelTransitionDuration @labelTransitionEasing }`.

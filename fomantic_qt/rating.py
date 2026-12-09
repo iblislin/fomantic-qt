@@ -43,8 +43,9 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import BoxWidget
-from fomantic_qt._css import bezier_of, colour, css_colour, easing_curve, fmt_px, mix, ms
-from fomantic_qt.config import css_px, root_px
+from fomantic_qt._css import (bezier_of, colour, css_colour, easing_curve, fmt_px, mix, ms,
+                              mark_px, px_unit)
+from fomantic_qt.config import root_px
 
 __all__ = ["Rating", "TOKENS", "TRANSITIONS", "COLOURS", "SIZES", "RULES", "IconStyle",
            "resolve_icon", "declared_transitions", "measure"]
@@ -114,6 +115,8 @@ TOKENS: dict[str, str] = {
     "black": "#1b1c1d", "lightBlack": "#545454", "blackHover": "#27292a",
     "lightBlackHover": "#000000",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "shadowWidth")
 T = TOKENS
 
 # Literals in rating.css that are not LESS variables.
@@ -138,7 +141,7 @@ def length(value: str, font_px: float | None = None) -> float:
     base = root_px()
     fpx = base if font_px is None else font_px
     v = value.strip()
-    for unit, factor in (("rem", base), ("em", fpx), ("px", css_px(1.0))):
+    for unit, factor in (("rem", base), ("em", fpx), ("px", px_unit(value))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * factor, 4)
     raise ValueError(f"not a length: {value!r}")

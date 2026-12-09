@@ -40,7 +40,7 @@ from fomantic_qt import icon as _icon
 from fomantic_qt import popup as _popup
 from fomantic_qt import table as _table
 from fomantic_qt._box import Box, baseline, draw_text, font, text_width
-from fomantic_qt._css import colour, px
+from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt.input import Input
@@ -78,6 +78,8 @@ TOKENS: dict[str, str] = {
     "widthDayAndWeek": "308px",
     "widthHour": "280px",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "focusBoxShadow", "focusInvertedBoxShadow")
 
 # The module's `text` setting and the formats of `formatter`.
 TEXT = {
@@ -507,13 +509,15 @@ class CalendarModel:
 
 
 # -- layout and painting (table.css, calendar.css) ---------------------------------------------
-# The metrics below are px of Fomantic's 14 px design; every use scales them with css_px()
-# (the table's own 1 px rules stay 1 px). `root_px()` is the em of the table's text.
+# The metrics below are px of Fomantic's 14 px design; every use scales them with css_px().
+# The table's 1 px rules are CSS px and are added unscaled (RULE_PX), not folded in.
+# `root_px()` is the em of the table's text.
 
 LINE = 19.984375                  # a 1.4285em line, to the 1/64 px Chromium stores
-HEAD_H = {"day": 34.0, "other": 35.0}
-DAYS_H = 27.984375                # the weekday row: 2.8 + 4.2 padding, a line, a 1px rule
-ROW_FIRST, ROW_NEXT = 34.0, 35.0  # a body row, and one with the 1px top border
+RULE_PX = 1.0                     # a th / td border: `1px solid`, not scaled
+HEAD_H = 34.0                     # the title row; outside day mode a rule follows it
+DAYS_H = 26.984375                # the weekday row: 2.8 + 4.2 padding and a line (+ a rule)
+ROW_H = 34.0                      # a body row (each after the first has a top rule)
 ICON_W_EM = 1.18                  # `i.icon { width: 1.18em }`
 MIN_WIDTH_EM = {"day": 18.0, "hour": 20.0, "month": 15.0, "year": 15.0, "minute": 15.0}
 
@@ -553,7 +557,7 @@ def layout(grid: Grid, container: float) -> TableLayout:
     inner = w - 2.0
     col_w = inner / grid.columns
     day = grid.mode == "day"
-    head = css_px(HEAD_H["day"] if day else HEAD_H["other"])
+    head = css_px(HEAD_H) + (0.0 if day else RULE_PX)
     y = 1.0
     title = QRectF(1.0, y, inner, head)
     link_w = inner * float(TOKENS["widthPrevNext"]) / 100.0
@@ -567,11 +571,11 @@ def layout(grid: Grid, container: float) -> TableLayout:
     y += head
     days = None
     if day:
-        days = QRectF(1.0, y, inner, css_px(DAYS_H))
-        y += css_px(DAYS_H)
+        days = QRectF(1.0, y, inner, css_px(DAYS_H) + RULE_PX)
+        y += days.height()
     cells: list[list[QRectF]] = []
     for r, row in enumerate(grid.rows):
-        h = css_px(ROW_FIRST if r == 0 else ROW_NEXT)
+        h = css_px(ROW_H) + (0.0 if r == 0 else RULE_PX)
         cells.append([QRectF(1.0 + c * col_w, y, col_w, h) for c in range(len(row))])
         y += h
     return TableLayout(w, y + 1.0, col_w, title, days, cells, prev_icon, next_icon, prev_box,

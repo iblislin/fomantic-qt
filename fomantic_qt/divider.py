@@ -31,7 +31,7 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
-from fomantic_qt._css import colour, px
+from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import lu_round
 
 __all__ = ["Divider", "TOKENS", "VARIANTS", "resolve", "layout", "LINE_IMAGE"]
@@ -56,6 +56,8 @@ TOKENS: dict[str, str] = {
     "verticalDividerMargin": "14px",       # 1rem
     "sectionMargin": "28px",               # 2rem
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "highlightWidth", "shadowWidth")
 
 _WEIGHTS = {"bold": 700, "normal": 400}
 TEXT_TRANSFORM = "uppercase"   # a literal in divider.less, not a variable

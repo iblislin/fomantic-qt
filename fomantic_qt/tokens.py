@@ -17,6 +17,8 @@ Value forms, which the Tier 1 checker normalises before comparing:
   number    -> plain number
 """
 
+from fomantic_qt._css import mark_px
+
 TOKENS: dict[str, str] = {
     # Site
     "emSize": "14px",
@@ -55,3 +57,5 @@ TOKENS: dict[str, str] = {
     "basicHoverBackground": "#ffffff",
     "basicDownBackground": "#f8f8f8",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "basicBorderSize")

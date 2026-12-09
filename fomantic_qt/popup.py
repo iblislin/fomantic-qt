@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
-from fomantic_qt._css import easing_curve, fmt_px, px
+from fomantic_qt._css import easing_curve, fmt_px, px, mark_px
 from fomantic_qt._css import colour as css
 from fomantic_qt._textflow import lu_floor, lu_round, max_content, wrap
 from fomantic_qt.segment import shadows as parse_shadows
@@ -77,6 +77,9 @@ TOKENS: dict[str, str] = {
     "mini": "11px", "tiny": "12px", "small": "13px", "medium": "14px", "large": "16px",
     "big": "18px", "huge": "20px", "massive": "24px",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "arrowBoxShadow", "borderWidth", "bottomArrowBoxShadow", "boxShadow",
+        "leftArrowBoxShadow", "maxWidth", "rightArrowBoxShadow")
 
 # The popup module's defaults (popup.js `$.fn.popup.settings`): `delay`, the
 # `scale` transition and its `duration`, the boundary `jitter` and the

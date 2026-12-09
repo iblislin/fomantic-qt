@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QWidget
 from fomantic_qt import icon as _icon
 from fomantic_qt import label as _label
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
-from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 
 __all__ = ["Input", "TOKENS", "TRANSITIONS", "resolve", "intrinsic_width"]
 
@@ -51,6 +51,8 @@ TOKENS: dict[str, str] = {
     "negativeBorderColor": "#e0b4b4",
     "negativeTextColor": "#9f3a38",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "borderWidth")
 
 # Tier 3 tables. `.ui.input > input { transition: box-shadow, border-color }`
 # and `.ui.icon.input > i.icon { transition: opacity 0.3s @defaultEasing }`

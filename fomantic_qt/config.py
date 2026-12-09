@@ -10,12 +10,13 @@ is created::
     import fomantic_qt
     fomantic_qt.configure(em_px=17.0, family="Noto Sans")
 
-Every length a widget lays out or paints is then the 14-px design value scaled by
+Every length Fomantic writes in em or rem is then the 14-px design value scaled by
 ``em_px / 14``, through the one function ``css_px`` (``fomantic_qt._css.px``, the ``_len``
-helpers and every module's own unit parsing all go through it). This is the same as
-changing ``@emSize`` in Fomantic only for lengths Fomantic writes in em or rem; a length
-Fomantic writes in px (a 1 px border, a shadow offset) scales too, as under page zoom,
-because the resolved token tables no longer say which unit a value was written in.
+helpers and every module's own unit parsing all go through it), which is what changing
+``@emSize`` does in Fomantic. A length Fomantic writes in px (a 1 px border, a shadow's
+offsets, a fixed width or breakpoint) stays px, as it does in a browser: the token tables
+mark those values (``fomantic_qt._css.CssPx``, held to lessc's answer by
+tests/test_px_lengths.py), and literal px constants are used as they are.
 
 The configuration is frozen by its first read: ``configure`` called after a widget exists
 raises ``RuntimeError`` (a widget laid out at one root and painted at another would be

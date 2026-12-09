@@ -28,8 +28,9 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
-from fomantic_qt._css import colour, px
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
+                              text_width)
+from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import lu_round
 
 __all__ = ["Header", "TOKENS", "TAGS", "SIZES", "resolve", "layout"]
@@ -63,6 +64,8 @@ TOKENS: dict[str, str] = {
     "dividedBorderWidth": "1px",
     "dividedBorderPadding": "3px",       # 0.21428571rem
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "dividedBorderWidth")
 
 _WEIGHTS = {"bold": 700, "normal": 400}
 
@@ -193,11 +196,16 @@ def layout(style: HeaderStyle, width: float, text: str, icon: str | None,
 
 class Header(BoxWidget):
     """`.ui.header`: ``text`` and, for an icon header, ``icon`` (a Fomantic icon
-    name) and ``sub_text`` (the `.sub.header` under the text)."""
+    name) and ``sub_text`` (the `.sub.header` under the text).
+
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
+
+    _width = LayoutWidth()
 
     def __init__(self, text: str = "", tag: str | None = None, size: str | None = None,
                  dividing: bool = False, sub: bool = False, icon: str | None = None,
-                 sub_text: str | None = None, disabled: bool = False, width: float = 368.0,
+                 sub_text: str | None = None, disabled: bool = False,
+                 width: float | None = 368.0,
                  parent: QWidget | None = None):
         super().__init__(parent)
         if icon is not None and icon not in _icon.PHOSPHOR:
@@ -221,9 +229,18 @@ class Header(BoxWidget):
     def layout_now(self) -> Layout:
         return layout(self.style_now(), self._width, self._text, self.icon_name, self.sub_text)
 
+    def natural_width(self) -> float:
+        """Shrink-to-fit: the text (or the icon and content cells) inside the padding and
+        borders."""
+        s = self.style_now()
+        b = s.box
+        lay = layout(s, 0.0, self._text, self.icon_name, self.sub_text)
+        right = lay.content.right() if lay.content is not None else lay.text.right()
+        return right + b.padding[1] + b.border_width[1]
+
     def sizeHint(self) -> QSize:
         lay = self.layout_now()
-        return QSize(round(lay.width), round(lay.height))
+        return QSize(round(self.width_hint()), round(lay.height))
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()

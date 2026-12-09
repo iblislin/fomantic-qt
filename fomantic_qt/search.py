@@ -53,7 +53,8 @@ from fomantic_qt import input as _input
 from fomantic_qt import transition as _transition
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
-from fomantic_qt._css import Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms
+from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
+                              mark_px, px_unit)
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
@@ -133,6 +134,9 @@ TOKENS: dict[str, str] = {
     "categoryNameFontWeight": "bold",
     "categoryNameColor": "rgba(0, 0, 0, 0.4)",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "categoryDivider", "categoryNameWidth", "categoryResultLeftBorder",
+        "promptBorder", "resultDivider", "resultsBorder", "resultsBoxShadow")
 T = TOKENS
 
 # Literals in search.css / loader.css / transition.css that are not LESS variables.
@@ -170,7 +174,7 @@ def length(value: str, font_px: float | None = None) -> float:
     v = value.strip()
     if v == "0":
         return 0.0
-    for unit, factor in (("rem", base), ("em", fpx), ("px", css_px(1.0))):
+    for unit, factor in (("rem", base), ("em", fpx), ("px", px_unit(value))):
         if v.endswith(unit):
             return round(float(v[:-len(unit)]) * factor, 4)
     raise ValueError(f"not a length: {value!r}")
@@ -192,7 +196,7 @@ def _border(name: str) -> tuple[float, QColor]:
 def _shadows(name: str) -> list[Shadow]:
     out = []
     for part in re.findall(r"[^,(]+(?:\([^)]*\))?[^,]*", T[name]):
-        part = part.strip()
+        part = type(T[name])(part).strip()      # keep a CssPx mark through the regex
         lengths, col = part[:part.index("rgb")].split(), part[part.index("rgb"):]
         x, y, blur, spread = (length(v) for v in lengths)
         out.append(Shadow(x, y, blur, spread, colour(col)))

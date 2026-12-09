@@ -37,8 +37,9 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
                            QLinearGradient, QPainter, QPainterPath)
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
+from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt.button import EASINGS, _mix, colour
-from fomantic_qt.config import css_px, family
+from fomantic_qt.config import family
 
 CheckState = Qt.CheckState
 
@@ -100,6 +101,8 @@ TOKENS: dict[str, str] = {
     "toggleOnLaneColor": "#2185d0",
     "toggleOnFocusLaneColor": "#0d71bb",
 }
+# Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
+mark_px(TOKENS, "checkboxCheckFontSize", "checkboxLineHeight", "checkboxSize")
 T = TOKENS
 
 # The toggle knob's compound values (@handleBackground = @white
@@ -135,14 +138,14 @@ TRANSITIONS: dict[str, list[dict]] = {
 
 VARIANTS = ("checkbox", "toggle")
 GLYPHS = {"checked": ("", "checkboxCheckFontSize"), "indeterminate": ("", None)}
-INDETERMINATE_GLYPH_PX = 12  # checkbox.css theme override: `font-size: 12px`
+INDETERMINATE_GLYPH_PX = 12  # checkbox.css theme override: `font-size: 12px` (CSS px)
 CHECK_FONT = Path(__file__).resolve().parent / "assets" / "fonts" / "fomantic" / "Checkbox.woff"
 
 
 def _px(name: str) -> float:
     v = T[name]
     assert v.endswith("px"), (name, v)
-    return css_px(float(v[:-2]))
+    return float(v[:-2]) * px_unit(v)
 
 
 def _ms(name: str) -> float:
@@ -628,7 +631,7 @@ class Checkbox(QAbstractButton):
             return
         glyph, size_token = GLYPHS[s.mark]
         f = QFont(_check_font_family())
-        f.setPixelSize(round(_px(size_token) if size_token else css_px(INDETERMINATE_GLYPH_PX)))
+        f.setPixelSize(round(_px(size_token) if size_token else INDETERMINATE_GLYPH_PX))
         f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
         fm = QFontMetricsF(f)
         # Where Chromium puts a centred glyph in a 17 px line box: integer

@@ -24,12 +24,12 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
-from fomantic_qt._textflow import lu_floor, lu_round
+from fomantic_qt._textflow import lu_floor, lu_round, max_content, min_content, wrap
 
 __all__ = ["List", "ItemSpec", "TOKENS", "TRANSITIONS", "VARIANTS", "resolve_root",
            "resolve_item", "layout", "declared_transitions"]
@@ -197,6 +197,7 @@ class ItemLayout:
     content: QRectF | None = None
     header: QRectF | None = None
     description: QRectF | None = None
+    lines: list[str] = field(default_factory=list)   # text-only item: its wrapped lines
 
 
 @dataclass
@@ -208,7 +209,11 @@ class ListLayout:
 
 def layout(variant: str, specs: list[ItemSpec], width: float, active: int | None = None
            ) -> ListLayout:
-    """Stack the items of one list (``width``: the list's border-box width)."""
+    """Stack the items of one list (``width``: the list's border-box width).
+
+    A text item wraps at the item's content width (``white-space: normal``: breaks at
+    spaces and between CJK characters); every line is a line box of the item's
+    line-height."""
     fs = px(TOKENS["emSize"])
     n = len(specs)
     out = ListLayout(width, 0.0)
@@ -218,8 +223,9 @@ def layout(variant: str, specs: list[ItemSpec], width: float, active: int | None
         pt, pr, pb, pl = s.padding
         top = y + s.border_top + pt
         if spec.icon is None:
-            h = s.border_top + pt + s.line_height + pb
-            out.items.append(ItemLayout(QRectF(0, y, width, h), pl, top))
+            lines = wrap(spec.text, width - pl - pr, fs, 400) or [""]
+            h = s.border_top + pt + s.line_height * len(lines) + pb
+            out.items.append(ItemLayout(QRectF(0, y, width, h), pl, top, lines=lines))
         else:
             lines = 1 + (spec.description is not None)
             row = s.line_height * lines
@@ -248,10 +254,15 @@ class List(BoxWidget):
 
     ``active`` marks one item `.active` (a selection list shows it). The widget's
     left margin is a bulleted / ordered list's `margin-left`.
+
+    ``width`` is the container's width (the widget's own). ``width=None``: the list takes
+    the width its geometry gives, and answers a shrink-to-fit container (``popup.Popup``,
+    a layout with height-for-width) with ``preferred_width()`` (max-content),
+    ``minimum_width()`` (min-content) and ``height_for_width(w)``; text items wrap.
     """
 
     def __init__(self, items, variant: str = "plain", active: int | None = None,
-                 width: float = 368.0, parent: QWidget | None = None):
+                 width: float | None = 368.0, parent: QWidget | None = None):
         super().__init__(parent)
         root = resolve_root(variant)   # validates the variant
         self.variant = variant
@@ -259,8 +270,12 @@ class List(BoxWidget):
         if not self._specs:
             raise ValueError("a list needs at least one item")
         self._active = active
-        self._width = width            # the container's width; the list's is less its margin
+        self._given_width = width      # the container's width; the list's is less its margin
         self.margins = (0.0, 0.0, 0.0, root.margin_left)
+        if width is None:
+            policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+            policy.setHeightForWidth(True)
+            self.setSizePolicy(policy)
         self._hover = -1
         self._pressed = -1
         self._bg: list[Track] = []
@@ -282,6 +297,55 @@ class List(BoxWidget):
         elif i == self._hover:
             state = "hover"
         return resolve_item(self.variant, i, self.count(), i == self._active, state)
+
+    @property
+    def _width(self) -> float:
+        """The container's width: the one given, else the geometry's once placed, else the
+        preferred (max-content) width."""
+        if self._given_width is not None:
+            return self._given_width
+        if self.testAttribute(Qt.WidgetAttribute.WA_Resized):
+            return float(self.width())
+        return self.preferred_width()
+
+    def _item_widths(self, fit) -> float:
+        """The widest item by ``fit(text, px, weight)`` (max- or min-content), plus its
+        padding, its icon cell and the marker margin."""
+        fs = px(TOKENS["emSize"])
+        hw = _WEIGHTS[TOKENS["itemHeaderFontWeight"]]
+        widest = 0.0
+        for i, spec in enumerate(self._specs):
+            s = resolve_item(self.variant, i, self.count(), i == self._active)
+            _, pr, _, pl = s.padding
+            if spec.icon is None:
+                w = fit(spec.text, fs, 400)
+            else:
+                glyph = _icon.ADVANCE_EM[spec.icon] * fs
+                icon_w = max(lu_floor(ICON_MIN_WIDTH_EM * fs),
+                             float(int(glyph + 0.5)) + _len("iconDistance", fs))
+                w = icon_w + _len("contentDistance", fs) + max(
+                    fit(spec.header, fs, hw), fit(spec.description or "", fs, 400))
+            widest = max(widest, pl + w + pr)
+        return self.margins[3] + widest
+
+    def preferred_width(self) -> float:
+        """The widget's width with every item on one line (CSS max-content, plus the marker
+        margin)."""
+        return self._item_widths(max_content)
+
+    def minimum_width(self) -> float:
+        """The widget's width with every item broken at each opportunity (CSS min-content)."""
+        return self._item_widths(min_content)
+
+    def height_for_width(self, width: float) -> float:
+        """The list's height when the widget is ``width`` px wide (text items wrap)."""
+        return layout(self.variant, self._specs, width - self.margins[3], self._active).height
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return self._given_width is None
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return round(self.height_for_width(float(width)))
 
     def _box_width(self) -> float:
         return self._width - self.margins[3]
@@ -394,7 +458,8 @@ class List(BoxWidget):
             if spec.icon is None:
                 p.setFont(font(fs, 400))
                 p.setPen(fg)
-                draw_text(p, QPointF(ml + self._pl[i].value, y), spec.text)
+                for n, line in enumerate(it.lines):
+                    draw_text(p, QPointF(ml + self._pl[i].value, y + n * s.line_height), line)
                 continue
             # the glyph is centred in the icon cell less its padding-right, at the top
             ic = it.icon.translated(ml, 0.0)

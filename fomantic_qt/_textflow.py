@@ -102,6 +102,13 @@ def max_content(text: str, px_size: float, weight: int, hard_breaks: bool = Fals
                 for u in map(break_units, _paragraphs(text, hard_breaks)) if u), default=0.0)
 
 
+def min_content(text: str, px_size: float, weight: int, hard_breaks: bool = False) -> float:
+    """The width of the text's widest unbreakable unit (its min-content width)."""
+    return max((text_width(t, px_size, weight)
+                for u in map(break_units, _paragraphs(text, hard_breaks)) for _, t in u),
+               default=0.0)
+
+
 def wrap(text: str, width: float, px_size: float, weight: int,
          hard_breaks: bool = False) -> list[str]:
     """Break ``text`` into lines no wider than ``width`` (an overlong word excepted).

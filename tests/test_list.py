@@ -107,5 +107,56 @@ class ListLayoutTest(unittest.TestCase):
         self.assertEqual(s.item_at(QPointF(10, 95)), -1)
 
 
+class ListWrapTest(unittest.TestCase):
+    """A text item wraps at the list's width (white-space: normal), and a list with no
+    width given reports its max-content / min-content width and its height for a width,
+    the way a shrink-to-fit container (a popup) asks a block for them."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    LONG = "A longer item whose text wraps onto a second line inside a narrow list"
+
+    def test_a_text_item_wraps_at_the_list_width(self):
+        from fomantic_qt._textflow import wrap
+        lay = lst.layout("bulleted", [lst.ItemSpec("Short"), lst.ItemSpec(self.LONG),
+                                      lst.ItemSpec("Last")], 200.0)
+        lines = wrap(self.LONG, 200.0, 14.0, 400)
+        self.assertGreater(len(lines), 1)
+        self.assertEqual(lay.items[1].lines, lines)
+        self.assertEqual(lay.items[0].lines, ["Short"])
+        # 3 px above and below the middle item, a 16 px line box per line
+        self.assertEqual(lay.items[1].rect.height(), 3 + 16 * len(lines) + 3)
+        self.assertEqual(lay.height, 19 + 6 + 16 * len(lines) + 19)
+
+    def test_a_short_item_is_one_line_as_before(self):
+        lay = lst.layout("plain", [lst.ItemSpec("Apples")], 368.0)
+        self.assertEqual(lay.items[0].lines, ["Apples"])
+
+    def test_a_list_without_a_width_reports_its_content_widths(self):
+        from fomantic_qt._textflow import max_content
+        w = lst.List(["Short", self.LONG, "Last"], "bulleted", width=None)
+        self.assertEqual(w.preferred_width(), 17.5 + max_content(self.LONG, 14.0, 400))
+        self.assertEqual(w.minimum_width(),
+                         17.5 + max(max_content(word, 14.0, 400) for word in self.LONG.split()))
+
+    def test_height_for_width_wraps_the_items(self):
+        w = lst.List(["Short", self.LONG, "Last"], "bulleted", width=None)
+        want = lst.layout("bulleted", w._specs, 200.0).height
+        self.assertEqual(w.height_for_width(217.5), want)
+        self.assertTrue(w.hasHeightForWidth())
+        self.assertEqual(w.heightForWidth(218), round(lst.layout("bulleted", w._specs,
+                                                                 200.5).height))
+        self.assertEqual(w.height_for_width(w.preferred_width()), 19 + 22 + 19)
+
+    def test_a_list_without_a_width_follows_its_geometry(self):
+        w = lst.List(["Short", self.LONG, "Last"], "bulleted", width=None)
+        w.resize(217, 200)
+        self.assertEqual(w.box_dict()["width"], 199.5)
+        self.assertEqual(w.layout_now().height, w.height_for_width(217))
+
+
 if __name__ == "__main__":
     unittest.main()

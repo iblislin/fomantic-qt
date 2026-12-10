@@ -1,0 +1,34 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The popup module's `hoverable` setting: popup.js binds the popup's mouseenter /
+# mouseleave to the same delayed start / end as the target's, so moving the pointer from
+# the target onto the popup cancels the 70 ms hide delay and the popup stays shown; leaving
+# the popup hides it after that delay. The control is the plain tip (`pc-list`): the same
+# move hides it.
+component: popup-content
+fixture:
+  h: {specimen: pc-hoverable}
+  t: {specimen: pc-list}
+steps:
+  - hover: {target: h, part: target}
+  - wait: 80
+  - wait_animation
+  - expect: {phase: {h: shown}}
+  - hover: {target: h, part: popup}
+  - wait: 150
+  - expect: {phase: {h: shown}}
+  - hover: {target: h, part: away}
+  - wait: 30
+  - expect: {phase: {h: shown}}
+  - wait: 90
+  - expect: {phase: {h: out}}
+  - wait_animation
+  - expect: {phase: {h: hidden}}
+  - hover: {target: t, part: target}
+  - wait: 80
+  - wait_animation
+  - expect: {phase: {t: shown}}
+  - hover: {target: t, part: popup}
+  - wait: 150
+  - expect: {phase: {t: out}}

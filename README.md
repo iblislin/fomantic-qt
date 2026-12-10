@@ -49,7 +49,8 @@ Python 3.10 or later; installs `PySide6-Essentials` and `numpy`. The same progra
 
 ## Documentation
 
-- [API and installation details](docs/api.md)
+- [API and installation details](docs/api.md): `configure()`, `width=None`, and `Popup`, a tip
+  or click popup holding text or any widget (`Popup(target, widget=w, on="click")`)
 - [How each widget is verified](docs/harness.md): the four tiers, the harness, adding a component
 - [Acceptance specification](docs/acceptance-spec.md): what "one-to-one" means
 - [Spike report](docs/spike-report.md): what the first (button) spike proved

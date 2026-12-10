@@ -3,7 +3,7 @@
 #
 # Values derived from Fomantic-UI 2.9.4 theme variables and the popup module's
 # default settings (MIT); see NOTICE.
-"""Fomantic `.ui.popup` shown on hover over a target: the tooltip use.
+"""Fomantic `.ui.popup`: chrome around text or any QWidget, anchored to a target.
 
 ``Popup(target, text, header, position, size, inverted)`` is a child widget of
 ``parent`` (default: the target's window), anchored to ``target`` the way the
@@ -11,6 +11,31 @@ popup module anchors its element: eight positions, a pointing arrow, the
 flip to another position when the popup would leave the window (module
 default ``prefer: 'opposite'``), a 50 ms show delay and a 70 ms hide delay on
 hover, and the module's default ``scale`` transition (200 ms, `ease`).
+
+Content: text (``text`` / ``header``), or any QWidget (``widget=`` / ``set_widget``), as
+Fomantic's popup holds any HTML. A widget is sized the way a shrink-to-fit `.ui.popup` sizes
+a block: its max-content width (``preferred_width()`` if it has one, else ``sizeHint()``),
+at most the max width of ``width`` (250 px; `wide` 350 px, `very wide` 550 px, `flowing`
+none; the two wide ones are 250 px on a window of 767.98 px or less, as popup.css's media
+query makes them), never below its min-content width, and the height it has at that width
+(``height_for_width`` or Qt's ``heightForWidth``). A visible popup lays itself out again
+when the widget's size hint changes (``updateGeometry()``). ``fomantic_qt.list.List(
+width=None)`` answers all of these.
+
+Behaviour: ``on='hover'`` (a tip: never takes focus, closes when the pointer leaves;
+``hoverable=True`` keeps it open while the pointer is over the popup), or ``on='click'``
+(interactive: a click on the target toggles it, it takes focus, Esc or a click outside
+closes it; Esc is a Qt addition, Fomantic's popup has no key handling).
+
+Placement and Wayland: by default the popup is a child widget drawn inside its target's
+window, so it is placed the same way on every platform, Wayland included, but cannot extend
+past that window (the position search flips it, and a popup that fits nowhere is not
+shown). ``top_level=True`` makes it a window of its own (``Qt.ToolTip`` for a tip,
+``Qt.Popup`` for an interactive popup), placed in screen coordinates within the screen's
+available area. On Wayland a client cannot place a window at screen coordinates: those two
+window types are positioned relative to their parent window by the compositor, which may
+slide or flip them to keep them on screen, so the arrow can end up not pointing at the
+target; prefer the default there.
 
 The text breaks lines at spaces and between CJK characters (kinsoku applied: no closing
 mark starts a line, no opening one ends it), and a newline is a line break, as under CSS
@@ -20,33 +45,38 @@ with ``configure(em_px=...)``.
 
 Every visual value comes from ``TOKENS`` (the popup's LESS scope: site.variables
 then popup.variables); the module's own JS defaults (delays, transition) are
-``SETTINGS``. Not ported: click / focus triggers, ``hoverable``, ``wide`` /
-``fixed`` / ``fluid`` / ``basic`` / coloured popups, the loading state, and
-Fomantic's CSS-only ``data-tooltip``.
+``SETTINGS``. Not ported: the focus trigger, ``fixed`` / ``fluid`` / ``basic`` / coloured
+popups, the loading state, and Fomantic's CSS-only ``data-tooltip``.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import (QEvent, QPoint, QPointF, QRect, QRectF, QSizeF, Qt, QTimer,
+                            QVariantAnimation, Signal)
+from PySide6.QtGui import QColor, QImage, QPainter, QRegion
+from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
 from fomantic_qt._css import easing_curve, fmt_px, px, mark_px
 from fomantic_qt._css import colour as css
-from fomantic_qt._textflow import lu_floor, lu_round, max_content, wrap
+from fomantic_qt._textflow import lu_floor, lu_round, max_content, min_content, wrap
 from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
 
-__all__ = ["Popup", "TOKENS", "SETTINGS", "POSITIONS", "SIZES", "resolve", "place", "layout",
-           "next_position", "find_position", "arrow_metrics", "snap", "declared_transitions"]
+__all__ = ["Popup", "TOKENS", "SETTINGS", "POSITIONS", "SIZES", "WIDTHS", "TRIGGERS", "resolve",
+           "place", "layout", "next_position", "find_box", "find_position", "max_width",
+           "content_widths", "content_height", "widget_layout", "arrow_metrics", "snap",
+           "declared_transitions"]
 
 POSITIONS = ("top left", "top center", "top right", "bottom left", "bottom center",
              "bottom right", "left center", "right center")
 SIZES = ("mini", "tiny", "small", "medium", "large", "big", "huge", "massive")
+WIDTHS = ("default", "wide", "very wide", "flowing")
+TRIGGERS = ("hover", "click")
 
 # Lengths are px at the medium size (14px); em-based variables scale with the
 # popup's own font size.
@@ -83,10 +113,14 @@ TOKENS: dict[str, str] = {
     "invertedArrowColor": "#1b1c1d",
     "mini": "11px", "tiny": "12px", "small": "13px", "medium": "14px", "large": "16px",
     "big": "18px", "huge": "20px", "massive": "24px",
+    "wideWidth": "350px",
+    "veryWideWidth": "550px",
+    "largestMobileScreen": "767.98px",  # site.variables: the `wide` popups' media query
 }
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
 mark_px(TOKENS, "arrowBoxShadow", "borderWidth", "bottomArrowBoxShadow", "boxShadow",
-        "leftArrowBoxShadow", "maxWidth", "rightArrowBoxShadow")
+        "leftArrowBoxShadow", "maxWidth", "rightArrowBoxShadow", "wideWidth", "veryWideWidth",
+        "largestMobileScreen")
 
 # The popup module's defaults (popup.js `$.fn.popup.settings`): `delay`, the
 # `scale` transition and its `duration`, the boundary `jitter` and the
@@ -327,20 +361,108 @@ def snap(v: float) -> int:
     return math.floor(v + 0.5)
 
 
-def find_position(target: QRectF, boundary: QRectF, position: str, size: str, inverted: bool,
-                  text: str, header: str = "") -> tuple[str, QRectF] | None:
-    """popup.js `set.position`: the requested position if the popup fits inside
+def find_box(target: QRectF, boundary: QRectF, position: str,
+             measure: Callable[[str], tuple[PopupStyle, float, float]]
+             ) -> tuple[str, QRectF] | None:
+    """popup.js `set.position` for a popup whose ``(style, width, height)`` at a position
+    is ``measure(position)``: the requested position if the popup fits inside
     ``boundary``, else the module's search (opposite side first, then the backup
     chain); None when no position fits (the popup is then not shown)."""
     tried: set[str] = set()
     for _ in range(SETTINGS["max_search_depth"] + 1):
-        style = resolve(position, size, inverted)
-        lay = layout(style, text, header)
-        box = place(position, target, lay.width, lay.height, style.distance)
+        style, width, height = measure(position)
+        box = place(position, target, width, height, style.distance)
         if not offstage(box, boundary):
             return position, box
         position = next_position(position, tried)
     return None
+
+
+def find_position(target: QRectF, boundary: QRectF, position: str, size: str, inverted: bool,
+                  text: str, header: str = "") -> tuple[str, QRectF] | None:
+    """``find_box`` for a text popup (``layout``) at the default width."""
+    def measure(pos: str) -> tuple[PopupStyle, float, float]:
+        style = resolve(pos, size, inverted)
+        lay = layout(style, text, header)
+        return style, lay.width, lay.height
+    return find_box(target, boundary, position, measure)
+
+
+# -- content mode: any QWidget inside the chrome ----------------------------------------
+
+def max_width(width: str = "default", viewport_w: float | None = None) -> float:
+    """The popup's `max-width` for a width variation (``WIDTHS``): 250 px, `wide` 350 px,
+    `very wide` 550 px, `flowing` none (``math.inf``). popup.css caps `wide` and `very wide`
+    at 250 px on a viewport no wider than ``largestMobileScreen`` (767.98 px);
+    ``viewport_w`` is that viewport's width (None: not capped)."""
+    if width not in WIDTHS:
+        raise ValueError(f"unknown popup width {width!r}")
+    if width == "flowing":
+        return math.inf
+    name = {"default": "maxWidth", "wide": "wideWidth", "very wide": "veryWideWidth"}[width]
+    mobile = float(TOKENS["largestMobileScreen"].removesuffix("px"))
+    if viewport_w is not None and viewport_w <= mobile:
+        name = "maxWidth"
+    return css_px(float(TOKENS[name].removesuffix("px")))
+
+
+def content_widths(widget: QWidget) -> tuple[float, float]:
+    """(min-content, max-content) width of a content widget, in px.
+
+    A widget may answer in fractional px with ``minimum_width()`` and ``preferred_width()``
+    (``fomantic_qt.list.List`` does); any other QWidget answers with its
+    ``minimumSizeHint()`` and ``sizeHint()``."""
+    if hasattr(widget, "preferred_width"):
+        preferred = float(widget.preferred_width())
+    else:
+        preferred = float(max(widget.sizeHint().width(), 0))
+    if hasattr(widget, "minimum_width"):
+        minimum = float(widget.minimum_width())
+    else:
+        hint = widget.minimumSizeHint()
+        minimum = float(hint.width()) if hint.isValid() else 0.0
+    return minimum, preferred
+
+
+def content_height(widget: QWidget, width: float) -> float:
+    """A content widget's height at ``width``: ``height_for_width(width)`` if it has one,
+    else Qt's ``heightForWidth`` when ``hasHeightForWidth()``, else its ``sizeHint()``."""
+    if hasattr(widget, "height_for_width"):
+        return float(widget.height_for_width(width))
+    if widget.hasHeightForWidth():
+        return float(widget.heightForWidth(math.ceil(width - 1e-6)))
+    return float(max(widget.sizeHint().height(), 0))
+
+
+@dataclass
+class WidgetLayout:
+    width: float
+    height: float
+    header_lines: list[str]
+    content: QRectF          # the widget's box, in the popup's border-box coordinates
+
+
+def widget_layout(style: PopupStyle, widget: QWidget, header: str = "") -> WidgetLayout:
+    """A popup holding ``widget`` (and an optional ``header`` above it, as `.header` +
+    `.content`): shrink-to-fit like `.ui.popup` -- the widget's max-content width, at most
+    ``style.max_width`` less the chrome, never less than its min-content width
+    (`min-width: min-content`) -- and the height the widget has at that width."""
+    b = style.box
+    t, r, bo, left = b.padding
+    bw = b.border_width
+    chrome_w = bw[3] + left + r + bw[1]
+    w_min, w_pref = content_widths(widget)
+    h_min = min_content(header, style.header_px, style.header_weight, hard_breaks=True)
+    h_max = max_content(header, style.header_px, style.header_weight, hard_breaks=True)
+    inner = min(max(w_pref, h_max), style.max_width - chrome_w)
+    inner = max(inner, w_min, h_min)
+    h_lines = wrap(header, inner, style.header_px, style.header_weight, hard_breaks=True)
+    y = bw[0] + lu_floor(t)
+    if h_lines:
+        y += len(h_lines) * lu_floor(style.header_line_height) + lu_floor(style.header_gap)
+    h = content_height(widget, inner)
+    height = y + h + lu_floor(bo) + bw[2]
+    return WidgetLayout(inner + chrome_w, height, h_lines, QRectF(bw[3] + left, y, inner, h))
 
 
 def arrow_metrics(style: PopupStyle, rect: QRectF, position: str) -> dict[str, str]:
@@ -361,23 +483,69 @@ def arrow_metrics(style: PopupStyle, rect: QRectF, position: str) -> dict[str, s
 
 
 class Popup(BoxWidget):
-    """`.ui.popup` anchored to ``target`` and shown while the pointer is over it."""
+    """`.ui.popup` anchored to ``target``: the chrome (box, arrow, shadow, the scale
+    transition, placement with the position search, the trigger and its delays) around
+    its content, which is text (``text`` / ``header``) or any QWidget (``widget`` /
+    ``set_widget``).
+
+    ``on='hover'`` (default): a tip, shown 50 ms after the pointer enters the target and
+    hidden 70 ms after it leaves; it never takes focus. ``hoverable=True`` keeps it open
+    while the pointer is over the popup (popup.js binds the popup's mouseenter /
+    mouseleave to the same delayed start / end as the target's).
+    ``on='click'``: an interactive popup. A click on the target toggles it (no delay); it
+    takes focus when shown, and Esc (focus back to the target) or a click outside it
+    closes it.
+    ``width``: one of ``WIDTHS`` (Fomantic's `wide`, `very wide`, `flowing`).
+    ``top_level``: a window of its own instead of a child of the target's window (see the
+    module docstring for placement on Wayland).
+    ``accessible_text``: the popup's accessible description (a text popup describes
+    itself; a widget popup should be given one).
+    ``hover=False`` binds no trigger at all: the app calls ``show_popup`` /
+    ``hide_popup``.
+    """
 
     phaseChanged = Signal(str)
 
     def __init__(self, target: QWidget, text: str = "", header: str = "",
                  position: str = "top center", size: str = "medium", inverted: bool = False,
-                 parent: QWidget | None = None, hover: bool = True):
-        super().__init__(parent if parent is not None else target.window())
+                 parent: QWidget | None = None, hover: bool = True, *,
+                 widget: QWidget | None = None, width: str = "default", on: str = "hover",
+                 hoverable: bool = False, top_level: bool = False,
+                 accessible_text: str | None = None):
+        if on not in TRIGGERS:
+            raise ValueError(f"unknown popup trigger {on!r}; one of {TRIGGERS}")
+        max_width(width)  # validate early
+        interactive = on == "click"
+        flags = Qt.WindowType.Widget
+        if top_level:
+            # Window types a platform positions next to their parent: Popup takes focus
+            # (and the pointer grab); ToolTip never activates.
+            flags = (Qt.WindowType.Popup if interactive else Qt.WindowType.ToolTip) \
+                | Qt.WindowType.FramelessWindowHint
+            if not interactive and not hoverable:
+                flags |= Qt.WindowType.WindowTransparentForInput
+        super().__init__(parent if parent is not None else target.window(), flags)
         resolve(position, size, inverted)  # validate early
         self._target, self._text, self._header = target, text, header
         self._requested, self._position = position, position
         self._size, self._inverted = size, inverted
+        self._width_name, self._on, self._hoverable = width, on, hoverable
+        self._top_level, self._accessible_text = top_level, accessible_text
+        self._content: QWidget | None = None
+        self._pointer_inside = False
+        self._watching_clicks = False
         self._phase = "hidden"
         self._scale, self._opacity = 1.0, 1.0
         o = float(PAINT_OUTSET)
         self.margins = (o, o, o, o)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        if top_level:
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if interactive
+                            else Qt.FocusPolicy.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, not interactive)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                          not (interactive or hoverable))
+        self.setMouseTracking(hoverable and not interactive)
         self.hide()
         self._anim = QVariantAnimation(self)
         self._anim.setStartValue(0.0)
@@ -393,6 +561,54 @@ class Popup(BoxWidget):
         self._hover = hover
         if hover:
             target.installEventFilter(self)
+        if widget is not None:
+            self.set_widget(widget)
+        self._update_accessible()
+
+    # -- content ------------------------------------------------------------------
+    def widget(self) -> QWidget | None:
+        """The content widget, or None for a text popup."""
+        return self._content
+
+    def set_widget(self, widget: QWidget | None) -> None:
+        """Make ``widget`` the popup's content (None: back to the text). The popup becomes
+        its parent; a previous content widget is hidden and handed back (no parent)."""
+        old = self._content
+        if old is not None:
+            old.removeEventFilter(self)
+            old.hide()
+            old.setParent(None)
+        self._content = widget
+        if widget is not None:
+            widget.setParent(self)
+            widget.installEventFilter(self)   # its LayoutRequest: a size hint changed
+            widget.setVisible(self._phase == "shown")
+        self._update_accessible()
+        self.relayout_popup()
+
+    def _update_accessible(self) -> None:
+        text_mode = self._content is None
+        name = self._header or (self._text if text_mode else "")
+        desc = self._accessible_text
+        if desc is None:
+            desc = self._text if text_mode and self._header else ""
+        self.setAccessibleName(name)
+        self.setAccessibleDescription(desc)
+
+    def relayout_popup(self) -> None:
+        """Measure the content again and re-place a visible popup (its size hint changed)."""
+        if self._phase == "hidden":
+            return
+        found = self._find_position()
+        if found is not None:
+            self._position, box = found
+            self._set_geometry(box)
+        self.update()
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.LayoutRequest:   # a child's updateGeometry()
+            self.relayout_popup()
+        return super().event(event)
 
     # -- state --------------------------------------------------------------------
     def phase(self) -> str:
@@ -406,11 +622,30 @@ class Popup(BoxWidget):
         """The position in use (after any flip), else the one requested."""
         return self._position
 
-    def style_now(self) -> PopupStyle:
-        return resolve(self._position, self._size, self._inverted)
+    def _style_at(self, position: str) -> PopupStyle:
+        style = resolve(position, self._size, self._inverted)
+        if self._width_name != "default":
+            style.max_width = max_width(self._width_name, self._viewport_width())
+        return style
 
-    def layout(self) -> Layout:
-        return layout(self.style_now(), self._text, self._header)
+    def style_now(self) -> PopupStyle:
+        return self._style_at(self._position)
+
+    def _layout_of(self, style: PopupStyle) -> Layout | WidgetLayout:
+        if self._content is None:
+            return layout(style, self._text, self._header)
+        return widget_layout(style, self._content, self._header)
+
+    def layout(self) -> Layout | WidgetLayout:
+        """The text layout, or the ``WidgetLayout`` of a widget popup."""
+        return self._layout_of(self.style_now())
+
+    def _viewport_width(self) -> float:
+        """What popup.css's media query measures: the window, or the screen of a top-level
+        popup."""
+        if self._top_level:
+            return float(self._target.screen().geometry().width())
+        return float(self.window().width())
 
     def animations(self) -> list[QVariantAnimation]:
         return [self._anim]
@@ -422,11 +657,25 @@ class Popup(BoxWidget):
 
     # -- show / hide ----------------------------------------------------------------
     def eventFilter(self, obj, event) -> bool:
+        kind = event.type()
         if obj is self._target and self._hover:
-            if event.type() == QEvent.Type.Enter:
-                self._start()
-            elif event.type() == QEvent.Type.Leave:
-                self._end()
+            if self._on == "hover":
+                if kind == QEvent.Type.Enter:
+                    self._start()
+                elif kind == QEvent.Type.Leave:
+                    self._end()
+            elif (kind == QEvent.Type.MouseButtonRelease
+                  and event.button() == Qt.MouseButton.LeftButton
+                  and self._target.rect().contains(event.position().toPoint())):
+                self.toggle()   # popup.js binds `click` on the target to `toggle`
+        if obj is self._content and kind == QEvent.Type.LayoutRequest:
+            self.relayout_popup()
+        if self._watching_clicks and kind == QEvent.Type.MouseButtonPress:
+            # popup.js `clickaway` -> `hideGracefully`: a click outside the popup hides it
+            # (the target's own click toggles it).
+            where = event.globalPosition().toPoint()
+            if not self._box_contains(where) and not self._target_contains(where):
+                self.hide_popup()
         return False
 
     def _start(self) -> None:  # popup.js event.start
@@ -437,21 +686,107 @@ class Popup(BoxWidget):
         self._show_timer.stop()
         self._hide_timer.start(round(SETTINGS["delay"]["hide"]))
 
+    def toggle(self) -> None:
+        """popup('toggle'): show a hidden popup, hide a visible one."""
+        if self._phase == "hidden":
+            self.show_popup()
+        else:
+            self.hide_popup()
+
+    # -- the pointer over a hoverable popup, focus and keys of an interactive one --------
+    def enterEvent(self, event) -> None:  # noqa: N802
+        if self._hoverable and self._on == "hover":
+            self._pointer_inside = True
+            self._start()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        if self._hoverable and self._on == "hover":
+            self._pointer_inside = False
+            self._end()
+        super().leaveEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        # The widget's rect has room for the shadow round the box: only the box (or the
+        # target under that margin) counts as the popup's mouseenter.
+        if self._hoverable and self._on == "hover":
+            where = event.globalPosition().toPoint()
+            inside = self._box_contains(where) or self._target_contains(where)
+            if inside != self._pointer_inside:
+                self._pointer_inside = inside
+                self._start() if inside else self._end()
+        super().mouseMoveEvent(event)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if self._on == "click" and not self.box_rect().contains(event.position()):
+            self.hide_popup()   # the shadow margin (over the target too): outside the box
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self._on == "click" and event.key() == Qt.Key.Key_Escape \
+                and self._phase in ("in", "shown"):
+            self.hide_popup()
+            self._target.setFocus(Qt.FocusReason.PopupFocusReason)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        # A top-level `Popup` window is closed by the platform on a click outside it: animate
+        # out instead (``_finished`` hides it).
+        if self._phase in ("in", "shown"):
+            event.ignore()
+            self.hide_popup()
+            return
+        super().closeEvent(event)
+
+    def _box_contains(self, global_pos: QPoint) -> bool:
+        if self._phase == "hidden":
+            return False
+        return self.box_rect().contains(QPointF(self.mapFromGlobal(global_pos)))
+
+    def _target_contains(self, global_pos: QPoint) -> bool:
+        return self._target.rect().contains(self._target.mapFromGlobal(global_pos))
+
+    def _watch_clicks(self, on: bool) -> None:
+        if on == self._watching_clicks:
+            return
+        app = QApplication.instance()
+        if on:
+            app.installEventFilter(self)
+        else:
+            app.removeEventFilter(self)
+        self._watching_clicks = on
+
+    # -- placement ----------------------------------------------------------------------
     def target_rect(self) -> QRectF:
-        """The target's border box in this widget's parent's coordinates."""
-        parent = self.parentWidget()
+        """The target's border box in this widget's parent's coordinates (in screen
+        coordinates for a top-level popup)."""
         r = self._target.rect()
+        if self._top_level:
+            return QRectF(QPointF(self._target.mapToGlobal(r.topLeft())), QSizeF(r.size()))
+        parent = self.parentWidget()
         return QRectF(self._target.mapTo(parent, r.topLeft()), r.size())
 
     def _boundary(self) -> QRectF:
-        """The window, in the parent's coordinates (popup.js `boundary: window`)."""
+        """The window, in the parent's coordinates (popup.js `boundary: window`); the
+        screen's available area for a top-level popup."""
+        if self._top_level:
+            return QRectF(self._target.screen().availableGeometry())
         parent, win = self.parentWidget(), self.window()
         origin = parent.mapTo(win, parent.rect().topLeft())  # the parent's corner in the window
         return QRectF(-origin.x(), -origin.y(), win.width(), win.height())
 
     def _find_position(self) -> tuple[str, QRectF] | None:
-        return find_position(self.target_rect(), self._boundary(), self._requested,
-                             self._size, self._inverted, self._text, self._header)
+        if self._content is None and self._width_name == "default":
+            return find_position(self.target_rect(), self._boundary(), self._requested,
+                                 self._size, self._inverted, self._text, self._header)
+
+        def measure(position: str) -> tuple[PopupStyle, float, float]:
+            style = self._style_at(position)
+            lay = self._layout_of(style)
+            return style, lay.width, lay.height
+        return find_box(self.target_rect(), self._boundary(), self._requested, measure)
 
     def show_popup(self) -> bool:
         """popup('show'): place, then animate in. False when nothing fits."""
@@ -465,6 +800,10 @@ class Popup(BoxWidget):
         self.raise_()
         self.show()
         self._begin("in")
+        if self._on == "click":
+            self._watch_clicks(True)
+            self.activateWindow() if self._top_level else None
+            self.setFocus(Qt.FocusReason.PopupFocusReason)
         return True
 
     def hide_popup(self) -> None:
@@ -474,6 +813,7 @@ class Popup(BoxWidget):
             self._set_progress(1.0)
             self._phase = "shown"
         if self._phase == "shown":
+            self._watch_clicks(False)
             self._begin("out")
 
     def _set_geometry(self, box: QRectF) -> None:
@@ -483,9 +823,24 @@ class Popup(BoxWidget):
         right, bottom = snap(box.right()), snap(box.bottom())
         o = PAINT_OUTSET
         self.setGeometry(left - o, top - o, right - left + 2 * o, bottom - top + 2 * o)
+        self._place_content()
+
+    def _place_content(self) -> None:
+        """The content widget on whole pixels at its box (a fractional top rounded to the
+        nearest pixel), as wide as its fractional width rounded up so that it wraps no
+        sooner than the browser does."""
+        if self._content is None:
+            return
+        c = self.layout().content
+        r = self.box_rect()
+        self._content.setGeometry(QRect(snap(r.x() + c.x()), snap(r.y() + c.y()),
+                                        math.ceil(c.width() - 1e-6),
+                                        math.ceil(c.height() - 1e-6)))
 
     def _begin(self, phase: str) -> None:
         self._phase = phase
+        if self._content is not None:
+            self._content.hide()   # painted into the scaled, faded layer meanwhile
         self._set_progress(0.0)
         self._anim.stop()
         self._anim.setCurrentTime(0)
@@ -510,6 +865,8 @@ class Popup(BoxWidget):
         if self._phase == "in":
             self._phase = "shown"
             self._scale = self._opacity = 1.0
+            if self._content is not None:
+                self._content.show()
         elif self._phase == "out":
             self._phase = "hidden"
             self.hide()
@@ -533,6 +890,9 @@ class Popup(BoxWidget):
         layer.fill(Qt.GlobalColor.transparent)
         lp = QPainter(layer)
         self._paint_popup(lp)
+        if self._content is not None:   # hidden while animating: drawn here instead
+            self._content.render(lp, self._content.pos(), QRegion(),
+                                 QWidget.RenderFlag.DrawChildren)
         lp.end()
         rect = self.box_rect()
         ox, oy = _ORIGINS[self._position]
@@ -565,6 +925,9 @@ class Popup(BoxWidget):
                                                  s.header_weight)), line)
                 y += s.header_line_height
             y += s.header_gap
+        if self._content is not None:   # the widget paints itself (or into the layer)
+            paint_arrow(p, s, rect, self._position)
+            return
         p.setFont(font(b.font_px, b.font_weight))
         for line in lay.content_lines:
             draw_text(p, QPointF(x, baseline(y, s.line_height, b.font_px, b.font_weight)), line)

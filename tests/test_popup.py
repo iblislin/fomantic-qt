@@ -337,5 +337,322 @@ class PopupWidgetTest(unittest.TestCase):
         small.close()
 
 
+def _sized(w: int, h: int, minimum: int = 0):
+    """A plain QWidget whose size hints are (w, h) and (minimum, h)."""
+    from PySide6.QtCore import QSize
+    from PySide6.QtWidgets import QWidget
+
+    class Sized(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.hint, self.min_w = QSize(w, h), minimum
+
+        def sizeHint(self):  # noqa: N802
+            return self.hint
+
+        def minimumSizeHint(self):  # noqa: N802
+            return QSize(self.min_w, self.hint.height())
+    return Sized()
+
+
+LONG_ITEM = ("A longer item whose text is long enough to wrap onto a second line even "
+             "inside the very wide popup, which is 550 px")
+
+
+class WidgetLayoutTest(unittest.TestCase):
+    """Content mode: the popup's chrome around any QWidget, sized like a shrink-to-fit
+    `.ui.popup` (max-content, at most the max width, never below min-content)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    CHROME_W = 2 + 2 * 14
+    CHROME_H = 2 + 2 * 11.65625
+
+    def test_a_widget_that_fits_sets_the_width_and_height(self):
+        lay = popup.widget_layout(popup.resolve(), _sized(120, 40))
+        self.assertEqual((lay.width, lay.height), (120 + self.CHROME_W, 40 + self.CHROME_H))
+        self.assertEqual((lay.content.x(), lay.content.y()), (15.0, 1 + 11.65625))
+        self.assertEqual((lay.content.width(), lay.content.height()), (120.0, 40.0))
+
+    def test_a_wide_widget_is_capped_at_the_max_width(self):
+        lay = popup.widget_layout(popup.resolve(), _sized(400, 40))
+        self.assertEqual(lay.width, 250.0)
+        self.assertEqual(lay.content.width(), 250.0 - self.CHROME_W)
+
+    def test_min_content_wins_over_the_max_width(self):
+        lay = popup.widget_layout(popup.resolve(), _sized(400, 40, minimum=300))
+        self.assertEqual(lay.width, 300 + self.CHROME_W)
+
+    def test_the_height_follows_the_width_it_is_given(self):
+        from fomantic_qt import list as lst
+        items = lst.List(["Short", LONG_ITEM, "Last"], "bulleted", width=None)
+        lay = popup.widget_layout(popup.resolve(), items)
+        self.assertEqual(lay.width, 250.0)
+        self.assertEqual(lay.content.height(), items.height_for_width(250.0 - self.CHROME_W))
+        self.assertGreater(lay.content.height(), items.height_for_width(1000.0))
+        self.assertEqual(lay.height, self.CHROME_H + lay.content.height())
+
+    def test_wide_very_wide_and_flowing_max_widths(self):
+        for width, cap in (("wide", 350.0), ("very wide", 550.0), ("flowing", 1000.0 + 30)):
+            s = popup.resolve()
+            s.max_width = popup.max_width(width, viewport_w=1024)
+            lay = popup.widget_layout(s, _sized(1000, 40))
+            self.assertEqual(lay.width, cap, msg=width)
+
+    def test_wide_popups_are_250_px_on_a_mobile_viewport(self):
+        # popup.css: @media (max-width: 767.98px) { .ui.wide.popup, .ui.very.wide.popup
+        # { max-width: 250px } }
+        self.assertEqual(popup.max_width("wide", viewport_w=767), 250.0)
+        self.assertEqual(popup.max_width("very wide", viewport_w=767.98), 250.0)
+        self.assertEqual(popup.max_width("very wide", viewport_w=768), 550.0)
+        self.assertEqual(popup.max_width("default", viewport_w=2000), 250.0)
+        with self.assertRaises(ValueError):
+            popup.max_width("huge")
+
+    def test_a_header_sits_above_the_widget_with_the_header_gap(self):
+        lay = popup.widget_layout(popup.resolve(), _sized(120, 40), header="Heads up")
+        self.assertEqual(lay.header_lines, ["Heads up"])
+        self.assertEqual(lay.content.y(), 1 + 11.65625 + 19.1875 + 7)
+        self.assertEqual(lay.height, self.CHROME_H + 19.1875 + 7 + 40)
+
+
+class _PopupFixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    def setUp(self):
+        from PySide6.QtWidgets import QLineEdit, QWidget
+        self.win = QWidget()
+        self.win.resize(500, 400)
+        self.target = QWidget(self.win)
+        self.target.setGeometry(150, 150, 80, 30)
+        self.other = QLineEdit(self.win)
+        self.other.setGeometry(10, 360, 100, 24)
+        self.win.show()
+        self.win.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowActive(self.win))
+        self.other.setFocus()
+
+    def tearDown(self):
+        from PySide6.QtGui import QCursor
+        self.win.close()
+        QCursor.setPos(5000, 5000)
+
+    def finish(self, pop):
+        anim = pop.animations()[0]
+        anim.setCurrentTime(anim.duration())
+
+
+class WidgetPopupTest(_PopupFixture):
+    def test_set_widget_hosts_it_in_the_content_box(self):
+        content = _sized(120, 40)
+        pop = popup.Popup(self.target, parent=self.win)
+        pop.set_widget(content)
+        self.assertIs(pop.widget(), content)
+        self.assertIs(content.parentWidget(), pop)
+        pop.show_popup()
+        self.finish(pop)
+        o = popup.PAINT_OUTSET
+        self.assertEqual((content.x(), content.y()), (o + 15, o + 13))   # 12.65625 rounded
+        self.assertEqual((content.width(), content.height()), (120, 40))
+        self.assertTrue(content.isVisible())
+        self.assertEqual(pop.geometry().width() - 2 * o, 120 + 30)
+
+    def test_the_widget_is_painted_into_the_scaled_layer_while_animating(self):
+        content = _sized(120, 40)
+        pop = popup.Popup(self.target, widget=content, parent=self.win)
+        pop.show_popup()
+        self.assertEqual(pop.phase(), "in")
+        self.assertFalse(content.isVisible())      # drawn by the popup, scaled and faded
+        self.finish(pop)
+        self.assertTrue(content.isVisible())
+
+    def test_relayout_when_the_widgets_size_hint_changes(self):
+        from PySide6.QtCore import QSize
+        from PySide6.QtWidgets import QApplication
+        content = _sized(120, 40)
+        pop = popup.Popup(self.target, widget=content, parent=self.win)
+        pop.show_popup()
+        self.finish(pop)
+        o = popup.PAINT_OUTSET
+        content.hint = QSize(160, 60)
+        content.updateGeometry()
+        QApplication.processEvents()
+        self.assertEqual(pop.geometry().width() - 2 * o, 160 + 30)
+        self.assertEqual((content.width(), content.height()), (160, 60))
+
+    def test_a_text_popup_has_no_widget_and_keeps_its_layout(self):
+        pop = popup.Popup(self.target, "Tip", parent=self.win)
+        self.assertIsNone(pop.widget())
+        self.assertEqual(pop.layout().content_lines, ["Tip"])
+
+    def test_the_width_variation_applies_to_text_too(self):
+        text = "word " * 60
+        pop = popup.Popup(self.target, text, width="wide", parent=self.win)
+        self.assertEqual(pop.layout().width, 250.0)    # a 500 px window is a mobile viewport
+        self.win.resize(800, 400)
+        self.assertEqual(pop.layout().width, 350.0)
+        with self.assertRaises(ValueError):
+            popup.Popup(self.target, text, width="enormous", parent=self.win)
+
+    def test_accessible_text(self):
+        pop = popup.Popup(self.target, "Saves the file", "Save", parent=self.win)
+        self.assertEqual((pop.accessibleName(), pop.accessibleDescription()),
+                         ("Save", "Saves the file"))
+        tip = popup.Popup(self.target, "Saves the file", parent=self.win)
+        self.assertEqual(tip.accessibleName(), "Saves the file")
+        w = popup.Popup(self.target, header="Modes", widget=_sized(10, 10), parent=self.win,
+                        accessible_text="Continuous; push to talk")
+        self.assertEqual((w.accessibleName(), w.accessibleDescription()),
+                         ("Modes", "Continuous; push to talk"))
+
+
+class TipBehaviourTest(_PopupFixture):
+    """A non-interactive tip (the default) never takes focus and closes on leave; with
+    ``hoverable`` the pointer over the popup keeps it open (popup.js binds the popup's
+    mouseenter / mouseleave to the same start / end as the target's)."""
+
+    def enter(self, w):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        QApplication.sendEvent(w, QEvent(QEvent.Type.Enter))
+
+    def leave(self, w):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        QApplication.sendEvent(w, QEvent(QEvent.Type.Leave))
+
+    def test_a_tip_never_takes_focus(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+        pop = popup.Popup(self.target, widget=_sized(50, 20), parent=self.win)
+        self.assertEqual(pop.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        before = QApplication.focusWidget()
+        self.enter(self.target)
+        QTest.qWait(80)
+        self.finish(pop)
+        self.assertEqual(pop.phase(), "shown")
+        self.assertIs(QApplication.focusWidget(), before)
+        self.assertTrue(pop.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+
+    def test_a_tip_closes_when_the_pointer_leaves_for_the_popup(self):
+        pop = popup.Popup(self.target, "Tip", parent=self.win)
+        self.enter(self.target)
+        QTest.qWait(80)
+        self.finish(pop)
+        self.leave(self.target)
+        self.enter(pop)          # it is transparent for the mouse: this never happens...
+        QTest.qWait(100)
+        self.assertEqual(pop.phase(), "out")   # ...and even if it did, a tip closes
+
+    def test_hoverable_keeps_it_open_while_the_pointer_is_over_the_popup(self):
+        from PySide6.QtCore import Qt
+        pop = popup.Popup(self.target, "Tip", parent=self.win, hoverable=True)
+        self.assertFalse(pop.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+        self.enter(self.target)
+        QTest.qWait(80)
+        self.finish(pop)
+        self.leave(self.target)
+        self.enter(pop)
+        QTest.qWait(150)
+        self.assertEqual(pop.phase(), "shown")
+        self.leave(pop)
+        QTest.qWait(40)
+        self.assertEqual(pop.phase(), "shown")   # the 70 ms hide delay
+        QTest.qWait(60)
+        self.assertEqual(pop.phase(), "out")
+
+
+class ClickBehaviourTest(_PopupFixture):
+    """``on='click'``: an interactive popup. A click on the target toggles it, it takes
+    focus, and Esc or a click outside closes it."""
+
+    def click(self, w, pos=None):
+        from PySide6.QtCore import Qt
+        QTest.mouseClick(w, Qt.MouseButton.LeftButton, pos=pos) if pos is not None else \
+            QTest.mouseClick(w, Qt.MouseButton.LeftButton)
+
+    def test_a_click_on_the_target_shows_it_at_once_and_it_takes_focus(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+        pop = popup.Popup(self.target, widget=_sized(60, 20), parent=self.win, on="click")
+        self.assertEqual(pop.focusPolicy(), Qt.FocusPolicy.StrongFocus)
+        self.assertFalse(pop.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+        self.click(self.target)
+        self.assertEqual(pop.phase(), "in")         # no show delay for a click
+        self.assertIs(QApplication.focusWidget(), pop)
+
+    def test_hover_does_nothing_for_a_click_popup(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        pop = popup.Popup(self.target, "Tip", parent=self.win, on="click")
+        QApplication.sendEvent(self.target, QEvent(QEvent.Type.Enter))
+        QTest.qWait(80)
+        self.assertEqual(pop.phase(), "hidden")
+
+    def test_escape_closes_it_and_gives_focus_back_to_the_target(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+        self.target.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        pop = popup.Popup(self.target, "Tip", parent=self.win, on="click")
+        self.click(self.target)
+        self.finish(pop)
+        QTest.keyClick(pop, Qt.Key.Key_Escape)
+        self.assertEqual(pop.phase(), "out")
+        self.assertIs(QApplication.focusWidget(), self.target)
+
+    def test_a_click_outside_closes_it_and_a_click_inside_does_not(self):
+        content = _sized(60, 20)
+        pop = popup.Popup(self.target, widget=content, parent=self.win, on="click")
+        self.click(self.target)
+        self.finish(pop)
+        self.click(content)
+        self.assertEqual(pop.phase(), "shown")
+        self.click(self.other)
+        self.assertEqual(pop.phase(), "out")
+
+    def test_a_second_click_on_the_target_toggles_it_closed(self):
+        pop = popup.Popup(self.target, "Tip", parent=self.win, on="click")
+        self.click(self.target)
+        self.finish(pop)
+        self.click(self.target)
+        self.assertEqual(pop.phase(), "out")
+
+    def test_unknown_trigger_is_an_error(self):
+        with self.assertRaises(ValueError):
+            popup.Popup(self.target, "Tip", parent=self.win, on="focus")
+
+
+class TopLevelTest(_PopupFixture):
+    """``top_level=True``: a window of its own, so it may extend past its target's window."""
+
+    def test_window_types(self):
+        from PySide6.QtCore import Qt
+        tip = popup.Popup(self.target, "Tip", top_level=True)
+        self.assertEqual(tip.windowType(), Qt.WindowType.ToolTip)
+        self.assertTrue(tip.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating))
+        menu = popup.Popup(self.target, "Tip", top_level=True, on="click")
+        self.assertEqual(menu.windowType(), Qt.WindowType.Popup)
+
+    def test_placed_in_screen_coordinates(self):
+        tip = popup.Popup(self.target, "Tip", top_level=True)
+        self.assertTrue(tip.show_popup())
+        self.finish(tip)
+        o = popup.PAINT_OUTSET
+        g = tip.geometry()
+        target = self.target.mapToGlobal(self.target.rect().topLeft())
+        lay = popup.layout(popup.resolve(), "Tip")
+        self.assertEqual(g.y() + o + g.height() - 2 * o, popup.snap(target.y() - 10.0))
+        self.assertEqual(g.height() - 2 * o, popup.snap(target.y() - 10.0)
+                         - popup.snap(target.y() - 10.0 - lay.height))
+        tip.hide_popup()
+        self.finish(tip)
+
+
 if __name__ == "__main__":
     unittest.main()

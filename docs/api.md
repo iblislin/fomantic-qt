@@ -44,6 +44,43 @@ fixed border-box width, as before (the acceptance harness passes numbers). A com
 `Message` shrinks to its content whatever the width; a message's or a table's height is set
 from its layout at each width.
 
+## `Popup`: a tip or an interactive popup holding text or any widget
+
+```python
+from fomantic_qt.list import List
+from fomantic_qt.popup import Popup
+
+Popup(button, "Saves the file", header="Save")                 # a text tip
+tip = Popup(button, header="Recording mode", width="wide", hoverable=True,
+            widget=List(["Continuous", "Push to talk"], "bulleted", width=None),
+            accessible_text="Continuous or push to talk")
+menu = Popup(button, widget=my_form, on="click", position="bottom left")
+```
+
+`Popup(target, text="", header="", position="top center", size="medium", inverted=False,
+parent=None, hover=True, *, widget=None, width="default", on="hover", hoverable=False,
+top_level=False, accessible_text=None)`; `set_widget(w)` / `widget()` swap the content,
+`show_popup()` / `hide_popup()` / `toggle()` drive it from code.
+
+- Content: the text, or `widget` (a widget popup still takes a `header`). The widget gets
+  its max-content width (`preferred_width()` if it defines one, else `sizeHint()`), capped by
+  `width`'s max width (`default` 250 px, `wide` 350 px, `very wide` 550 px, `flowing` none;
+  the wide ones are 250 px in a window of 767.98 px or less, as in popup.css), never below its
+  min-content width (`minimum_width()` / `minimumSizeHint()`), and the height it has at that
+  width (`height_for_width()` / `heightForWidth()`). The popup re-lays itself out when the
+  widget calls `updateGeometry()`. `List(width=None)` wraps its items to fit.
+- `on="hover"` (default): shown 50 ms after the pointer enters the target, hidden 70 ms after
+  it leaves; it never takes focus. `hoverable=True` keeps it open while the pointer is over the
+  popup.
+- `on="click"`: a click on the target toggles it at once; it takes focus; Esc (focus returns
+  to the target) or a click outside closes it.
+- `top_level=True`: a window of its own (`Qt.ToolTip` / `Qt.Popup`) that may extend past the
+  target's window. The default child widget stays inside the target's window but is placed
+  exactly on every platform; on Wayland a top-level popup is positioned by the compositor
+  relative to its parent window, which may move it to keep it on screen.
+- Accessibility: the popup's accessible name is the header (else a text tip's text), its
+  description `accessible_text` (else a text popup's text under a header).
+
 ## Installation details
 
 Runtime dependencies: `PySide6-Essentials>=6.12` and `numpy`; Python 3.10 or later. The wheel

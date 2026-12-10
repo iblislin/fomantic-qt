@@ -158,6 +158,9 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("invertedArrowColor", "colour"),
     *(TokenSpec(s, "length") for s in ("mini", "tiny", "small", "medium", "large", "big",
                                        "huge", "massive")),
+    TokenSpec("wideWidth", "length"),
+    TokenSpec("veryWideWidth", "length"),
+    TokenSpec("largestMobileScreen", "length"),
 )
 
 POPUP_DECLARED = ("paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "fontSize",

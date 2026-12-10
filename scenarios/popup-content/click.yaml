@@ -1,0 +1,31 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The popup module with `on: 'click'`: a click on the target toggles the popup with no
+# delay, hovering does nothing, a click inside the popup keeps it, and a click anywhere
+# else hides it (`closable: true` binds the document's click to `hideGracefully`).
+component: popup-content
+fixture:
+  c: {specimen: pc-click}
+steps:
+  - hover: {target: c, part: target}
+  - wait: 80
+  - expect: {phase: hidden}
+  - click: {target: c, part: target}
+  - expect: {phase: in, position: bottom left}
+  - wait_animation
+  - expect: {phase: shown}
+  - click: {target: c, part: popup}
+  - wait: 80
+  - expect: {phase: shown}
+  - click: {target: c, part: away}
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden}
+  - click: {target: c, part: target}
+  - wait_animation
+  - expect: {phase: shown}
+  - click: {target: c, part: target}
+  - expect: {phase: out}
+  - wait_animation
+  - expect: {phase: hidden}

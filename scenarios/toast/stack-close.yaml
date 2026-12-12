@@ -1,0 +1,18 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Each toast of a stack has its own close icon. The second has one: clicking it closes that
+# toast only (`visible` 3 -> 2); the third moves up into its slot once the 500 ms scale out
+# and the 500 ms collapse are over. Boxes are at 12, 86 and 180 px (heights 67.016, 87.016
+# and 65.14 + 7 px gaps) while all three are shown.
+component: toast
+fixture:
+  s: {specimen: ts-stack}
+steps:
+  - act: {target: s, name: show}
+  - wait: 700
+  - expect: {visible: 3, boxes: 3, tops: [12, 86, 180]}
+  - click: {target: s, part: close-2}
+  - expect: {visible: 2, boxes: 3, open: true}
+  - wait: 1300
+  - expect: {visible: 2, boxes: 2, tops: [12, 86]}

@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Toast: stacking, multi-line messages, actions and a width** (#11). `Toast.show_toast` used to
+  show one single-line, 350 px wide toast at a time (a message too long for the line was cut
+  with "…") with no buttons, and showing another replaced it. It now follows Fomantic-UI 2.9.4's
+  toast module:
+  - **Stacking:** every `show_toast` adds a toast to the container, in the order shown and 7 px
+    apart (downwards from the top edge; at the bottom the container hangs from the bottom edge,
+    where the first toast moves up as more arrive). Each toast has its own close, display timer
+    and hover pause (hovering one pauses only that one), and when one is closed the others move
+    up as its wrapper collapses (500 ms, easeOutCubic). `show_toast` returns the toast's id;
+    `close_toast(toast_id=None)` closes one toast, or every open one; `phase`, `is_open` take an
+    optional id. **Behaviour change:** a second `show_toast` no longer replaces the first.
+  - **Multi-line:** the message and the title wrap at the toast's width and at every `\n`; the
+    box grows by whole 20 px lines.
+  - **Actions:** `show_toast(..., actions=[ToastAction(text, click, variant)])` adds Fomantic's
+    `.actions` band with `default` / `primary` / `basic` buttons (wrapped into rows); a click
+    runs `click()` and then closes the toast, unless it returns `False`. A toast with actions
+    is not closed by a click on its text. `actionTriggered(toast_id, index)` is emitted too.
+  - **Width:** `show_toast(width=...)` and `Toast(toast_width=...)`; the default stays 350 px.
+  - The harness gained hosts for actions, wrapped actions, multi-line text, two stacks and
+    mixed widths (tier 2), and scenarios for stacked timers, per-toast hover pause, closing one
+    of a stack and actions (tier 4). Painting inside a toast now rounds from the box's own
+    origin, as Chromium does for the box's compositing layer.
 - **`configure(families=[...])`: a font family list** (#10). `configure(family=...)` took one
   family, so a CJK string in a `Button`, `ButtonGroup` or any other component fell back to
   whatever the system picked (WenQuanYi Zen Hei on Linux). `families` takes a list or tuple in

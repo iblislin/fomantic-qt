@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The PyPI description's links work** (#15). PyPI renders `README.md` as the project page, where
+  the relative links broke (measured on 0.3.1: the quick-start screenshot and the links to
+  `docs/api.md`, `docs/harness.md`, `docs/acceptance-spec.md`, `docs/spike-report.md`,
+  `docs/releasing.md`, `examples/quickstart.py` and `LICENSE`). The build now rewrites them to
+  absolute URLs pinned to the release tag `v<version>` (files: `github.com/.../blob/v<version>/`,
+  images: `raw.githubusercontent.com/.../v<version>/`) through `hatch-fancy-pypi-readme`;
+  `README.md` itself keeps its relative links for GitHub. `tools/check_dist_description.py`
+  fails if a built wheel or sdist still has one, and runs, with `twine check --strict`, in the
+  new `package` workflow and before `publish.yml` uploads. The PyPI sidebar gains
+  `Documentation` (docs/api.md) and `Changelog`.
+
 - **`configure(families=[...])`: a font family list** (#10). `configure(family=...)` took one
   family, so a CJK string in a `Button`, `ButtonGroup` or any other component fell back to
   whatever the system picked (WenQuanYi Zen Hei on Linux). `families` takes a list or tuple in

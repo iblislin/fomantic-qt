@@ -2,14 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme>=23.2"]
 build-backend = "hatchling.build"
 
 [project]
 name = "fomantic-qt"
 version = "0.3.1"
 description = "An unofficial one-to-one port of Fomantic-UI 2.9.4 to Qt Widgets for PySide6"
-readme = "README.md"
+# The long description is README.md with its relative links made absolute (see
+# [tool.hatch.metadata.hooks.fancy-pypi-readme] below); PyPI cannot resolve relative ones.
+dynamic = ["readme"]
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Iblis Lin", email = "iblis@apache.org" }]
@@ -33,6 +35,46 @@ classifiers = [
 [project.urls]
 Homepage = "https://github.com/iblislin/fomantic-qt"
 Source = "https://github.com/iblislin/fomantic-qt"
+Documentation = "https://github.com/iblislin/fomantic-qt/blob/main/docs/api.md"
+Changelog = "https://github.com/iblislin/fomantic-qt/blob/main/CHANGELOG.md"
+
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+# Relative links and images become absolute URLs pinned to the release tag v<version>
+# ($HFPR_VERSION is the project version, substituted after these patterns ran): files are
+# GitHub blob URLs, images raw.githubusercontent.com URLs. A target is relative when it has no
+# scheme, is not protocol-relative (//) and is not an anchor (#). README.md itself keeps relative
+# links for GitHub; tools/check_dist_description.py fails CI if one survives in a built
+# distribution. Order matters: Markdown images first, so the link rule only meets links.
+
+# ![alt](docs/x.png)
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(!\[[^\]]*\]\()(?!(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//|#))(?:\./|/)?([^\s)>]+)'
+replacement = '\g<1>https://raw.githubusercontent.com/iblislin/fomantic-qt/v$HFPR_VERSION/\g<2>'
+
+# <img src="docs/x.png">
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(<img\b[^>]*?\bsrc=")(?!(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//|#))(?:\./|/)?([^"]+)'
+replacement = '\g<1>https://raw.githubusercontent.com/iblislin/fomantic-qt/v$HFPR_VERSION/\g<2>'
+
+# <a href="docs/x.md">
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(<a\b[^>]*?\bhref=")(?!(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//|#))(?:\./|/)?([^"]+)'
+replacement = '\g<1>https://github.com/iblislin/fomantic-qt/blob/v$HFPR_VERSION/\g<2>'
+
+# [text](docs/x.md)
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(\]\()(?!(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//|#))(?:\./|/)?([^\s)>]+)'
+replacement = '\g<1>https://github.com/iblislin/fomantic-qt/blob/v$HFPR_VERSION/\g<2>'
+
+# [ref]: docs/x.md
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(?m)^([ ]{0,3}\[[^\]]+\]:[ \t]*)(?!(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//|#))(?:\./|/)?([^\s>]+)'
+replacement = '\g<1>https://github.com/iblislin/fomantic-qt/blob/v$HFPR_VERSION/\g<2>'
 
 [tool.hatch.build.targets.wheel]
 # Everything under fomantic_qt/ ships: the code and the runtime assets

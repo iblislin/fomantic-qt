@@ -19,7 +19,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter, QPain
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt._css import css_colour, fmt_px
-from fomantic_qt.config import family, root_px
+from fomantic_qt.config import root_px, text_font
 
 
 @dataclass
@@ -93,7 +93,7 @@ def font(px_size: float, weight: int, hinting: bool = False) -> QFont:
     layout uses full hinting, whose integer advances match headless
     Chromium's text layout (docs/spike-report.md).
     """
-    f = QFont(family())
+    f = text_font()
     if float(px_size).is_integer():
         f.setPixelSize(round(px_size))
     else:  # fractional px: points at the harness's fixed 96 DPI

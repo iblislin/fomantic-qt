@@ -196,6 +196,57 @@ class ConfiguredTest(unittest.TestCase):
                                "box_font": "Noto Sans", "italic": "Noto Sans",
                                "button_px": 17})
 
+    def test_a_family_list_reaches_every_component_font_in_order(self):
+        names = ["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC", "Microsoft JhengHei"]
+        got = _run(f"""
+            import fomantic_qt
+            fomantic_qt.configure(families={names!r})
+            from fomantic_qt._box import font
+            from fomantic_qt.button import Button
+            from fomantic_qt.button_group import ButtonGroup
+            from fomantic_qt.checkbox import Checkbox
+            from fomantic_qt._inline_glyph import italic_font
+            member = ButtonGroup(["一", "Two"]).findChildren(Button)[0]
+            print(json.dumps({{"group_member": member.font().families(),
+                              "button": Button("OK").font().families(),
+                              "checkbox": Checkbox("x").font().families(),
+                              "box_font": font(17.0, 400).families(),
+                              "box_font_layout": font(17.0, 700, hinting=True).families(),
+                              "italic": italic_font(17.0, False).families(),
+                              "primary": Button("OK").font().family()}}))
+            """)
+        for key in ("group_member", "button", "checkbox", "box_font", "box_font_layout", "italic"):
+            self.assertEqual(got[key], names, key)
+        self.assertEqual(got["primary"], names[0])
+
+    def test_family_alone_still_works(self):
+        got = _run("""
+            import fomantic_qt
+            fomantic_qt.configure(family="Noto Sans")
+            from fomantic_qt.button import Button
+            print(json.dumps(Button("OK").font().families()))
+            """)
+        self.assertEqual(got, ["Noto Sans"])
+
+    def test_family_and_families_together_are_refused(self):
+        from fomantic_qt.config import configure
+        with self.assertRaisesRegex(ValueError, "either family= or families="):
+            configure(family="Noto Sans", families=["Noto Sans"])
+
+    def test_malformed_families_are_refused(self):
+        from fomantic_qt.config import configure
+        with self.assertRaises(TypeError):
+            configure(families="Noto Sans")
+        with self.assertRaises(ValueError):
+            configure(families=[])
+
+    def test_the_default_font_is_the_bundled_family_alone(self):
+        got = _run("""
+            from fomantic_qt.button import Button
+            print(json.dumps(Button("OK").font().families()))
+            """)
+        self.assertEqual(got, ["FQT Latin"])
+
     def test_configure_after_a_widget_exists_raises(self):
         got = _run("""
             import fomantic_qt

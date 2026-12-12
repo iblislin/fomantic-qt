@@ -1,6 +1,6 @@
 # API
 
-## `fomantic_qt.configure(em_px: float = 14.0, family: str | None = None) -> None`
+## `fomantic_qt.configure(em_px: float = 14.0, family: str | None = None, families: Sequence[str] | None = None) -> None`
 
 Sets the root em size in px (Fomantic's `@emSize`, 14 px by default) and the text font family
 (`None`: the bundled Lato, registered as the family "FQT Latin") for the whole process:
@@ -9,6 +9,10 @@ Sets the root em size in px (Fomantic's `@emSize`, 14 px by default) and the tex
 import fomantic_qt
 
 fomantic_qt.configure(em_px=17.0, family="Noto Sans")   # before any widget exists
+
+# a priority list: the first is the primary face, Qt falls back per glyph in this order
+fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
+                                "Microsoft JhengHei", "PingFang TC"])
 ```
 
 - **Call it before the first widget is created.** The configuration is frozen by its first
@@ -31,6 +35,12 @@ fomantic_qt.configure(em_px=17.0, family="Noto Sans")   # before any widget exis
 - `family` replaces Lato wherever a widget sets a text font (italic text uses the family's own
   italic). It is not bundled or loaded for you: register it with `QFontDatabase` first, or name
   an installed family.
+- `families` is a list or tuple of family names in priority order (the first is the primary
+  face). Every widget font is built with `QFont.setFamilies()`, so Qt falls back per glyph in
+  that order: a CJK string inside a `Button`, `ButtonGroup` or any other widget gets the
+  application's CJK face, not whatever the system picks. `family="X"` is the same as
+  `families=["X"]` and behaves as before; passing both raises `ValueError`, and so does an
+  empty list (a bare string raises `TypeError`). Sizes, weights and metrics are unchanged.
 - **Pixel comparisons against Fomantic hold only at the defaults.** The acceptance harness
   never calls `configure()`.
 

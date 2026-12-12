@@ -8,7 +8,7 @@ application whose text is larger configures a different root em once, before the
 is created::
 
     import fomantic_qt
-    fomantic_qt.configure(em_px=17.0, family="Noto Sans")
+    fomantic_qt.configure(em_px=17.0, families=["Noto Sans", "Noto Sans CJK TC"])
 
 Every length Fomantic writes in em or rem is then the 14-px design value scaled by
 ``em_px / 14``, through the one function ``css_px`` (``fomantic_qt._css.px``, the ``_len``
@@ -26,31 +26,54 @@ a no-op.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PySide6.QtGui import QFont
+
 FOMANTIC_EM_PX = 14.0   # Fomantic's `@emSize`: the root every token table is resolved at
 
 _em_px = FOMANTIC_EM_PX
-_family: str | None = None     # None: the bundled Lato
+_families: tuple[str, ...] | None = None     # None: the bundled Lato
 _frozen = False
 
 
-def configure(em_px: float = FOMANTIC_EM_PX, family: str | None = None) -> None:
+def configure(em_px: float = FOMANTIC_EM_PX, family: str | None = None,
+              families: Sequence[str] | None = None) -> None:
     """Set the root em size in px and the text font family (None: the bundled Lato).
+
+    ``families`` is a list or tuple of family names in priority order: the first is the primary
+    face and Qt falls back to the rest glyph by glyph (``QFont.setFamilies``), which is how a
+    CJK string gets the application's CJK face instead of whatever the system picks.
+    ``family="X"`` is ``families=["X"]``; passing both is an error.
 
     Must be called before the first fomantic_qt widget is created; afterwards it raises
     ``RuntimeError`` unless the values are the ones already in force. Pixel comparisons
     against Fomantic (the acceptance harness) hold only at the defaults.
     """
-    global _em_px, _family
+    global _em_px, _families
     em_px = float(em_px)
     if not em_px > 0:
         raise ValueError(f"em_px must be positive, got {em_px!r}")
-    if (em_px, family) == (_em_px, _family):
+    if family is not None and families is not None:
+        raise ValueError("configure() takes either family= or families=, not both")
+    if families is not None:
+        if isinstance(families, str) or not all(isinstance(n, str) and n for n in families):
+            raise TypeError("families must be a list or tuple of non-empty family names, "
+                            f"got {families!r}")
+        if not families:
+            raise ValueError("families must name at least one family")
+        wanted = tuple(families)
+    else:
+        wanted = None if family is None else (family,)
+    if (em_px, wanted) == (_em_px, _families):
         return
     if _frozen:
         raise RuntimeError(
             "fomantic_qt.configure() must be called before the first widget is created "
-            f"(in force: em_px={_em_px!r}, family={_family!r})")
-    _em_px, _family = em_px, family
+            f"(in force: em_px={_em_px!r}, families={_families!r})")
+    _em_px, _families = em_px, wanted
 
 
 def css_px(design_px: float) -> float:
@@ -68,16 +91,32 @@ def root_px() -> float:
     return css_px(FOMANTIC_EM_PX)
 
 
-def family() -> str:
-    """The text font family: the configured one, else the bundled Lato (loaded on demand)."""
+def families() -> list[str]:
+    """The text font families in priority order: the configured ones, else the bundled Lato
+    (loaded on demand)."""
     global _frozen
     _frozen = True
-    if _family is not None:
-        return _family
+    if _families is not None:
+        return list(_families)
     from fomantic_qt.fonts import load_fonts
-    return load_fonts()
+    return [load_fonts()]
+
+
+def family() -> str:
+    """The primary text font family: the first of ``families()``."""
+    return families()[0]
+
+
+def text_font() -> QFont:
+    """A QFont of the configured text families, with Qt's per-glyph fallback in their order."""
+    from PySide6.QtGui import QFont
+    names = families()
+    f = QFont(names[0])
+    if len(names) > 1:
+        f.setFamilies(names)
+    return f
 
 
 def is_default() -> bool:
     """Whether the configuration is Fomantic's own (14 px, Lato)."""
-    return _em_px == FOMANTIC_EM_PX and _family is None
+    return _em_px == FOMANTIC_EM_PX and _families is None

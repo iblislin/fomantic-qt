@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **`configure(families=[...])`: a font family list** (#10). `configure(family=...)` took one
+  family, so a CJK string in a `Button`, `ButtonGroup` or any other component fell back to
+  whatever the system picked (WenQuanYi Zen Hei on Linux). `families` takes a list or tuple in
+  priority order; every component font is now built with `QFont.setFamilies()`, so Qt falls back
+  per glyph in that order. `family="X"` works as before (it is `families=["X"]`); passing both
+  raises `ValueError`. Sizes, weights and metrics are unchanged.
+
 ## 0.3.1
 
 - **Fix: the bundled font did not load on Windows.** 0.3.0 shipped Lato as WOFF2, which Qt's

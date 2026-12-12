@@ -42,7 +42,7 @@ from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt.button import EASINGS, _mix, colour
-from fomantic_qt.config import family
+from fomantic_qt.config import text_font
 
 CheckState = Qt.CheckState
 
@@ -335,7 +335,7 @@ class Checkbox(QAbstractButton):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self._hovered = False
         self._indeterminate = False
-        font = QFont(family())
+        font = text_font()
         font.setPixelSize(round(_px("labelFontSize")))
         font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
         self.setFont(font)

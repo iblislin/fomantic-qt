@@ -5,7 +5,14 @@
 A line may break at a space, and between two characters when one of them is a CJK
 character, except where kinsoku forbids it: a line never starts with a closing mark
 (``，。、」』）；：！？`` ...) and never ends with an opening one (``「『（`` ...). A word
-wider than the line stays whole on a line of its own (the paragraph's min-content width).
+wider than the line stays whole on a line of its own (the paragraph's min-content width), so
+it is painted past the line's end: a browser does the same unless the text sets
+``overflow-wrap``, and so this is the default (``overflow_wrap="normal"``).
+``overflow_wrap="anywhere"`` is the opt-in equivalent of CSS ``overflow-wrap: anywhere``: a
+word that does not fit a line of its own is broken so that no line is wider than the width,
+after one of ``_BREAK_AFTER`` (path separators, hyphens, underscores, dots) when the line has
+one, and otherwise at a grapheme boundary. A word that fits is never broken, and a word that
+is too wide first moves to a new line, as in a browser.
 Which marks may start or end a line is what Chromium does (``line-break: auto``), measured
 character by character with the popup component's CJK specimens; ``_NO_START`` and
 ``_NO_END`` hold the ones it refuses.
@@ -15,6 +22,8 @@ headless Chromium's text layout.
 """
 
 from __future__ import annotations
+
+from PySide6.QtCore import QTextBoundaryFinder
 
 from fomantic_qt._box import text_width
 
@@ -33,6 +42,28 @@ _NO_END = frozenset("（〔［｛「『【〈《〝“‘([{$¥￥＄£\"'")
 # What CSS collapses: a newline is handled before this, any other control or no-break space
 # (U+00A0, U+3000) is an ordinary character.
 _SPACES = " \t\f\r"
+# CSS ``overflow-wrap`` values the flow knows, and the characters a broken word prefers to
+# break after (path separators, hyphen, underscore, dot).
+OVERFLOW_WRAPS = ("normal", "anywhere")
+_BREAK_AFTER = frozenset("/\\-_.")
+
+
+def check_overflow_wrap(value: str) -> str:
+    if value not in OVERFLOW_WRAPS:
+        raise ValueError(f"unknown overflow_wrap {value!r}; one of {OVERFLOW_WRAPS}")
+    return value
+
+
+def graphemes(text: str) -> list[str]:
+    """``text`` as its user-perceived characters (Qt's UAX 29 grapheme clusters: a base
+    with its combining marks, an emoji ZWJ sequence, a flag)."""
+    finder = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Grapheme, text)
+    data, cuts, out = text.encode("utf-16-le"), [0], []
+    while (cut := finder.toNextBoundary()) != -1:    # offsets are UTF-16 code units
+        cuts.append(cut)
+    for a, b in zip(cuts, cuts[1:]):
+        out.append(data[2 * a:2 * b].decode("utf-16-le"))
+    return out
 
 
 def _is_cjk(char: str) -> bool:
@@ -82,10 +113,39 @@ def _line(units: list[tuple[bool, str]], first: int, last: int) -> str:
                    for i, (sp, t) in enumerate(units[first:last], first))
 
 
-def _wrap_paragraph(paragraph: str, width: float, px_size: float, weight: int) -> list[str]:
+def _split_word(word: str, width: float, px_size: float, weight: int) -> list[str]:
+    """A word too wide for a line as pieces that each fit it (one grapheme, however wide,
+    is a piece): every piece but the last takes the line up to the last
+    ``_BREAK_AFTER`` character that fits, else as many graphemes as fit."""
+    cells = graphemes(word)
+    pieces: list[str] = []
+    pos = 0
+    while pos < len(cells):
+        n = 1
+        while (pos + n < len(cells)
+               and text_width("".join(cells[pos:pos + n + 1]), px_size, weight) <= width + 1e-6):
+            n += 1
+        if pos + n < len(cells):
+            n = next((k for k in range(n, 0, -1) if cells[pos + k - 1] in _BREAK_AFTER), n)
+        pieces.append("".join(cells[pos:pos + n]))
+        pos += n
+    return pieces
+
+
+def _wrap_paragraph(paragraph: str, width: float, px_size: float, weight: int,
+                    overflow_wrap: str = "normal") -> list[str]:
     units = break_units(paragraph)
     if not units:
         return [""]
+    if overflow_wrap == "anywhere":
+        split: list[tuple[bool, str]] = []
+        for space, text in units:
+            if text_width(text, px_size, weight) <= width + 1e-6:
+                split.append((space, text))
+                continue
+            split += [(space and i == 0, p) for i, p in enumerate(_split_word(
+                text, width, px_size, weight))]
+        units = split
     lines: list[str] = []
     start = 0
     for end in range(1, len(units)):
@@ -102,22 +162,30 @@ def max_content(text: str, px_size: float, weight: int, hard_breaks: bool = Fals
                 for u in map(break_units, _paragraphs(text, hard_breaks)) if u), default=0.0)
 
 
-def min_content(text: str, px_size: float, weight: int, hard_breaks: bool = False) -> float:
-    """The width of the text's widest unbreakable unit (its min-content width)."""
-    return max((text_width(t, px_size, weight)
-                for u in map(break_units, _paragraphs(text, hard_breaks)) for _, t in u),
-               default=0.0)
+def min_content(text: str, px_size: float, weight: int, hard_breaks: bool = False,
+                overflow_wrap: str = "normal") -> float:
+    """The width of the text's widest unbreakable unit (its min-content width); with
+    ``overflow_wrap="anywhere"`` a word breaks anywhere, so it is the widest grapheme."""
+    check_overflow_wrap(overflow_wrap)
+    units = [t for u in map(break_units, _paragraphs(text, hard_breaks)) for _, t in u]
+    if overflow_wrap == "anywhere":
+        units = [g for t in units for g in graphemes(t)]
+    return max((text_width(t, px_size, weight) for t in units), default=0.0)
 
 
 def wrap(text: str, width: float, px_size: float, weight: int,
-         hard_breaks: bool = False) -> list[str]:
+         hard_breaks: bool = False, overflow_wrap: str = "normal") -> list[str]:
     """Break ``text`` into lines no wider than ``width`` (an overlong word excepted).
 
     ``hard_breaks``: a newline ends a line, as under CSS ``white-space: pre-line``. Off, a
-    newline is white space like a space, as in an ordinary CSS paragraph."""
+    newline is white space like a space, as in an ordinary CSS paragraph.
+    ``overflow_wrap``: ``"normal"`` leaves a word wider than ``width`` whole on its line,
+    as a browser does; ``"anywhere"`` breaks it as CSS ``overflow-wrap: anywhere`` (see the
+    module docstring), so that no line is wider than ``width`` (but a single grapheme)."""
+    check_overflow_wrap(overflow_wrap)
     lines: list[str] = []
     for paragraph in _paragraphs(text, hard_breaks):
-        lines += _wrap_paragraph(paragraph, width, px_size, weight)
+        lines += _wrap_paragraph(paragraph, width, px_size, weight, overflow_wrap)
     return [] if lines == [""] and not hard_breaks else lines
 
 

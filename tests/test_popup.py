@@ -95,6 +95,16 @@ class LayoutTest(unittest.TestCase):
         self.assertGreater(len(lay.content_lines), 2)
         self.assertEqual("".join(lay.content_lines), self.CJK)
 
+    def test_overflow_wrap_anywhere_also_wraps_a_header(self):
+        header = "x" * 80
+        lay = popup.layout(popup.resolve(), "Tip", header, overflow_wrap="anywhere")
+        self.assertGreater(len(lay.header_lines), 1)
+        self.assertEqual(popup.layout(popup.resolve(), "Tip", header).header_lines, [header])
+
+    def test_overflow_wrap_anywhere_leaves_cjk_text_alone(self):
+        self.assertEqual(popup.layout(popup.resolve(), self.CJK, overflow_wrap="anywhere"),
+                         popup.layout(popup.resolve(), self.CJK))
+
     def test_no_cjk_line_starts_with_a_closing_mark_or_ends_with_an_opening_one(self):
         lay = popup.layout(popup.resolve(), self.CJK)
         for line in lay.content_lines:
@@ -490,6 +500,28 @@ class WidgetPopupTest(_PopupFixture):
         pop = popup.Popup(self.target, "Tip", parent=self.win)
         self.assertIsNone(pop.widget())
         self.assertEqual(pop.layout().content_lines, ["Tip"])
+
+    def test_a_long_word_overflows_by_default_and_wraps_with_overflow_wrap_anywhere(self):
+        from fomantic_qt._box import text_width
+        path = "/home/iblis/projects/fomantic-qt/some_very_long_directory-name/recording.wav"
+        s = popup.resolve()
+        inner = s.max_width - 2 * 1 - 2 * 14
+        plain = popup.Popup(self.target, path, parent=self.win)
+        self.assertEqual(plain.layout().content_lines, [path])
+        self.assertGreater(text_width(path, 14, 400), inner)
+        pop = popup.Popup(self.target, path, overflow_wrap="anywhere", parent=self.win)
+        lay = pop.layout()
+        self.assertEqual(lay.width, 250.0)
+        self.assertGreater(len(lay.content_lines), 1)
+        self.assertEqual("".join(lay.content_lines), path)
+        for line in lay.content_lines:
+            self.assertLessEqual(text_width(line, 14, 400), inner + 1e-6)
+        pop.show_popup()
+        self.assertEqual(pop.geometry().width() - 2 * popup.PAINT_OUTSET, 250)
+
+    def test_an_unknown_overflow_wrap_is_refused(self):
+        with self.assertRaises(ValueError):
+            popup.Popup(self.target, "Tip", overflow_wrap="break-word", parent=self.win)
 
     def test_the_width_variation_applies_to_text_too(self):
         text = "word " * 60

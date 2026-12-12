@@ -63,7 +63,8 @@ from PySide6.QtWidgets import QApplication, QWidget
 from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
 from fomantic_qt._css import easing_curve, fmt_px, px, mark_px
 from fomantic_qt._css import colour as css
-from fomantic_qt._textflow import lu_floor, lu_round, max_content, min_content, wrap
+from fomantic_qt._textflow import (check_overflow_wrap, lu_floor, lu_round, max_content,
+                                   min_content, wrap)
 from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
 
@@ -235,11 +236,14 @@ class Layout:
     content_lines: list[str]
 
 
-def layout(style: PopupStyle, text: str, header: str = "") -> Layout:
+def layout(style: PopupStyle, text: str, header: str = "",
+           overflow_wrap: str = "normal") -> Layout:
     """Shrink-to-fit width (max-content, at most ``max-width``) and the wrapped lines.
 
     Text breaks at spaces and between CJK characters (kinsoku applied), and a newline is
-    a line break: the lines are those of ``white-space: pre-line`` (``_textflow.wrap``)."""
+    a line break: the lines are those of ``white-space: pre-line`` (``_textflow.wrap``).
+    A word wider than the box stays whole and is painted past it, as in a browser, unless
+    ``overflow_wrap="anywhere"`` (CSS ``overflow-wrap: anywhere``) breaks it."""
     b = style.box
     t, r, bo, left = b.padding
     bw = b.border_width
@@ -248,8 +252,9 @@ def layout(style: PopupStyle, text: str, header: str = "") -> Layout:
     widest = max(max_content(text, c_px, c_w, hard_breaks=True),
                  max_content(header, style.header_px, style.header_weight, hard_breaks=True))
     inner = min(widest, style.max_width - chrome_w)
-    h_lines = wrap(header, inner, style.header_px, style.header_weight, hard_breaks=True)
-    c_lines = wrap(text, inner, c_px, c_w, hard_breaks=True)
+    h_lines = wrap(header, inner, style.header_px, style.header_weight, hard_breaks=True,
+                   overflow_wrap=overflow_wrap)
+    c_lines = wrap(text, inner, c_px, c_w, hard_breaks=True, overflow_wrap=overflow_wrap)
     # Chromium stores lengths in 1/64 px units: em paddings and the product of
     # a number line-height truncate, a fixed (px) line-height rounds.
     height = bw[0] + lu_floor(t) + lu_floor(bo) + bw[2]
@@ -442,21 +447,25 @@ class WidgetLayout:
     content: QRectF          # the widget's box, in the popup's border-box coordinates
 
 
-def widget_layout(style: PopupStyle, widget: QWidget, header: str = "") -> WidgetLayout:
+def widget_layout(style: PopupStyle, widget: QWidget, header: str = "",
+                  overflow_wrap: str = "normal") -> WidgetLayout:
     """A popup holding ``widget`` (and an optional ``header`` above it, as `.header` +
     `.content`): shrink-to-fit like `.ui.popup` -- the widget's max-content width, at most
     ``style.max_width`` less the chrome, never less than its min-content width
-    (`min-width: min-content`) -- and the height the widget has at that width."""
+    (`min-width: min-content`) -- and the height the widget has at that width.
+    ``overflow_wrap`` is the header's (see ``layout``)."""
     b = style.box
     t, r, bo, left = b.padding
     bw = b.border_width
     chrome_w = bw[3] + left + r + bw[1]
     w_min, w_pref = content_widths(widget)
-    h_min = min_content(header, style.header_px, style.header_weight, hard_breaks=True)
+    h_min = min_content(header, style.header_px, style.header_weight, hard_breaks=True,
+                        overflow_wrap=overflow_wrap)
     h_max = max_content(header, style.header_px, style.header_weight, hard_breaks=True)
     inner = min(max(w_pref, h_max), style.max_width - chrome_w)
     inner = max(inner, w_min, h_min)
-    h_lines = wrap(header, inner, style.header_px, style.header_weight, hard_breaks=True)
+    h_lines = wrap(header, inner, style.header_px, style.header_weight, hard_breaks=True,
+                   overflow_wrap=overflow_wrap)
     y = bw[0] + lu_floor(t)
     if h_lines:
         y += len(h_lines) * lu_floor(style.header_line_height) + lu_floor(style.header_gap)
@@ -500,6 +509,11 @@ class Popup(BoxWidget):
     module docstring for placement on Wayland).
     ``accessible_text``: the popup's accessible description (a text popup describes
     itself; a widget popup should be given one).
+    ``overflow_wrap``: ``"normal"`` (default, as a browser without ``overflow-wrap``) keeps
+    a word wider than the popup whole, painted past its content box; ``"anywhere"``
+    (CSS ``overflow-wrap: anywhere``) breaks it so that no line is wider than the box,
+    after a slash, backslash, hyphen, underscore or dot where it can and otherwise between
+    characters. It applies to the text and the header.
     ``hover=False`` binds no trigger at all: the app calls ``show_popup`` /
     ``hide_popup``.
     """
@@ -511,9 +525,10 @@ class Popup(BoxWidget):
                  parent: QWidget | None = None, hover: bool = True, *,
                  widget: QWidget | None = None, width: str = "default", on: str = "hover",
                  hoverable: bool = False, top_level: bool = False,
-                 accessible_text: str | None = None):
+                 accessible_text: str | None = None, overflow_wrap: str = "normal"):
         if on not in TRIGGERS:
             raise ValueError(f"unknown popup trigger {on!r}; one of {TRIGGERS}")
+        check_overflow_wrap(overflow_wrap)
         max_width(width)  # validate early
         interactive = on == "click"
         flags = Qt.WindowType.Widget
@@ -531,6 +546,7 @@ class Popup(BoxWidget):
         self._size, self._inverted = size, inverted
         self._width_name, self._on, self._hoverable = width, on, hoverable
         self._top_level, self._accessible_text = top_level, accessible_text
+        self._overflow_wrap = overflow_wrap
         self._content: QWidget | None = None
         self._pointer_inside = False
         self._watching_clicks = False
@@ -633,8 +649,8 @@ class Popup(BoxWidget):
 
     def _layout_of(self, style: PopupStyle) -> Layout | WidgetLayout:
         if self._content is None:
-            return layout(style, self._text, self._header)
-        return widget_layout(style, self._content, self._header)
+            return layout(style, self._text, self._header, self._overflow_wrap)
+        return widget_layout(style, self._content, self._header, self._overflow_wrap)
 
     def layout(self) -> Layout | WidgetLayout:
         """The text layout, or the ``WidgetLayout`` of a widget popup."""
@@ -778,7 +794,8 @@ class Popup(BoxWidget):
         return QRectF(-origin.x(), -origin.y(), win.width(), win.height())
 
     def _find_position(self) -> tuple[str, QRectF] | None:
-        if self._content is None and self._width_name == "default":
+        if (self._content is None and self._width_name == "default"
+                and self._overflow_wrap == "normal"):
             return find_position(self.target_rect(), self._boundary(), self._requested,
                                  self._size, self._inverted, self._text, self._header)
 

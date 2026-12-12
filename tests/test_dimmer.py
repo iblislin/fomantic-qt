@@ -8,6 +8,7 @@ from PySide6.QtCore import QPoint, QRectF
 
 from fomantic_qt import dimmer, modal
 from fomantic_qt._css import css_colour as rgba
+from tests.qt_cleanup import QtCleanup
 
 
 def finish(d: dimmer.Dimmer) -> None:
@@ -28,7 +29,7 @@ class TokensTest(unittest.TestCase):
                          "rgba(255, 255, 255, 0.85)")
 
 
-class FadeTest(unittest.TestCase):
+class FadeTest(QtCleanup):
     @classmethod
     def setUpClass(cls):
         from harness import qt_driver
@@ -36,7 +37,7 @@ class FadeTest(unittest.TestCase):
 
     def setUp(self):
         from PySide6.QtWidgets import QWidget
-        self.host = QWidget()
+        self.host = self.track(QWidget())
         self.host.resize(200, 100)
         self.d = dimmer.Dimmer(self.host, "Loading")
         self.d.set_area(QRectF(1, 1, 198, 98))
@@ -122,7 +123,7 @@ class FadeTest(unittest.TestCase):
             dimmer.Dimmer(self.host, on="click")
 
 
-class HoverTest(unittest.TestCase):
+class HoverTest(QtCleanup):
     @classmethod
     def setUpClass(cls):
         from harness import qt_driver
@@ -133,7 +134,7 @@ class HoverTest(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
         w = dimmer.DimmableSegment("Text", "Loading", width=200)
         w.resize(w.sizeHint())
-        w.show()
+        self.shown(w)
         QApplication.processEvents()
         c = w.box_rect().center().toPoint()
         QTest.mouseMove(w, c)
@@ -149,7 +150,7 @@ class HoverTest(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
         w = dimmer.DimmableSegment("Text", "Loading", width=200)
         w.resize(w.sizeHint())
-        w.show()
+        self.shown(w)
         QApplication.processEvents()
         QTest.mouseMove(w, QPoint(2, 2))
         QApplication.processEvents()
@@ -157,7 +158,7 @@ class HoverTest(unittest.TestCase):
         w.close()
 
     def test_dimmer_covers_the_padding_box_with_the_segment_radius(self):
-        w = dimmer.DimmableSegment("Text", "Loading", width=200)
+        w = self.track(dimmer.DimmableSegment("Text", "Loading", width=200))
         w.resize(w.sizeHint())
         box = w.box_rect()
         r = w.dimmer_rect()

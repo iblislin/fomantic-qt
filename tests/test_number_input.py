@@ -10,6 +10,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDoubleSpinBox, QSpinBox, QVBoxLayout, QWidget
 
 from fomantic_qt import number_input as ni
+from tests.qt_cleanup import QtCleanup
 
 
 def wheel(widget, delta=120):
@@ -29,7 +30,7 @@ class LengthOfNumberTest(unittest.TestCase):
                 self.assertEqual(ni.length_of_number(number), chars)
 
 
-class NumberInputTest(unittest.TestCase):
+class NumberInputTest(QtCleanup):
     @classmethod
     def setUpClass(cls):
         from harness import qt_driver
@@ -62,7 +63,7 @@ class NumberInputTest(unittest.TestCase):
         from PySide6.QtGui import qGray
         w = ni.NumberInput(0, 100, 1, 30)
         w.resize(w.sizeHint())
-        w.show()
+        self.shown(w)
         img = w.grab().toImage()
         ink = [(x, y) for x in range(5, 48) for y in range(5, 33)
                if qGray(img.pixel(x, y)) < 150]
@@ -88,7 +89,7 @@ class NumberInputTest(unittest.TestCase):
         w = ni.NumberInput(0, 100, 1, 30)
         seen = []
         w.valueChanged.connect(seen.append)
-        w.show()
+        self.shown(w)
         w.field.setFocus()
         QTest.keyClick(w.field, Qt.Key.Key_Up)
         QTest.keyClick(w.field, Qt.Key.Key_Up)
@@ -99,7 +100,7 @@ class NumberInputTest(unittest.TestCase):
 
     def test_typing_accepts_digits_within_the_range_only(self):
         w = ni.NumberInput(0, 100, 1, 3)
-        w.show()
+        self.shown(w)
         w.field.setFocus()
         w.field.lineEdit().selectAll()
         QTest.keyClicks(w.field.lineEdit(), "x7a")
@@ -114,7 +115,7 @@ class NumberInputTest(unittest.TestCase):
         lay = QVBoxLayout(host)
         w = ni.NumberInput(0, 100, 1, 30)
         lay.addWidget(w)
-        host.show()
+        self.shown(host)
         self.assertFalse(w.field.hasFocus())
         ev = wheel(w.field)
         self.assertEqual(w.value(), 30)                         # unfocused: the page scrolls
@@ -128,7 +129,7 @@ class NumberInputTest(unittest.TestCase):
 
     def test_spin_button_shows_on_focus_and_steps_on_click(self):
         w = ni.NumberInput(0, 100, 1, 30)
-        w.show()
+        self.shown(w)
         self.assertFalse(w.spin_visible())
         w.field.setFocus()
         QApplication.processEvents()
@@ -143,12 +144,12 @@ class NumberInputTest(unittest.TestCase):
 
     def test_disabled_input_shows_no_spin_button(self):
         w = ni.NumberInput(0, 100, 1, 30, disabled=True)
-        w.show()
+        self.shown(w)
         self.assertFalse(w.spin_visible())
 
     def test_focus_restyles_the_box(self):
         w = ni.NumberInput(0, 100, 1, 30)
-        w.show()
+        self.shown(w)
         self.assertEqual(w.state(), "default")
         w.field.setFocus()
         QApplication.processEvents()
@@ -157,7 +158,7 @@ class NumberInputTest(unittest.TestCase):
 
     def test_focus_on_the_inner_line_edit_restyles_too(self):
         w = ni.NumberInput(0, 100, 1, 30)
-        w.show()
+        self.shown(w)
         w.field.lineEdit().setFocus()
         QApplication.processEvents()
         self.assertEqual(w.state(), "focus")

@@ -141,8 +141,8 @@ class QtLoadsTheFontsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from PySide6.QtGui import QGuiApplication
-        cls.app = QGuiApplication.instance() or QGuiApplication([])
+        from PySide6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
 
     def test_load_fonts_and_load_italic_register_one_family_with_three_styles(self):
         from PySide6.QtGui import QFontDatabase

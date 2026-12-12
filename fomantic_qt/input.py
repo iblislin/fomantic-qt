@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPalette, QRawFont
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
+from shiboken6 import isValid
 
 from fomantic_qt import form as _form
 from fomantic_qt import icon as _icon
@@ -196,9 +197,10 @@ class _FocusWatch(QObject):
 
     def eventFilter(self, obj, event) -> bool:
         # A collected (cyclic-GC) Input clears this wrapper's attributes before Qt deletes the
-        # focused editor, whose FocusOut arrives here once more.
+        # focused editor, whose FocusOut arrives here once more; so does an Input whose C++
+        # object is already gone (the editor is destroyed by the Input's own destructor).
         owner = self.__dict__.get("owner")
-        if owner is None:
+        if owner is None or not isValid(owner):
             return False
         if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
             owner._restyle()

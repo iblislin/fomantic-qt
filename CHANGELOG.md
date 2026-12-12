@@ -8,6 +8,15 @@
   priority order; every component font is now built with `QFont.setFamilies()`, so Qt falls back
   per glyph in that order. `family="X"` works as before (it is `families=["X"]`); passing both
   raises `ValueError`. Sizes, weights and metrics are unchanged.
+- **Popup: `overflow_wrap="anywhere"` breaks a word wider than the popup (#9).** A long file
+  path in a tooltip used to stay whole on its own line and was painted past the content box,
+  where the widget edge clipped it. The default is unchanged (a browser without `overflow-wrap`
+  overflows too, and Fomantic sets none): `Popup(..., overflow_wrap="anywhere")` opts in to CSS
+  `overflow-wrap: anywhere` for the text and the header: a word that does not fit a line moves to
+  a new line and is broken so that no line is wider than the popup, after `/`, `\`, `-`, `_` or
+  `.` where it can and otherwise between graphemes. Words that fit and CJK text wrap as before.
+  `_textflow.wrap` and `_textflow.min_content` take the same `overflow_wrap` argument;
+  see docs/api.md.
 
 ## 0.3.1
 

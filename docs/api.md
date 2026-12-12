@@ -69,8 +69,8 @@ menu = Popup(button, widget=my_form, on="click", position="bottom left")
 
 `Popup(target, text="", header="", position="top center", size="medium", inverted=False,
 parent=None, hover=True, *, widget=None, width="default", on="hover", hoverable=False,
-top_level=False, accessible_text=None)`; `set_widget(w)` / `widget()` swap the content,
-`show_popup()` / `hide_popup()` / `toggle()` drive it from code.
+top_level=False, accessible_text=None, overflow_wrap="normal")`; `set_widget(w)` / `widget()`
+swap the content, `show_popup()` / `hide_popup()` / `toggle()` drive it from code.
 
 - Content: the text, or `widget` (a widget popup still takes a `header`). The widget gets
   its max-content width (`preferred_width()` if it defines one, else `sizeHint()`), capped by
@@ -90,6 +90,15 @@ top_level=False, accessible_text=None)`; `set_widget(w)` / `widget()` swap the c
   relative to its parent window, which may move it to keep it on screen.
 - Accessibility: the popup's accessible name is the header (else a text tip's text), its
   description `accessible_text` (else a text popup's text under a header).
+- `overflow_wrap`: a word wider than the popup (a long file path) is, by default, **not
+  broken**: it stays whole on its own line and is painted past the content box, which is what a
+  browser does without `overflow-wrap` (Fomantic sets none on `.ui.popup`), so the default
+  keeps that. `overflow_wrap="anywhere"` opts in to CSS `overflow-wrap: anywhere` for the text
+  and the header: a word that does not fit a line is broken so that no line is wider than the
+  popup, after a `/`, `\`, `-`, `_` or `.` when the line has one and otherwise between
+  graphemes (never inside a combining sequence or an emoji). Words that fit and CJK text wrap
+  as before. The same option is `overflow_wrap=` on `fomantic_qt._textflow.wrap` and
+  `min_content` (private module; `"normal"` | `"anywhere"`, anything else is a `ValueError`).
 
 ## Installation details
 

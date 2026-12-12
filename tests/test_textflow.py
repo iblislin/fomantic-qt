@@ -80,6 +80,75 @@ class WrapTest(unittest.TestCase):
         self.assertEqual(_textflow.wrap("Supercalifragilistic", 20, 14, 400),
                          ["Supercalifragilistic"])
 
+    PATH = "/home/iblis/projects/fomantic-qt/some_very_long_directory-name/recording.final.wav"
+
+    def fits(self, lines, width, px=14, weight=400):
+        return all(text_width(line, px, weight) <= width + 1e-6 for line in lines)
+
+    def test_overflow_wrap_anywhere_keeps_a_long_path_within_the_width(self):
+        lines = _textflow.wrap(self.PATH, 120, 14, 400, overflow_wrap="anywhere")
+        self.assertGreater(len(lines), 1)
+        self.assertTrue(self.fits(lines, 120), lines)
+        self.assertEqual("".join(lines), self.PATH)
+
+    def test_overflow_wrap_anywhere_prefers_breaking_after_a_path_separator(self):
+        lines = _textflow.wrap(self.PATH, 120, 14, 400, overflow_wrap="anywhere")
+        self.assertGreater(len(lines), 2)
+        for line in lines[:-1]:
+            self.assertIn(line[-1], "/\\-_.", lines)
+
+    def test_overflow_wrap_anywhere_breaks_between_graphemes_when_there_is_no_separator(self):
+        word = "x" * 60
+        lines = _textflow.wrap(word, 100, 14, 400, overflow_wrap="anywhere")
+        self.assertTrue(self.fits(lines, 100), lines)
+        self.assertEqual("".join(lines), word)
+        # a full line: one more character would not fit
+        self.assertGreater(text_width(lines[0] + "x", 14, 400), 100)
+
+    def test_overflow_wrap_anywhere_never_splits_a_grapheme_cluster(self):
+        family = "\U0001F468\u200D\U0001F469\u200D\U0001F467"
+        accented = "e\u0301"
+        word = (family + accented) * 12
+        lines = _textflow.wrap(word, 60, 14, 400, overflow_wrap="anywhere")
+        self.assertGreater(len(lines), 1)
+        for line in lines:
+            self.assertRegex(line, f"^({family}|{accented})+$")
+        self.assertEqual("".join(lines), word)
+
+    def test_overflow_wrap_anywhere_moves_the_word_to_a_new_line_before_breaking_it(self):
+        lines = _textflow.wrap("go " + "y" * 50, 100, 14, 400, overflow_wrap="anywhere")
+        self.assertEqual(lines[0], "go")
+        self.assertTrue(self.fits(lines, 100), lines)
+
+    def test_overflow_wrap_anywhere_leaves_the_words_that_fit_alone(self):
+        text = "one two three four five six seven"
+        self.assertEqual(_textflow.wrap(text, 80, 14, 400, overflow_wrap="anywhere"),
+                         _textflow.wrap(text, 80, 14, 400))
+
+    def test_overflow_wrap_anywhere_leaves_cjk_alone(self):
+        text = "一二三四五六七。八九「十」"
+        self.assertEqual(_textflow.wrap(text, self.width_of(5), 14, 400, overflow_wrap="anywhere"),
+                         _textflow.wrap(text, self.width_of(5), 14, 400))
+
+    def test_overflow_wrap_anywhere_breaks_a_long_run_inside_cjk_text_too(self):
+        lines = _textflow.wrap("一二" + "a" * 60, self.width_of(8), 14, 400,
+                               overflow_wrap="anywhere")
+        self.assertTrue(self.fits(lines, self.width_of(8)), lines)
+
+    def test_the_default_still_keeps_a_long_path_whole(self):
+        self.assertEqual(_textflow.wrap(self.PATH, 120, 14, 400), [self.PATH])
+        self.assertEqual(_textflow.wrap(self.PATH, 120, 14, 400, overflow_wrap="normal"),
+                         [self.PATH])
+
+    def test_an_unknown_overflow_wrap_is_refused(self):
+        with self.assertRaises(ValueError):
+            _textflow.wrap("a", 100, 14, 400, overflow_wrap="break-word")
+
+    def test_min_content_is_the_widest_grapheme_under_anywhere(self):
+        self.assertEqual(_textflow.min_content(self.PATH, 14, 400), text_width(self.PATH, 14, 400))
+        self.assertEqual(_textflow.min_content("a iii W", 14, 400, overflow_wrap="anywhere"),
+                         text_width("W", 14, 400))
+
     def test_a_newline_folds_into_a_space_unless_asked_to_break(self):
         self.assertEqual(_textflow.wrap("a\nb", 500, 14, 400), ["a b"])
 

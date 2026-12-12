@@ -1,0 +1,24 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A toast with `actions`: `closeOnClick` is turned off, so a click on its text closes
+# nothing; an action runs its callback (logged as "<toast>:<action>"), and the toast closes
+# afterwards unless the callback returned false: "Retry later" does, "View diagnostics
+# details" does not. A closed toast leaves the DOM 1 s after the click.
+component: toast
+fixture:
+  w: {specimen: ts-actions-wrap}
+steps:
+  - act: {target: w, name: show}
+  - wait: 700
+  - expect: {open: true, visible: 1, boxes: 1, actions: ""}
+  - click: {target: w, part: message}
+  - expect: {open: true, visible: 1, boxes: 1, actions: ""}
+  - hover: {target: w, part: action1}
+  - expect: {hovered: w}
+  - click: {target: w, part: action0}
+  - expect: {open: true, visible: 1, boxes: 1, actions: "0:0"}
+  - click: {target: w, part: action1}
+  - expect: {open: false, visible: 0, boxes: 1, actions: "0:0,0:1"}
+  - wait: 1300
+  - expect: {open: false, visible: 0, boxes: 0, actions: "0:0,0:1"}

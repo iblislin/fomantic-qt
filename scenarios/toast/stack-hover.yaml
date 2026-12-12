@@ -1,0 +1,27 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# `pauseOnHover` is per box: three toasts are shown together and the pointer rests on the
+# first, so at 3.0 s the other two close (and are gone at 4.0 s) while the first, its timer
+# paused, stays; it moves up nowhere, being first. When the pointer leaves, its timer goes
+# on with the time it had left (about 3 s, because the pointer arrived at once).
+component: toast
+fixture:
+  s: {specimen: ts-stack}
+  away: {specimen: ts-warning}
+steps:
+  - act: {target: s, name: show}
+  - hover: {target: s, part: box}
+  - expect: {visible: {s: 3}, boxes: {s: 3}, hovered: s}
+  - wait: 3300
+  - expect: {visible: {s: 1}, boxes: {s: 3}, hovered: s}
+  - wait: 1000
+  - expect: {visible: {s: 1}, boxes: {s: 1}, tops: {s: [12]}}
+  - hover: away
+  - expect: {hovered: away, visible: {s: 1}}
+  - wait: 2500
+  - expect: {visible: {s: 1}, boxes: {s: 1}}
+  - wait: 800
+  - expect: {visible: {s: 0}, boxes: {s: 1}}
+  - wait: 1200
+  - expect: {visible: {s: 0}, boxes: {s: 0}}

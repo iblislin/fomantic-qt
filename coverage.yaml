@@ -1153,9 +1153,18 @@ components:
       (visible through the 3 s, then the scale out, then the 500 ms wrapper
       collapse before the box leaves the DOM), click closes (only the icon, when
       there is one), hover pauses the timer and it resumes with its remaining
-      time. Pending: left / center / centered positions, horizontal and attached
-      containers, progress bars, icons, images, actions, several toasts in one
-      container (the collapse stacks the others up), inverted, the other colours.
+      time. Issue 11 adds: a toast with `actions` (two buttons, and three that wrap
+      into two rows, default / primary / basic), a message with `<br>` and a title that
+      wrap, three toasts stacked at the top and two at the bottom (the container
+      hangs from the bottom edge), 450 px and 300 px wide toasts right aligned, and
+      an `action-hover` state (tier 2: the spacing, order, colours and rectangles of
+      every box); tier 4: per-toast timers and hover pause, closing one of a stack,
+      and the actions' callbacks and close-unless-false. Not sampled: the wrapper's
+      collapse frames that move the other boxes up (jQuery's `hide`, no Web
+      Animation to seek; tier 4 reads the boxes' tops before and after it, and the
+      unit tests check its easing). Pending: left / center / centered positions,
+      horizontal and attached containers, progress bars, icons, images, vertical and
+      attached actions, `newestOnTop`, inverted, the other colours.
   transition:
     fomantic: modules/transition
     milestone: 3

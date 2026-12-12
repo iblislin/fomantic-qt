@@ -100,6 +100,58 @@ swap the content, `show_popup()` / `hide_popup()` / `toggle()` drive it from cod
   as before. The same option is `overflow_wrap=` on `fomantic_qt._textflow.wrap` and
   `min_content` (private module; `"normal"` | `"anywhere"`, anything else is a `ValueError`).
 
+## `Toast`: stacked toasts, multi-line messages, actions and a width
+
+```python
+from fomantic_qt.toast import Toast, ToastAction
+
+area = Toast(width=428, height=330, position="top right", parent=window)   # the container's area
+area.show_toast("Your changes were saved.", "Saved", "success")
+tid = area.show_toast(
+    "The transcription failed.\nCheck the microphone, then try again.",   # two lines
+    "Failed", "error", close_icon=True, display_time=0,                  # until dismissed
+    actions=[ToastAction("Details", open_diagnostics),                   # closes the toast after
+             ToastAction("Retry", retry, variant="primary")],            # returns None / True
+    width=450)
+area.close_toast(tid)            # one toast; area.close_toast() closes every open toast
+```
+
+`Toast(width=428.0, height=130.0, position="top right", parent=None, *, toast_width=None)` is
+the area a Fomantic toast container occupies (`position`: `"top right"` or `"bottom right"`);
+`toast_width` is the width of every toast of the container (default 350 px, Fomantic's
+`.compact`). `show_toast(message, title="", cls="neutral", close_icon=False, display_time=None,
+*, actions=(), width=None) -> int` is `$('body').toast({...})`; `cls` is `info`, `success`,
+`warning`, `error` or `neutral`, `display_time` is in ms (`None`: 3000, `0`: until dismissed).
+
+- **Stacking.** Every call adds a toast; it does not replace the one on screen (it used to,
+  and returned `None`). Toasts are in the order they were shown, 7 px apart, each with
+  its own timer: hovering a toast pauses its timer only, and a toast closes (and collapses, the
+  500 ms that moves the ones after it up) on its own. At the bottom the container hangs from the
+  bottom edge, so its first toast moves up as more are added. Toasts that do not fit in the area
+  are clipped by it: make it as tall as the stack you expect.
+- **Multi-line text.** The message and the title wrap at the toast's width, and at every `\n`.
+  An empty message is no line. A close icon sits over the text, as in Fomantic.
+- **`actions`.** `ToastAction(text, click=None, variant="default")` is a button in the `.actions`
+  band under the message (`variant`: `default`, `primary` or `basic`; others raise
+  `ValueError`). A click calls `click()`; the toast closes afterwards unless it returned
+  `False`. A toast with actions is not closed by a click on its text, like one with a close
+  icon. `actionTriggered(toast_id, index)` is emitted for every click. The buttons are not
+  keyboard focusable (as the close icon is not).
+- **Width.** `width` (px, at least 30) overrides `toast_width` for one toast; boxes are right
+  aligned, so toasts of different widths share a right edge. Nothing clips a width wider than
+  the area.
+- `close_toast(toast_id=None)`; `phase(toast_id=None)` (`in`, `shown`, `out`, `collapse`, or
+  `gone` once removed; no id: the newest toast's); `is_open(toast_id=None)`; `boxes()` is how
+  many toasts are in the container.
+- **Transparency.** A toast is painted by the widget itself inside its area (the shadow
+  included, 18 px outside the box), so the area must be transparent to show the shadow over
+  what is behind it. As a child of an ordinary window that always works, with or without a
+  compositor. As a top-level frameless window (`WA_TranslucentBackground`) it needs a
+  compositing window manager on X11: without one (checked under Xvfb) the transparent part of
+  the window is painted black, and masking the window to the box (`setMask`) leaves a hard
+  rectangle with no shadow. The library does not detect that; keep the toast area inside the
+  window it belongs to, or accept the missing shadow there.
+
 ## Installation details
 
 Runtime dependencies: `PySide6-Essentials>=6.12` and `numpy`; Python 3.10 or later. The wheel

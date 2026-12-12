@@ -1,0 +1,28 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Several toasts in one container, each with its own display timer. The first is shown at
+# t = 0 and the second at t = 1.5 s; every `wait` lands 200-400 ms from a boundary:
+#   first:  closes at 3.0 s, leaves the DOM at 4.0 s (500 ms scale out + 500 ms collapse);
+#   second: closes at 4.5 s, leaves the DOM at 5.5 s.
+# `tops` is each box's top in the host (rounded): 12 px for the first, then the first's
+# height (67.016) and the 7 px `margin-bottom` below it; once the first is gone the second
+# has moved up into its place (the wrapper's collapse). Never sampled while a box scales.
+component: toast
+fixture:
+  s: {specimen: ts-stack}
+steps:
+  - expect: {open: false, visible: 0, boxes: 0, tops: [], actions: ""}
+  - act: {target: s, name: show-1}
+  - wait: 1500
+  - act: {target: s, name: show-2}
+  - wait: 600
+  - expect: {open: true, visible: 2, boxes: 2, tops: [12, 86]}
+  - wait: 1200
+  - expect: {open: true, visible: 1, boxes: 2}
+  - wait: 1000
+  - expect: {open: true, visible: 1, boxes: 1, tops: [12]}
+  - wait: 600
+  - expect: {open: false, visible: 0, boxes: 1}
+  - wait: 1200
+  - expect: {open: false, visible: 0, boxes: 0, tops: []}

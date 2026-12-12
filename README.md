@@ -30,8 +30,9 @@ window = QWidget()
 window.setStyleSheet("background: white")
 layout = QVBoxLayout(window)
 layout.addWidget(Header("Sign in", width=None))
-layout.addWidget(FormField("Email", width=None, control=Input(label_icon="mail")))
-password = Input(label_icon="lock")
+layout.addWidget(FormField("Email", width=None,
+                           control=Input(label_icon="mail", placeholder="you@example.com")))
+password = Input(label_icon="lock", placeholder="At least 8 characters")
 password.field.setEchoMode(QLineEdit.Password)
 layout.addWidget(FormField("Password", required=True, width=None, control=password))
 layout.addWidget(Button("Sign in", "primary"))
@@ -40,7 +41,7 @@ window.show()
 app.exec()
 ```
 
-<img src="docs/images/quickstart.png" width="360" alt="The quick-start window: a Sign in header, Email and Password fields with mail and lock icon labels, and a blue Sign in button">
+<img src="docs/images/quickstart.png" width="360" alt="The quick-start window: a Sign in header, Email and Password fields with mail and lock icon labels and the grey placeholders you@example.com and At least 8 characters, and a blue Sign in button">
 
 The icons need fomantic-qt 0.2.0 or later.
 

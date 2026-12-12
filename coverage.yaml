@@ -100,10 +100,13 @@ components:
       border is transparent, the focus colour on focus, `!important` so it
       wins over error) and a `labeled` input whose label holds only an icon
       (`ui icon label`, `width: auto` glyph); `fluid` (`Input(fluid=True)`,
-      width follows the layout) is Qt API only, not a specimen. Pending:
+      width follows the layout) is Qt API only, not a specimen. Placeholders
+      (#12): every specimen carries `placeholder="you@example.com"`; the `::placeholder`
+      colour is compared per state (default, focus, error, error focus, disabled) and its
+      last glyph at 4x. Pending:
       :active (down), loading, left icon, corner labels, action inputs,
       transparent, inverted, fluid specimens, sizes, the info/success/warning
-      states, placeholder colours, and the label's own error tint (form.css
+      states (and their placeholder colours), and the label's own error tint (form.css
       scope). Platform difference not compared: clicking a non-focusable area
       blurs the focused input in the browser but not in Qt.
   number-input:

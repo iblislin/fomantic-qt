@@ -13,24 +13,29 @@ from __future__ import annotations
 
 from harness.component import (Component, FrameValue, Mutation, Observable, Part, Specimen,
                                TokenSpec, TransitionSample)
+from harness.components._ink import scaled_run_probes
 
+PLACEHOLDER = "you@example.com"
+PLACEHOLDER_ATTR = f'<input type="text" placeholder="{PLACEHOLDER}">'
 VARIANTS = {
-    "default": ("ui input", '<input type="text">'),
-    "error": ("ui error input", '<input type="text">'),
-    "disabled": ("ui disabled input", '<input type="text">'),
-    "icon": ("ui icon input", '<input type="text"><i class="search icon"></i>'),
-    "labeled": ("ui labeled input", '<div class="ui label">http://</div><input type="text">'),
+    "default": ("ui input", PLACEHOLDER_ATTR),
+    "error": ("ui error input", PLACEHOLDER_ATTR),
+    "disabled": ("ui disabled input", PLACEHOLDER_ATTR),
+    "icon": ("ui icon input", PLACEHOLDER_ATTR + '<i class="search icon"></i>'),
+    "labeled": ("ui labeled input", '<div class="ui label">http://</div>' + PLACEHOLDER_ATTR),
     "right-labeled": ("ui right labeled input",
-                      '<input type="text"><div class="ui label">sec</div>'),
+                      PLACEHOLDER_ATTR + '<div class="ui label">sec</div>'),
     "icon-labeled": ("ui labeled input",
                      '<div class="ui icon label"><i class="search icon"></i></div>'
-                     '<input type="text">'),
+                     + PLACEHOLDER_ATTR),
 }
 MARKUP = "\n".join(f'<div class="{cls}">{inner}</div>' for cls, inner in VARIANTS.values())
 STATES = {"default": ("default", "focus"), "error": ("default", "focus"),
           "disabled": ("disabled",), "icon": ("default", "focus"),
           "labeled": ("default", "focus"), "right-labeled": ("default", "focus"),
           "icon-labeled": ("default", "focus")}
+PLACEHOLDER_SPECIMENS = ("input-default", "input-error", "input-disabled")
+PLACEHOLDER_SCALE = 4
 # x of the <input>'s border column that touches the label (the probe "seam"): the label's
 # width for a left label, the <input>'s last column for the right one.
 SEAM_X = {"left": 64, "icon": 37, "right": 200}
@@ -70,6 +75,10 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("negativeBackgroundColor", "colour"),
     TokenSpec("negativeBorderColor", "colour"),
     TokenSpec("negativeTextColor", "colour"),
+    TokenSpec("placeholderColor", "colour"),
+    TokenSpec("placeholderFocusColor", "colour"),
+    TokenSpec("inputErrorPlaceholderColor", "colour"),
+    TokenSpec("inputErrorPlaceholderFocusColor", "colour"),
 )
 
 
@@ -148,17 +157,41 @@ def _no_click_focus() -> str:
     return "Input.mousePressEvent: a click on the field's padding no longer focuses it"
 
 
+def _placeholder_ignores_state() -> str:
+    """The placeholder keeps its default grey whatever the state: no darker focused one, no
+    error pair."""
+    from fomantic_qt import input as fin
+    original = fin.resolve
+
+    def resolve(*args, **kw):
+        s = original(*args, **kw)
+        s.placeholder = original().placeholder
+        return s
+    fin.resolve = resolve
+    return "resolve: the placeholder colour is the default one in every state"
+
+
+def _placeholder_dropped() -> str:
+    from fomantic_qt import input as fin
+    fin.Input.set_placeholder = lambda self, text: None
+    return "Input.set_placeholder: the text never reaches the editor"
+
+
 MUTATIONS = (
     Mutation("token-colour", 1, _token("focusBorderColor", "#85b7da")),
+    Mutation("token-placeholder", 1, _token("placeholderFocusColor", "rgba(115, 115, 115, 0.9)")),
     Mutation("padding", 2, _token("horizontalPadding", "15px")),
     Mutation("cascade", 2, _focus_beats_error, "error x focus specificity"),
     Mutation("labeled-border", 2, _labeled_left_border_kept),
     Mutation("right-seam", 2, _right_seam_on_the_left),
     Mutation("label-icon-place", 2, _icon_label_off_centre),
+    Mutation("placeholder-state", 2, _placeholder_ignores_state,
+             "focused and error placeholder colours"),
     Mutation("duration", 3, _token("defaultDuration", "150ms")),
     Mutation("icon-duration", 3, _icon_duration,
              "the icon fade's duration is in no declared-timing row"),
     Mutation("behaviour", 4, _no_click_focus),
+    Mutation("placeholder-text", 4, _placeholder_dropped),
 )
 
 
@@ -191,6 +224,22 @@ class InputComponent(Component):
             pts["seam"] = (SEAM_X["left"], h // 2)
         return pts
 
+    def probe_scales_for(self, specimen_id):
+        return (PLACEHOLDER_SCALE,) if specimen_id in PLACEHOLDER_SPECIMENS else ()
+
+    def scaled_probe_points_for(self, specimen_id, scale, img, style):
+        """Ink and coverage probes (``_ink.scaled_run_probes``) on the placeholder's last
+        glyph: 14 px regular text, whose pixels Chromium and Qt only agree on at a finer grid.
+        The text starts at the field's padding edge (15 px) on the 17 px line box 10.5 px below
+        the top. The first glyph is left out: the reference forces `:focus` through CDP and so
+        has no caret, while Qt's real focus draws one at the start of the text."""
+        from fomantic_qt._box import baseline, text_width
+        head, last = PLACEHOLDER[:-1], PLACEHOLDER[-1]
+        run = (14.0, text_width(last, 14.0, 400), 15.0 + text_width(head, 14.0, 400),
+               baseline(10.5, 17.0, 14.0, 400))
+        w, _ = img.size
+        return scaled_run_probes(img, [run], scale, ref=img.getpixel((w - 8 * scale, 4 * scale)))
+
     def qt_tokens(self):
         from fomantic_qt.input import TOKENS
         return TOKENS
@@ -198,7 +247,7 @@ class InputComponent(Component):
     # -- Qt adapter -------------------------------------------------------
     def qt_build(self, specimen, parent):
         from fomantic_qt.input import Input
-        w = Input(parent=parent, **QT_KWARGS[specimen.variant])
+        w = Input(parent=parent, placeholder=PLACEHOLDER, **QT_KWARGS[specimen.variant])
         w.resize(w.sizeHint())
         return w
 
@@ -211,6 +260,8 @@ class InputComponent(Component):
         return widget.state()
 
     def qt_measure(self, widget):
+        from PySide6.QtGui import QPalette
+
         from fomantic_qt._box import plain_part, radii
         from fomantic_qt._css import css_colour, fmt_px, px
         from fomantic_qt.input import _t
@@ -225,7 +276,11 @@ class InputComponent(Component):
         f = s.field
         field_style = {**f.css(), **f.border_css(), **corners(f),
                        "lineHeight": fmt_px(s.line_height), "boxShadow": "none"}
-        parts = {"field": {"rect": rect(widget.field_rect()), "style": plain_part(field_style)}}
+        parts = {"field": {"rect": rect(widget.field_rect()), "style": plain_part(field_style)},
+                 # read back from the editor's palette, which `_apply` sets per state
+                 "placeholder": {"style": plain_part({"color": css_colour(
+                     widget._line_edit().palette().color(
+                         QPalette.ColorGroup.Active, QPalette.ColorRole.PlaceholderText))})}}
         if s.icon_opacity is not None:
             # input.css: `.ui.icon.input > i.icon { border-radius: 0 R R 0 }`.
             # The glyph has no background or border, so the radius paints
@@ -278,6 +333,9 @@ class InputComponent(Component):
     def qt_value(self, widget):
         return widget.value()
 
+    def qt_placeholder_shown(self, widget):
+        return bool(widget.placeholder()) and not widget._line_edit().text()
+
 
 COMPONENT = InputComponent(
     name="input",
@@ -289,6 +347,7 @@ COMPONENT = InputComponent(
     viewport=(400, 32 + 60 * len(VARIANTS)),
     token_specs=TOKEN_SPECS,
     parts=(Part("field", "input", declared=FIELD_PROPS),
+           Part("placeholder", "input", pseudo="::placeholder"),
            Part("icon", ".input > i.icon", kind="icon", declared=("opacity",)),
            Part("label", ".label", declared=LABEL_PROPS),
            Part("label-icon", ".label > i.icon", kind="icon", declared=("opacity",))),
@@ -298,7 +357,10 @@ COMPONENT = InputComponent(
     transitions=(TransitionSample("input-default", "focus"),
                  TransitionSample("input-icon", "focus")),
     timing_specimen="input-default",
-    observables=(Observable("value", js="el.querySelector('input').value", qt="qt_value"),),
+    observables=(Observable("value", js="el.querySelector('input').value", qt="qt_value"),
+                 Observable("placeholder-shown",
+                            js="el.querySelector('input').matches(':placeholder-shown')",
+                            qt="qt_placeholder_shown")),
     scenario_parts={"field": "input", "label": ".label"},
     mutations=MUTATIONS,
 )

@@ -4,8 +4,11 @@
 
 import unittest
 
+from PySide6.QtWidgets import QApplication
+
 from fomantic_qt import input as fin
 from fomantic_qt._css import css_colour as rgba
+from tests.qt_cleanup import QtCleanup
 
 
 class FieldStyleTest(unittest.TestCase):
@@ -189,6 +192,77 @@ class InputWidgetTest(unittest.TestCase):
         w = fin.Input(disabled=True)
         self.assertFalse(w.field.isEnabled())
         self.assertEqual(w.state(), "disabled")
+
+
+class PlaceholderTest(QtCleanup):
+    """input.css 'Placeholder' rules: grey, darker while focused, and the error pair."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    @staticmethod
+    def placeholder_colours(widget):
+        from PySide6.QtGui import QPalette
+        role = QPalette.ColorRole.PlaceholderText
+        out = set()
+        for editor in widget._focus_sources():
+            pal = editor.palette()
+            out |= {rgba(pal.color(group, role)) for group in (
+                QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
+                QPalette.ColorGroup.Disabled)}
+        return out
+
+    def test_placeholder_text_is_set_on_the_editor_and_by_the_setter(self):
+        w = fin.Input(placeholder="you@example.com")
+        self.assertEqual(w.field.placeholderText(), "you@example.com")
+        self.assertEqual(w.placeholder(), "you@example.com")
+        w.set_placeholder("At least 8 characters")
+        self.assertEqual(w.field.placeholderText(), "At least 8 characters")
+        w.set_placeholder(None)
+        self.assertEqual(w.field.placeholderText(), "")
+        self.assertEqual(fin.Input().placeholder(), "")
+
+    def test_default_colour(self):
+        self.assertEqual(self.placeholder_colours(fin.Input(placeholder="x")),
+                         {"rgba(191, 191, 191, 0.87)"})
+
+    def test_focus_darkens_it(self):
+        w = fin.Input(placeholder="x")
+        self.shown(w)
+        w.field.setFocus()
+        QApplication.processEvents()
+        self.assertEqual(w.state(), "focus")
+        self.assertEqual(self.placeholder_colours(w), {"rgba(115, 115, 115, 0.87)"})
+        w.field.clearFocus()
+        QApplication.processEvents()
+        self.assertEqual(self.placeholder_colours(w), {"rgba(191, 191, 191, 0.87)"})
+
+    def test_error_pair_and_set_error_retints(self):
+        w = fin.Input(placeholder="x")
+        self.shown(w)
+        w.set_error(True)
+        self.assertEqual(self.placeholder_colours(w), {"rgba(231, 189, 188, 1)"})
+        w.field.setFocus()
+        QApplication.processEvents()
+        self.assertEqual(self.placeholder_colours(w), {"rgba(218, 151, 150, 1)"})
+        w.set_error(False)
+        self.assertEqual(self.placeholder_colours(w), {"rgba(115, 115, 115, 0.87)"})
+
+    def test_disabled_keeps_the_default_colour_and_error_still_wins(self):
+        self.assertEqual(self.placeholder_colours(fin.Input(placeholder="x", disabled=True)),
+                         {"rgba(191, 191, 191, 0.87)"})
+        self.assertEqual(
+            self.placeholder_colours(fin.Input(placeholder="x", disabled=True, error=True)),
+            {"rgba(231, 189, 188, 1)"})
+
+    def test_number_input_places_it_on_its_inner_line_edit(self):
+        from fomantic_qt.number_input import NumberInput
+        w = NumberInput(placeholder="n")
+        self.assertEqual(w.field.lineEdit().placeholderText(), "n")
+        self.assertEqual(w.placeholder(), "n")
+        self.assertEqual(self.placeholder_colours(w), {"rgba(191, 191, 191, 0.87)"})
 
 
 if __name__ == "__main__":

@@ -1,0 +1,17 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# An <input placeholder>: the placeholder shows while the field is empty, stays while it is
+# focused, and goes as soon as a character is typed (`:placeholder-shown`); erasing the text
+# brings it back. An input without the attribute (the icon one) never shows one.
+component: input
+fixture:
+  a: {specimen: input-default}
+steps:
+  - expect: {placeholder-shown: true}
+  - press: Tab
+  - expect: {focused: a, placeholder-shown: true}
+  - type: "x"
+  - expect: {value: "x", placeholder-shown: false}
+  - press: Backspace
+  - expect: {value: "", placeholder-shown: true}

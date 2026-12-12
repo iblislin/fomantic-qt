@@ -12,7 +12,17 @@
   fails if a built wheel or sdist still has one, and runs, with `twine check --strict`, in the
   new `package` workflow and before `publish.yml` uploads. The PyPI sidebar gains
   `Documentation` (docs/api.md) and `Changelog`.
-
+- **`Input(placeholder=...)` with Fomantic's placeholder colours** (#12). `Input` (and
+  `NumberInput`, through its inner line edit) takes `placeholder=` and has
+  `set_placeholder()` / `placeholder()`. `_apply()` now sets the `PlaceholderText` palette role,
+  so the text is no longer Qt's default grey: `rgba(191, 191, 191, 0.87)`, `rgba(115, 115, 115,
+  0.87)` while focused, `#e7bdbc` / `#da9796` for an `error` input (blurred / focused), exactly
+  input.css 2.9.4's `::placeholder` rules; a disabled input keeps the default colour (its
+  0.45 opacity fades it). The harness compares the `::placeholder` colour per state and the
+  placeholder's pixels at 4x against the reference, with a tier 4 scenario for typing. The
+  README quick start and `docs/images/quickstart.png` show the placeholders.
+- Fix: a garbage-collected `Input` could raise `AttributeError: '_FocusWatch' object has no
+  attribute 'owner'` from its focus filter while Qt deleted the focused editor.
 - **`configure(families=[...])`: a font family list** (#10). `configure(family=...)` took one
   family, so a CJK string in a `Button`, `ButtonGroup` or any other component fell back to
   whatever the system picked (WenQuanYi Zen Hei on Linux). `families` takes a list or tuple in

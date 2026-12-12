@@ -54,6 +54,17 @@ TOKENS: dict[str, str] = {
     "negativeBackgroundColor": "#fff6f6",
     "negativeBorderColor": "#e0b4b4",
     "negativeTextColor": "#9f3a38",
+    # Placeholder colours, reference/node_modules/fomantic-ui 2.9.4, dist/components/input.css:
+    # 65-67 `.ui.input > input::placeholder`, 154-157 `.ui.input > input:focus::placeholder`,
+    # 180-182 `.ui.input.error > input::placeholder`, 194-196 its `:focus` one (LESS:
+    # src/definitions/elements/input.less 75-77, 165-168, 205-207, 213-215; values from
+    # site.variables 194-195 and 1534-1535). A disabled input has no placeholder rule: its
+    # `opacity: 0.45` (input.css 84-87) fades the default colour; a disabled `.error` input
+    # keeps the error one.
+    "placeholderColor": "rgba(191, 191, 191, 0.87)",
+    "placeholderFocusColor": "rgba(115, 115, 115, 0.87)",
+    "inputErrorPlaceholderColor": "#e7bdbc",
+    "inputErrorPlaceholderFocusColor": "#da9796",
 }
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
 mark_px(TOKENS, "borderWidth")
@@ -84,6 +95,7 @@ class InputStyle:
     line_height: float
     icon_opacity: float | None
     label: Box | None         # the labeled input's `.ui.label`
+    placeholder: QColor       # the <input>'s `::placeholder` colour
 
 
 def _t(name: str) -> str:
@@ -120,9 +132,12 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
                           colour(_form.TOKENS["inputFocusColor"] if in_form
                                  else _t("focusColor")),
                           colour(_t("focusBorderColor")))
+    placeholder = colour(_t("placeholderFocusColor" if state == "focus" else "placeholderColor"))
     if error:
         bg, fg, border = (colour(_t("negativeBackgroundColor")),
                           colour(_t("negativeTextColor")), colour(_t("negativeBorderColor")))
+        placeholder = colour(_t("inputErrorPlaceholderFocusColor" if state == "focus"
+                                else "inputErrorPlaceholderColor"))
     right_pad = px(_t("iconWidth")) if icon else hpad
     field = Box(background=bg, color=fg, padding=(vpad, right_pad, vpad, hpad),
                 border_width=(bw,) * 4, border_color=border, radius=px(_t("borderRadius")),
@@ -155,7 +170,7 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
     icon_opacity = None
     if icon:
         icon_opacity = float(_t("iconFocusOpacity" if state == "focus" else "iconOpacity"))
-    return InputStyle(root, field, line, icon_opacity, lab)
+    return InputStyle(root, field, line, icon_opacity, lab, placeholder)
 
 
 def intrinsic_width(font_px: float, size: int = SIZE_ATTRIBUTE) -> float:
@@ -180,10 +195,15 @@ class _FocusWatch(QObject):
         self.owner = owner
 
     def eventFilter(self, obj, event) -> bool:
+        # A collected (cyclic-GC) Input clears this wrapper's attributes before Qt deletes the
+        # focused editor, whose FocusOut arrives here once more.
+        owner = self.__dict__.get("owner")
+        if owner is None:
+            return False
         if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
-            self.owner._restyle()
+            owner._restyle()
         elif event.type() == QEvent.Type.MouseButtonRelease:
-            self.owner.clicked.emit()
+            owner.clicked.emit()
         return False
 
 
@@ -196,7 +216,8 @@ class Input(BoxWidget):
     Fomantic icon name) gives a label holding only that icon
     (`<div class="ui icon label">`) instead of text. ``fluid`` is
     `.ui.fluid.input`: the `<input>` takes the width its layout gives, less the
-    label's, instead of the `size=20` width.
+    label's, instead of the `size=20` width. ``placeholder`` is the `<input
+    placeholder>` text, drawn in Fomantic's placeholder colour for the state.
     """
 
     clicked = Signal()  # a pointer click on the text field (DOM `click`)
@@ -204,7 +225,8 @@ class Input(BoxWidget):
     def __init__(self, icon: str | None = None, label: str | None = None,
                  error: bool = False, disabled: bool = False,
                  parent: QWidget | None = None, *, label_side: str = "left",
-                 label_icon: str | None = None, fluid: bool = False):
+                 label_icon: str | None = None, fluid: bool = False,
+                 placeholder: str | None = None):
         super().__init__(parent)
         if label and label_icon:
             raise ValueError("a label holds text or an icon, not both")
@@ -242,6 +264,7 @@ class Input(BoxWidget):
                                       _t(ICON_TRANSITION["easing"]), self.update))
         if disabled:
             self.setEnabled(False)
+        self.set_placeholder(placeholder)
         self._apply()
 
     def _make_editor(self) -> QWidget:
@@ -312,6 +335,18 @@ class Input(BoxWidget):
     def value(self) -> str:
         return self.field.text()
 
+    def _line_edit(self) -> QLineEdit:
+        """The ``QLineEdit`` that shows the text (a spin box hosts one)."""
+        return self.field if isinstance(self.field, QLineEdit) else self.field.lineEdit()
+
+    def set_placeholder(self, text: str | None) -> None:
+        """Set the `placeholder` attribute; ``None`` or an empty string removes it. Its colour
+        follows the state (``_apply`` sets the ``PlaceholderText`` palette role)."""
+        self._line_edit().setPlaceholderText(text or "")
+
+    def placeholder(self) -> str:
+        return self._line_edit().placeholderText()
+
     def tracks(self) -> list[Track]:
         return list(self._tracks)
 
@@ -354,6 +389,7 @@ class Input(BoxWidget):
                 pal.setColor(group, QPalette.ColorRole.Text, self._text_colour(s))
                 pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
                 pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
+                pal.setColor(group, QPalette.ColorRole.PlaceholderText, s.placeholder)
             editor.setPalette(pal)
         if s.root.opacity < 1.0:
             effect = QGraphicsOpacityEffect(self)

@@ -150,7 +150,7 @@ class Part:
     reference: their box, colour and vertical alignment are compared, the
     glyph shape is n/a and their area is masked out of pixel comparison.
 
-    ``pseudo`` (``"::before"`` / ``"::after"``) makes the part that
+    ``pseudo`` (``"::before"`` / ``"::after"`` / ``"::placeholder"``) makes the part that
     pseudo-element of the selected element. A pseudo-element has no DOM rect,
     so its geometry is compared through ``measured`` instead.
 
@@ -193,8 +193,9 @@ class Part:
     def __post_init__(self):
         if self.kind not in PART_KINDS:
             raise ValueError(f"part {self.name!r}: kind must be one of {PART_KINDS}")
-        if self.pseudo not in (None, "::before", "::after"):
-            raise ValueError(f"part {self.name!r}: pseudo must be '::before' or '::after'")
+        if self.pseudo not in (None, "::before", "::after", "::placeholder"):
+            raise ValueError(f"part {self.name!r}: pseudo must be '::before', '::after' or "
+                             "'::placeholder'")
         if self.pseudo and self.kind == "icon":
             raise ValueError(f"part {self.name!r}: an icon part cannot be a pseudo-element")
 

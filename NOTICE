@@ -200,14 +200,25 @@ Released under the MIT license.
   SOFTWARE.
 
 ------------------------------------------------------------------------------
-Lato (fomantic_qt/assets/fonts/lato/LatoLatin-Regular.woff2,
-fomantic_qt/assets/fonts/lato/LatoLatin-Bold.woff2,
-fomantic_qt/assets/fonts/lato/LatoLatin-Italic.woff2)
+FQT Latin, a Modified Version of Lato 2.015 (fomantic_qt/assets/fonts/lato/FQTLatin-Regular.ttf,
+fomantic_qt/assets/fonts/lato/FQTLatin-Bold.ttf,
+fomantic_qt/assets/fonts/lato/FQTLatin-Italic.ttf)
 Copyright (c) 2010-2015, Lukasz Dziedzic (dziedzic@typoland.com),
 with Reserved Font Name Lato.
 Licensed under the SIL Open Font License, Version 1.1; the full licence text
-is in fomantic_qt/assets/fonts/lato/LICENSE_Lato.txt. Copied unmodified from Fomantic-UI 2.9.4
-src/themes/default/assets/fonts/.
+is in fomantic_qt/assets/fonts/lato/LICENSE_Lato.txt.
+
+  The LatoLatin faces (Lato 2.015, 2015-08-06) are the WOFF2 files that Fomantic-UI 2.9.4
+  ships in dist/themes/default/assets/fonts/ (LatoLatin-{Regular,Bold,Italic}.woff2).
+  The bundled files are a Modified Version: tools/vendor_lato.py decodes each WOFF2 to
+  TrueType (Qt on Windows cannot decode WOFF2) and rewrites the `name` table, nothing else;
+  every other table is byte-identical to the decoded WOFF2 (`--verify`). Because Lato's
+  Reserved Font Name may not be used by a Modified Version, the family is named "FQT Latin"
+  (full names "FQT Latin Regular" / "Bold" / "Italic", PostScript names "FQTLatin-Regular" /
+  "-Bold" / "-Italic"). The copyright, licence, trademark, designer and vendor records of the
+  original are kept in the name table, whose description record states the modification.
+  The files stay under the OFL, may not be sold by themselves, and are not an endorsement by
+  the Lato Project or its author.
 
 ------------------------------------------------------------------------------
 Phosphor Icons, @phosphor-icons/core 2.1.1  (https://phosphoricons.com/)

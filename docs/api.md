@@ -3,7 +3,7 @@
 ## `fomantic_qt.configure(em_px: float = 14.0, family: str | None = None) -> None`
 
 Sets the root em size in px (Fomantic's `@emSize`, 14 px by default) and the text font family
-(`None`: the bundled Lato) for the whole process:
+(`None`: the bundled Lato, registered as the family "FQT Latin") for the whole process:
 
 ```python
 import fomantic_qt
@@ -84,7 +84,7 @@ top_level=False, accessible_text=None)`; `set_widget(w)` / `widget()` swap the c
 ## Installation details
 
 Runtime dependencies: `PySide6-Essentials>=6.12` and `numpy`; Python 3.10 or later. The wheel
-holds only `fomantic_qt/`: the code and the runtime assets under `fomantic_qt/assets/` (Lato,
+holds only `fomantic_qt/`: the code and the runtime assets under `fomantic_qt/assets/` (Lato as TrueType,
 the Fomantic checkbox font, the divider line image), `fomantic_qt/icons/` (Phosphor) and
 `fomantic_qt/noto/` (Noto emoji and flags), each with its licence text, plus `LICENSE` and
 `NOTICE`. The harness, tests, scenarios and `reference/` are not packaged.

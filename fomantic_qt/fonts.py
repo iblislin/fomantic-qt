@@ -1,19 +1,21 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
-"""Register the bundled Lato files (the same files the browser reference uses)."""
+"""Register the bundled text font: "FQT Latin", Fomantic-UI 2.9.4's Lato (LatoLatin) converted
+losslessly from WOFF2 to TrueType (tools/vendor_lato.py) and renamed, as the OFL requires of a
+Modified Version. Plain TrueType because Qt on Windows cannot decode WOFF2."""
 
 from pathlib import Path
 
 from PySide6.QtGui import QFontDatabase
 
 FONT_DIR = Path(__file__).resolve().parent / "assets" / "fonts" / "lato"
-FONT_FILES = ("LatoLatin-Regular.woff2", "LatoLatin-Bold.woff2")
+FONT_FILES = ("FQTLatin-Regular.ttf", "FQTLatin-Bold.ttf")
 
 _family: str | None = None
 
 
 def load_fonts() -> str:
-    """Register the Lato faces once and return the Qt family name."""
+    """Register the regular and bold faces once and return the Qt family name ("FQT Latin")."""
     global _family
     if _family is not None:
         return _family
@@ -29,12 +31,12 @@ def load_fonts() -> str:
     return _family
 
 
-ITALIC_FILE = "LatoLatin-Italic.woff2"
+ITALIC_FILE = "FQTLatin-Italic.ttf"
 _italic_loaded = False
 
 
 def load_italic() -> str:
-    """Register Lato's italic face (what a browser draws for `<em>` and `<i>`, whose advances
+    """Register the italic face (what a browser draws for `<em>` and `<i>`, whose advances
     differ from the regular face's) once and return the family. Kept apart from
     ``load_fonts`` so a component that never asks for italic text is untouched."""
     global _italic_loaded

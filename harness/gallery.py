@@ -21,17 +21,20 @@ from __future__ import annotations
 
 import hashlib
 import html
+import importlib.util
 import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
 
 from harness import paths
 
-FONT_PAIRS = (  # (file the dist CSS loads, file the Qt side loads)
-    ("dist/themes/default/assets/fonts/LatoLatin-Regular.woff2", "LatoLatin-Regular.woff2"),
-    ("dist/themes/default/assets/fonts/LatoLatin-Bold.woff2", "LatoLatin-Bold.woff2"),
+# (file the dist CSS loads, file the Qt side loads): the browser's "Lato" (LatoLatin WOFF2) and
+# the Qt side's "FQT Latin" (the same font as TrueType, renamed; tools/vendor_lato.py).
+FONT_PAIRS = (
+    ("dist/themes/default/assets/fonts/LatoLatin-Regular.woff2", "FQTLatin-Regular.ttf"),
+    ("dist/themes/default/assets/fonts/LatoLatin-Bold.woff2", "FQTLatin-Bold.ttf"),
     # `<em>` and `<i>` are italic: emoji and flag measure seven no-break spaces of this face.
-    ("dist/themes/default/assets/fonts/LatoLatin-Italic.woff2", "LatoLatin-Italic.woff2"),
+    ("dist/themes/default/assets/fonts/LatoLatin-Italic.woff2", "FQTLatin-Italic.ttf"),
 )
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
         "source", "track", "wbr"}
@@ -171,13 +174,27 @@ def extract_for(component, css_text: str | None = None) -> dict[str, Extracted]:
     raise ExtractError(f"{component.name}: no markup source (set 'example' or 'markup')")
 
 
+def _vendor_lato():
+    """tools/vendor_lato.py loaded by path (it needs fontTools only inside its functions)."""
+    spec = importlib.util.spec_from_file_location(
+        "vendor_lato", paths.ROOT / "tools" / "vendor_lato.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def verify_fonts() -> list[dict]:
-    """Both sides must load byte-identical font files."""
+    """The Qt side loads the font the browser loads, converted: Fomantic's WOFF2 must be the
+    file the conversion tool pins, and the shipped TrueType the file it produces from it
+    (the table-by-table proof is ``python tools/vendor_lato.py --verify``)."""
+    pins = _vendor_lato().FACES
     rows = []
     for dist_rel, repo_name in FONT_PAIRS:
+        style = repo_name.removeprefix("FQTLatin-").removesuffix(".ttf")
         a = hashlib.sha256((paths.FOMANTIC / dist_rel).read_bytes()).hexdigest()
         b = hashlib.sha256((paths.FONTS / repo_name).read_bytes()).hexdigest()
-        rows.append({"browser": dist_rel, "qt": repo_name, "sha256": a, "equal": a == b})
+        rows.append({"browser": dist_rel, "qt": repo_name, "sha256": a, "qt_sha256": b,
+                     "equal": (a, b) == pins[style]})
     if not all(r["equal"] for r in rows):
         raise RuntimeError(f"font files differ between sides: {rows}")
     return rows

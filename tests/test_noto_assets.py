@@ -74,7 +74,7 @@ class BundledLicenceTest(unittest.TestCase):
                        "fomantic_qt/noto/flags/", "LICENSE_NotoColorEmoji.txt",
                        "LICENSE_region-flags.txt", "SIL Open Font License",
                        "tools/vendor_noto.py",
-                       "fomantic_qt/assets/fonts/lato/LatoLatin-Italic.woff2",
+                       "fomantic_qt/assets/fonts/lato/FQTLatin-Italic.ttf",
                        self.tool.FONTS_COMMIT, self.tool.EMOJI_COMMIT,
                        "743e1f4a92b7d2dac49d7e6af509af63a71f0b45", "CC-BY 4.0"):
             with self.subTest(needle=needle):
@@ -94,13 +94,17 @@ class BundledLicenceTest(unittest.TestCase):
 
 class LatoItalicTest(unittest.TestCase):
     def test_the_italic_file_is_the_one_the_reference_page_loads(self):
+        """The Qt side's FQTLatin-Italic.ttf is the pinned conversion of the very WOFF2 the
+        reference page loads (tools/vendor_lato.py --verify proves the tables equal)."""
         rows = {r["qt"]: r for r in gallery.verify_fonts()}
-        self.assertIn("LatoLatin-Italic.woff2", rows)
-        self.assertTrue(rows["LatoLatin-Italic.woff2"]["equal"])
-        self.assertEqual(sha256(paths.FONTS / "LatoLatin-Italic.woff2"),
-                         rows["LatoLatin-Italic.woff2"]["sha256"])
+        self.assertIn("FQTLatin-Italic.ttf", rows)
+        self.assertTrue(rows["FQTLatin-Italic.ttf"]["equal"])
+        self.assertEqual(rows["FQTLatin-Italic.ttf"]["browser"],
+                         "dist/themes/default/assets/fonts/LatoLatin-Italic.woff2")
+        self.assertEqual(sha256(paths.FONTS / "FQTLatin-Italic.ttf"),
+                         rows["FQTLatin-Italic.ttf"]["qt_sha256"])
 
-    def test_the_italic_face_registers_into_the_one_lato_family(self):
+    def test_the_italic_face_registers_into_the_one_text_family(self):
         from harness import qt_driver
         qt_driver.app()
         from fomantic_qt import fonts

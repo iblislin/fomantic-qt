@@ -19,7 +19,8 @@ coverage row. Pixel similarity is reported but is advisory.
   (`reference/VERSION`); upgrading it is a deliberate change that re-runs the whole suite and
   records the diff.
 - Rendered in headless **Chromium via Playwright** at device-pixel-ratio 1, fixed viewport, no
-  system fonts: both sides load the **same font files** (Fomantic default **Lato**, OFL) from the
+  system fonts: both sides load the **same font** (Fomantic default **Lato**, OFL; the Qt side loads it as TrueType
+  converted losslessly from Fomantic's WOFF2 and renamed "FQT Latin", tools/vendor_lato.py) from the
   repo, so font metrics are not a source of difference.
 - CSS `px` maps 1:1 to Qt logical pixels at 96 DPI; the Qt side runs offscreen with
   `QT_FONT_DPI=96` and scale factor 1.

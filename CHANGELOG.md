@@ -1,6 +1,29 @@
 # Changelog
 
-## Unreleased (0.3.0)
+## 0.3.1
+
+- **Fix: the bundled font did not load on Windows.** 0.3.0 shipped Lato as WOFF2, which Qt's
+  Windows font path cannot decode: `QFontDatabase.addApplicationFont` returned -1 for all three
+  files (by path and from memory) while `C:\Windows\Fonts\arial.ttf` loaded in the same process
+  (PySide6 6.12.1, GitHub Windows runner), so `fonts.load_fonts()` raised
+  `RuntimeError: Qt could not load font ...` and an application using the library could not
+  start there. Linux was unaffected.
+- The text font is now plain TrueType: `FQTLatin-{Regular,Bold,Italic}.ttf`, decoded losslessly
+  from the very WOFF2 files of Fomantic-UI 2.9.4 (`tools/vendor_lato.py`; every table but `name`
+  is byte-identical to the decoded WOFF2, so metrics and glyphs do not change).
+- **The family is now named "FQT Latin"**, not "LatoLatin": Lato's licence (SIL OFL 1.1) reserves
+  the name "Lato", and a format conversion is a Modified Version, which may not use it.
+  `fonts.load_fonts()` and `fonts.load_italic()` return `"FQT Latin"`; code that looked the
+  family up by the old name `LatoLatin` must use the returned name. The copyright and licence
+  records are kept in the font's name table; NOTICE and docs/licence-audit.md state the
+  modification.
+- Tests: `tests/test_fonts.py` checks that every shipped font file is an sfnt container (never
+  WOFF2), that the families register with `QFontDatabase`, and that no font name contains
+  "Lato"; the new `fonts` workflow runs it on `windows-latest` as well as Linux.
+- Harness: `gallery.verify_fonts()` pins Fomantic's WOFF2 and the converted TrueType by sha256
+  instead of comparing the two files byte for byte.
+
+## 0.3.0
 
 - `Popup` is a container (GitHub issue 8): besides its text it holds any QWidget
   (`widget=` / `set_widget()`), sized like Fomantic's shrink-to-fit popup from the widget's

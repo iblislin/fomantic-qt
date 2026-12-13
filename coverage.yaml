@@ -502,8 +502,15 @@ components:
       half a pixel), and the pointer over a widget cell is over its row (tier 4
       `widget-hover`). `indents` is not Fomantic's: the nested row's first cell
       has 1.5em more `padding-left` per level (an inline `padding-left` in the
-      markup). `set_text` changes a text cell in place and is unit-tested only. Pending:
-      `definition`, `structured`, `sortable`, `fixed`, `collapsing`,
+      markup). `set_text` changes a text cell in place and is unit-tested only. Column
+      spans (`Span`, HTML `colspan`): a `ui table` and a `ui celled table` with a
+      full-width bold group row (`<td colspan><b>`) between plain rows (`span`,
+      `span-celled`), compared per part (the group cell is `r<i>c1`); its mutation
+      narrows the group cell to its first column. The reference is the plain class
+      list, not `structured` (its `border-collapse` model is not ported). Bold widths
+      and `cell` / `set_text` on a span are unit-tested only (`tests/test_table_span.py`).
+      Pending: `definition`, `structured` (its border model, and row spans), `sortable`,
+      `fixed`, `collapsing`,
       `padded`, `attached`, `inverted`, the colours and `marked` rows, cell states
       (`td.positive`), `tfoot`, plain `basic`, alignment, `single line`, the sizes,
       selectable cells and links, text that wraps in a cell, and striped + selectable

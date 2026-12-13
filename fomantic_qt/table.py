@@ -25,6 +25,13 @@ on its cells, so the pointer over it is over the table only and ``hover_row()``
 is -1. Like Fomantic's, the table is CSS only: a click is reported
 (``clicked``) and moves no `.active`.
 
+A body cell may span columns: ``Span(content, columns, bold=False)`` (HTML ``colspan``) takes the
+place of ``columns`` cells of its row, and the cells of a row must add up to the number of headers.
+A spanned cell is laid out over its columns: where its content is wider than them, they are widened
+in proportion to their max-content (the way Chromium's auto layout does it), and it keeps the
+padding and borders of its first column on the left and of its last column on the right.
+``bold`` measures and draws its text at weight 700 (``<b>``); the header row has no spans.
+
 A cell is a string, or a widget: ``set_rows`` and ``RowSpec`` take either. A widget cell is a
 block of the widget's size hint at the cell's content box (left-aligned, as a block in a `td`;
 the column is its max-content wide and the row at least its height tall); the table owns it, as
@@ -34,7 +41,8 @@ height the cell's content is centred (`vertical-align: middle`, which table.css 
 has n * 1.5em more left padding, for a row nested under the one above (the HTML equivalent is a
 `padding-left` on that `td`). The pointer over a widget cell is over its row, as over a text one.
 
-Not ported: `definition`, `structured` (row / column spans), `sortable`, `fixed`,
+Not ported: `definition`, `structured` (its `border-collapse` model and row spans; column spans
+are ported as ``Span``), `sortable`, `fixed`,
 `collapsing`, `padded`, `attached`, `inverted`, colours and `marked` rows, cell
 states (`td.positive`), `tfoot`, `basic` (without `very`), text alignment,
 `single line`, the sizes, `stackable` and the stacked small-screen layout
@@ -44,7 +52,7 @@ in a cell.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter
@@ -56,8 +64,8 @@ from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round
 
-__all__ = ["Table", "RowSpec", "TOKENS", "TRANSITIONS", "STATES", "layout", "resolve_row",
-           "declared_transitions"]
+__all__ = ["Table", "RowSpec", "Span", "TOKENS", "TRANSITIONS", "STATES", "layout",
+           "resolve_row", "declared_transitions"]
 
 STATES = (None, "active", "positive", "negative", "error", "warning", "disabled")
 
@@ -114,8 +122,27 @@ INDENT_EM = 1.5                # one nesting level of a row's first cell (not Fo
 
 
 @dataclass(frozen=True)
+class Span:
+    """A body cell covering ``columns`` (at least 2) columns of its row (HTML ``colspan``)."""
+    content: str | QWidget
+    columns: int
+    bold: bool = False
+
+    def __post_init__(self):
+        if self.columns < 2:
+            raise ValueError("a span covers at least two columns")
+        if not isinstance(self.content, (str, QWidget)):
+            raise ValueError("a span's content is a string or a widget")
+
+
+def content_of(cell) -> str | QWidget:
+    """A logical body cell's text or widget (a span's content)."""
+    return cell.content if isinstance(cell, Span) else cell
+
+
+@dataclass(frozen=True)
 class RowSpec:
-    cells: tuple              # one str or QWidget per column
+    cells: tuple              # one str, QWidget or Span per logical cell (see the module docstring)
     state: str | None = None
     indent: int = 0           # nesting level of the first cell (see the module docstring)
 
@@ -178,6 +205,20 @@ class Layout:
     cells: list[list[QRectF]]
     boxes: list[list[CellBox]]
     contents: list[list[QRectF]]       # each body cell's content: its text line, or its widget
+    cell_cols: list[list[tuple[int, int]]]  # per body row, per logical cell: (column, columns)
+
+
+def row_columns(cells: tuple, ncols: int) -> list[tuple[int, int]]:
+    """Each logical cell of a body row as (first column, columns); the columns must add up to
+    ``ncols``."""
+    out, col = [], 0
+    for c in cells:
+        span = c.columns if isinstance(c, Span) else 1
+        out.append((col, span))
+        col += span
+    if col != ncols:
+        raise ValueError(f"a row's cells cover {col} columns, the table has {ncols} headers")
+    return out
 
 
 def _cell_box(header: bool, col: int, ncols: int, body_row: int, compact: bool, celled: bool,
@@ -210,6 +251,17 @@ def _cell_box(header: bool, col: int, ncols: int, body_row: int, compact: bool, 
     return CellBox(pad, (bt, 0.0, bb, bl))  # type: ignore[arg-type]
 
 
+def _span_box(first: int, last: int, ncols: int, body_row: int, compact: bool, celled: bool,
+              very_basic: bool, indent: int = 0) -> CellBox:
+    """A spanned body cell's box: its left padding and border are its first column's, its right
+    padding its last column's."""
+    b = _cell_box(False, first, ncols, body_row, compact, celled, very_basic, indent)
+    if last == first:
+        return b
+    r = _cell_box(False, last, ncols, body_row, compact, celled, very_basic)
+    return CellBox((b.pad[0], r.pad[1], b.pad[2], b.pad[3]), b.border)
+
+
 def widget_size(w: QWidget) -> tuple[float, float]:
     """A widget cell's size: what a layout would give it (its size hint, or its fixed size)."""
     hint = QWidgetItem(w).sizeHint()
@@ -222,7 +274,9 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
     """Column widths, row heights and every cell rect, as Chromium lays the table out;
     ``width=None``: the shrink-to-fit width (every column at its max-content).
 
-    A cell is a string (one line of text) or a widget (a block of its ``widget_size``)."""
+    A cell is a string (one line of text), a widget (a block of its ``widget_size``) or a
+    ``Span`` of either over several columns. The columns of a row's cells add up to the headers'.
+    Column widths come from the single-column cells; a span wider than its columns widens them."""
     T = TOKENS
     n = len(headers)
     em = px(T["emSize"])
@@ -230,23 +284,49 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
     line = lu_round(px(T["lineHeight"]))
     head_w = _WEIGHTS[T["headerFontWeight"]]
     hboxes = [_cell_box(True, j, n, 0, compact, celled, very_basic) for j in range(n)]
-    bboxes = [[_cell_box(False, j, n, i, compact, celled, very_basic, rows[i].indent)
-               for j in range(n)] for i in range(len(rows))]
-    # a body cell's content size: a text line, or the widget's own box
-    sizes = [[widget_size(c) if isinstance(c, QWidget) else (text_width(c, em, 400), line)
-              for c in r.cells] for r in rows]
+    cols = [row_columns(r.cells, n) for r in rows]
+    bboxes = [[_span_box(f, f + c - 1, n, i, compact, celled, very_basic, rows[i].indent)
+               for f, c in cols[i]] for i in range(len(rows))]
+    # a body cell's content size: a text line (bold: weight 700), or the widget's own box
+    sizes = []
+    for r in rows:
+        row_sizes = []
+        for c in r.cells:
+            content = content_of(c)
+            if isinstance(content, QWidget):
+                row_sizes.append(widget_size(content))
+            else:
+                weight = 700 if isinstance(c, Span) and c.bold else 400
+                row_sizes.append((text_width(content, em, weight), line))
+        sizes.append(row_sizes)
 
     def extra(box: CellBox) -> float:
         p = box.lu_pad()
         return p[1] + p[3] + box.border[1] + box.border[3]
 
-    # a column's max-content: its widest cell with its paddings and left border
+    # a column's max-content: its widest single-column cell with its paddings and left border
     maxc = []
     for j in range(n):
         w = text_width(headers[j], em, head_w) + extra(hboxes[j])
         for i in range(len(rows)):
-            w = max(w, sizes[i][j][0] + extra(bboxes[i][j]))
+            for k, (f, c) in enumerate(cols[i]):
+                if f == j and c == 1:
+                    w = max(w, sizes[i][k][0] + extra(bboxes[i][k]))
         maxc.append(w)
+    # a span wider than its columns adds the difference to them, in proportion to their
+    # max-content (all equal when they are all zero); the table is then as wide as they are
+    for i in range(len(rows)):
+        for k, (f, c) in enumerate(cols[i]):
+            if c < 2:
+                continue
+            need = sizes[i][k][0] + extra(bboxes[i][k])
+            have = sum(maxc[f:f + c])
+            if need > have:
+                weights = maxc[f:f + c]
+                total_w = sum(weights)
+                for j in range(f, f + c):
+                    share = weights[j - f] / total_w if total_w else 1 / c
+                    maxc[j] += (need - have) * share
     total = sum(maxc)
     if width is None:
         width = total + 2 * bw
@@ -272,21 +352,24 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
     y += hh
     row_rects, cell_rects, content_rects = [], [], []
     for i in range(len(rows)):
-        h = max(cell_h(bboxes[i][j], sizes[i][j][1]) for j in range(n))
+        h = max(cell_h(bboxes[i][k], sizes[i][k][1]) for k in range(len(cols[i])))
         row_rects.append(QRectF(bw, y, avail, h))
-        cell_rects.append([QRectF(xs[j], y, col_w[j], h) for j in range(n)])
-        contents = []
-        for j in range(n):
-            b = bboxes[i][j]
+        rects, contents = [], []
+        for k, (f, c) in enumerate(cols[i]):
+            last = f + c - 1
+            left, right = xs[f], xs[last] + col_w[last]
+            rects.append(QRectF(left, y, right - left, h))
+            b = bboxes[i][k]
             # `vertical-align: middle`: a cell shorter than its row has the difference split
             # above and below its content (a LayoutUnit)
-            off = lu_floor((h - cell_h(b, sizes[i][j][1])) / 2)
-            contents.append(QRectF(xs[j] + b.border[3] + b.pad[3],
-                                   y + b.border[0] + b.pad[0] + off, *sizes[i][j]))
+            off = lu_floor((h - cell_h(b, sizes[i][k][1])) / 2)
+            contents.append(QRectF(left + b.border[3] + b.pad[3],
+                                   y + b.border[0] + b.pad[0] + off, *sizes[i][k]))
+        cell_rects.append(rects)
         content_rects.append(contents)
         y += h
     return Layout(width, y + bw, bw, col_w, xs, head, head_cells, hboxes, row_rects, cell_rects,
-                  bboxes, content_rects)
+                  bboxes, content_rects, cols)
 
 
 def snap(v: float) -> int:
@@ -355,8 +438,8 @@ class Table(BoxWidget):
     # -- rows -------------------------------------------------------------------------
     def _specs(self, rows, indents) -> tuple[RowSpec, ...]:
         """The rows as RowSpecs. A row is a RowSpec, a ``(cells, state)`` tuple, or a plain
-        sequence of cells; the plain one is padded with empty cells to the headers' count (too
-        many is an error), the others must have exactly one cell per header."""
+        sequence of cells; a plain sequence without a span is padded with empty cells to the
+        headers' count (too many is an error), the others must cover exactly the headers."""
         out = []
         for i, r in enumerate(rows):
             if isinstance(r, RowSpec):
@@ -369,20 +452,20 @@ class Table(BoxWidget):
                     spec = RowSpec(spec.cells, spec.state, int(indents[i]))
             else:
                 cells = tuple(r)
-                if len(cells) > len(self.headers):
-                    raise ValueError("a row has more cells than the table has headers")
-                cells += ("",) * (len(self.headers) - len(cells))
+                if not any(isinstance(c, Span) for c in cells):
+                    if len(cells) > len(self.headers):
+                        raise ValueError("a row has more cells than the table has headers")
+                    cells += ("",) * (len(self.headers) - len(cells))
                 level = int(indents[i]) if indents is not None and i < len(indents) else 0
                 spec = RowSpec(cells, None, level)
             if spec.state not in STATES:
                 raise ValueError(f"unknown row state {spec.state!r}")
-            if len(spec.cells) != len(self.headers):
-                raise ValueError("every row needs one cell per header")
+            row_columns(spec.cells, len(self.headers))
             out.append(spec)
         return tuple(out)
 
     def _widgets(self) -> list[QWidget]:
-        return [c for r in self.rows for c in r.cells if isinstance(c, QWidget)]
+        return [w for r in self.rows for w in map(content_of, r.cells) if isinstance(w, QWidget)]
 
     def _adopt_widgets(self, old: list[QWidget]) -> None:
         """Parent the widget cells to the table and watch them for the pointer; delete the cells
@@ -428,13 +511,29 @@ class Table(BoxWidget):
         self._sync_hover_to_cursor()
 
     def set_text(self, row: int, column: int, text: str) -> None:
-        """Change a text cell in place: the rows, their colour fades and the hover stay."""
-        if isinstance(self.rows[row].cells[column], QWidget):
-            raise ValueError("a widget cell has no text to set")
+        """Change a text cell in place: the rows, their colour fades and the hover stay. A span
+        is addressed by any column it covers and keeps its columns and weight."""
+        k = self._logical(row, column)
         r = self.rows[row]
-        cells = r.cells[:column] + (str(text),) + r.cells[column + 1:]
+        old = r.cells[k]
+        if isinstance(content_of(old), QWidget):
+            raise ValueError("a widget cell has no text to set")
+        new = replace(old, content=str(text)) if isinstance(old, Span) else str(text)
+        cells = r.cells[:k] + (new,) + r.cells[k + 1:]
         self.rows = self.rows[:row] + (RowSpec(cells, r.state, r.indent),) + self.rows[row + 1:]
         self._reflow()
+
+    def cell(self, row: int, column: int) -> str | QWidget:
+        """The text or widget of the cell covering ``column`` (a span answers for every column it
+        covers)."""
+        return content_of(self.rows[row].cells[self._logical(row, column)])
+
+    def _logical(self, row: int, column: int) -> int:
+        """The index of the logical cell of body row ``row`` that covers ``column``."""
+        for k, (first, ncols) in enumerate(row_columns(self.rows[row].cells, len(self.headers))):
+            if first <= column < first + ncols:
+                return k
+        raise IndexError(f"column {column} is not in row {row}")
 
     def _reflow(self) -> None:
         """New content: lay the table out again (its width, if it has one, is kept)."""
@@ -447,11 +546,12 @@ class Table(BoxWidget):
 
     def _place_widgets(self) -> None:
         for i, r in enumerate(self.rows):
-            for j, c in enumerate(r.cells):
-                if isinstance(c, QWidget):
-                    rect = self._layout.contents[i][j]
-                    c.setGeometry(round(rect.x()), round(rect.y()), round(rect.width()),
-                                  round(rect.height()))
+            for k, c in enumerate(r.cells):
+                content = content_of(c)
+                if isinstance(content, QWidget):
+                    rect = self._layout.contents[i][k]
+                    content.setGeometry(round(rect.x()), round(rect.y()), round(rect.width()),
+                                        round(rect.height()))
 
     def _sync_hover_to_cursor(self) -> None:
         if self.underMouse():
@@ -620,12 +720,13 @@ class Table(BoxWidget):
                 if box.border[3]:   # the corner pixel belongs to the top border once
                     p.fillRect(QRectF(c.left(), c.top() + box.border[0], box.border[3],
                                       c.height() - box.border[0]), inner)
-            p.setFont(font(em, 400))
             p.setPen(tracks["color"].value)
-            for j, content in enumerate(lay.contents[i]):
-                text = self.rows[i].cells[j]
+            for k, content in enumerate(lay.contents[i]):
+                text = content_of(self.rows[i].cells[k])
                 if isinstance(text, QWidget):
                     continue            # a child widget paints itself
+                cell = self.rows[i].cells[k]
+                p.setFont(font(em, 700 if isinstance(cell, Span) and cell.bold else 400))
                 draw_text(p, QPointF(content.left(),
                                      baseline(content.top(), lu_round(px(T["lineHeight"])),
                                               em, 400)), text)

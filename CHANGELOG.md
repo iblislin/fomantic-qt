@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Table column spans** (#16). `Span(content, columns, bold=False)` in `fomantic_qt.table` is an
+  HTML `colspan`: a body cell over several columns, for a full-width group row. The cells of a row
+  must cover exactly the headers (a `ValueError` otherwise). A span wider than its columns widens
+  them in proportion to their max-content; its padding and borders are those of its first column
+  on the left and its last column on the right; `bold` is weight 700. `Table.cell(row, column)`
+  reads a cell (a span answers for every column it covers) and `set_text` changes one in place.
+  The harness compares a `ui table` and a `ui celled table` with a full-width bold group row
+  against Fomantic's markup, per part. Row spans and the `structured` class (its `border-collapse`
+  model) are not ported.
 - **The PyPI description's links work** (#15). PyPI renders `README.md` as the project page, where
   the relative links broke (measured on 0.3.1: the quick-start screenshot and the links to
   `docs/api.md`, `docs/harness.md`, `docs/acceptance-spec.md`, `docs/spike-report.md`,

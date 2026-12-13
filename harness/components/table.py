@@ -14,6 +14,12 @@ in by ``set_rows``), rows nested under the one above (`indents`, a `padding-left
 `td` in the markup) and the pointer over a widget cell. A widget is the part ``w<i>c<j>``.
 The table is 768 px wide in an 800 px page (table.css stacks a table below 768 px).
 
+The `span` tables have a full-width group row in the body (`<td colspan="2"><b>`, a `Span` of
+both columns in Qt, bold): the row's cell is one part, ``r<i>c1``, with the group's paddings and
+borders, and the row's own colours. The reference is the plain `ui table` class, not `structured`:
+Fomantic's `structured` switches the table to `border-collapse` with other side borders, which the
+port does not model (the colspan itself is plain HTML).
+
 The table is CSS only in Fomantic, so there is no module JS: tier 4 compares hover
 tracking (the pointer over a disabled row is over the table only, as its cells are
 `pointer-events: none`), click counting and `.active` staying put on a click.
@@ -49,6 +55,17 @@ class W:
     height: int
 
 
+@dataclass(frozen=True)
+class Group:
+    """A bold cell spanning ``columns`` columns: `<td colspan><b>text</b></td>` in the markup, a
+    ``Span`` of the same text in Qt."""
+    text: str
+    columns: int
+
+
+GROUP = "Latest models in the catalogue"
+
+
 APP_HEADERS = ("Name", "Detail", "Action")
 INDENT_PX = 21.0      # one nesting level: 1.5em of the 14 px page
 APP_PAD_LEFT = 9.8    # a compact table's cell padding (0.7em)
@@ -56,6 +73,8 @@ APP_ROWS = ((("Total", "1.2 GB", W(56, 30)), None),
             (("Process A", "800 MB", "Idle"), None),
             (("Process B", W(40, 12), W(40, 29)), None))
 APP_INDENTS = (0, 1, 2)
+SPAN_ROWS = ((("John", "Pending"), None), ((Group(GROUP, 2),), None),
+             (("Jamie", "Approved"), None), (("Jill", "Denied"), None))
 HOVER_ROWS = (1, 2, 3, 4, 5)       # the rows a pointer can be over (the sixth is disabled)
 
 
@@ -81,11 +100,15 @@ VARIANTS: tuple[Variant, ...] = (
     Variant("app", "ui compact celled striped selectable table", APP_ROWS,
             {"compact": True, "celled": True, "striped": True, "selectable": True},
             ("default", "hover-1", "hover-2", "hover-3"), APP_HEADERS, APP_INDENTS),
+    Variant("span", "ui table", SPAN_ROWS, {}),
+    Variant("span-celled", "ui celled table", SPAN_ROWS, {"celled": True}),
 )
 BY_ID = {v.id: v for v in VARIANTS}
 
 
 def _td(cell, style: str = "") -> str:
+    if isinstance(cell, Group):
+        return f'<td colspan="{cell.columns}"{style}><b>{cell.text}</b></td>'
     inner = (f'<div style="width: {cell.width}px; height: {cell.height}px"></div>'
              if isinstance(cell, W) else cell)
     return f"<td{style}>{inner}</td>"
@@ -97,7 +120,7 @@ def _inner(v: Variant) -> str:
     for i, (cells, st) in enumerate(v.rows):
         level = v.indents[i] if i < len(v.indents) else 0
         first = (f' style="padding-left: {APP_PAD_LEFT + level * INDENT_PX:g}px"' if level else "")
-        tds = _td(cells[0], first) + "".join(_td(c) for c in cells[1:])
+        tds = "".join(_td(c, first if j == 0 else "") for j, c in enumerate(cells))
         body += f'<tr{f" class={chr(34)}{st}{chr(34)}" if st else ""}>{tds}</tr>'
     return f"{head}<tbody>{body}</tbody>"
 
@@ -239,6 +262,22 @@ def _widget_cells_hide_the_pointer() -> str:
     return "_CellFilter: the pointer over a widget cell is not over its row"
 
 
+def _span_cell_narrow() -> str:
+    """A span's cell is only as wide as its first column: its rect misses the columns it covers."""
+    from fomantic_qt import table
+    original = table.layout
+
+    def layout(headers, rows, *args, **kwargs):
+        lay = original(headers, rows, *args, **kwargs)
+        for i, cols in enumerate(lay.cell_cols):
+            for k, (first, ncols) in enumerate(cols):
+                if ncols > 1:
+                    lay.cells[i][k].setWidth(lay.col_w[first])
+        return lay
+    table.layout = layout
+    return "table.layout: a span's cell is as wide as its first column only"
+
+
 MUTATIONS = (
     Mutation("token-selectable", 1, _token("selectableBackground", "rgba(0, 0, 0, 0.06)"),
              "off-by-one alpha in the token table"),
@@ -261,16 +300,21 @@ MUTATIONS = (
              "a pointer over a disabled row hovers it, though its cells ignore the pointer"),
     Mutation("click-activates", 4, _click_activates,
              "a click moves .active, which Fomantic's CSS-only table never does"),
+    Mutation("span-width", 2, _span_cell_narrow,
+             "a colspan cell covers only its first column"),
 )
 
 
 def _qt_cell(cell):
-    """The Qt cell for a markup cell: a string, or a QWidget of the block's size."""
+    """The Qt cell for a markup cell: a string, a QWidget of the block's size, or a Span."""
     if isinstance(cell, W):
         from PySide6.QtWidgets import QWidget
         w = QWidget()
         w.setFixedSize(cell.width, cell.height)
         return w
+    if isinstance(cell, Group):
+        from fomantic_qt.table import Span
+        return Span(cell.text, cell.columns, bold=True)
     return cell
 
 
@@ -293,6 +337,12 @@ def _layout(variant: str):
                  for i, (cells, st) in enumerate(v.rows))
     return table.layout(v.headers, rows, kw.get("celled", False), kw.get("compact", False),
                         kw.get("very_basic", False), TABLE_W)
+
+
+def _logical_index(lay, row: int, column: int) -> int:
+    """The logical cell of 0-based body row ``row`` that covers the 0-based ``column``."""
+    return next(k for k, (first, n) in enumerate(lay.cell_cols[row])
+                if first <= column < first + n)
 
 
 class TableComponent(Component):
@@ -354,7 +404,8 @@ class TableComponent(Component):
             w = Table(v.headers, width=TABLE_W, parent=parent, **v.qt)
             w.set_rows(_qt_rows(v), indents=v.indents)
         else:
-            w = Table(v.headers, tuple(RowSpec(cells, st) for cells, st in v.rows),
+            w = Table(v.headers, tuple(RowSpec(tuple(_qt_cell(c) for c in cells), st)
+                                       for cells, st in v.rows),
                       width=TABLE_W, parent=parent, **v.qt)
         w.resize(w.sizeHint())
         return w
@@ -377,6 +428,7 @@ class TableComponent(Component):
         from fomantic_qt import table as T
         from fomantic_qt._box import Box, plain_part
         from fomantic_qt._css import css_colour, fmt_px, px
+        from fomantic_qt.table import content_of
         from PySide6.QtCore import QRectF
         from PySide6.QtGui import QColor
         from PySide6.QtWidgets import QWidget
@@ -415,19 +467,20 @@ class TableComponent(Component):
             st = widget.row_style(i)
             parts[f"r{i + 1}"] = {"rect": rect(lay.rows[i]), "style": plain_part({
                 "color": css_colour(st.color), "backgroundColor": css_colour(st.background)})}
-            for j in range(n):
-                box = lay.boxes[i][j]
-                parts[f"r{i + 1}c{j + 1}"] = {"rect": rect(lay.cells[i][j]),
-                                              "style": plain_part(cell_style(
+            # one part per logical cell, named by its first column (a span is `r<i>c<first>`)
+            for k, (first, _) in enumerate(lay.cell_cols[i]):
+                box = lay.boxes[i][k]
+                name = f"r{i + 1}c{first + 1}"
+                parts[name] = {"rect": rect(lay.cells[i][k]), "style": plain_part(cell_style(
                     box, color=css_colour(widget.row_track(i, "color").value),
                     backgroundColor=css_colour(widget.row_track(i, "background").value),
                     fontWeight="400", borderTopWidth=fmt_px(box.border[0]),
                     borderTopColor=inner))}
-                if isinstance(widget.rows[i].cells[j], QWidget):
+                if isinstance(content_of(widget.rows[i].cells[k]), QWidget):
                     # a bare block: it inherits the cell's colour and paints nothing; its box
                     # is where the widget really is, not where the layout says it should be
-                    parts[f"w{i + 1}c{j + 1}"] = {
-                        "rect": rect(QRectF(widget.rows[i].cells[j].geometry())),
+                    parts[f"w{i + 1}c{first + 1}"] = {
+                        "rect": rect(QRectF(content_of(widget.rows[i].cells[k]).geometry())),
                         "style": plain_part({"color": css_colour(
                             widget.row_track(i, "color").value)})}
         bw = lay.border
@@ -469,10 +522,12 @@ class TableComponent(Component):
             c = lay.head_cells[int(part[2:]) - 1].center()
         elif part.startswith("w"):      # a widget cell's content: w<row>c<column>
             row, _, col = part[1:].partition("c")
-            c = lay.contents[int(row) - 1][int(col) - 1].center()
+            r, k = int(row) - 1, _logical_index(lay, int(row) - 1, int(col) - 1)
+            c = lay.contents[r][k].center()
         else:
             row, _, col = part[1:].partition("c")
-            c = lay.cells[int(row) - 1][int(col) - 1].center()
+            r, k = int(row) - 1, _logical_index(lay, int(row) - 1, int(col) - 1)
+            c = lay.cells[r][k].center()
         return widget, QPoint(round(c.x()), round(c.y()))
 
     def qt_hover_row(self, widget):

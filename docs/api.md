@@ -152,7 +152,28 @@ the area a Fomantic toast container occupies (`position`: `"top right"` or `"bot
   rectangle with no shadow. The library does not detect that; keep the toast area inside the
   window it belongs to, or accept the missing shadow there.
 
-## Installation details
+## `Table`: column spans
+
+```python
+from fomantic_qt.table import RowSpec, Span, Table
+
+t = Table(("Name", "Status", "Owner"), (
+    RowSpec((Span("Latest", 3, bold=True),)),          # a full-width group row
+    RowSpec(("John", "Pending", "Ann")),
+    RowSpec(("Jamie", Span("Approved by the committee", 2))),
+), celled=True)
+t.set_text(0, 2, "Newest")          # any column a span covers addresses it
+t.cell(1, 0)                        # "John"; t.cell(0, 1) is the span's text, "Latest"
+```
+
+`Span(content, columns, bold=False)` is an HTML `colspan` (`content` is a string or a widget,
+`columns` at least 2, `bold` draws and measures the text at weight 700). The cells of a body row
+(strings, widgets or spans) must cover exactly the headers: a row with a span is never padded,
+and a wrong count is a `ValueError`. A span wider than its columns widens them in proportion to
+their max-content; a narrower one changes nothing. Its padding and borders are those of its first
+column on the left and its last column on the right. Row spans and Fomantic's `structured` class
+(its `border-collapse` model) are not ported.
+
 
 Runtime dependencies: `PySide6-Essentials>=6.12` and `numpy`; Python 3.10 or later. The wheel
 holds only `fomantic_qt/`: the code and the runtime assets under `fomantic_qt/assets/` (Lato as TrueType,

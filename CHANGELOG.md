@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2
 
 - **An application can register its own SVG icons** (#19). `fomantic_qt.icon.register(name,
   regular, thin=None)` makes `name` an icon name that every component taking one accepts

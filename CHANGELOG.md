@@ -21,6 +21,20 @@
   per part (new component `segment-placeholder`: Latin and CJK, an icon header alone, with a
   button, with a sub header and two inline actions, the combinations above, and containers of
   282, 322 and 382 px).
+- **A bold `Header` paints its CJK text bold.** A header whose size an em token leaves a rounding
+  error away from a whole number (`.ui.header` is 1.28571429em: 18.00000006 px; every content
+  size too) was drawn at 1000 px and scaled down, and Qt draws glyphs that large as outlines
+  without the synthesised bold it gives a bold request for a face that has no Bold (a CJK
+  fallback font): the header's CJK text was painted regular weight. The header's sizes are now
+  the whole numbers they are meant to be. A fractional size that is really fractional (a
+  configured root em of 17 px) still loses the synthesised bold; a CJK face with a real Bold is
+  not affected.
+- **The blurred inset shadow (a button's, a placeholder segment's) is built once.** It is now one
+  small render of the corners and edges (`_box.inset_shadow`) that a box of any larger size is
+  assembled from by copying, with the pixels of the whole render (`_box.inset_shadow_full`,
+  compared byte for byte at odd and even sizes and at a device pixel ratio of 1.5): a 1920 x 1000
+  box costs 8 ms instead of 305 ms, and dragging a window through 100 widths no longer re-blurs
+  the box at each. Its caches are bounded.
 
 ## 0.4.2
 

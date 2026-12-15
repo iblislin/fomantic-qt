@@ -15,12 +15,13 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt,
                             QVariantAnimation, Signal)
-from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter,
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QPainter,
                            QPainterPath, QPolygonF, QTransform)
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
+from fomantic_qt._box import inset_shadow
 from fomantic_qt._css import px_unit
 from fomantic_qt._snap import snap_edge
 from fomantic_qt.config import text_font
@@ -812,55 +813,7 @@ def rounded_path(r: QRectF, radii: list[float]) -> QPainterPath:
     return path
 
 
-_SHADOW_CACHE: dict[tuple, QImage] = {}
-
-
-def _inset_shadow(w: int, h: int, radius: float, sh: Shadow) -> QImage:
-    """Blurred inset box-shadow, per CSS Backgrounds 3: the area outside the
-    offset, spread-shrunk padding box, Gaussian-blurred with sigma = blur / 2.
-
-    Spike note: uses numpy for the blur; a shipped version would want a
-    dependency-free blur (or a cached nine-patch).
-    """
-    key = (w, h, radius, sh.css())
-    if key in _SHADOW_CACHE:
-        return _SHADOW_CACHE[key]
-    import numpy as np
-
-    sigma = sh.blur / 2.0
-    pad = int(math.ceil(3 * sigma + abs(sh.x) + abs(sh.y))) + 1
-    W, H = w + 2 * pad, h + 2 * pad
-    mask = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
-    mask.fill(QColor(255, 255, 255, 255))
-    mp = QPainter(mask)
-    mp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    mp.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
-    hole = QRectF(pad + sh.x + sh.spread, pad + sh.y + sh.spread,
-                  w - 2 * sh.spread, h - 2 * sh.spread)
-    r = max(radius - sh.spread, 0.0)
-    path = QPainterPath()
-    path.addRoundedRect(hole, r, r)
-    mp.fillPath(path, QColor(0, 0, 0, 255))
-    mp.end()
-    a = np.frombuffer(bytes(mask.constBits()), dtype=np.uint8).reshape(H, mask.bytesPerLine() // 4, 4)
-    alpha = a[:, :W, 3].astype(np.float64) / 255.0
-    if sigma > 0:
-        k = int(math.ceil(3 * sigma))
-        xs = np.arange(-k, k + 1)
-        g = np.exp(-(xs ** 2) / (2 * sigma ** 2))
-        g /= g.sum()
-        alpha = np.pad(alpha, k, mode="edge")
-        alpha = np.apply_along_axis(lambda v: np.convolve(v, g, mode="valid"), 1, alpha)
-        alpha = np.apply_along_axis(lambda v: np.convolve(v, g, mode="valid"), 0, alpha)
-    alpha = alpha[pad:pad + h, pad:pad + w] * sh.colour.alphaF()
-    rgba = np.empty((h, w, 4), dtype=np.uint8)  # premultiplied BGRA (little endian ARGB32)
-    rgba[..., 0] = np.round(sh.colour.blue() * alpha)
-    rgba[..., 1] = np.round(sh.colour.green() * alpha)
-    rgba[..., 2] = np.round(sh.colour.red() * alpha)
-    rgba[..., 3] = np.round(255 * alpha)
-    img = QImage(rgba.tobytes(), w, h, 4 * w, QImage.Format.Format_ARGB32_Premultiplied).copy()
-    _SHADOW_CACHE[key] = img
-    return img
+_inset_shadow = inset_shadow     # the blurred inset shadow lives in _box (see there)
 
 
 def declared_transitions(button: Button) -> list[dict]:

@@ -92,6 +92,18 @@ def _len(value: str, font_px: float, root_px: float) -> float:
     return px(v)
 
 
+def _whole(font_px: float) -> float:
+    """A font size that an em token left a rounding error away from a whole number
+    (1.28571429em of 14 px is 18.00000006) is that whole number.
+
+    It matters for what the glyphs look like: ``_box.draw_text`` draws a fractional size at
+    1000 px and scales it down, and Qt draws glyphs that large as outlines, without the
+    synthesised bold it gives a bold request for a face that has no Bold (a CJK fallback font).
+    The header's CJK text was painted regular weight by that."""
+    whole = round(font_px)
+    return float(whole) if abs(font_px - whole) < 1e-3 else font_px
+
+
 @dataclass
 class HeaderStyle:
     box: Box                    # the header block
@@ -133,6 +145,7 @@ def resolve(tag: str | None = None, size: str | None = None, dividing: bool = Fa
         fs = _len(T[tag], ctx, em)
     else:
         fs = _len("1.28571429em", ctx, em)  # `.ui.header:not(h1)...:not(h6)`
+    fs = _whole(fs)
     text = colour(T["textColor"])
     border = colour(T["borderColor"])
     padding = (0.0, 0.0, 0.0, 0.0)
@@ -152,8 +165,8 @@ def resolve(tag: str | None = None, size: str | None = None, dividing: bool = Fa
     if sub:   # `.ui.sub.header` follows `.ui.header:last-child` in header.css
         margin_bottom = _len(T["subHeadingDistance"], fs, em)
         box.font_weight = _WEIGHTS[T["subHeadingFontWeight"]]
-    sub_fs = _len(T[f"{tag}SubHeaderFontSize"], ctx, em) if tag else _len(T["h5SubHeaderFontSize"],
-                                                                         ctx, em)
+    sub_fs = _whole(_len(T[f"{tag}SubHeaderFontSize"], ctx, em) if tag
+                    else _len(T["h5SubHeaderFontSize"], ctx, em))
     lh, sub_lh = _len(T["lineHeight"], fs, em), _len(T["subHeaderLineHeight"], sub_fs, em)
     return HeaderStyle(box, fs, lu_round(lh), lh, "uppercase" if sub else "none", margin_top,
                        margin_bottom, sub_fs, lu_round(sub_lh), sub_lh,

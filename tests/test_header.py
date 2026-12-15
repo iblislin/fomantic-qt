@@ -97,5 +97,74 @@ class HeaderLayoutTest(unittest.TestCase):
             header.Header("x", tag="h2", sub_text="y")
 
 
+CJK = "還沒有任何逐字稿"
+
+
+def ink(widget) -> int:
+    """How much dark the widget paints on white: the sum of 255 - red over its pixels."""
+    from PySide6.QtGui import QColor, QImage
+    widget.resize(widget.sizeHint())
+    img = QImage(widget.size(), QImage.Format.Format_ARGB32)
+    img.fill(QColor("white"))
+    widget.render(img)
+    return sum(255 - img.pixelColor(x, y).red()
+               for y in range(img.height()) for x in range(img.width()))
+
+
+class BoldCjkTest(unittest.TestCase):
+    """A bold header's CJK text is painted bold.
+
+    The system's CJK fallback font may have no Bold face, and Qt then synthesises one, but only
+    for text drawn at a size it rasterises as glyphs. ``_box.draw_text`` draws a fractional size
+    at 1000 px and scales it down, so a header whose size came out of an em token as 18.00000006
+    was painted regular weight (a Latin header was bold: Lato has a Bold face)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    def regular(self):
+        from unittest import mock
+        original = header.resolve
+
+        def resolve(*args, **kwargs):
+            s = original(*args, **kwargs)
+            s.box.font_weight = 400
+            return s
+        return mock.patch.object(header, "resolve", resolve)
+
+    def assert_bolder(self, make):
+        widget = make()
+        bold = ink(widget)
+        widget.deleteLater()
+        with self.regular():
+            plain_widget = make()
+            plain = ink(plain_widget)
+            plain_widget.deleteLater()
+        self.assertGreater(bold, 1.3 * plain, (bold, plain))
+
+    def test_a_header_with_no_tag_is_bold(self):
+        # `.ui.header` alone is 1.28571429em: 18.00000006 px
+        self.assert_bolder(lambda: header.Header(CJK, width=None))
+
+    def test_the_sizes_are_bold(self):
+        for size in header.SIZES:
+            with self.subTest(size=size):
+                self.assert_bolder(lambda: header.Header(CJK, size=size, width=None))
+
+    def test_a_page_header_is_bold(self):
+        self.assert_bolder(lambda: header.Header(CJK, tag="h3", width=None))
+
+    def test_an_icon_header_is_bold(self):
+        self.assert_bolder(lambda: header.IconHeader(CJK))
+
+    def test_the_sizes_are_whole_pixels(self):
+        for size in header.SIZES:
+            self.assertEqual(header.resolve(size=size).font_px,
+                             round(header.resolve(size=size).font_px))
+        self.assertEqual(header.resolve().font_px, 18.0)
+
+
 if __name__ == "__main__":
     unittest.main()

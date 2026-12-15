@@ -40,9 +40,9 @@ from PySide6.QtWidgets import QLayout, QVBoxLayout, QWidget, QWidgetItem
 
 from fomantic_qt import header as _header
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
-                              paint_box, radii, rounded, text_width)
+                              inset_shadow as _inset_shadow, paint_box, radii, rounded,
+                              text_width)
 from fomantic_qt._css import colour, px, mark_px
-from fomantic_qt.button import _inset_shadow
 from fomantic_qt.config import root_px
 
 __all__ = ["Segment", "PlaceholderLayout", "TOKENS", "VARIANTS", "resolve", "PAINT_OUTSET"]

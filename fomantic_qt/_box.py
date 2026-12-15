@@ -11,6 +11,7 @@ so a pointing label can paint its arrow or a segment its outer shadow):
 from __future__ import annotations
 
 import math
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -327,6 +328,127 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
     img = QImage(bgra.tobytes(), W, H, 4 * W, QImage.Format.Format_ARGB32_Premultiplied).copy()
     _SHADOW_CACHE[key] = (img, pad)
     return img, pad
+
+
+# -- inset shadows ----------------------------------------------------------------------------
+#
+# The blurred inset shadow of a box (a button's, a placeholder segment's) is an image the size of
+# the padding box. Rendering it costs a Gaussian blur of every pixel (26 ms at 700 x 252, 196 ms at
+# 1920 x 1000), and a window dragged through a hundred widths would pay it a hundred times. But a
+# pixel more than the blur's reach from every corner sees only the nearest edge, so the image is
+# the same all along that edge: one small render holds the four corners and a strip of each edge
+# (``inset_shadow``), and a box of any larger size is made from it by copying. The pixels are those
+# of ``inset_shadow_full`` (tests/test_inset_shadow.py compares them).
+
+_INSET_CACHE_SIZE = 64      # full renders kept (they are only made for boxes smaller than a tile)
+_INSET_BOX_CACHE_SIZE = 4   # assembled images kept (a repaint at the same size asks again)
+_inset_full_cache: OrderedDict[tuple, QImage] = OrderedDict()
+_inset_tiles: dict[tuple, tuple[object, int]] = {}
+_inset_boxes: OrderedDict[tuple, QImage] = OrderedDict()
+
+
+def _inset_key(radius: float, sh) -> tuple:
+    c = sh.colour
+    return (radius, sh.x, sh.y, sh.blur, sh.spread, c.rgba())
+
+
+def inset_shadow_full(w: int, h: int, radius: float, sh) -> QImage:
+    """Blurred inset box-shadow, per CSS Backgrounds 3: the area outside the
+    offset, spread-shrunk padding box, Gaussian-blurred with sigma = blur / 2.
+
+    This is the whole render, every pixel blurred (``inset_shadow`` is the fast one)."""
+    key = (w, h) + _inset_key(radius, sh)
+    if key in _inset_full_cache:
+        _inset_full_cache.move_to_end(key)
+        return _inset_full_cache[key]
+    import numpy as np
+
+    sigma = sh.blur / 2.0
+    pad = int(math.ceil(3 * sigma + abs(sh.x) + abs(sh.y))) + 1
+    W, H = w + 2 * pad, h + 2 * pad
+    mask = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
+    mask.fill(QColor(255, 255, 255, 255))
+    mp = QPainter(mask)
+    mp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    mp.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+    hole = QRectF(pad + sh.x + sh.spread, pad + sh.y + sh.spread,
+                  w - 2 * sh.spread, h - 2 * sh.spread)
+    r = max(radius - sh.spread, 0.0)
+    path = QPainterPath()
+    path.addRoundedRect(hole, r, r)
+    mp.fillPath(path, QColor(0, 0, 0, 255))
+    mp.end()
+    a = np.frombuffer(bytes(mask.constBits()), dtype=np.uint8).reshape(
+        H, mask.bytesPerLine() // 4, 4)
+    alpha = a[:, :W, 3].astype(np.float64) / 255.0
+    if sigma > 0:
+        k = int(math.ceil(3 * sigma))
+        xs = np.arange(-k, k + 1)
+        g = np.exp(-(xs ** 2) / (2 * sigma ** 2))
+        g /= g.sum()
+        alpha = np.pad(alpha, k, mode="edge")
+        alpha = np.apply_along_axis(lambda v: np.convolve(v, g, mode="valid"), 1, alpha)
+        alpha = np.apply_along_axis(lambda v: np.convolve(v, g, mode="valid"), 0, alpha)
+    alpha = alpha[pad:pad + h, pad:pad + w] * sh.colour.alphaF()
+    rgba = np.empty((h, w, 4), dtype=np.uint8)  # premultiplied BGRA (little endian ARGB32)
+    rgba[..., 0] = np.round(sh.colour.blue() * alpha)
+    rgba[..., 1] = np.round(sh.colour.green() * alpha)
+    rgba[..., 2] = np.round(sh.colour.red() * alpha)
+    rgba[..., 3] = np.round(255 * alpha)
+    img = QImage(rgba.tobytes(), w, h, 4 * w, QImage.Format.Format_ARGB32_Premultiplied).copy()
+    _inset_full_cache[key] = img
+    if len(_inset_full_cache) > _INSET_CACHE_SIZE:
+        _inset_full_cache.popitem(last=False)
+    return img
+
+
+def inset_extent(radius: float, sh) -> int:
+    """The size of one corner tile of an inset shadow: how far from a corner the image still
+    depends on the corner. The blur reaches ``ceil(3 sigma)`` px, the hole's rounded corner
+    ``radius - spread`` px, and the hole sits off the box by the offset and the spread; two
+    more px cover the anti-aliased edge."""
+    reach = math.ceil(3 * sh.blur / 2.0) + max(radius - sh.spread, 0.0)
+    return int(math.ceil(reach + abs(sh.x) + abs(sh.y) + abs(sh.spread))) + 2
+
+
+def inset_shadow(w: int, h: int, radius: float, sh) -> QImage:
+    """``inset_shadow_full(w, h, radius, sh)`` with the same pixels, made from one small render.
+
+    A box at least ``2 * inset_extent + 1`` px in both directions is the four corners and the
+    four edge strips of the render of a box that size, each edge strip copied along its edge
+    and the middle (empty: the blur does not reach it) too. A smaller box is rendered whole.
+    The small render is made once per (radius, offset, blur, spread, colour): a box of every
+    size after the first costs a copy."""
+    e = inset_extent(radius, sh)
+    if w < 2 * e + 1 or h < 2 * e + 1:
+        return inset_shadow_full(w, h, radius, sh)
+    key = (w, h) + _inset_key(radius, sh)
+    if key in _inset_boxes:
+        _inset_boxes.move_to_end(key)
+        return _inset_boxes[key]
+    import numpy as np
+
+    tkey = _inset_key(radius, sh)
+    if tkey not in _inset_tiles:
+        size = 2 * e + 1
+        small = inset_shadow_full(size, size, radius, sh)
+        tile = np.frombuffer(bytes(small.constBits()), dtype=np.uint8).reshape(size, size, 4)
+        _inset_tiles[tkey] = (tile.copy(), e)
+    t = _inset_tiles[tkey][0]
+    out = np.zeros((h, w, 4), dtype=np.uint8)
+    out[:e, :e], out[:e, w - e:] = t[:e, :e], t[:e, e + 1:]
+    out[h - e:, :e], out[h - e:, w - e:] = t[e + 1:, :e], t[e + 1:, e + 1:]
+    out[:e, e:w - e] = t[:e, e:e + 1]                  # the top edge, along it
+    out[h - e:, e:w - e] = t[e + 1:, e:e + 1]
+    out[e:h - e, :e] = t[e:e + 1, :e]                  # the left and the right edge
+    out[e:h - e, w - e:] = t[e:e + 1, e + 1:]
+    if t[e, e].any():
+        out[e:h - e, e:w - e] = t[e, e]
+    img = QImage(out.tobytes(), w, h, 4 * w, QImage.Format.Format_ARGB32_Premultiplied).copy()
+    _inset_boxes[key] = img
+    if len(_inset_boxes) > _INSET_BOX_CACHE_SIZE:
+        _inset_boxes.popitem(last=False)
+    return img
 
 
 class LayoutWidth:

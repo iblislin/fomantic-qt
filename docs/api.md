@@ -276,6 +276,61 @@ their max-content; a narrower one changes nothing. Its padding and borders are t
 column on the left and its last column on the right. Row spans and Fomantic's `structured` class
 (its `border-collapse` model) are not ported.
 
+## `Segment(variant="placeholder")`: the empty-state block
+
+```python
+from fomantic_qt.button import Button
+from fomantic_qt.segment import Segment
+
+seg = Segment(variant="placeholder", width=None)
+seg.set_header("No transcripts yet", icon="folder", sub_text="Record something to see it here")
+seg.add_action(Button("Record", "primary"))        # a button under the header, centred
+# or a row of actions:  seg.add_actions(Button("Record", "primary"), Button("Import"))
+layout.addWidget(seg)                              # any width: the text and the row wrap
+```
+
+`ui placeholder segment` (Fomantic 2.9.4): a light box with an inset shadow, at least 18rem
+(252 px) tall, whose content is centred vertically.
+
+- `set_header(text, icon=None, sub_text=None)` is the `ui icon header`: `icon` (a Fomantic icon
+  name, or one registered with `icon.register`) stacked over `text`, both centred, with an
+  optional `sub_text` (`.sub.header`) under it. Called again it changes the header **in place**
+  (the same `header.IconHeader`, returned by `set_header()` and `header()`); `clear_header()`
+  removes it. The header is always the first thing in the box.
+- `add_action(widget)` adds a `.button`, `.field` or `> .ui.input`: as wide as it is, at most 15rem
+  (210 px; a widget that cannot be narrower than that, such as a long `Button` label or an `Input`
+  with its 224 px, keeps its minimum), centred, one under another. `add_actions(*widgets)` adds a row (`.inline`): centred,
+  5 px apart, wrapped onto the next line when the box is too narrow; the lines are left aligned
+  and as tall as their tallest widget. `add_content(widget)` adds any widget as the box's width
+  (`align-items: stretch`), with no margins (a `ui search`, a label, your own widget). All three
+  take any `QWidget` and return it; the widgets become children of the segment, and **Tab visits
+  them in the order they were added**.
+- `remove_widget(widget)` takes a widget out (hidden, no parent, not deleted) and returns it;
+  `widgets()` lists them; `clear()` removes and deletes the header and every widget. A widget
+  hidden with `hide()` takes no room, as `display: none` does.
+- Sizes. The box is at least 252 px tall, and grows with its content; with `width=None`,
+  `sizeHint().width()` is the max-content width (the header on one line, a row on one line),
+  `minimumSizeHint().width()` the min-content width (the widest unbreakable word or the widest
+  action), and `content_layout` (a `PlaceholderLayout`) has height for width, so a parent layout
+  asks for and gives the height the content needs at the width it gives (the header wraps, a
+  row of actions wraps, and the box grows taller as the window narrows). A fixed `width=` is the
+  box's width and the height is the one its content needs there. A box given less height than its
+  content needs starts the content at the top (flex's `justify-content: center` would also cut
+  the top off).
+- Accessibility: the segment's accessible name is the header's text and its sub header (`"No
+  transcripts yet. Record something to see it here"`), kept up to date by `set_header()`; the
+  header widget's accessible name is its text and its description the sub header. A name set with
+  `setAccessibleName()` is not replaced.
+- Variants: `variant="placeholder"` is the default segment as a placeholder. Add `placeholder=True`
+  to `basic`, `raised`, `stacked` or `padded`, or give `attached="top"` / `"bottom"`, as in
+  `Segment(variant="basic", placeholder=True)`; the cascade is segment.css's (each variant keeps
+  what it sets itself: `basic` has no background, border or shadow, `raised` its own shadow).
+  Not ported: `vertical`, `disabled`, `inverted`, `.tab`, `textarea`, and a button wider than
+  15rem wrapping its text (see `coverage.yaml`).
+- `header.IconHeader(text, icon=None, sub_text=None, width=None)` is `ui icon header` on its own:
+  it wraps its text, has height for width, and carries none of the margins (2rem above unless first
+  child, 1rem below, 0.5rem under the icon): those are the container's.
+
 
 Runtime dependencies: `PySide6-Essentials>=6.12` and `numpy`; Python 3.10 or later. The wheel
 holds only `fomantic_qt/`: the code and the runtime assets under `fomantic_qt/assets/` (Lato as TrueType,

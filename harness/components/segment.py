@@ -62,6 +62,13 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("solidBorderColor", "colour"),
     TokenSpec("attachedBottomBoxShadow", "shadow"),
     TokenSpec("attachedHorizontalOffset", "length"),
+    # `ui placeholder segment`, compared by the `segment-placeholder` component
+    TokenSpec("placeholderBackground", "colour"),
+    TokenSpec("placeholderBorderColor", "colour"),
+    TokenSpec("placeholderBoxShadow", "shadow"),
+    TokenSpec("placeholderMinHeight", "length"),
+    TokenSpec("placeholderContentMaxWidth", "length"),
+    TokenSpec("placeholderContentInlineButtonMargin", "text"),
 )
 
 

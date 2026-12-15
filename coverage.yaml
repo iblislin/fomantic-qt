@@ -232,8 +232,43 @@ components:
       .segment:not(.top)`) and is unit-tested only, like `first=False`. Pending:
       loading, piled, tall stacked, very padded, compact, circular, the middle
       `attached` position, attached variants other than the default segment,
-      inverted, colours, emphasis, fitted, floated, aligned, placeholder and
-      `.ui.segments` groups.
+      inverted, colours, emphasis, fitted, floated, aligned and `.ui.segments`
+      groups. The placeholder type is the `segment-placeholder` row.
+  segment-placeholder:
+    fomantic: elements/segment
+    status: in-progress
+    tiers:
+      3: "n/a: segment.css declares no transition or animation for the placeholder type"
+      4: "n/a: a placeholder segment is a static container; the keyboard order of its actions and its content replaced at run time are unit-tested (tests/test_segment_placeholder.py)"
+    notes: >-
+      `ui placeholder segment` (GitHub issue 17), `Segment(variant="placeholder")`: the empty-state
+      block, a flex column at least 18rem tall (`min-height: 18rem`) with the offWhite background,
+      the `0 2px 25px 0 rgba(34, 36, 38, 0.05) inset` shadow, the content centred vertically.
+      Compared per part with Latin and CJK text: a `ui icon header` alone (the icon 3em tall over
+      the text, centred, 0.5rem between; the text wraps), the header with a primary button
+      (`> .button`: as wide as its text, centred), the header with a `sub header` and two `.inline`
+      actions (a row centred, 5px apart), and `basic`, `raised`, `stacked`, `padded`, `top attached`
+      and `bottom attached` placeholder segments (the cascade: each of those replaces what it sets
+      itself). Narrow containers (a 320, 360 and 420 px viewport): the header wraps, a row of three
+      actions wraps onto a second line and the box grows beyond its 18rem. The harness compares the
+      part rects (+-1 px), the declared colours and font sizes exactly, and pixel probes inside the
+      inset shadow's gradient (they see it missing or twice as strong; a 7 px change of its blur
+      or a 2 px one of its offset moves a pixel by one colour level of 255, so those two are
+      compared as declared values only). The icon header is `header.IconHeader`, which has no standalone
+      specimen: its tokens are tier 1 of the `header` row.
+      Not ported: `vertical placeholder` (the cascade gives it the placeholder's background and
+      shadow back, which no one wants), `disabled` and `inverted` (the library's segment has
+      neither), `.tab` (`display: none` unless `.active`: there is no tab segment), a segment
+      inside a `.ui.grid` column (`.column .button / .field / textarea / > .ui.input` carry the
+      same 15rem cap as the direct children: the grid component does not hold a placeholder),
+      `textarea` (no widget), a button wider than 15rem (a Fomantic button wraps its text onto
+      several lines; `Button` is one line, so it keeps its natural width instead of being capped),
+      the rows of an inline group that hold actions of different heights (aligned on their tops,
+      not their text baselines), and `.field` / `ui input` / `ui search` as children (an `Input`
+      as an `add_action` and any widget as an `add_content` are unit-tested only, with no
+      browser specimen; `Search` has a fixed width of its own). A `ui input` measures 210 px in
+      the browser (`max-width: 15rem` shrinks its `<input>`); the library's `Input` is never
+      narrower than its 224 px natural width, so it keeps that.
   menu:
     fomantic: collections/menu
     milestone: 1
@@ -723,9 +758,15 @@ components:
       icon header is a two-cell table: its icon cell is as wide as the Font
       Awesome glyph's advance when that exceeds 1.18em (icon.ADVANCE_EM, a
       measured per-glyph constant). Pending: h6, a header holding an image
-      or a label, centered / aligned / floated, `ui icon header` (stacked),
-      block, attached, colours, inverted, link headers, fitted, `sub header`
-      beside text, and text that wraps over several lines.
+      or a label, centered / aligned / floated, block, attached, colours,
+      inverted, link headers, fitted, `sub header` beside text, and text that
+      wraps over several lines in a plain header. `ui icon header` (the icon
+      above the centred, wrapping text, with a `sub header`) is
+      `header.IconHeader`: its tokens are tier 1 here, and its boxes are tier 2
+      of the `segment-placeholder` row, where it sits; it has no standalone
+      specimen (its 2rem / 1rem margins and a header that is not the first child
+      are not compared) and the `corner` icon, `circular` / `square` icons,
+      `block`, `aligned` and a non-first header are not ported.
   icon:
     fomantic: elements/icon
     milestone: 2

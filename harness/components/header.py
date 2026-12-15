@@ -74,6 +74,14 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("iconMargin", "length"),
     TokenSpec("dividedBorderWidth", "length"),
     TokenSpec("dividedBorderPadding", "length"),
+    # `ui icon header`, compared inside the `segment-placeholder` component's specimens
+    TokenSpec("iconHeaderSize", "length"),
+    TokenSpec("iconHeaderMargin", "length"),
+    TokenSpec("iconHeaderOpacity", "number"),
+    TokenSpec("iconHeaderTopMargin", "length"),
+    TokenSpec("iconHeaderBottomMargin", "length"),
+    TokenSpec("iconHeaderFirstMargin", "length"),
+    TokenSpec("subHeaderFontSize", "length"),
 )
 
 

@@ -17,11 +17,14 @@ It is assumed to be its container's only child, so header.css's
 two-cell table (the icon cell, then `.content`), laid out the way a browser
 lays out `display: table-cell`: the icon cell is as wide as the Font Awesome
 glyph's advance when that is more than 1.18em (``icon.ADVANCE_EM``).
+
+``IconHeader`` is `ui icon header`: the icon stacked over the centred, wrapping text, with an
+optional `sub header`; it is what a placeholder segment holds (``segment.Segment``).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter
@@ -31,9 +34,10 @@ from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
                               text_width)
 from fomantic_qt._css import colour, px, mark_px
-from fomantic_qt._textflow import lu_round
+from fomantic_qt._textflow import lu_round, max_content, min_content, wrap
 
-__all__ = ["Header", "TOKENS", "TAGS", "SIZES", "resolve", "layout"]
+__all__ = ["Header", "IconHeader", "TOKENS", "TAGS", "SIZES", "resolve", "layout",
+           "icon_header_layout", "icon_header_widths"]
 
 TAGS = ("h1", "h2", "h3", "h4", "h5")
 SIZES = ("mini", "tiny", "small", "large", "big", "huge", "massive")
@@ -63,6 +67,14 @@ TOKENS: dict[str, str] = {
     "iconMargin": "10.5px",              # 0.75rem
     "dividedBorderWidth": "1px",
     "dividedBorderPadding": "3px",       # 0.21428571rem
+    # `.ui.icon.header` (the icon above the text, centred)
+    "iconHeaderSize": "3em",
+    "iconHeaderMargin": "7px",           # 0.5rem under the icon
+    "iconHeaderOpacity": "1",
+    "iconHeaderTopMargin": "28px",       # 2rem
+    "iconHeaderBottomMargin": "14px",    # @bottomMargin
+    "iconHeaderFirstMargin": "0px",      # `.ui.icon.header:first-child`
+    "subHeaderFontSize": "14px",         # @h3SubHeaderFontSize: a `div.ui.header`'s
 }
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
 mark_px(TOKENS, "dividedBorderWidth")
@@ -275,4 +287,230 @@ class Header(BoxWidget):
             p.setPen(s.sub_color)
             draw_text(p, QPointF(sr.x(), baseline(sr.y(), s.sub_line_height, s.sub_font_px, 400)),
                          self.sub_text)
+        p.end()
+
+
+# -- `ui icon header` -------------------------------------------------------------------------
+
+@dataclass
+class IconHeaderLayout:
+    """An icon header's boxes, in CSS px from its top-left (a border box with no padding)."""
+    width: float
+    height: float
+    icon: QRectF | None = None           # the `i.icon` block: the whole width, 3em tall
+    content: QRectF | None = None        # `.content` (present with a sub header)
+    lines: list[tuple[str, QRectF]] = field(default_factory=list)      # the text, centred
+    sub: QRectF | None = None            # `.sub.header` inside `.content`
+    sub_lines: list[tuple[str, QRectF]] = field(default_factory=list)
+
+
+def _icon_header_fonts() -> tuple[HeaderStyle, float, float, float]:
+    """(the style of a `div.ui.header`, the icon's size, the sub header's font size and its
+    line height): what `.ui.icon.header` lays out with."""
+    T = TOKENS
+    s = resolve()
+    em = px(T["emSize"])
+    sub_fs = _len(T["subHeaderFontSize"], s.font_px, em)
+    return (s, _len(T["iconHeaderSize"], s.font_px, em), sub_fs,
+            lu_round(_len(T["subHeaderLineHeight"], sub_fs, em)))
+
+
+def icon_header_layout(text: str, icon: str | None, sub_text: str | None,
+                       width: float) -> IconHeaderLayout:
+    """The boxes of `<div class="ui icon header"><i class="x icon"></i>text</div>`, or with
+    ``<div class="content">text<div class="sub header">sub</div></div>``, ``width`` px wide.
+
+    The icon is a block as wide as the header and ``iconHeaderSize`` (3em) tall (`line-height:
+    1`), with ``iconHeaderMargin`` under it; the text and the sub header are blocks of centred
+    lines, wrapped to the width the way a browser breaks a paragraph. Heights are laid out in
+    1/64 px (Chromium's LayoutUnit).
+    """
+    s, icon_size, sub_fs, sub_lh = _icon_header_fonts()
+    em = px(TOKENS["emSize"])
+    weight = s.box.font_weight
+    lay = IconHeaderLayout(width, 0.0)
+    y = 0.0
+    if icon is not None:
+        lay.icon = QRectF(0.0, 0.0, width, icon_size)
+        y = icon_size + _len(TOKENS["iconHeaderMargin"], s.font_px, em)
+    top = y
+    for line in wrap(text, width, s.font_px, weight):
+        w = text_width(line, s.font_px, weight)
+        lay.lines.append((line, QRectF((width - w) / 2, y, w, s.line_height)))
+        y += s.line_height
+    sub_top = y
+    for line in wrap(sub_text or "", width, sub_fs, 400):
+        w = text_width(line, sub_fs, 400)
+        lay.sub_lines.append((line, QRectF((width - w) / 2, y, w, sub_lh)))
+        y += sub_lh
+    if sub_text:
+        lay.content = QRectF(0.0, top, width, y - top)
+        lay.sub = QRectF(0.0, sub_top, width, y - sub_top)
+    lay.height = y
+    return lay
+
+
+def icon_header_widths(text: str, icon: str | None, sub_text: str | None) -> tuple[float, float]:
+    """(min-content, max-content) width of an icon header: the widest unbreakable word, and the
+    widest of the text and the sub header on one line each (the icon is as wide as its
+    glyph's advance, so it counts towards the max-content width only)."""
+    s, icon_size, sub_fs, _ = _icon_header_fonts()
+    weight = s.box.font_weight
+    lo = max(min_content(text, s.font_px, weight), min_content(sub_text or "", sub_fs, 400))
+    hi = max(max_content(text, s.font_px, weight), max_content(sub_text or "", sub_fs, 400),
+             _icon.advance_em(icon, missing=1.0) * icon_size if icon is not None else 0.0)
+    return lo, hi
+
+
+class IconHeader(BoxWidget):
+    """`.ui.icon.header`: ``icon`` (a Fomantic icon name) stacked over ``text``, both centred,
+    and the optional ``sub_text`` (a `.sub.header` in `.content`) under it. The text wraps.
+
+    The widget is the header's border box (it has no padding, border or background); the
+    margins of a `.ui.icon.header` (2rem above unless it is the first child, 1rem below, under
+    the icon 0.5rem) belong to the container, which is a ``Segment(variant="placeholder")``
+    when the header is used there.
+
+    ``width=None`` (the default): the box takes the width its layout gives. ``sizeHint()`` is
+    the max-content width (an inline-block's shrink-to-fit width), ``minimumSizeHint()`` the
+    min-content width (the widest unbreakable word), and ``hasHeightForWidth()`` is true, so a
+    layout makes the header taller as it makes it narrower. A number is a fixed width.
+
+    ``set_text()``, ``set_icon()`` and ``set_sub_text()`` change the content in place. The
+    accessible name is the text, and the accessible description the sub header."""
+
+    _width = LayoutWidth()
+
+    def __init__(self, text: str = "", icon: str | None = None, sub_text: str | None = None,
+                 width: float | None = None, parent: QWidget | None = None):
+        super().__init__(parent)
+        if icon is not None:
+            _icon.require(icon)
+        self._text, self._icon_name, self._sub_text = str(text), icon, sub_text or None
+        self._width = width
+        self._hints: dict = {}
+        policy = self.sizePolicy()
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        self._update_accessible()
+
+    # -- content ---------------------------------------------------------------------------
+    def text(self) -> str:
+        return self._text
+
+    def icon_name(self) -> str | None:
+        return self._icon_name
+
+    def sub_text(self) -> str | None:
+        """The sub header (``None``: there is none)."""
+        return self._sub_text
+
+    def set_text(self, text: str) -> None:
+        self._set_content(_text=str(text))
+
+    def set_icon(self, icon: str | None) -> None:
+        if icon is not None:
+            _icon.require(icon)
+        self._set_content(_icon_name=icon)
+
+    def set_sub_text(self, sub_text: str | None) -> None:
+        """Change the sub header in place (``None`` or ``""`` removes it)."""
+        self._set_content(_sub_text=sub_text or None)
+
+    def _set_content(self, **change) -> None:
+        if all(getattr(self, k) == v for k, v in change.items()):
+            return
+        for k, v in change.items():
+            setattr(self, k, v)
+        self._hints.clear()
+        self.updateGeometry()
+        if self.follows_layout() and self.parentWidget() is None:
+            self.resize(self.sizeHint())
+        self.update()
+        self._update_accessible()
+
+    def _update_accessible(self) -> None:
+        self.setAccessibleName(self._text)
+        self.setAccessibleDescription(self._sub_text or "")
+
+    # -- geometry --------------------------------------------------------------------------
+    def _layout_in(self, width: float) -> IconHeaderLayout:
+        key = ("layout", width)
+        if key not in self._hints:
+            if len(self._hints) > 64:      # a window dragged through many widths
+                self._hints.clear()
+            self._hints[key] = icon_header_layout(self._text, self._icon_name, self._sub_text,
+                                                  width)
+        return self._hints[key]
+
+    def _widths(self) -> tuple[float, float]:
+        if "widths" not in self._hints:
+            self._hints["widths"] = icon_header_widths(self._text, self._icon_name,
+                                                       self._sub_text)
+        return self._hints["widths"]
+
+    def layout_now(self) -> IconHeaderLayout:
+        return self._layout_in(self._width)
+
+    def natural_width(self) -> float:
+        return self._widths()[1]
+
+    def min_layout_width(self) -> float:
+        return self._widths()[0]
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        """The height ``width`` px wide (a fixed-width header: its own height)."""
+        if not self.follows_layout():
+            return round(self._layout_in(self._width).height)
+        return round(self._layout_in(max(float(width), self.min_layout_width())).height)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        w = self.width_hint()
+        return QSize(round(w), round(self._layout_in(w).height))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        if not self.follows_layout():
+            return self.sizeHint()
+        lo = self.min_layout_width()
+        return QSize(round(lo), round(self._layout_in(self.natural_width()).height))
+
+    def box_dict(self) -> dict:
+        lay = self.layout_now()
+        return {"x": 0.0, "y": 0.0, "width": lay.width, "height": lay.height}
+
+    def part_rects(self) -> dict[str, QRectF]:
+        """The header's parts in its own coordinates, named as the harness names them."""
+        lay = self.layout_now()
+        out = {"header": QRectF(0.0, 0.0, lay.width, lay.height)}
+        for name, rect in (("icon", lay.icon), ("content", lay.content), ("sub", lay.sub)):
+            if rect is not None:
+                out[name] = rect
+        return out
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        s = resolve()
+        lay = self.layout_now()
+        sub_fs = _icon_header_fonts()[2]
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        p.setOpacity(float(TOKENS["iconHeaderOpacity"]))
+        if lay.icon is not None:
+            size = max(round(lay.icon.height()), 1)
+            img = _icon.render(self._icon_name, size, s.box.color)
+            c = lay.icon.center()
+            p.drawImage(QPointF(c.x() - size / 2, lay.icon.y()), img)
+        p.setFont(font(s.font_px, s.box.font_weight))
+        p.setPen(s.box.color)
+        for line, r in lay.lines:
+            draw_text(p, QPointF(r.x(), baseline(r.y(), s.line_height, s.font_px,
+                                                 s.box.font_weight)), line)
+        p.setFont(font(sub_fs, 400))
+        p.setPen(s.sub_color)
+        sub_lh = _icon_header_fonts()[3]
+        for line, r in lay.sub_lines:
+            draw_text(p, QPointF(r.x(), baseline(r.y(), sub_lh, sub_fs, 400)), line)
         p.end()

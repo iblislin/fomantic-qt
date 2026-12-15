@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **`Segment(variant="placeholder")`: Fomantic's empty-state block** (#17). A light box with
+  Fomantic's inset shadow, at least 18rem (252 px) tall, with its content centred vertically: an
+  icon header (`set_header(text, icon, sub_text)`, the icon stacked over the centred text and an
+  optional sub header), and any widgets under it (`add_action(widget)`: as wide as it is, at most
+  15rem, centred; `add_actions(*widgets)`: a centred `.inline` row, 5 px apart, wrapped when the
+  box is narrow; `add_content(widget)`: the box's width). `remove_widget()`, `clear()` and
+  `set_header()` change the content at run time (the header in place), and Tab visits the actions
+  in the order they were added. With `width=None` the box takes the width its layout gives and
+  the height its content needs there: the header wraps (CJK between characters), a row of
+  actions wraps and the box grows taller as the window narrows (`heightForWidth`, a
+  `PlaceholderLayout` as `content_layout`; `minimumSizeHint()` is the min-content width). The
+  accessible name is the header and its sub header. It combines with `basic`, `raised`, `stacked`,
+  `padded` and `attached` as segment.css's cascade does (`Segment(variant="basic",
+  placeholder=True)`); `vertical`, `disabled`, `inverted`, `.tab` and a button wrapping its
+  label at 15rem are not ported. New `header.IconHeader` (`ui icon header`) is the header it
+  holds, also usable alone. The harness compares a placeholder segment against Fomantic's markup
+  per part (new component `segment-placeholder`: Latin and CJK, an icon header alone, with a
+  button, with a sub header and two inline actions, the combinations above, and containers of
+  282, 322 and 382 px).
+
 ## 0.4.2
 
 - **An application can register its own SVG icons** (#19). `fomantic_qt.icon.register(name,

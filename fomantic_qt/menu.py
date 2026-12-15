@@ -417,8 +417,8 @@ class Menu(BoxWidget):
         if not self._specs:
             raise ValueError("a menu needs at least one item")
         for s in self._specs:
-            if s.icon is not None and s.icon not in _icon.PHOSPHOR:
-                raise ValueError(f"no Phosphor glyph mapped for icon {s.icon!r}")
+            if s.icon is not None:
+                _icon.require(s.icon)
         self._active = active
         self._hover = -1
         self._pressed = -1

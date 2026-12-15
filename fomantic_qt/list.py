@@ -113,8 +113,8 @@ class ItemSpec:
     def __post_init__(self):
         if (self.text is None) == (self.header is None):
             raise ValueError("an item has text, or an icon with a header, not both")
-        if self.icon is not None and self.icon not in _icon.PHOSPHOR:
-            raise ValueError(f"no Phosphor glyph mapped for icon {self.icon!r}")
+        if self.icon is not None:
+            _icon.require(self.icon)
         if self.icon is None and self.header is not None:
             raise ValueError("a header item needs an icon (the ported icon + content item)")
 
@@ -229,7 +229,7 @@ def layout(variant: str, specs: list[ItemSpec], width: float, active: int | None
         else:
             lines = 1 + (spec.description is not None)
             row = s.line_height * lines
-            glyph = _icon.ADVANCE_EM[spec.icon] * fs
+            glyph = _icon.advance_em(spec.icon) * fs
             icon_w = max(lu_floor(ICON_MIN_WIDTH_EM * fs),
                          float(int(glyph + 0.5)) + _len("iconDistance", fs))
             content_x = pl + icon_w
@@ -320,7 +320,7 @@ class List(BoxWidget):
             if spec.icon is None:
                 w = fit(spec.text, fs, 400)
             else:
-                glyph = _icon.ADVANCE_EM[spec.icon] * fs
+                glyph = _icon.advance_em(spec.icon) * fs
                 icon_w = max(lu_floor(ICON_MIN_WIDTH_EM * fs),
                              float(int(glyph + 0.5)) + _len("iconDistance", fs))
                 w = icon_w + _len("contentDistance", fs) + max(

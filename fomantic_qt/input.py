@@ -119,8 +119,8 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
         raise ValueError(f"unknown input state {state!r}")
     if label_side not in ("left", "right"):
         raise ValueError(f"unknown label side {label_side!r}")
-    if icon is not None and icon not in _icon.PHOSPHOR:
-        raise ValueError(f"no Phosphor glyph mapped for icon {icon!r}")
+    if icon is not None:
+        _icon.require(icon)
     text = colour(_t("textColor"))
     em = px(_t("emSize"))
     line = px(_t("lineHeight"))
@@ -232,8 +232,8 @@ class Input(BoxWidget):
         super().__init__(parent)
         if label and label_icon:
             raise ValueError("a label holds text or an icon, not both")
-        if label_icon is not None and label_icon not in _icon.PHOSPHOR:
-            raise ValueError(f"no Phosphor glyph mapped for icon {label_icon!r}")
+        if label_icon is not None:
+            _icon.require(label_icon)
         self.icon, self.label_text, self.error = icon, label, error
         self.label_icon, self.label_side = label_icon, label_side
         self.fluid = fluid
@@ -407,7 +407,7 @@ class Input(BoxWidget):
         """The label's content: the text's advance, or the icon glyph's (`width: auto`)."""
         b = self.style_now().label
         if self.label_icon is not None:
-            return _icon.ADVANCE_EM.get(self.label_icon, 1.0) * b.font_px
+            return _icon.advance_em(self.label_icon, 1.0) * b.font_px
         return text_width(self.label_text, b.font_px, b.font_weight)
 
     def label_width(self) -> float:

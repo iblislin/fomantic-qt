@@ -6,15 +6,19 @@ The SVG files under ``fomantic_qt/icons/phosphor/<weight>/`` are copied
 unmodified from the package's ``assets/`` folder; its licence is
 ``fomantic_qt/icons/phosphor/LICENSE``. Weight rule: Thin at 24 physical
 pixels and above, Regular below (thin strokes vanish at small sizes).
+
+An application adds icons of its own with ``register(name, regular=path, thin=None)``; every
+component that takes an icon name then accepts that name, with the same weight rule.
 """
 
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QVariantAnimation
+from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
@@ -72,29 +76,158 @@ ADVANCE_EM: dict[str, float] = {
 }
 
 
+# -- an application's own icons ---------------------------------------------------
+#
+# ``register()`` adds a name to every component that takes an icon name (all of them test it
+# with ``is_known()`` / ``require()``); the built-in table above is never changed. A registered
+# icon keeps the content of its SVG files, so a later change of the working directory, or of the
+# files, does not touch it.
+
+# The advance, in em, a registered icon has where a layout needs one (a list item's, a step's or
+# a statistic's icon cell, a header's icon cell, a message's icon, an input label's icon): the
+# built-in glyphs carry the measured advance of Font Awesome's glyph in ``ADVANCE_EM``, which an
+# application's own glyph has no counterpart for. 1 em is the width of a square glyph drawn in
+# its em box, which is how Phosphor's (and most icon sets') SVGs are drawn.
+REGISTERED_ADVANCE_EM = 1.0
+
+
+@dataclass(frozen=True)
+class _Registered:
+    regular: Path                     # absolute
+    thin: Path | None
+    regular_svg: bytes                # the files' content when they were registered
+    thin_svg: bytes | None
+
+
+_REGISTRY: dict[str, _Registered] = {}
+
+
+def _load(path, what: str) -> tuple[Path, bytes]:
+    """The absolute path and the content of an SVG file Qt can render, or a ValueError."""
+    if not isinstance(path, (str, os.PathLike)):
+        raise ValueError(f"the {what} icon file must be a str or a Path, not {path!r}")
+    absolute = Path(path).resolve()
+    if not absolute.exists():
+        raise ValueError(f"the {what} icon file {str(path)!r} does not exist")
+    if not absolute.is_file():
+        raise ValueError(f"the {what} icon file {str(path)!r} is not a file")
+    try:
+        data = absolute.read_bytes()
+    except OSError as e:
+        raise ValueError(f"the {what} icon file {str(path)!r} cannot be read: {e}") from e
+    renderer = QSvgRenderer(QByteArray(data))
+    if not renderer.isValid():
+        raise ValueError(f"the {what} icon file {str(path)!r} is not an SVG file Qt can load")
+    if renderer.defaultSize().isEmpty():
+        raise ValueError(f"the {what} icon file {str(path)!r} is an SVG with no size "
+                         "(it needs a viewBox, or a width and a height)")
+    return absolute, data
+
+
+def register(name: str, regular, thin=None) -> None:
+    """Make ``name`` an icon name every component accepts, drawn from the SVG file ``regular``
+    (a ``str`` or a ``Path``) and, from 24 physical pixels up, from ``thin`` when one is given
+    (``weight_for``'s rule, as for the built-in icons; without a thin file the regular one is
+    used at every size).
+
+    Only the shape of the SVG is used: it is rendered as a mask and tinted with the colour of
+    the component, as the built-in glyphs are. The files are read now and their content
+    remembered, so the working directory and the files may change afterwards. Registering the
+    same name again with the same files does nothing. Nothing is registered at import time.
+
+    A ``ValueError`` refuses a built-in name, an empty or non-string name, a file that does
+    not exist or that Qt's SVG renderer cannot load, and a name already registered with other
+    files. Where a layout needs the glyph's advance, a registered icon is
+    ``REGISTERED_ADVANCE_EM`` wide.
+    """
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(f"an icon name is a non-empty string, not {name!r}")
+    if name in PHOSPHOR:
+        raise ValueError(f"{name!r} is a built-in icon name and cannot be registered; "
+                         "choose another name")
+    reg_path, reg_svg = _load(regular, "regular")
+    thin_path = thin_svg = None
+    if thin is not None:
+        thin_path, thin_svg = _load(thin, "thin")
+    known = _REGISTRY.get(name)
+    if known is not None:
+        if (known.regular, known.thin) == (reg_path, thin_path):
+            return
+        raise ValueError(f"{name!r} is already registered with other files "
+                         f"({known.regular}" + (f", {known.thin}" if known.thin else "") + ")")
+    _REGISTRY[name] = _Registered(reg_path, thin_path, reg_svg, thin_svg)
+
+
+def registered() -> tuple[str, ...]:
+    """The names registered with ``register()``, in registration order."""
+    return tuple(_REGISTRY)
+
+
+def _forget(name: str) -> None:
+    """Undo a registration (for tests; the library itself never unregisters)."""
+    del _REGISTRY[name]
+
+
+def is_known(name) -> bool:
+    """Whether ``name`` is a built-in icon name or one registered with ``register()``."""
+    return name in PHOSPHOR or name in _REGISTRY
+
+
+def require(name: str) -> None:
+    """Raise the ``ValueError`` every component raises for an icon name nothing maps."""
+    if not is_known(name):
+        raise ValueError(f"no Phosphor glyph mapped for icon {name!r}; to use your own SVG, "
+                         f"call fomantic_qt.icon.register({name!r}, regular=<path to an SVG>)")
+
+
+def advance_em(name: str, missing: float | None = None) -> float:
+    """The advance, in em, of the glyph a layout lays out for ``name``: the measured one of a
+    built-in glyph (``ADVANCE_EM``), ``REGISTERED_ADVANCE_EM`` for a registered icon. A built-in
+    glyph nobody measured is ``missing`` when that is given, else a ``KeyError``."""
+    if name in ADVANCE_EM:
+        return ADVANCE_EM[name]
+    if name in _REGISTRY:
+        return REGISTERED_ADVANCE_EM
+    if missing is not None:
+        return missing
+    raise KeyError(name)
+
+
 def weight_for(size_px: float, device_pixel_ratio: float = 1.0) -> str:
     return "thin" if size_px * device_pixel_ratio >= THIN_FROM_PX else "regular"
 
 
 def svg_path(name: str, weight: str) -> Path:
+    reg = _REGISTRY.get(name)
+    if reg is not None:
+        return reg.thin if weight == "thin" and reg.thin is not None else reg.regular
     base = PHOSPHOR[name]
     file = f"{base}.svg" if weight == "regular" else f"{base}-{weight}.svg"
     return ICON_DIR / weight / file
+
+
+def _renderer(name: str, weight: str) -> QSvgRenderer:
+    reg = _REGISTRY.get(name)
+    if reg is None:
+        return QSvgRenderer(str(svg_path(name, weight)))
+    data = reg.thin_svg if weight == "thin" and reg.thin_svg is not None else reg.regular_svg
+    return QSvgRenderer(QByteArray(data))
 
 
 def render(name: str, size_px: int, colour: QColor, device_pixel_ratio: float = 1.0) -> QImage:
     """The glyph in ``colour`` on a clear size_px x size_px image.
 
     Phosphor's SVGs fill with ``currentColor``; the glyph is rendered as a
-    mask and then tinted, so no SVG is edited.
+    mask and then tinted, so no SVG is edited. A registered icon (``register``) is
+    rendered the same way.
     """
     phys = round(size_px * device_pixel_ratio)
+    renderer = _renderer(name, weight_for(size_px, device_pixel_ratio))
     img = QImage(phys, phys, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(QColor(0, 0, 0, 0))
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    QSvgRenderer(str(svg_path(name, weight_for(size_px, device_pixel_ratio)))).render(
-        p, QRectF(0, 0, phys, phys))
+    renderer.render(p, QRectF(0, 0, phys, phys))
     p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
     p.fillRect(img.rect(), colour)
     p.end()
@@ -167,7 +300,7 @@ def width_em() -> float:
 def cell_width(name: str, font_px: float) -> float:
     """Width of an icon that is a table cell: the `width` token, or the glyph's
     advance rounded to whole pixels (a browser's hinted advance) when that is more."""
-    return max(lu_floor(width_em() * font_px), float(int(ADVANCE_EM[name] * font_px + 0.5)))
+    return max(lu_floor(width_em() * font_px), float(int(advance_em(name) * font_px + 0.5)))
 
 
 def _shadow(value: str, font_px: float) -> Shadow:
@@ -265,8 +398,7 @@ class Icon(BoxWidget):
                  shape: str | None = None, inverted: bool = False, disabled: bool = False,
                  loading: bool = False, link: bool = False, parent: QWidget | None = None):
         super().__init__(parent)
-        if name not in PHOSPHOR:
-            raise ValueError(f"no Phosphor glyph mapped for icon {name!r}")
+        require(name)
         self.name = name
         self.variant = dict(colour_name=colour, size=size, shape=shape, inverted=inverted,
                             disabled=disabled, link=link)

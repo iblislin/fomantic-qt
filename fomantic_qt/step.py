@@ -137,8 +137,8 @@ class StepSpec:
     link: bool = False
 
     def __post_init__(self):
-        if self.icon is not None and self.icon not in _icon.PHOSPHOR:
-            raise ValueError(f"no Phosphor glyph mapped for icon {self.icon!r}")
+        if self.icon is not None:
+            _icon.require(self.icon)
         if self.text is not None and (self.title or self.description):
             raise ValueError("a step is plain text or a content, not both")
 
@@ -253,7 +253,7 @@ def icon_width(name: str, font_px: float, completed: bool, vertical: bool = Fals
         return lu_floor(_icon.width_em() * font_px)
     if completed:
         return lu_round(font_px)
-    return float(_round(_icon.ADVANCE_EM[name] * font_px))
+    return float(_round(_icon.advance_em(name) * font_px))
 
 
 def _center(outer: float, inner: float) -> float:

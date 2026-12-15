@@ -54,7 +54,7 @@ from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round, min_content, wrap
 
 __all__ = ["Message", "TOKENS", "TRANSITIONS", "KINDS", "SIZES", "FADE", "ICON_ADVANCE_EM",
-           "resolve", "layout", "content_widths", "parse_shadows", "declared_transitions"]
+           "icon_advance_em", "resolve", "layout", "content_widths", "parse_shadows", "declared_transitions"]
 
 KINDS = ("default", "info", "positive", "warning", "negative", "error", "success")
 SIZES = ("mini", "tiny", "small", "medium", "large", "big", "huge", "massive")
@@ -114,6 +114,18 @@ ICON_WIDTH_EM = 1.18               # icon.css `i.icon { width: 1.18em }` (the cl
 # pinned reference for Fomantic's `inbox` glyph (Font Awesome): width = round(1.125 x font px)
 # at 33 - 72 px (37, 41, 44, 47, 54, 61, 68, 81 px).
 ICON_ADVANCE_EM: dict[str, float] = {"inbox": 1.125}
+# An icon registered with ``icon.register`` has no measured Font Awesome glyph: it is
+# ``icon.REGISTERED_ADVANCE_EM`` wide. Any other built-in name is refused (no advance measured).
+
+
+def icon_advance_em(icon: str) -> float:
+    """The advance, in em of the 3em icon, of a message's icon (``ValueError``: none known)."""
+    if icon in ICON_ADVANCE_EM:
+        return ICON_ADVANCE_EM[icon]
+    if icon in _icon.registered():
+        return _icon.REGISTERED_ADVANCE_EM
+    raise ValueError(f"no glyph advance known for icon {icon!r}")
+
 LINE_HEIGHT_EM = 1.4285            # `line-height: 1.4285em` (site @lineHeight)
 
 # The transition module's `fade` on a visible / hidden element (animation-duration 300ms,
@@ -280,7 +292,7 @@ def content_widths(header: str = "", text: str = "", items: tuple[str, ...] = ()
     side = 0.0
     if icon:
         icon_font = px(T["iconSize"]) * k
-        side = math.floor(ICON_ADVANCE_EM[icon] * icon_font + 0.5) \
+        side = math.floor(icon_advance_em(icon) * icon_font + 0.5) \
             + px(T["iconDistance"]) / em * icon_font
     pad_h = px(T["horizontalPadding"]) * k
     spec = ([("header", header)] if header else []) + ([("text", text)] if text else []) + \
@@ -317,7 +329,7 @@ def layout(header: str = "", text: str = "", items: tuple[str, ...] = (), icon: 
     icon_font = px(T["iconSize"]) * k
     icon_w = icon_gap = 0.0
     if icon:
-        icon_w = math.floor(ICON_ADVANCE_EM[icon] * icon_font + 0.5)
+        icon_w = math.floor(icon_advance_em(icon) * icon_font + 0.5)
         icon_gap = px(T["iconDistance"]) / em * icon_font
     side = icon_w + icon_gap
 
@@ -435,10 +447,9 @@ class Message(BoxWidget):
             raise ValueError(f"unknown message type {kind!r}")
         if size not in SIZES:
             raise ValueError(f"unknown message size {size!r}")
-        if icon is not None and icon not in ICON_ADVANCE_EM:
-            raise ValueError(f"no glyph advance known for icon {icon!r}")
-        if icon is not None and icon not in _icon.PHOSPHOR:
-            raise ValueError(f"no Phosphor glyph mapped for icon {icon!r}")
+        if icon is not None:
+            _icon.require(icon)
+            icon_advance_em(icon)
         self._args = dict(header=header, text=text, items=tuple(items), icon=icon,
                           closable=closable, size=size, compact=compact, width=width)
         self._width = width

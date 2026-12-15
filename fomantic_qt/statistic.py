@@ -286,8 +286,8 @@ class Value:
     image: QImage | None = None
 
     def __post_init__(self):
-        if self.icon is not None and self.icon not in _icon.PHOSPHOR:
-            raise ValueError(f"no Phosphor glyph mapped for icon {self.icon!r}")
+        if self.icon is not None:
+            _icon.require(self.icon)
         if self.icon is not None and self.image is not None:
             raise ValueError("a value has an icon or an image, not both")
 
@@ -334,7 +334,7 @@ def _icon_width(name: str, style: Style) -> float:
     a horizontal statistic's `width: 1.18em` replaces it."""
     if style.horizontal:
         return lu_floor(_icon.width_em() * style.value_px)
-    return float(_round(_icon.ADVANCE_EM[name] * style.value_px))
+    return float(_round(_icon.advance_em(name) * style.value_px))
 
 
 def _image_size(image: QImage) -> tuple[int, int]:

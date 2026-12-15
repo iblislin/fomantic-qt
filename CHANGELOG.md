@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **An application can register its own SVG icons** (#19). `fomantic_qt.icon.register(name,
+  regular, thin=None)` makes `name` an icon name that every component taking one accepts
+  (`Icon`, `Button` in its three icon forms, `Header`, `Input`, `List`, `Menu`, `Message`,
+  `Statistic`, `Steps`, `Feed`, a `Breadcrumb` icon `Divider`), with the weight rule of the
+  built-in icons (Thin from 24 physical px, else Regular; Regular when no Thin was given), tinted
+  with the component's colour. It raises a `ValueError` for a built-in name, an empty or
+  non-string name, a file that does not exist or that Qt's SVG renderer cannot load, and a name
+  already registered with other files (the same files again do nothing). The files are read at
+  registration, so a later change of the working directory does no harm. The error for an unknown
+  name now says how to register one. Where a layout needs a glyph's advance, a registered icon is
+  `icon.REGISTERED_ADVANCE_EM` = 1 em wide (new `icon.advance_em()`, `message.icon_advance_em()`).
+  The library registers nothing itself. `Rating` is not covered (its glyphs are the fill weight).
 - **`Message` changes its text, header and items in place** (#20). `set_text()`, `set_header()`
   and `set_items()` (read back with `text()`, `header()`, `items()`) lay the message out again
   without creating or destroying a widget, so a status line whose text changes no longer has to

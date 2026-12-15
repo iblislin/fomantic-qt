@@ -74,6 +74,56 @@ harness passes numbers); a table's height is set from its layout at each width.
 width (a `Table` refuses a width narrower than its content), so their minimum width is still
 their one-line width.
 
+## `icon.register`: your own SVG icons
+
+```python
+from pathlib import Path
+import fomantic_qt.icon as icon
+
+icon.register("camera", regular=Path("camera.svg"), thin=Path("camera-thin.svg"))  # thin optional
+Button("Take a photo", icon="camera")          # and every other component that takes an icon name
+```
+
+`fomantic_qt.icon.register(name, regular, thin=None)` makes `name` an icon name that every
+component taking one accepts: `Icon`, `Button` (its icon-only, inline and labeled forms),
+`Header`, `Input` (`icon` and `label_icon`), `List` and `Menu` items, `Message`, `Statistic`
+values, `Steps`, `Feed` events and a `Breadcrumb` icon `Divider`.
+
+- **Weight, as for the built-in icons.** The thin file is used from 24 physical pixels
+  (`size * device_pixel_ratio >= 24`) and the regular one below; without a thin file the regular
+  one is used at every size. `icon.render(name, size, colour, device_pixel_ratio)` applies the
+  rule, and `icon.svg_path(name, weight)` answers with the file.
+- **Tinted with the component's colour.** The SVG is rendered as a mask and tinted, as the
+  built-in glyphs are, so only its *shape* counts: a `currentColor`, black or green fill all
+  give the same glyph, and a background rectangle would give a solid square. Draw it as a glyph
+  on a transparent ground, like Phosphor's.
+- **`str` or `Path`; the content is remembered.** The files are read at registration and their
+  content kept, so a later change of the working directory (a relative path), or of the files,
+  does not matter.
+- **Refused with a `ValueError`**: a built-in name (`icon.PHOSPHOR`, which is never modified), an
+  empty or non-string name, a file that does not exist or is not a file, a file Qt's SVG renderer
+  cannot load or that has no size (no `viewBox`, nor `width` and `height`), and a name already
+  registered with other files. Registering a name again with the same files (the same resolved
+  paths) does nothing. `icon.registered()` lists the names, in order.
+- **An unknown name raises where it always did** (the component's constructor), now with a hint:
+  `no Phosphor glyph mapped for icon 'x'; to use your own SVG, call
+  fomantic_qt.icon.register('x', regular=<path to an SVG>)`.
+- **Nothing is registered by the library**, at import or later; registration is process-wide.
+  Register before building the widgets that use the name (a name must be registered when a
+  component is constructed). There is no public unregister call.
+- **Layout metrics.** The built-in glyphs carry the measured advance of Font Awesome's glyph
+  (`icon.ADVANCE_EM`, and `message.ICON_ADVANCE_EM` for the one icon a message may hold), which
+  a registered glyph has no counterpart for. Where a layout needs a glyph's advance (a `List`
+  item's, a `Statistic` value's, a `Steps` step's and a `Header`'s icon cell, a `Message`'s icon
+  and an `Input` label's icon) a registered icon is `icon.REGISTERED_ADVANCE_EM` = **1.0 em**
+  wide, the width of a glyph drawn in a square em box, which is how icon sets draw theirs.
+  `icon.advance_em(name)` answers for either kind. Everything else (`Button`, `Menu`,
+  `Breadcrumb`, `Feed`, `Icon`) uses the icon element's own `1.18em` box, as before.
+- A `Message` accepts a registered icon; of the built-in names it still accepts `inbox` only
+  (the one whose advance was measured).
+- `Rating` is not covered: its glyphs are Phosphor's *fill* weight (`star`, `heart`), which a
+  registered icon, having a regular and a thin weight, cannot stand in for.
+
 ## `Message`: change the text, header and items in place
 
 ```python

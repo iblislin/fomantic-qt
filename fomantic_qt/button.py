@@ -295,8 +295,8 @@ class Button(QAbstractButton):
         super().__init__(parent)
         if variant not in VARIANTS:
             raise ValueError(variant)
-        if icon is not None and icon not in _icon.PHOSPHOR:
-            raise ValueError(f"no Phosphor glyph mapped for icon {icon!r}")
+        if icon is not None:
+            _icon.require(icon)
         if labeled and icon is None:
             raise ValueError("a labeled button needs an icon")
         if icon_side not in ICON_SIDES:

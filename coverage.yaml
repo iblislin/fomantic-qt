@@ -744,7 +744,8 @@ components:
       other glyph names (a name needs a Phosphor mapping), flipped, rotated,
       fitted, emphasized, inverted colours, coloured circular / bordered
       (`colored`), inverted bordered, `i.icons` groups and corner icons,
-      brand and outline icon fonts.
+      brand and outline icon fonts. `icon.register` (an application's own SVG
+      icons) has no Fomantic counterpart and is covered by `tests/test_icon_register.py`.
   image:
     fomantic: elements/image
     milestone: 3

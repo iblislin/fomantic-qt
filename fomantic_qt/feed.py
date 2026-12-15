@@ -262,8 +262,8 @@ class EventSpec:
     like: str | None = None
 
     def __post_init__(self):
-        if isinstance(self.label, str) and self.label not in _icon.PHOSPHOR:
-            raise ValueError(f"no Phosphor glyph mapped for icon {self.label!r}")
+        if isinstance(self.label, str):
+            _icon.require(self.label)
 
 
 @dataclass

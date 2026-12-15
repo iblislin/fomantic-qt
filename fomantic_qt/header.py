@@ -208,8 +208,8 @@ class Header(BoxWidget):
                  width: float | None = 368.0,
                  parent: QWidget | None = None):
         super().__init__(parent)
-        if icon is not None and icon not in _icon.PHOSPHOR:
-            raise ValueError(f"no Phosphor glyph mapped for icon {icon!r}")
+        if icon is not None:
+            _icon.require(icon)
         if sub_text is not None and icon is None:
             raise ValueError("a sub header is ported inside an icon header only")
         self._text, self.icon_name, self.sub_text = text, icon, sub_text

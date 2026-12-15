@@ -94,8 +94,10 @@ class Divider:
     icon: str | None = None
 
     def __post_init__(self):
-        if self.icon is not None and self.icon not in ICON_DIVIDERS:
-            raise ValueError(f"no icon divider {self.icon!r}; known: {ICON_DIVIDERS}")
+        if self.icon is not None and self.icon not in ICON_DIVIDERS \
+                and self.icon not in _icon.registered():
+            raise ValueError(f"no icon divider {self.icon!r}; known: {ICON_DIVIDERS}, or an "
+                             "icon registered with fomantic_qt.icon.register()")
 
 
 # -- style ----------------------------------------------------------------------------------

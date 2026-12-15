@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - **`Message(width=None)` wraps at the width the layout gives** (#18). It reported its whole
   text on one line as `minimumSizeHint()`, so a layout could never make it narrower and one

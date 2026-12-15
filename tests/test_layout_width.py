@@ -148,7 +148,11 @@ class LayoutWidthTest(unittest.TestCase):
                 hint = w.sizeHint().width()
                 self.assertGreater(hint, 0)
                 self.assertLess(hint, 300)          # the samples' content is narrow
-                self.assertEqual(w.minimumSizeHint().width(), hint)
+                if name == "Message":
+                    # text wraps: the floor is the min-content width (tests/test_message_wrap.py)
+                    self.assertLess(w.minimumSizeHint().width(), hint)
+                else:
+                    self.assertEqual(w.minimumSizeHint().width(), hint)
 
     def test_a_fixed_width_is_kept(self):
         for name, (make, _) in WIDGETS.items():

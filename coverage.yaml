@@ -474,6 +474,22 @@ components:
       body. Pending: `attached`, `floating`, `centered` and `right aligned`, the other
       colours and `inverted`, icon stacks and loading icons, several paragraphs, the
       `list` bullet's own box, and messages inside a dropdown menu.
+  message-narrow:
+    fomantic: collections/message
+    status: in-progress
+    tiers:
+      3: "n/a: the transitions are those of `message`, which compares them; a narrow container adds none"
+      4: "n/a: the input behaviour is that of `message`, which compares it; a narrow container adds none"
+    notes: >-
+      A `ui message` wrapped by a container of 288, 328 and 388 px (a 320, 360 and 420 px
+      viewport less the page's 16 px padding; GitHub issue 18), on the Qt side
+      `Message(width=None)` resized to that width: its box, header, paragraph, list items,
+      icon and close rects, their declared text style and the pixel probes, with long Latin
+      text, a warning message, a list, an icon message, a close icon, a `compact` message
+      (an inline-block that shrinks to its max-content width and wraps when the container is
+      narrower; a short one that fits keeps its max-content width) and CJK text (one row per variant x width, `message-narrow-<variant>-w<width>`).
+      The widths keep every word narrower than its block: a browser lets a longer word
+      overflow, a layout does not give a widget less than its `minimumSizeHint()` (unit tests).
   table:
     fomantic: collections/table
     milestone: 2

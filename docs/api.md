@@ -48,11 +48,31 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
 
 `Progress`, `Message`, `Table`, `Header`, `Slider`, `FormField` and `Segment` take
 `width=None` to mean "the width the layout gives": the horizontal size policy is `Expanding`,
-the widget lays itself out again on every resize, and `sizeHint().width()` (and
-`minimumSizeHint()`) is Fomantic's shrink-to-fit width for the content. A number keeps the
-fixed border-box width, as before (the acceptance harness passes numbers). A compact
-`Message` shrinks to its content whatever the width; a message's or a table's height is set
-from its layout at each width.
+the widget lays itself out again on every resize, and `sizeHint().width()` is Fomantic's
+shrink-to-fit width for the content (its max-content). `minimumSizeHint()` is the same, except
+for `Message` (below). A number keeps the fixed border-box width, as before (the acceptance
+harness passes numbers); a table's height is set from its layout at each width.
+
+`Message(width=None)` wraps its text to the width the layout gives, as a CSS block does:
+
+- `sizeHint().width()` is the max-content width (header, paragraph and items each on one line,
+  plus the padding and the icon); `minimumSizeHint().width()` is the min-content width (the
+  widest unbreakable word, a CJK character or a run kinsoku keeps together, plus the padding
+  and the icon; a list item also its 1em indent; the close icon is absolutely positioned and
+  adds nothing). A layout can make the message as narrow as that and no narrower.
+- `hasHeightForWidth()` is true and `heightForWidth(w)` is the height of the wrapped text at
+  `w`, so a layout makes the message taller as it makes it narrower. The vertical size policy
+  stays `Preferred` (a `Fixed` one would cap the height at one line), so a layout with nothing
+  else to stretch may give the widget more height than its box: the box is painted at its
+  content height at the top, and the rest of the widget is transparent.
+- A `compact` message is an inline-block: as wide as its max-content when the layout gives it
+  that, narrower (down to its min-content) when it does not. A compact message with a fixed
+  `width=` ignores it, as before.
+- A number keeps the fixed box and size policy it always had; `hasHeightForWidth()` is false.
+
+`Header`, `FormField` and `Table` take `width=None` too, but do not wrap their text at any
+width (a `Table` refuses a width narrower than its content), so their minimum width is still
+their one-line width.
 
 ## `Popup`: a tip or an interactive popup holding text or any widget
 

@@ -337,8 +337,9 @@ class LayoutWidth:
     (the constructor's ``width=None``), the widget takes the width its layout gives: its
     horizontal size policy becomes Expanding, ``self._width`` is its geometry less the
     horizontal margins once it has been placed (its ``natural_width()`` before that, and never
-    less), a resize re-runs ``relayout()`` and repaints, and ``sizeHint().width()`` is the
-    natural width (``width_hint()``).
+    less than ``min_layout_width()``, which is the natural width unless the widget wraps), a
+    resize re-runs ``relayout()`` and repaints, and ``sizeHint().width()`` is the natural width
+    (``width_hint()``).
     """
 
     def __get__(self, obj, owner=None):
@@ -351,7 +352,7 @@ class LayoutWidth:
         if not obj.testAttribute(Qt.WidgetAttribute.WA_Resized):
             return natural
         m = obj.margins
-        return max(float(obj.width()) - m[1] - m[3], natural)
+        return max(float(obj.width()) - m[1] - m[3], obj.min_layout_width())
 
     def __set__(self, obj, value) -> None:
         obj._fixed_width = value
@@ -381,6 +382,12 @@ class BoxWidget(QWidget):
         """The border-box width with no width given: Fomantic's natural width for the
         content. A widget that accepts ``width=None`` defines it."""
         raise NotImplementedError(f"{type(self).__name__} has no natural width")
+
+    def min_layout_width(self) -> float:
+        """The least border-box width the layout may give a ``width=None`` widget (the box is
+        never laid out narrower). Default: the natural width, so the layout cannot narrow it;
+        a widget whose content wraps overrides it with its min-content width."""
+        return self.natural_width()
 
     def width_hint(self) -> float:
         """The border-box width sizeHint reports: the fixed width, else the natural one (never

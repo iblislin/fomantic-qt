@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **`Message(width=None)` wraps at the width the layout gives** (#18). It reported its whole
+  text on one line as `minimumSizeHint()`, so a layout could never make it narrower and one
+  long message forced the window wide (1428 px in a 400 px window, measured in the issue's
+  program). Now, as in CSS, `minimumSizeHint().width()` is the min-content width (the widest
+  unbreakable word of the header, paragraph and list items, a CJK text breaking between
+  characters, plus the padding, the item indent and the icon), `sizeHint()` stays the
+  max-content width, and `hasHeightForWidth()` / `heightForWidth()` give the height of the
+  wrapped text, so the message grows taller as the window narrows. A `compact` message is an
+  inline-block: its max-content width, or the layout's if that is narrower. A fixed `width=` is
+  unchanged. New `message.content_widths()` returns the (min-content, max-content) widths. The
+  vertical size policy stays `Preferred`, so a layout may give the widget more height than its
+  box (painted at the top). The harness compares a message in containers of 288, 328 and 388 px
+  against Fomantic's markup (new component `message-narrow`: Latin, CJK, header, list, icon,
+  close icon, compact). `Header`, `FormField` and `Table` do not wrap text at all yet, so they
+  keep their one-line minimum.
+
 ## 0.4.0
 
 - **Table column spans** (#16). `Span(content, columns, bold=False)` in `fomantic_qt.table` is an

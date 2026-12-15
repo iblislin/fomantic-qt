@@ -47,10 +47,10 @@ from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, dra
                               rounded, text_width)
 from fomantic_qt._css import CssPx, Track, bezier_of, colour, easing_curve, ms, px, mark_px
 from fomantic_qt._snap import snap_edge
-from fomantic_qt._textflow import lu_floor, lu_round, wrap
+from fomantic_qt._textflow import lu_floor, lu_round, min_content, wrap
 
 __all__ = ["Message", "TOKENS", "TRANSITIONS", "KINDS", "SIZES", "FADE", "ICON_ADVANCE_EM",
-           "resolve", "layout", "parse_shadows", "declared_transitions"]
+           "resolve", "layout", "content_widths", "parse_shadows", "declared_transitions"]
 
 KINDS = ("default", "info", "positive", "warning", "negative", "error", "success")
 SIZES = ("mini", "tiny", "small", "medium", "large", "big", "huge", "massive")
@@ -259,6 +259,37 @@ def _flow(blocks: list[Block], x: float, y0: float) -> float:
     return y + (prev_mb or 0.0)
 
 
+def content_widths(header: str = "", text: str = "", items: tuple[str, ...] = (),
+                   icon: str | None = None, size: str = "medium") -> tuple[float, float]:
+    """The message's (min-content, max-content) border-box width in CSS px: the widest
+    unbreakable word, or the widest block on one line, of the header, the paragraph and the
+    list items (an item indented by 1em), plus the icon, its gap and the horizontal padding.
+    A close icon is absolutely positioned (`.ui.message > .close.icon`), so it adds nothing."""
+    T = TOKENS
+    if size not in SIZES:
+        raise ValueError(f"unknown message size {size!r}")
+    em = px(T["emSize"])
+    f = px(T[size])
+    k = f / em
+    hf = px(T["headerFontSize"]) * k
+    indent = px(T["listItemIndent"]) * k
+    side = 0.0
+    if icon:
+        icon_font = px(T["iconSize"]) * k
+        side = math.floor(ICON_ADVANCE_EM[icon] * icon_font + 0.5) \
+            + px(T["iconDistance"]) / em * icon_font
+    pad_h = px(T["horizontalPadding"]) * k
+    spec = ([("header", header)] if header else []) + ([("text", text)] if text else []) + \
+           [("item", s) for s in items]
+    lo = hi = 0.0
+    for kind, s in spec:
+        px_size, weight, extra = (hf, 700, 0.0) if kind == "header" else \
+            (f, 400, indent if kind == "item" else 0.0)
+        lo = max(lo, min_content(s, px_size, weight) + extra)
+        hi = max(hi, text_width(s, px_size, weight) + extra)
+    return lo + side + 2 * pad_h, hi + side + 2 * pad_h
+
+
 def layout(header: str = "", text: str = "", items: tuple[str, ...] = (), icon: str | None = None,
            closable: bool = False, size: str = "medium", compact: bool = False,
            width: float | None = 300.0) -> Layout:
@@ -290,11 +321,7 @@ def layout(header: str = "", text: str = "", items: tuple[str, ...] = (), icon: 
            [("item", s) for s in items]
     if compact or width is None:
         # inline-block: shrinks to the widest max-content of its blocks
-        w = 0.0
-        for kind, s in spec:
-            w = max(w, text_width(s, hf, 700) if kind == "header" else
-                    text_width(s, f, 400) + (indent if kind == "item" else 0.0))
-        total_w = w + side + 2 * pad_h
+        total_w = content_widths(header, text, items, icon, size)[1]
     else:
         total_w = width
     inner_w = total_w - 2 * pad_h - side
@@ -381,8 +408,14 @@ def is_item(name: str) -> bool:
 class Message(BoxWidget):
     """`.ui.message`; see the module docstring.
 
-    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``).
-    A compact message shrinks to its content whatever the width."""
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``) and
+    wraps its text to it, the way a block does: ``sizeHint().width()`` is the max-content width
+    (the one-line text), ``minimumSizeHint().width()`` the min-content width (the widest
+    unbreakable word plus the padding and the icon), and ``hasHeightForWidth()`` is true, so a
+    layout makes the message taller as it makes it narrower. A compact message is an
+    inline-block: it is as wide as its max-content unless the layout gives it less, and never
+    narrower than its min-content. A fixed ``width`` is as before (a compact message ignores
+    it)."""
 
     _width = LayoutWidth()
 
@@ -405,6 +438,14 @@ class Message(BoxWidget):
         self._args = dict(header=header, text=text, items=tuple(items), icon=icon,
                           closable=closable, size=size, compact=compact, width=width)
         self._width = width
+        self._hints: dict = {}         # the content-only answers sizeHint() and friends cache
+        if width is None:
+            # the height follows from the width (heightForWidth). The vertical policy stays
+            # Preferred: a Fixed or Maximum one caps the widget at its one-line sizeHint height
+            # and the layout would never give it the wrapped height
+            policy = self.sizePolicy()
+            policy.setHeightForWidth(True)
+            self.setSizePolicy(policy)
         self.kind, self.size_name = kind, size
         self._layout = layout(**self._args)
         s = resolve(kind)
@@ -433,6 +474,8 @@ class Message(BoxWidget):
         self._fade.valueChanged.connect(self._fade_step)
         self._fade.finished.connect(self._fade_finished)
         self._resize_to_layout()
+        if self.follows_layout():
+            self.resize(self.sizeHint())    # a message with no layout around it has its own size
 
     # -- state ---------------------------------------------------------------------
     def phase(self) -> str:
@@ -541,25 +584,71 @@ class Message(BoxWidget):
     # -- geometry --------------------------------------------------------------------
     def _resize_to_layout(self) -> None:
         lay = self._layout
-        if self.follows_layout():
-            self.setFixedHeight(snap(lay.height))       # the width is the layout's
-        else:
+        if not self.follows_layout():
             self.setFixedSize(snap(lay.width), snap(lay.height))
+        # else: the width is the layout's and so is the height (heightForWidth)
+
+    def _layout_in(self, width: float | None) -> Layout:
+        """The layout when the container gives the box ``width`` (None: the natural width). A
+        compact message is an inline-block: it takes the container's width only down from its
+        max-content, and not below its min-content."""
+        args = dict(self._args)
+        if width is not None and self.follows_layout():
+            lo, hi = content_widths(*(args[k] for k in ("header", "text", "items", "icon", "size")))
+            if args["compact"]:
+                width, args["compact"] = min(max(width, lo), hi), False
+            args["width"] = max(width, lo)
+        return layout(**args)
+
+    def _natural(self) -> Layout:
+        """The layout at the natural (max-content) width, whatever the geometry is now."""
+        if "natural" not in self._hints:
+            self._hints["natural"] = layout(**{**self._args, "width": None})
+        return self._hints["natural"]
 
     def natural_width(self) -> float:
-        return layout(**{**self._args, "width": None}).width
+        return self._natural().width
+
+    def min_layout_width(self) -> float:
+        """The min-content width: the widest unbreakable word plus the padding and the icon."""
+        if "min" not in self._hints:
+            self._hints["min"] = content_widths(*(self._args[k] for k in (
+                "header", "text", "items", "icon", "size")))[0]
+        return self._hints["min"]
 
     def relayout(self) -> None:
-        self._args["width"] = self._width
-        self._layout = layout(**self._args)
+        self._layout = self._layout_in(self._width)
         self._resize_to_layout()
 
+    def _invalidate(self) -> None:
+        """Forget the cached size hints and tell the layout the message's hints changed
+        (``updateGeometry()``); for whatever changes the content or the size."""
+        self._hints.clear()
+        self.updateGeometry()
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return self.follows_layout()
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        """The height of a ``width=None`` message ``width`` px wide (its text wrapped to it)."""
+        if not self.follows_layout():
+            return snap(self._layout.height)
+        key = ("hfw", width)
+        if key not in self._hints:
+            m = self.margins
+            box = max(float(width) - m[1] - m[3], self.min_layout_width())
+            self._hints[key] = snap(self._layout_in(box).height)
+        return self._hints[key]
+
     def sizeHint(self) -> QSize:  # noqa: N802
-        w = self._layout.width if not self.follows_layout() else self.width_hint()
-        return QSize(snap(w), snap(self._layout.height))
+        if not self.follows_layout():
+            return QSize(snap(self._layout.width), snap(self._layout.height))
+        return QSize(snap(self.width_hint()), snap(self._natural().height))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return self.sizeHint()
+        if not self.follows_layout():
+            return self.sizeHint()
+        return QSize(snap(self.min_layout_width()), snap(self._natural().height))
 
     def box_dict(self) -> dict:
         lay = self._layout
@@ -600,8 +689,8 @@ class Message(BoxWidget):
         super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton \
-                and QRectF(self.rect()).contains(event.position()):
+        box = QRectF(0, 0, snap(self._layout.width), snap(self._layout.height))
+        if event.button() == Qt.MouseButton.LeftButton and box.contains(event.position()):
             c = self._layout.close
             if c is not None and c.contains(event.position()):
                 self.dismiss()
@@ -615,7 +704,9 @@ class Message(BoxWidget):
         bg = self._tracks["background"].value
         fg = self._tracks["color"].value
         ring = self._tracks["box-shadow"].value
-        rect = QRectF(0, 0, self.width(), self.height())
+        # the box is the layout's: the widget may be taller (a layout that gave it more room)
+        # or, for a compact message, wider than the box
+        rect = QRectF(0, 0, snap(lay.width), snap(lay.height))
         r = s.radius
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)

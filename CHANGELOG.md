@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **`Message` changes its text, header and items in place** (#20). `set_text()`, `set_header()`
+  and `set_items()` (read back with `text()`, `header()`, `items()`) lay the message out again
+  without creating or destroying a widget, so a status line whose text changes no longer has to
+  be rebuilt in its layout (which flickered and lost the accessibility focus). The result is what
+  a `Message` built with the new content is (same layout, size hints and pixels); a `width=None`
+  message tells its layout through `updateGeometry()`, so its height, and the window's, follow; a
+  fade or colour transition in progress goes on, a hidden message stays hidden, and setting the
+  same value does nothing. The accessible name (the header, text and items in reading order) is
+  new, and follows the content.
+
 ## 0.4.1
 
 - **`Message(width=None)` wraps at the width the layout gives** (#18). It reported its whole

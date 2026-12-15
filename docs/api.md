@@ -74,6 +74,38 @@ harness passes numbers); a table's height is set from its layout at each width.
 width (a `Table` refuses a width narrower than its content), so their minimum width is still
 their one-line width.
 
+## `Message`: change the text, header and items in place
+
+```python
+msg = Message(text="Recording...", kind="info", width=None)
+layout.addWidget(msg)
+msg.set_text("Transcribing...")          # same widget, laid out again; no flicker
+msg.set_header("Status")                 # "" removes the header
+msg.set_items(("Model: small", "Language: en"))      # () removes the list
+msg.text(), msg.header(), msg.items()    # read back: str, str, tuple[str, ...]
+```
+
+- `set_text(text)`, `set_header(header)` and `set_items(items)` replace one part of the content;
+  `text()`, `header()` and `items()` read them back (`""`, `""` and `()` when a part is absent;
+  `items()` is a tuple whatever sequence was given). A bare string is not a sequence of items
+  (`TypeError`). `Message(header, text, items, ...)` is unchanged.
+- The message is laid out again **in place**: no child or wrapper widget is created or
+  destroyed, so a layout, a focus and a fade are left as they are. The result is what a
+  `Message` constructed with the new content would be: the same layout, size hints and pixels.
+- A fixed-width message changes its height and keeps its width. A `width=None` message lays out
+  at the width it has and tells its layout its size hints changed (`updateGeometry()`), so the
+  layout (and a window sized by it) follows: a longer text makes the message taller, a shorter
+  one gives the room back. A `width=None` message that no layout manages is resized to its new
+  `sizeHint()`, as the constructor sizes it.
+- A fade out, a fade in or a colour transition in progress (`dismiss()`, `set_kind()`) is not
+  interrupted; a dismissed or hidden message stays hidden (the new content shows when it is
+  shown again); keyboard focus is not touched. Setting the value the message already has does
+  nothing.
+- Accessibility: the accessible name is the header, the paragraph and the items in reading
+  order, separated by a full stop (`"Saved. Your changes were saved."`), and follows every
+  change; `QWidget.setAccessibleName` sends the `NameChanged` event, as `Popup` relies on. A
+  name the application set with `setAccessibleName()` is not replaced.
+
 ## `Popup`: a tip or an interactive popup holding text or any widget
 
 ```python

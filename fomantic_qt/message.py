@@ -26,6 +26,10 @@ hover. The close icon dismisses the message the way Fomantic's documented
 ``display: none``; a second click while it is fading is queued by the
 transition module, so it fades the message back in afterwards.
 
+``set_text()``, ``set_header()`` and ``set_items()`` (read back with ``text()``, ``header()``
+and ``items()``) change the content of a message that already exists, with no counterpart in
+Fomantic: the message is laid out again in place (see ``Message._set_content``).
+
 Not ported: `attached`, `floating`, `icon` messages with an `.icons` stack or a
 loading icon, the other colours, `inverted`, `centered`, `right aligned`,
 messages in a dropdown menu, several paragraphs, a `hidden` / `visible` class
@@ -476,6 +480,77 @@ class Message(BoxWidget):
         self._resize_to_layout()
         if self.follows_layout():
             self.resize(self.sizeHint())    # a message with no layout around it has its own size
+        self._auto_name = ""
+        self._update_accessible()
+
+    # -- content -------------------------------------------------------------------
+    def text(self) -> str:
+        """The paragraph (``""``: none)."""
+        return self._args["text"]
+
+    def header(self) -> str:
+        """The header (``""``: none)."""
+        return self._args["header"]
+
+    def items(self) -> tuple[str, ...]:
+        """The list items (``()``: no list)."""
+        return self._args["items"]
+
+    def set_text(self, text: str) -> None:
+        """Change the paragraph in place (``""`` removes it); see ``_set_content``."""
+        self._set_content(text=str(text))
+
+    def set_header(self, header: str) -> None:
+        """Change the header in place (``""`` removes it); see ``_set_content``."""
+        self._set_content(header=str(header))
+
+    def set_items(self, items) -> None:
+        """Change the list items in place (an empty sequence removes the list)."""
+        if isinstance(items, str):
+            raise TypeError("items is a sequence of strings, not one string")
+        self._set_content(items=tuple(items))
+
+    def _set_content(self, **change) -> None:
+        """Lay the message out again for the new content, in place: no widget is created or
+        destroyed, a fade or a colour transition goes on, a hidden message stays hidden and
+        the focus does not move. The same value is a no-op. The layout is told (``_invalidate``,
+        so ``updateGeometry()``), and the accessible name follows the content."""
+        if all(self._args[k] == v for k, v in change.items()):
+            return
+        self._args.update(change)
+        self._invalidate()                       # first: relayout() reads the cached hints
+        if self.follows_layout() and not self._in_a_layout():
+            self.resize(self.sizeHint())         # as the constructor sizes a free message
+        self.relayout()
+        self.update()
+        self._update_accessible()
+
+    def _in_a_layout(self) -> bool:
+        """Whether a layout of the parent window manages this widget (and so sizes it)."""
+        parent = self.parentWidget()
+        if parent is None or parent.layout() is None:
+            return False
+
+        def holds(lay) -> bool:
+            if lay.indexOf(self) >= 0:
+                return True
+            return any(item.layout() is not None and holds(item.layout())
+                       for item in (lay.itemAt(i) for i in range(lay.count())))
+        return holds(parent.layout())
+
+    def _update_accessible(self) -> None:
+        """The accessible name is the header, the paragraph and the items, in reading order
+        (``QWidget.setAccessibleName`` itself sends the ``NameChanged`` event). A name the
+        application chose is left alone."""
+        parts = [s for s in (self._args["header"], self._args["text"], *self._args["items"])
+                 if s]
+        name = ""
+        for part in parts:
+            name += part if not name else (" " if name[-1] in ".!?:;。！？：；" else ". ") + part
+        current = self.accessibleName()
+        if name != current and current in ("", self._auto_name):
+            self._auto_name = name
+            self.setAccessibleName(name)
 
     # -- state ---------------------------------------------------------------------
     def phase(self) -> str:

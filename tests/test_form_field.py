@@ -144,6 +144,7 @@ class WrappedControlTest(unittest.TestCase):
         from fomantic_qt.number_input import NumberInput
         c = Input()
         w = form.FormField("Name", control=c)
+        self.addCleanup(w.close)        # left open, it takes the hover of later tests
         w.show()
         self.assertIs(w.focusProxy(), c)
         self.assertIs(w.field, c)
@@ -163,6 +164,7 @@ class WrappedControlTest(unittest.TestCase):
         from fomantic_qt.input import Input
         c = Input()
         w = form.FormField("Name", control=c)
+        self.addCleanup(w.close)        # left open, it takes the hover of later tests
         w.show()
         self.assertEqual([t.prop for t in w.tracks()], ["color", "border-color"])
         c.field.setFocus()

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - **Table column spans** (#16). `Span(content, columns, bold=False)` in `fomantic_qt.table` is an
   HTML `colspan`: a body cell over several columns, for a full-width group row. The cells of a row

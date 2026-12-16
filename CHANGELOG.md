@@ -19,8 +19,9 @@
   from a `texts` mapping over the built-in English and zh-TW (`locale="zh-TW"`; the core has no
   language selection of its own). The layer is not a port: it is built from the core's components
   and tokens, makes no one-to-one claim, is not in the acceptance harness, and the core never
-  imports it (a test checks that). See `docs/api.md` and `examples/download_row.py`. Not done:
-  speed and time left.
+  imports it (a test checks that). The reason of a failure is shown literally (the tooltips are
+  escaped into explicit rich text, so markup in it loads nothing). See `docs/api.md` and
+  `examples/download_row.py`. Not done: speed and time left.
 
 ## 0.5.0
 

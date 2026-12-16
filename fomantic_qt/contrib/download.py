@@ -40,10 +40,18 @@ accessible name and description; the core has no ``QAccessibleValueInterface`` f
 component, so the row has none either. The name is the text of the download (``Downloaded
 49.5 / 109.8 MB``, or the state's text), the description the percentage (``45%``). Both change
 with the throttled repaint, not with every call, so a screen reader is not flooded.
+
+Text is shown literally. The reason of ``set_failed`` may come from a server or a file name, so
+it is never interpreted: the line draws it with ``QPainter.drawText`` (no mnemonics, no markup),
+the accessible name is a plain string, and a tooltip, which Qt shows as rich text when a string
+looks like markup, is escaped into explicit rich text (``_tooltip``). The reason never
+reaches a button. The button texts are the application's own: a ``&`` in one is read as a mnemonic
+by the core's ``Button`` (``QAbstractButton.setText``), as everywhere else in the core.
 """
 
 from __future__ import annotations
 
+import html
 import math
 import time
 from collections.abc import Mapping
@@ -180,6 +188,18 @@ class _Line(Text):
 
     def minimumSizeHint(self) -> QSize:
         return QSize(self._reserved, super().sizeHint().height())
+
+
+def _tooltip(text: str) -> str:
+    """``text`` as a tooltip that shows it literally. Qt renders a tooltip as rich text when the
+    string looks like markup (``mightBeRichText``), which would load an ``<img>`` and swallow
+    tags, so it is made explicit rich text with every ``&``, ``<`` and ``>`` escaped (what
+    ``Qt::convertFromPlainText`` does, which PySide6 does not expose); spaces and line breaks are
+    kept. Empty stays empty (no tooltip)."""
+    if not text:
+        return ""
+    body = html.escape(text, quote=False).replace("\r\n", "\n").replace("\n", "<br>")
+    return f'<p style="white-space: pre-wrap">{body}</p>'
 
 
 def _normalise_locale(locale: str) -> str:
@@ -446,9 +466,9 @@ class DownloadRow(QWidget):
         text = self._short_text(done, total) if self._compact else full
         self._line.set_line(text, error=(state == "failed"))
         if self._compact:
-            self.setToolTip(self._reason if state == "failed" and self._reason else full)
+            self.setToolTip(_tooltip(self._reason if state == "failed" and self._reason else full))
         else:
-            self.setToolTip(self._reason if state == "failed" else "")
+            self.setToolTip(_tooltip(self._reason if state == "failed" else ""))
         if self._buttons is not None:
             self._buttons.setCurrentIndex({"waiting": 0, "running": 0, "failed": 1}.get(state, 2))
         self.setAccessibleName(full)

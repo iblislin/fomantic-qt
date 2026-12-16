@@ -373,6 +373,11 @@ core never imports it. `DownloadRow` draws a download and does not run one.
 - Accessibility: as the core's `Message`, `Header` and `Segment`, the row sets its accessible name
   (`Downloaded 49.5 / 109.8 MB`, or the state's text) and description (`45%`); the core has no
   `QAccessibleValueInterface` for any component, so there is no value interface.
+- Literal text: the reason of `set_failed()` may come from a server or a file name, so it is
+  never interpreted. The line draws it as plain text, the accessible name is a plain string, and
+  every tooltip of the row is escaped into explicit rich text (Qt shows a tooltip that looks like
+  markup as HTML, which would load an `<img>`), so it shows exactly the string. The reason never
+  reaches a button; a `&` in a button text you give is the core `Button`'s mnemonic, as anywhere.
 - `examples/download_row.py` runs a simulated download.
 
 

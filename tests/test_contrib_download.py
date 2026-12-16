@@ -16,8 +16,9 @@ from pathlib import Path
 from unittest import mock
 
 import shiboken6
-from PySide6.QtCore import QAbstractAnimation
-from PySide6.QtGui import QAccessible
+from PySide6.QtCore import QAbstractAnimation, Qt
+from PySide6.QtGui import QAccessible, QKeySequence, QTextDocument
+from PySide6.QtGui import Qt as GuiQt       # QtGui's Qt namespace holds mightBeRichText
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -118,6 +119,34 @@ class CoreNeverImportsContribTest(unittest.TestCase):
 
     def test_the_download_module_does_not_use_deleteLater(self):
         self.assertNotIn("deleteLater", (PACKAGE / "contrib" / "download.py").read_text())
+
+
+def tooltip_document(tooltip: str) -> QTextDocument:
+    """What Qt's tooltip label makes of a tooltip string it shows as rich text."""
+    doc = QTextDocument()
+    doc.setHtml(tooltip)
+    return doc
+
+
+def tooltip_text(tooltip: str) -> str:
+    """The plain text a tooltip shows."""
+    return tooltip_document(tooltip).toPlainText()
+
+
+def tooltip_images(tooltip: str) -> list[str]:
+    """The image resources the tooltip would load (an ``<img>``)."""
+    found = []
+    doc = tooltip_document(tooltip)        # the blocks below must not outlive it
+    block = doc.begin()
+    while block.isValid():
+        it = block.begin()
+        while not it.atEnd():
+            fmt = it.fragment().charFormat()
+            if fmt.isImageFormat():
+                found.append(fmt.toImageFormat().name())
+            it += 1
+        block = block.next()
+    return found
 
 
 class RowCase(QtCleanup):
@@ -394,9 +423,10 @@ class StatesTest(RowCase):
         row.set_failed("the checksum does not match")
         self.assertEqual(row.text(), "the checksum does not match")
         self.assertEqual(row._line.variant["state"], "error")
-        self.assertEqual(row.toolTip(), "the checksum does not match")
+        self.assertEqual(tooltip_text(row.toolTip()), "the checksum does not match")
         row.set_failed()
         self.assertEqual(row.text(), "Failed")
+        self.assertEqual(row.toolTip(), "")                 # empty stays empty: no tooltip
         row.set_waiting()
         self.assertIsNone(row._line.variant["state"])
         self.assertEqual(row.toolTip(), "")
@@ -447,7 +477,6 @@ class SignalTest(RowCase):
         self.assertEqual(row.state, "failed")
 
     def test_a_button_is_clicked_with_the_pointer(self):
-        from PySide6.QtCore import Qt
         row = self.shown(DownloadRow())
         row.resize(360, row.sizeHint().height())
         got = []
@@ -501,10 +530,10 @@ class CompactTest(RowCase):
         row = self.row(compact=True)
         row.set_bytes(45 * MB, 100 * MB)
         self.assertEqual(row.text(), "45%")
-        self.assertEqual(row.toolTip(), "Downloaded 45.0 / 100.0 MB")
+        self.assertEqual(tooltip_text(row.toolTip()), "Downloaded 45.0 / 100.0 MB")
         row.set_failed("disk full")
         self.assertEqual(row.text(), "Failed")
-        self.assertEqual(row.toolTip(), "disk full")
+        self.assertEqual(tooltip_text(row.toolTip()), "disk full")
         row.set_done()
         self.assertEqual(row.text(), "Done")
 
@@ -625,6 +654,79 @@ class AccessibleTest(RowCase):
         row.set_done()
         self.assertEqual(iface.text(QAccessible.Text.Name), "Done")
         self.assertEqual(iface.text(QAccessible.Text.Description), "100%")
+
+
+EVIL = '<img src="file:///x"><b>a</b> & b'
+
+
+class LiteralTextTest(RowCase):
+    """A failure's reason may come from a server or a file name: it is shown as it is."""
+
+    def test_the_instrument_sees_what_it_looks_for(self):       # controls
+        self.assertTrue(GuiQt.mightBeRichText(EVIL))            # raw, Qt would render it as HTML
+        self.assertEqual(tooltip_images(EVIL), ["file:///x"])   # and load the image
+        self.assertNotEqual(tooltip_text(EVIL), EVIL)           # and swallow the tags
+        self.assertEqual(tooltip_images("<p>plain</p>"), [])
+
+    def check_tooltip(self, row):
+        tip = row.toolTip()
+        self.assertEqual(tooltip_text(tip), EVIL)
+        self.assertEqual(tooltip_images(tip), [])
+        self.assertTrue(GuiQt.mightBeRichText(tip))              # explicit rich text, escaped
+
+    def test_the_normal_form_tooltip_is_literal(self):
+        row = self.row()
+        row.set_failed(EVIL)
+        self.check_tooltip(row)
+
+    def test_the_compact_form_tooltip_is_literal(self):
+        row = self.row(compact=True)
+        row.set_failed(EVIL)
+        self.check_tooltip(row)
+
+    def test_every_other_tooltip_is_literal_too(self):
+        # the compact tooltip also carries the application's own texts
+        for key, call in (("done", lambda r: r.set_done()), ("waiting", lambda r: r.set_waiting()),
+                          ("checking", lambda r: r.set_checking()),
+                          ("cancelled", lambda r: r.set_cancelled())):
+            row = self.row({key: EVIL}, compact=True)
+            call(row)
+            self.check_tooltip(row)
+        row = self.row({"downloaded": EVIL}, compact=True)
+        self.clock()
+        row.set_bytes(MB, 10 * MB)
+        self.assertEqual(tooltip_text(row.toolTip()), f"{EVIL} 0.1 / 10.0 MB".replace("0.1", "1.0"))
+        self.assertEqual(tooltip_images(row.toolTip()), [])
+
+    def test_a_multi_line_reason_keeps_its_lines_and_spaces(self):
+        row = self.row()
+        reason = "line one\n  indented & <two>"
+        row.set_failed(reason)
+        self.assertEqual(tooltip_text(row.toolTip()), reason)
+
+    def test_the_line_and_the_accessible_text_are_literal(self):
+        for compact in (False, True):
+            row = self.shown(DownloadRow(compact=compact))
+            row.set_failed(EVIL)
+            if compact:
+                self.assertEqual(row.text(), "Failed")
+            else:
+                self.assertEqual(row.text(), EVIL)
+                self.assertEqual(row._line.sizeHint().width(), max(row._line.width_of(EVIL),
+                                                                   row._line._reserved))
+                self.assertEqual(row._line.variant["state"], "error")
+            self.assertEqual(row.accessibleName(), EVIL)
+            iface = QAccessible.queryAccessibleInterface(row)
+            self.assertEqual(iface.text(QAccessible.Text.Name), EVIL)
+
+    def test_the_reason_never_reaches_a_button(self):
+        row = self.row()
+        row.set_failed("Stop &go <b>x</b>")
+        self.assertEqual((row.cancel_button.text(), row.retry_button.text()), ("Cancel", "Retry"))
+        # the default button texts carry no mnemonic for Qt to register
+        for text in TEXTS.values():
+            for key in ("cancel", "retry"):
+                self.assertEqual(QKeySequence.mnemonic(text[key]).toString(), "")
 
 
 class LifetimeTest(RowCase):

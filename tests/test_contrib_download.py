@@ -418,6 +418,30 @@ class StatesTest(RowCase):
         row.set_waiting()
         self.assertEqual(row._progress.state(), "default")
 
+    def test_the_colour_goes_to_the_bar_and_done_and_failed_still_win(self):
+        from fomantic_qt._css import css_colour
+        self.clock()
+        for compact in (False, True):
+            plain = self.row(compact=compact)
+            self.assertIsNone(plain._progress.color())           # the default: Fomantic's grey
+            row = self.row(color="primary", compact=compact)
+            row.set_bytes(MB, 10 * MB)
+            self.assertEqual(row._progress.color(), "primary")
+            self.assertEqual(css_colour(row._progress.style_now().bar.background),
+                             "rgba(33, 133, 208, 1)")
+            row.set_done()
+            self.assertEqual(css_colour(row._progress.style_now().bar.background),
+                             "rgba(33, 186, 69, 1)")
+            row.set_waiting()
+            row.set_bytes(MB, 10 * MB)
+            row.set_failed("x")
+            self.assertEqual(css_colour(row._progress.style_now().bar.background),
+                             "rgba(219, 40, 40, 1)")
+            row.set_waiting()
+            self.assertEqual(row._progress.color(), "primary")   # a new download keeps it
+        with self.assertRaises(ValueError):
+            DownloadRow(color="mauve")
+
     def test_a_failure_shows_its_reason_red_and_in_a_tooltip(self):
         row = self.row()
         row.set_failed("the checksum does not match")

@@ -362,9 +362,15 @@ components:
       the JS module would write (data-percent, the bar's inline width).
       `ui tiny progress` with an empty `.bar` (no percentage text, no label;
       40 % and a 2 % error bar, which has no min-width): `size="tiny"`,
-      `show_percent=False`. Pending: indicating, warning, disabled,
-      indeterminate, multiple bars, attached, inverted, colours, the other
-      sizes, right aligned, and a tier 4 that drives Fomantic's progress JS.
+      `show_percent=False`. The 15 colours (`ui <colour> progress`, #25):
+      `color=`, one variant each at 40 %, plus a primary bar with the active
+      sheen (tier 3 frames too), with success and with a blue error bar (the
+      state wins: `.ui.ui.progress.success .bar`) and a tiny primary bar. The
+      colour values are the text module's table (one site colour table),
+      checked by tier 1 in progress's own LESS scope. Pending: indicating,
+      warning, disabled, indeterminate, multiple bars, attached, inverted, the
+      other sizes, right aligned, and a tier 4 that drives Fomantic's progress
+      JS.
 
   # -- Globals and behaviours ---------------------------------------------
   site:

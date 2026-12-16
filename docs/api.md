@@ -331,6 +331,25 @@ layout.addWidget(seg)                              # any width: the text and the
   it wraps its text, has height for width, and carries none of the margins (2rem above unless first
   child, 1rem below, 0.5rem under the icon): those are the container's.
 
+## `Progress(color=...)`: the coloured bars
+
+```python
+from fomantic_qt.progress import Progress
+
+bar = Progress(40, "Uploading files", color="primary")   # ui primary progress
+bar.set_color("teal")                                    # the background transitions over 100 ms
+bar.set_color(None)                                      # back to the plain grey bar
+```
+
+`color` is one of `progress.COLOURS`, the 15 colours of progress.css (`primary`, `secondary`, `red`,
+`orange`, `yellow`, `olive`, `green`, `teal`, `blue`, `violet`, `purple`, `pink`, `brown`, `grey`,
+`black`), or `None` (the default), the plain grey bar, unchanged. It is `.ui.<colour>.progress .bar`:
+only the bar's background. The `success` and `error` states win over it (`.ui.ui.progress.success
+.bar` outweighs it), so a primary bar that reaches 100 % turns green, and the active sheen, the
+width transition, the label and the percentage text are the plain bar's. `color()` reads it back.
+The colour values are the text module's table (`text.TOKENS`), not a second copy. Not ported:
+`inverted` and `indeterminate`, and the colour class on the bar itself (`.ui.progress .primary.bar`).
+
 ## `contrib.download.DownloadRow`: a download row
 
 ```python
@@ -368,6 +387,8 @@ core never imports it. `DownloadRow` draws a download and does not run one.
   `cancelled`.
 - Compact: `compact=True` is a 6 px bar with one short text beside it (the percentage, or the
   state's word) and no button; the text of the download is its tooltip.
+- Colour: `DownloadRow(color="primary")` gives the core `Progress` that colour (`progress.COLOURS`;
+  `None`, the default, is the plain grey bar). Done and failed stay green and red.
 - Animation: the bar's sheen runs while the row is waiting, running or checking and visible, and
   not after done, failed or cancelled or while hidden.
 - Accessibility: as the core's `Message`, `Header` and `Segment`, the row sets its accessible name

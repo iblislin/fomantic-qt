@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Harness plug-in for `.ui.progress`: a 40 % bar (plain and active, with the
 sheen animation) and the success / error states at 100 %, each with its
-percentage text and label.
+percentage text and label; the 15 colours (`ui <colour> progress`) and the cascade of a colour
+with the sheen, success, error and the tiny size (#25).
 
 Own markup (harness.component's markup policy) from progress.css class
 names. Without the progress JS module in the gallery, the markup carries what
@@ -14,6 +15,15 @@ from __future__ import annotations
 
 from harness.component import (Component, FrameValue, Mutation, Part, Specimen, TokenSpec,
                                TransitionSample)
+
+# The 15 colours of progress.css's `Colors` block (`@variationProgressColors`), in its order:
+# read from reference/node_modules/fomantic-ui/dist/components/progress.css, and independent of
+# the library's own list so that a colour the library lacks is a missing variant here.
+COLOURS = ("primary", "secondary", "red", "orange", "yellow", "olive", "green", "teal", "blue",
+           "violet", "purple", "pink", "brown", "grey", "black")
+# the tokens those colours come from (`@colors[<colour>][color]`)
+COLOUR_TOKENS = ("primaryColor", "secondaryColor", "red", "orange", "yellow", "olive", "green",
+                 "teal", "blue", "violet", "purple", "pink", "brown", "grey", "black")
 
 OUTSET = 26          # the label sits 2.8 + 20 px below the track
 PAGE_PAD = 28        # > OUTSET
@@ -29,6 +39,17 @@ VARIANTS = {  # variant -> (class list, percent, label, Progress kwargs)
     # a 2 % bar with an empty `.bar`: no min-width, so 2 % of the track; an error bar
     "tiny-error": ("ui tiny error progress", 2, "",
                    {"size": "tiny", "show_percent": False, "state": "error"}),
+    # the colours (`.ui.<colour>.progress .bar`), then the cascade: a colour with the active
+    # sheen, with success and error (`.ui.ui.progress.success .bar` wins) and on a tiny bar
+    **{f"color-{c}": (f"ui {c} progress", 40, "Uploading files", {"color": c}) for c in COLOURS},
+    "color-primary-active": ("ui primary active progress", 40, "Uploading files",
+                             {"color": "primary", "active": True}),
+    "color-primary-success": ("ui primary success progress", 100, "Done",
+                              {"color": "primary", "state": "success"}),
+    "color-blue-error": ("ui blue error progress", 100, "Upload failed",
+                         {"color": "blue", "state": "error"}),
+    "color-primary-tiny": ("ui primary tiny progress", 40, "",
+                           {"color": "primary", "size": "tiny", "show_percent": False}),
 }
 
 
@@ -69,6 +90,7 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("errorHeaderColor", "colour"),
     TokenSpec("tiny", "length"),
     TokenSpec("tinyBarHeight", "length"),
+    *(TokenSpec(name, "colour") for name in COLOUR_TOKENS),
 )
 
 
@@ -96,6 +118,19 @@ def _error_label_uses_bar_colour() -> str:
     return "resolve: the error label takes @errorColor instead of @errorHeaderColor"
 
 
+def _colour_beats_success() -> str:
+    from fomantic_qt import progress
+    original = progress.resolve
+
+    def resolve(state="default", active=False, size="default", color=None):
+        s = original(state, active, size, color)
+        if color is not None and state == "success":
+            s.bar.background = progress.colour(progress.TOKENS[progress.colour_token(color)])
+        return s
+    progress.resolve = resolve
+    return "resolve: a colour beats the success state (the .ui.ui specificity ignored)"
+
+
 def _sheen_keyframes() -> str:
     from fomantic_qt import progress
 
@@ -121,6 +156,8 @@ MUTATIONS = (
     Mutation("tiny-bar-height", 2, _token("tinyBarHeight", "10px")),
     Mutation("empty-bar-min-width", 2, _empty_bar_min_width),
     Mutation("cascade", 2, _error_label_uses_bar_colour),
+    Mutation("token-colour-primary", 1, _token("primaryColor", "#2185d1")),
+    Mutation("colour-cascade", 2, _colour_beats_success),
     Mutation("sheen-keyframes", 3, _sheen_keyframes, "only the sampled frames can see it"),
     Mutation("sheen-duration", 3, _token("activePulseDuration", "1500ms")),
     Mutation("bar-duration", 3, _token("barTransitionDuration", "150ms")),
@@ -243,7 +280,8 @@ COMPONENT = ProgressComponent(
            Part("sheen", ".bar", pseudo="::after",
                 declared=("opacity", "transform", "borderTopLeftRadius"))),
     capture_outset=OUTSET,
-    transitions=(TransitionSample("progress-active", "default"),),
+    transitions=(TransitionSample("progress-active", "default"),
+                 TransitionSample("progress-color-primary-active", "default")),
     timing_specimen="progress-default",
     timing_parts=("bar",),
     frame_values=(FrameValue("color", None, "color", "alpha"),),

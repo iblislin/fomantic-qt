@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **`Progress(color=...)`: the 15 coloured bars** (#25). `ui primary progress`, `ui blue progress`
+  and the rest of progress.css's colours (`progress.COLOURS`: primary, secondary, red, orange,
+  yellow, olive, green, teal, blue, violet, purple, pink, brown, grey, black), as a constructor
+  option and `set_color()` / `color()`. A colour sets the bar's background; success and error win
+  over it, as `.ui.ui.progress.success .bar` does in the browser, and the sheen, the width
+  transition and the background transition work with every colour. `color=None` (the default) is
+  the plain grey bar, unchanged. The colour values are read from the text module's table, not
+  copied. The harness compares each colour against the browser (new variants, 42 tokens now,
+  two new mutations, `coverage.yaml`). Not ported: `inverted` and `indeterminate`.
+  `contrib.download.DownloadRow(color=...)` passes it on.
+
 - **`fomantic_qt.contrib`, a layer for widgets Fomantic does not have, and its first module, a
   download row** (#14, #24). `fomantic_qt.contrib.download.DownloadRow` is a core `Progress`, the
   text of a download below it and a Cancel or Retry button. It draws a download and does not run

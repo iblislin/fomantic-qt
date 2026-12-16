@@ -3,10 +3,24 @@
 """fomantic_qt.progress: `.ui.progress` (progress.css 2.9.4 + the progress
 module's default text and autoSuccess)."""
 
+import re
 import unittest
+
+from PySide6.QtCore import QAbstractAnimation
 
 from fomantic_qt import progress
 from fomantic_qt._css import css_colour as rgba
+from harness import paths
+
+
+def decl(css: str, selector: str, prop: str) -> str:
+    """``prop`` in the last rule whose selector list has ``selector`` as a whole line."""
+    for m in reversed(list(re.finditer(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}",
+                                       css))):
+        found = re.search(rf"(?<![\w-]){prop}:\s*([^;]+);", m.group(1))
+        if found:
+            return found.group(1).strip()
+    raise AssertionError(f"{selector} {{ {prop} }}")
 
 
 class ProgressStyleTest(unittest.TestCase):
@@ -122,6 +136,97 @@ class ProgressWidgetTest(unittest.TestCase):
         w.resize(w.sizeHint())
         self.assertEqual(w.box_rect().height(), 25.0)      # 24.5 snapped as Chromium paints
         self.assertAlmostEqual(w.label_rect().top(), 27.3, places=3)
+
+
+class ProgressColourTest(unittest.TestCase):
+    """The 15 bar colours (#25), against the pinned dist CSS rule by rule."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not paths.FOMANTIC.exists():
+            raise unittest.SkipTest("reference/node_modules not installed")
+        cls.css = (paths.FOMANTIC / "dist" / "components" / "progress.css").read_text()
+        from harness import qt_driver
+        qt_driver.app()
+
+    def test_the_colours_are_the_ones_of_the_css_in_its_order(self):
+        listed = re.findall(r"(?m)^\.ui\.([a-z]+)\.progress \.bar,$", self.css)
+        self.assertEqual(len(listed), 15)                         # the control: it found them
+        self.assertEqual(tuple(listed), progress.COLOURS)
+
+    def test_every_colour_is_the_background_the_css_gives_its_bar(self):
+        for name in progress.COLOURS:
+            with self.subTest(colour=name):
+                want = decl(self.css, f".ui.progress .{name}.bar", "background-color")
+                self.assertEqual(rgba(progress.resolve(color=name).bar.background),
+                                 rgba(progress.colour(want)))
+                # the root-class form is in the same rule as the one the table was read from
+                self.assertRegex(self.css, rf"(?m)^\.ui\.{name}\.progress \.bar,\n"
+                                           rf"\.ui\.progress \.{name}\.bar \{{")
+
+    def test_a_colour_changes_nothing_but_the_bar_background(self):
+        plain = progress.resolve()
+        for name in progress.COLOURS:
+            s = progress.resolve(color=name)
+            self.assertNotEqual(rgba(s.bar.background), rgba(plain.bar.background), name)
+            s.bar.background = plain.bar.background
+            self.assertEqual(s, plain, name)
+
+    def test_no_colour_is_the_plain_bar(self):
+        self.assertEqual(progress.resolve(color=None), progress.resolve())
+        self.assertEqual(rgba(progress.resolve().bar.background), "rgba(136, 136, 136, 1)")
+
+    def test_success_and_error_win_over_a_colour(self):
+        # `.ui.ui.progress.success .bar` has more classes than `.ui.primary.progress .bar`
+        ok, err = progress.resolve("success", color="primary"), progress.resolve("error", color="blue")
+        self.assertEqual(rgba(ok.bar.background), "rgba(33, 186, 69, 1)")
+        self.assertEqual(rgba(err.bar.background), "rgba(219, 40, 40, 1)")
+        self.assertEqual(ok, progress.resolve("success"))
+        self.assertEqual(err, progress.resolve("error"))
+
+    def test_the_sheen_runs_with_a_colour_and_stops_with_success(self):
+        self.assertIsNotNone(progress.resolve(active=True, color="teal").sheen)
+        self.assertIsNone(progress.resolve("success", active=True, color="teal").sheen)
+
+    def test_an_unknown_colour_is_an_error(self):
+        with self.assertRaises(ValueError):
+            progress.resolve(color="mauve")
+        with self.assertRaises(ValueError):
+            progress.Progress(color="mauve")
+        with self.assertRaises(ValueError):
+            progress.Progress().set_color("mauve")
+
+    def test_the_widget_takes_the_colour(self):
+        w = progress.Progress(40, "x", width=300, color="primary")
+        self.assertEqual(w.color(), "primary")
+        self.assertEqual(rgba(w.style_now().bar.background), "rgba(33, 133, 208, 1)")
+        self.assertEqual(rgba(w.track("background-color").value), "rgba(33, 133, 208, 1)")
+        self.assertIsNone(progress.Progress().color())
+
+    def test_a_colour_with_the_sheen_and_the_width_transition(self):
+        w = progress.Progress(40, width=300, color="red", active=True)
+        self.assertEqual(w.sheen_animation().state(), QAbstractAnimation.State.Running)
+        w.set_percent(60)
+        width = w.track("width")
+        self.assertEqual(width.anim.duration(), 100)
+        width.anim.setCurrentTime(100)
+        self.assertAlmostEqual(width.value, 180.0)
+
+    def test_the_background_transitions_when_the_state_or_the_colour_changes(self):
+        w = progress.Progress(40, width=300, color="primary", auto_success=False)
+        track = w.track("background-color")
+        self.assertEqual(track.anim.duration(), 100)
+        w.set_state("success")                           # primary -> success animates
+        self.assertEqual(track.anim.state(), QAbstractAnimation.State.Running)
+        self.assertEqual(rgba(track.end), "rgba(33, 186, 69, 1)")
+        track.anim.setCurrentTime(100)
+        self.assertEqual(rgba(track.value), "rgba(33, 186, 69, 1)")
+        w.set_color("red")                               # a colour under success: no change
+        self.assertEqual(rgba(track.end), "rgba(33, 186, 69, 1)")
+        w.set_state("default")                           # success -> red animates
+        self.assertEqual(rgba(track.end), "rgba(219, 40, 40, 1)")
+        w.set_color(None)
+        self.assertEqual(rgba(track.end), "rgba(136, 136, 136, 1)")
 
 
 if __name__ == "__main__":

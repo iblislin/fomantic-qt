@@ -3,11 +3,17 @@
 #
 # Values derived from Fomantic-UI 2.9.4 theme variables (MIT); see NOTICE.
 """Fomantic `.ui.progress`: the bar, its percentage text, the label below, the
-active sheen, and the success / error states.
+active sheen, the success / error states and the 15 bar colours (`ui primary progress`,
+`ui blue progress`, ...).
 
 Behaviour follows the progress module's defaults: the percentage text is
 ``{percent}%`` and ``autoSuccess`` turns a bar that reaches 100 % into the
 success state. ``set_percent`` animates the width as the CSS transition does.
+
+A colour sets the bar's background (`.ui.<colour>.progress .bar`). The success and error
+states win over it (`.ui.ui.progress.success .bar` has the higher specificity), and the label,
+the percentage text and the sheen are the plain bar's. The colour values are the text module's
+(``text.TOKENS``): one table of the site's colours, which progress.css and text.css both read.
 """
 
 from __future__ import annotations
@@ -22,8 +28,9 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
                               rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
+from fomantic_qt.text import COLOURS, TOKENS as _TEXT_TOKENS, colour_token
 
-__all__ = ["Progress", "TOKENS", "TRANSITIONS", "resolve", "bar_width"]
+__all__ = ["Progress", "TOKENS", "TRANSITIONS", "COLOURS", "resolve", "bar_width"]
 
 TOKENS: dict[str, str] = {
     "emSize": "14px",
@@ -56,6 +63,10 @@ TOKENS: dict[str, str] = {
     # tiny em scales it).
     "tiny": "12px",
     "tinyBarHeight": "7px",
+    # `.ui.<colour>.progress .bar { background-color: @colors[<colour>][color] }`: the site's
+    # colours, read from the text module's table (primaryColor, secondaryColor, red, ... black)
+    # rather than typed a second time; tier 1 resolves each of them in progress's own LESS scope.
+    **{colour_token(c): _TEXT_TOKENS[colour_token(c)] for c in COLOURS},
 }
 
 # `.ui.progress .bar { transition: width, background-color }` (@barTransition).
@@ -102,9 +113,14 @@ class ProgressStyle:
 _WEIGHTS = {"bold": 700, "normal": 400}
 
 
-def resolve(state: str = "default", active: bool = False, size: str = "default") -> ProgressStyle:
-    """progress.css for one state and size, flattened. success / error stop the sheen
+def resolve(state: str = "default", active: bool = False, size: str = "default",
+            color: str | None = None) -> ProgressStyle:
+    """progress.css for one state, size and colour, flattened. success / error stop the sheen
     (`.ui.ui.progress.success .bar::after { animation: none }`).
+
+    ``color`` (one of ``COLOURS``, or None for the plain grey bar) is `.ui.<colour>.progress
+    .bar`: it replaces the default bar background, and the success and error states, which are
+    declared with ``.ui.ui``, replace it in turn.
 
     ``size="tiny"`` is `.ui.tiny.progress`: its font-size is ``@tiny`` and every em length
     below it (the bar's min-width, the percentage text and its offset, the label's offset) is
@@ -115,14 +131,16 @@ def resolve(state: str = "default", active: bool = False, size: str = "default")
         raise ValueError(f"unknown progress state {state!r}")
     if size not in SIZES:
         raise ValueError(f"unknown progress size {size!r}")
+    if color is not None and color not in COLOURS:
+        raise ValueError(f"unknown progress colour {color!r}, expected one of {COLOURS}")
     r = px(T["borderRadius"])
     design_em = px(T["emSize"])
     em = px(T["tiny"]) if size == "tiny" else design_em
     k = em / design_em           # an em length of the 14-px design, in this size's em
     track = Box(background=colour(T["background"]), color=colour(T["labelColor"]), radius=r,
                 font_px=em, font_weight=400)
-    bar_bg = {"default": T["barBackground"], "success": T["successColor"],
-              "error": T["errorColor"]}[state]
+    plain = T["barBackground"] if color is None else T[colour_token(color)]
+    bar_bg = {"default": plain, "success": T["successColor"], "error": T["errorColor"]}[state]
     bar = Box(background=colour(bar_bg), color=colour(T["labelColor"]), radius=r, font_px=em,
               font_weight=400)
     label_colour = {"default": T["labelColor"], "success": T["successHeaderColor"],
@@ -158,20 +176,27 @@ class Progress(BoxWidget):
     ``size="tiny"`` is `.ui.tiny.progress`, a 6 px bar; pass ``show_percent=False`` for the
     bar with no text (an empty `.bar`, which has no min-width).
 
+    ``color`` is one of ``COLOURS`` (`ui primary progress`, `ui blue progress`, ...) or None, the
+    plain grey bar. The success and error states win over it, and ``set_color`` changes it later
+    (the background transitions, as a class change does in a browser).
+
     ``width=None``: the track takes the width its layout gives (see ``_box.LayoutWidth``)."""
 
     _width = LayoutWidth()
 
     def __init__(self, percent: float = 0.0, label: str = "", active: bool = False,
                  state: str = "default", width: float | None = 300.0, show_percent: bool = True,
-                 auto_success: bool = True, size: str = "default",
+                 auto_success: bool = True, size: str = "default", color: str | None = None,
                  parent: QWidget | None = None):
         super().__init__(parent)
         if state not in STATES:
             raise ValueError(f"unknown progress state {state!r}")
         if size not in SIZES:
             raise ValueError(f"unknown progress size {size!r}")
+        if color is not None and color not in COLOURS:
+            raise ValueError(f"unknown progress colour {color!r}, expected one of {COLOURS}")
         self.size_name = size
+        self.color_name = color
         self._percent, self.label_text, self.active = float(percent), label, active
         self._state, self._width = state, width
         self.show_percent, self.auto_success = show_percent, auto_success
@@ -203,7 +228,19 @@ class Progress(BoxWidget):
         return f"{round(self._percent)}%"
 
     def style_now(self) -> ProgressStyle:
-        return resolve(self._state, self.active, self.size_name)
+        return resolve(self._state, self.active, self.size_name, self.color_name)
+
+    def color(self) -> str | None:
+        return self.color_name
+
+    def set_color(self, color: str | None) -> None:
+        """Change the bar's colour (None: the plain grey bar). The background transitions over
+        100 ms; in the success and error states, which win over a colour, nothing changes."""
+        if color is not None and color not in COLOURS:
+            raise ValueError(f"unknown progress colour {color!r}, expected one of {COLOURS}")
+        self.color_name = color
+        self._tracks["background-color"].retarget(self.style_now().bar.background)
+        self.update()
 
     def set_percent(self, value: float) -> None:
         """Move the bar (animated, as the width transition) and apply autoSuccess."""

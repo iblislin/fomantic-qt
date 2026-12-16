@@ -219,6 +219,10 @@ class DownloadRow(QWidget):
     beside it (the percentage; the state's word when it is not running), and no button. The
     text of the download is then the tooltip.
 
+    ``color`` is the core ``Progress``'s bar colour (one of ``progress.COLOURS``, for example
+    ``"primary"``; None, the default, is Fomantic's plain grey bar). Done and failed keep their
+    green and red, which win over a colour as they do in the core.
+
     ``texts`` replaces any of ``TEXT_KEYS`` (``waiting``, ``downloaded``, ``cancel``,
     ``retry``, ``checking``, ``done``, ``failed``, ``cancelled``); ``locale`` picks the built-in
     set the rest comes from (``"en"`` or ``"zh-TW"``). An unknown key or locale raises
@@ -231,7 +235,8 @@ class DownloadRow(QWidget):
     retryRequested = Signal()
 
     def __init__(self, texts: Mapping[str, str] | None = None, *, locale: str = "en",
-                 compact: bool = False, parent: QWidget | None = None):
+                 compact: bool = False, color: str | None = None,
+                 parent: QWidget | None = None):
         super().__init__(parent)
         merged = dict(TEXTS[_normalise_locale(locale)])
         for key, value in (texts or {}).items():
@@ -254,7 +259,7 @@ class DownloadRow(QWidget):
         self._base_reserve = 0
 
         self._progress = Progress(0.0, width=None, auto_success=False, show_percent=False,
-                                  size="tiny" if compact else "default", parent=self)
+                                  size="tiny" if compact else "default", color=color, parent=self)
         self._line = _Line(self)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - **`Segment(variant="placeholder")`: Fomantic's empty-state block** (#17). A light box with
   Fomantic's inset shadow, at least 18rem (252 px) tall, with its content centred vertically: an

@@ -19,6 +19,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter, QPain
                            QPolygonF)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from fomantic_qt import _synth_bold
 from fomantic_qt._css import css_colour, fmt_px
 from fomantic_qt.config import root_px, text_font
 
@@ -138,8 +139,13 @@ def draw_text(p: QPainter, pos: QPointF, text: str) -> None:
     p.restore()
 
 
+def font_text_width(f: QFont, text: str) -> float:
+    """The width of ``text`` in a font made with full hinting, as Chromium lays it out."""
+    return QFontMetricsF(f).horizontalAdvance(text) - _synth_bold.excess(f, text)
+
+
 def text_width(text: str, px_size: float, weight: int) -> float:
-    return QFontMetricsF(font(px_size, weight, hinting=True)).horizontalAdvance(text)
+    return font_text_width(font(px_size, weight, hinting=True), text)
 
 
 def baseline(top: float, line_height: float, px_size: float, weight: int) -> float:

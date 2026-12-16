@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Bold text in a face with no Bold is as wide as in the browser** (#22). When the face that has
+  the characters has no Bold (Droid Sans Fallback, WenQuanYi Zen Hei), Qt makes one and adds the
+  extra weight to the width of every glyph: `新` at 14 px measured 15 px. Chromium keeps the
+  regular width, and so does the library now, in every text it measures (`_box.text_width`, and
+  `Button`, which measured its own): a `Button("新增文件")` is 98 px wide, not 102, and wrapped bold
+  lines break where the browser breaks them. **What changes for an application**: on a system
+  whose CJK face has no Bold, bold CJK texts are 1 px per character narrower (2 px from 36 px
+  up). With a real Bold (Noto Sans CJK, Source Han Sans) nothing changes.
 - **`Progress(color=...)`: the 15 coloured bars** (#25). `ui primary progress`, `ui blue progress`
   and the rest of progress.css's colours (`progress.COLOURS`: primary, secondary, red, orange,
   yellow, olive, green, teal, blue, violet, purple, pink, brown, grey, black), as a constructor

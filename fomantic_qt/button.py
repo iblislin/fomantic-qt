@@ -15,13 +15,13 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt,
                             QVariantAnimation, Signal)
-from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QPainter,
-                           QPainterPath, QPolygonF, QTransform)
+from PySide6.QtGui import (QColor, QFont, QPainter, QPainterPath,
+                           QPolygonF, QTransform)
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
-from fomantic_qt._box import inset_shadow
+from fomantic_qt._box import font_text_width, inset_shadow
 from fomantic_qt._css import px_unit
 from fomantic_qt._snap import snap_edge
 from fomantic_qt.config import text_font
@@ -431,7 +431,7 @@ class Button(QAbstractButton):
         return f
 
     def _text_width(self) -> float:
-        return QFontMetricsF(self._layout_font()).horizontalAdvance(self.text())
+        return font_text_width(self._layout_font(), self.text())
 
     def padding(self) -> tuple[float, float, float, float]:
         """The padding (top, right, bottom, left): an icon-only button takes .78571429em all

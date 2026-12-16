@@ -389,6 +389,19 @@ core never imports it. `DownloadRow` draws a download and does not run one.
   state's word) and no button; the text of the download is its tooltip.
 - Colour: `DownloadRow(color="primary")` gives the core `Progress` that colour (`progress.COLOURS`;
   `None`, the default, is the plain grey bar). Done and failed stay green and red.
+- Percentage in the middle: `DownloadRow(percent_position="center")` (default `"end"`, the core's
+  text at the bar's end) uses `contrib.centered_progress.CenteredProgress`, the core `Progress`
+  with its percentage centred on the whole track, in the core's font, size and weight. The text is
+  drawn twice at the same place, clipped to the bar (white) and to the rest of the track (the
+  core's dark text), so its colour changes exactly where the bar passes under it, also in the
+  middle of a digit; the clips follow the animated width and the rounded end, and share one edge on
+  a whole device pixel, so no pixel is drawn twice. Every digit is centred in a cell of the widest
+  digit's width, so the text does not move while the digits change (it is centred again when 9
+  becomes 10). White is used on every colour, success and error, except yellow (contrast 1.70) and
+  olive (1.81), where white would be unreadable and the core's dark text is used on the bar too
+  (10.3 and 9.7). There is no text for an unknown total or while waiting, and the bar has no
+  minimum width. The compact row ignores the option. `CenteredProgress(percent, ..., show_text=)`
+  also works alone.
 - Animation: the bar's sheen runs while the row is waiting, running or checking and visible, and
   not after done, failed or cancelled or while hidden.
 - Accessibility: as the core's `Message`, `Header` and `Segment`, the row sets its accessible name

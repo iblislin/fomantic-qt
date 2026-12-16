@@ -61,13 +61,15 @@ from PySide6.QtWidgets import (QHBoxLayout, QSizePolicy, QStackedLayout, QVBoxLa
 
 from fomantic_qt.button import Button
 from fomantic_qt.config import css_px
+from fomantic_qt.contrib.centered_progress import CenteredProgress
 from fomantic_qt.progress import Progress
 from fomantic_qt.text import Text, layout as text_layout
 
 __all__ = ["DownloadRow", "format_size", "format_progress", "REPAINT_INTERVAL_MS", "TEXTS",
-           "TEXT_KEYS", "STATES"]
+           "TEXT_KEYS", "STATES", "PERCENT_POSITIONS"]
 
 REPAINT_INTERVAL_MS = 100
+PERCENT_POSITIONS = ("end", "center")
 STATES = ("waiting", "running", "checking", "done", "failed", "cancelled")
 
 TEXTS: dict[str, dict[str, str]] = {
@@ -223,6 +225,12 @@ class DownloadRow(QWidget):
     ``"primary"``; None, the default, is Fomantic's plain grey bar). Done and failed keep their
     green and red, which win over a colour as they do in the core.
 
+    ``percent_position`` is where the percentage in the bar sits: ``"end"`` (the default) is the
+    core's, inside the bar at its end and moving with it; ``"center"`` is ``CenteredProgress``,
+    centred on the whole track with a fixed position, white where the bar is and dark where it is
+    not. The compact row has no text in its bar and ignores it. Anything else raises
+    ``ValueError``.
+
     ``texts`` replaces any of ``TEXT_KEYS`` (``waiting``, ``downloaded``, ``cancel``,
     ``retry``, ``checking``, ``done``, ``failed``, ``cancelled``); ``locale`` picks the built-in
     set the rest comes from (``"en"`` or ``"zh-TW"``). An unknown key or locale raises
@@ -236,7 +244,7 @@ class DownloadRow(QWidget):
 
     def __init__(self, texts: Mapping[str, str] | None = None, *, locale: str = "en",
                  compact: bool = False, color: str | None = None,
-                 parent: QWidget | None = None):
+                 percent_position: str = "end", parent: QWidget | None = None):
         super().__init__(parent)
         merged = dict(TEXTS[_normalise_locale(locale)])
         for key, value in (texts or {}).items():
@@ -258,8 +266,17 @@ class DownloadRow(QWidget):
         self._reserved_for: int | None = None        # the total the line's width was made for
         self._base_reserve = 0
 
-        self._progress = Progress(0.0, width=None, auto_success=False, show_percent=False,
-                                  size="tiny" if compact else "default", color=color, parent=self)
+        if percent_position not in PERCENT_POSITIONS:
+            raise ValueError(f"unknown percent_position {percent_position!r}, expected one of "
+                             f"{PERCENT_POSITIONS}")
+        self._centered = percent_position == "center" and not compact
+        if self._centered:
+            self._progress = CenteredProgress(0.0, width=None, auto_success=False, color=color,
+                                              show_text=False, parent=self)
+        else:
+            self._progress = Progress(0.0, width=None, auto_success=False, show_percent=False,
+                                      size="tiny" if compact else "default", color=color,
+                                      parent=self)
         self._line = _Line(self)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -461,8 +478,12 @@ class DownloadRow(QWidget):
             percent = 0.0
         else:
             percent = self._percent_of(done, total)
-        bar.show_percent = (not self._compact and state != "waiting"
-                            and (known or state in ("checking", "done")))
+        has_text = (not self._compact and state != "waiting"
+                    and (known or state in ("checking", "done")))
+        if self._centered:
+            bar.show_text = has_text            # the core's own text stays off
+        else:
+            bar.show_percent = has_text
         bar.set_percent(percent)
         bar.set_state({"done": "success", "failed": "error"}.get(state, "default"))
 

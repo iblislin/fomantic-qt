@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **`DownloadRow(percent_position="center")`: the percentage in the middle of the track** (#26).
+  New `contrib.centered_progress.CenteredProgress`, the core `Progress` with its percentage
+  centred on the whole track at a fixed position (every digit in a cell of the widest digit) and
+  drawn twice at the same place, white on the bar and the core's dark text on the rest of the
+  track, so it changes colour exactly where the bar passes, in the middle of a digit too. The
+  clips follow the animated width and the rounded end and share one edge on a whole device pixel
+  (no pixel is drawn by both, at a ratio of 1.5 too). White is used on every colour, success and
+  error but yellow and olive (contrast 1.70 and 1.81), which keep the dark text. The default
+  (`"end"`) is the core's bar, unchanged; the compact row ignores the option.
+
 - **`Progress(color=...)`: the 15 coloured bars** (#25). `ui primary progress`, `ui blue progress`
   and the rest of progress.css's colours (`progress.COLOURS`: primary, secondary, red, orange,
   yellow, olive, green, teal, blue, violet, purple, pink, brown, grey, black), as a constructor

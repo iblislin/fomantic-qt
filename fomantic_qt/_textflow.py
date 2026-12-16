@@ -189,6 +189,14 @@ def wrap(text: str, width: float, px_size: float, weight: int,
     return [] if lines == [""] and not hard_breaks else lines
 
 
+def fit_lines(text: str, width: float, px_size: float, weight: int) -> list[str]:
+    """The lines of a text that is at least one line tall (an empty one too): the text itself
+    when it fits on one line, else ``wrap``."""
+    if text_width(text, px_size, weight) <= width + 1e-6:
+        return [text]
+    return wrap(text, width, px_size, weight) or [text]
+
+
 def lu_floor(v: float) -> float:
     """A length as Chromium's LayoutUnit stores it when it truncates: a multiple
     of 1/64 px, rounded down (em paddings, a number line-height's product)."""

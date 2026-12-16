@@ -16,7 +16,8 @@ It is assumed to be its container's only child, so header.css's
 `:first-child` / `:last-child` margins apply. A header with an icon is a
 two-cell table (the icon cell, then `.content`), laid out the way a browser
 lays out `display: table-cell`: the icon cell is as wide as the Font Awesome
-glyph's advance when that is more than 1.18em (``icon.ADVANCE_EM``).
+glyph's advance when that is more than 1.18em (``icon.ADVANCE_EM``). The text wraps at the
+header's width, and beside an icon at what the icon cell leaves of it.
 
 ``IconHeader`` is `ui icon header`: the icon stacked over the centred, wrapping text, with an
 optional `sub header`; it is what a placeholder segment holds (``segment.Segment``).
@@ -24,6 +25,7 @@ optional `sub header`; it is what a placeholder segment holds (``segment.Segment
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPointF, QRectF, QSize
@@ -34,9 +36,9 @@ from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
                               text_width)
 from fomantic_qt._css import colour, px, mark_px
-from fomantic_qt._textflow import lu_round, max_content, min_content, wrap
+from fomantic_qt._textflow import fit_lines, lu_round, max_content, min_content, wrap
 
-__all__ = ["Header", "IconHeader", "TOKENS", "TAGS", "SIZES", "resolve", "layout",
+__all__ = ["Header", "IconHeader", "TOKENS", "TAGS", "SIZES", "resolve", "layout", "content_widths",
            "icon_header_layout", "icon_header_widths"]
 
 TAGS = ("h1", "h2", "h3", "h4", "h5")
@@ -179,51 +181,83 @@ class Layout:
     height: float                       # border box
     icon: QRectF | None = None          # the icon table cell
     content: QRectF | None = None       # the `.content` table cell
-    text: QRectF | None = None          # the header's own text line
+    text: QRectF | None = None          # the header's own text: its widest line, all its lines
     sub: QRectF | None = None           # `.sub.header` inside `.content`
+    lines: list[str] = field(default_factory=list)          # the text as shown
+    sub_lines: list[str] = field(default_factory=list)
+
+
+def _shown(style: HeaderStyle, text: str) -> str:
+    """The text as it is drawn: a standalone sub header's is uppercase."""
+    return text.upper() if style.text_transform == "uppercase" else text
+
+
+def content_widths(style: HeaderStyle, text: str, icon: str | None,
+                   sub_text: str | None) -> tuple[float, float]:
+    """(min-content, max-content) border-box width of a header: its widest unbreakable word, or
+    its text on one line; beside an icon, of the text and the sub header, plus the icon cell
+    and the gap."""
+    b = style.box
+    shown = _shown(style, text)
+    lo = min_content(shown, style.font_px, b.font_weight)
+    hi = text_width(shown, style.font_px, b.font_weight)
+    side = b.border_width[3] + b.padding[3] + b.padding[1] + b.border_width[1]
+    if icon is not None:
+        side += _icon.cell_width(icon, style.icon_font_px) + style.icon_margin
+        lo = max(lo, min_content(sub_text or "", style.sub_font_px, 400))
+        hi = max(hi, text_width(sub_text or "", style.sub_font_px, 400))
+    return lo + side, hi + side
 
 
 def layout(style: HeaderStyle, width: float, text: str, icon: str | None,
            sub_text: str | None) -> Layout:
-    """The boxes of one header (a table of icon + content when it has an icon)."""
+    """The boxes of one header (a table of icon + content when it has an icon), ``width`` px
+    wide. The text and the sub header wrap. The table is as wide as its content on one line; in
+    a narrower header the content cell gives way, down to its widest word, and the icon cell
+    keeps its width."""
     b = style.box
     bw = b.border_width
     pad = b.padding
+    text = _shown(style, text)
+    left, top = bw[3] + pad[3], bw[0] + pad[0]
+    avail = width - left - pad[1] - bw[1]
     if icon is None:
-        h = bw[0] + pad[0] + style.line_height + pad[2] + bw[2]
-        text_x = bw[3] + pad[3]
-        return Layout(width, h, text=QRectF(text_x, bw[0] + pad[0],
-                                            text_width(text, style.font_px, b.font_weight),
-                                            style.line_height))
+        lines = fit_lines(text, avail, style.font_px, b.font_weight)
+        w = max(text_width(line, style.font_px, b.font_weight) for line in lines)
+        rect = QRectF(left, top, w, len(lines) * style.line_height)
+        return Layout(width, top + rect.height() + pad[2] + bw[2], text=rect, lines=lines)
     ifs = style.icon_font_px
     icon_w = _icon.cell_width(icon, ifs)
-    text_w = text_width(text, style.font_px, b.font_weight)
-    sub_w = text_width(sub_text, style.sub_font_px, 400) if sub_text else 0.0
-    content_h = style.line_height + (style.sub_line_height if sub_text else 0.0)
-    inner_w = max(text_w, sub_w)
-    content_w = style.icon_margin + inner_w
+    lo, hi = content_widths(style, text, icon, sub_text)
+    side = left + pad[1] + bw[1] + icon_w + style.icon_margin
+    inner_w = min(hi - side, max(lo - side, avail - icon_w - style.icon_margin))
+    lines = fit_lines(text, inner_w, style.font_px, b.font_weight)
+    sub_lines = fit_lines(sub_text, inner_w, style.sub_font_px, 400) if sub_text else []
+    text_h, sub_h = len(lines) * style.line_height, len(sub_lines) * style.sub_line_height
+    content_h = text_h + sub_h
     row_h = max(ifs, content_h)
-    top = bw[0] + pad[0]
     off = (row_h - content_h) / 2
-    left = bw[3] + pad[3]
-    lay = Layout(width, bw[0] + pad[0] + row_h + pad[2] + bw[2],
+    text_x = left + icon_w + style.icon_margin
+    lay = Layout(width, top + row_h + pad[2] + bw[2],
                  icon=QRectF(left, top, icon_w, row_h),
-                 content=QRectF(left + icon_w, top, content_w, row_h),
-                 text=QRectF(left + icon_w + style.icon_margin, top + off, text_w,
-                             style.line_height))
+                 content=QRectF(left + icon_w, top, style.icon_margin + inner_w, row_h),
+                 text=QRectF(text_x, top + off, max(text_width(line, style.font_px, b.font_weight)
+                                                    for line in lines), text_h),
+                 lines=lines, sub_lines=sub_lines)
     if sub_text:
-        lay.sub = QRectF(left + icon_w + style.icon_margin, top + off + style.line_height,
-                         inner_w, style.sub_line_height)
+        lay.sub = QRectF(text_x, top + off + text_h, inner_w, sub_h)
     return lay
 
 
 class Header(BoxWidget):
     """`.ui.header`: ``text`` and, for an icon header, ``icon`` (a Fomantic icon
-    name) and ``sub_text`` (the `.sub.header` under the text).
+    name) and ``sub_text`` (the `.sub.header` under the text). Both wrap at the header's width.
 
-    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``), from the
+    width of its widest word up, and ``heightForWidth()`` is the height it has there."""
 
     _width = LayoutWidth()
+    _one_line_at_hint = True
 
     def __init__(self, text: str = "", tag: str | None = None, size: str | None = None,
                  dividing: bool = False, sub: bool = False, icon: str | None = None,
@@ -238,6 +272,8 @@ class Header(BoxWidget):
         self._text, self.icon_name, self.sub_text = text, icon, sub_text
         self.variant = dict(tag=tag, size=size, dividing=dividing, sub=sub, disabled=disabled)
         self._width = width
+        if width is None:
+            self.make_height_follow_width()
         resolve(**self.variant)  # validate early
 
     def text(self) -> str:
@@ -249,24 +285,40 @@ class Header(BoxWidget):
     def style_now(self) -> HeaderStyle:
         return resolve(**self.variant)
 
+    def _layout_in(self, width: float) -> Layout:
+        return layout(self.style_now(), width, self._text, self.icon_name, self.sub_text)
+
     def layout_now(self) -> Layout:
-        return layout(self.style_now(), self._width, self._text, self.icon_name, self.sub_text)
+        return self._layout_in(self._width)
+
+    def _widths(self) -> tuple[float, float]:
+        return content_widths(self.style_now(), self._text, self.icon_name, self.sub_text)
 
     def natural_width(self) -> float:
-        """Shrink-to-fit: the text (or the icon and content cells) inside the padding and
-        borders."""
-        s = self.style_now()
-        b = s.box
-        lay = layout(s, 0.0, self._text, self.icon_name, self.sub_text)
-        right = lay.content.right() if lay.content is not None else lay.text.right()
-        return right + b.padding[1] + b.border_width[1]
+        """Shrink-to-fit: the text (or the icon and content cells) on one line, inside the
+        padding and borders."""
+        return self._widths()[1]
+
+    def min_layout_width(self) -> float:
+        return self._widths()[0]
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return self.follows_layout()
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        """The height ``width`` px wide (a fixed-width header: its own height)."""
+        box = self.box_width_in(float(width)) if self.follows_layout() else self._width
+        return round(self._layout_in(box).height)
 
     def sizeHint(self) -> QSize:
-        lay = self.layout_now()
-        return QSize(round(self.width_hint()), round(lay.height))
+        w = self.width_hint()
+        return QSize(round(w), round(self._layout_in(w).height))
 
     def minimumSizeHint(self) -> QSize:
-        return self.sizeHint()
+        hint = self.sizeHint()
+        if self.follows_layout():
+            hint.setWidth(math.ceil(self.min_layout_width()))
+        return hint
 
     def box_dict(self) -> dict:
         lay = self.layout_now()
@@ -281,12 +333,11 @@ class Header(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setOpacity(b.opacity)
         paint_box(p, QRectF(0, 0, lay.width, lay.height), b)
-        text = self._text.upper() if s.text_transform == "uppercase" else self._text
         p.setFont(font(s.font_px, b.font_weight))
         p.setPen(b.color)
-        t = lay.text
-        draw_text(p, QPointF(t.x(), baseline(t.y(), s.line_height, s.font_px, b.font_weight)),
-                     text)
+        for k, line in enumerate(lay.lines):
+            y = baseline(lay.text.y() + k * s.line_height, s.line_height, s.font_px, b.font_weight)
+            draw_text(p, QPointF(lay.text.x(), math.floor(y + 0.5)), line)
         if lay.icon is not None:
             size = max(round(s.icon_font_px), 1)
             img = _icon.render(self.icon_name, size, b.color)
@@ -296,8 +347,9 @@ class Header(BoxWidget):
             sr = lay.sub
             p.setFont(font(s.sub_font_px, 400))
             p.setPen(s.sub_color)
-            draw_text(p, QPointF(sr.x(), baseline(sr.y(), s.sub_line_height, s.sub_font_px, 400)),
-                         self.sub_text)
+            for k, line in enumerate(lay.sub_lines):
+                y = baseline(sr.y() + k * s.sub_line_height, s.sub_line_height, s.sub_font_px, 400)
+                draw_text(p, QPointF(sr.x(), math.floor(y + 0.5)), line)
         p.end()
 
 

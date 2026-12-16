@@ -6,8 +6,8 @@
 the `error` state with its prompt (`.ui.basic.red.pointing.prompt.label`).
 
 Laid out as form.css lays out a field in block flow: the label's line (font
-.92857143em, line-height @lineHeight), @labelDistance, the full-width input,
-then the prompt label on its own line with the pointing label's 1em top
+.92857143em, line-height @lineHeight, wrapped at the field's width), @labelDistance,
+the full-width input, then the prompt label on its own line with the pointing label's 1em top
 margin. A frameless, transparent ``QLineEdit`` (``field``) does the editing.
 Values come from ``TOKENS`` (the form's LESS scope); the prompt starts from
 ``fomantic_qt.label.resolve`` and takes form.css's !important colours.
@@ -21,6 +21,7 @@ field, which shrinks when it ends. ``set_error`` is the instant version (the mar
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
@@ -31,6 +32,7 @@ from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
                               paint_box, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
+from fomantic_qt._textflow import fit_lines, min_content
 
 __all__ = ["FormField", "TOKENS", "TRANSITIONS", "resolve"]
 
@@ -182,9 +184,16 @@ class FormField(BoxWidget):
     ``set_error(bool)`` (an ``Input`` does); the prompt and the label colour are the field's
     own. ``field`` is then the control, and the field takes its keyboard focus.
 
-    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
+    The label wraps at the field's width, and the `required` mark follows its last line (on a
+    line of its own when it does not fit there).
+
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``), down to
+    the input's own width (a control's size hint) or the label's widest word, whichever is wider,
+    and ``heightForWidth()`` is the height it has there."""
 
     _width = LayoutWidth()
+    _one_line_at_hint = True
+    _label_wraps = True        # a subclass with the label beside the input keeps it on one line
 
     clicked = Signal()
     prompt_gone = Signal()     # a prompt that scaled out has been removed (the field is shorter)
@@ -197,6 +206,8 @@ class FormField(BoxWidget):
         self.prompt_text = prompt if error else None
         self.control = control
         self._width = width
+        if width is None:
+            self.make_height_follow_width()
         self._prompt_phase = "shown"          # 'shown', 'in' (scaling in) or 'out'
         self._prompt_scale, self._prompt_opacity = 1.0, 1.0
         self._prompt_anim = QVariantAnimation(self)
@@ -376,18 +387,47 @@ class FormField(BoxWidget):
         super().mouseReleaseEvent(event)
 
     # -- geometry ---------------------------------------------------------
+    def _required_extent(self) -> float:
+        """What the `required` mark adds to the label's last line: its left margin and width."""
+        s = self.style_now()
+        if s.required is None:
+            return 0.0
+        return s.required.margin_left + text_width(s.required.text, s.label.font_px,
+                                                   s.label.font_weight)
+
+    def _label_lines_in(self, width: float) -> list[str]:
+        """The label's lines ``width`` px wide. The `required` mark (an inline-block after the
+        text) is not in them: when it does not fit after the last one, an empty line follows for
+        it."""
+        lb = self.style_now().label
+        if not self._label_wraps:
+            return [self.label_text]
+        lines = fit_lines(self.label_text, width, lb.font_px, lb.font_weight)
+        mark = self._required_extent()
+        if mark and lines[-1] and (text_width(lines[-1], lb.font_px, lb.font_weight) + mark
+                                   > width + 1e-6):
+            lines.append("")
+        return lines
+
+    def label_lines(self) -> list[str]:
+        """The label's lines at the field's width."""
+        return self._label_lines_in(self._width)
+
+    def _label_height_in(self, width: float) -> float:
+        return float(len(self._label_lines_in(width)) * round(self.style_now().line_height))
+
     def label_rect(self) -> QRectF:
-        """The label's line box (a block above the input; a subclass lays it out inline)."""
-        return QRectF(0.0, 0.0, float(self.width()), float(round(self.style_now().line_height)))
+        """The label's block, all its lines (above the input; a subclass lays it out inline)."""
+        return QRectF(0.0, 0.0, float(self.width()), self._label_height_in(self._width))
 
     def input_rect(self) -> QRectF:
         s = self.style_now()
+        top = self._label_height_in(self._width) + s.label_gap
         if self.control is not None:
-            w, h = self._control_size()
-            return QRectF(0.0, round(s.line_height) + s.label_gap, w, h)
+            return QRectF(0.0, top, *self._control_size())
         i = s.input
         h = 2 * i.border_width[0] + i.padding[0] + s.input_line + i.padding[2]
-        return QRectF(0.0, round(s.line_height) + s.label_gap, round(self._width), round(h))
+        return QRectF(0.0, top, round(self._width), round(h))
 
     def prompt_rect(self) -> QRectF | None:
         s = self.style_now()
@@ -419,29 +459,59 @@ class FormField(BoxWidget):
         self.field.setGeometry(round(tr.left()) - 2, round(tr.top()) - 1,
                                round(tr.width()) + 4, round(tr.height()) + 2)
 
-    def natural_width(self) -> float:
-        """Shrink-to-fit: the wider of the label and the input's intrinsic `size=20` box
-        (`width: 100%` of a shrink-to-fit field contributes the input's own width)."""
+    def _input_width(self) -> float:
+        """The input's intrinsic `size=20` box, or the control's size hint."""
         from fomantic_qt.input import intrinsic_width
-        s = self.style_now()
-        i, lb = s.input, s.label
+        i = self.style_now().input
         if self.control is not None:
-            field = float(self.control.sizeHint().width())
-        else:
-            field = (i.border_width[3] + i.padding[3] + intrinsic_width(i.font_px)
-                     + i.padding[1] + i.border_width[1])
-        return max(field, text_width(self.label_text, lb.font_px, lb.font_weight))
+            return float(self.control.sizeHint().width())
+        return (i.border_width[3] + i.padding[3] + intrinsic_width(i.font_px)
+                + i.padding[1] + i.border_width[1])
+
+    def natural_width(self) -> float:
+        """Shrink-to-fit: the wider of the label on one line (with its `required` mark) and the
+        input's own width (`width: 100%` of a shrink-to-fit field contributes that)."""
+        lb = self.style_now().label
+        return max(self._input_width(), text_width(self.label_text, lb.font_px, lb.font_weight)
+                   + self._required_extent())
+
+    def min_layout_width(self) -> float:
+        """The input's own width, or the label's widest word. (The browser lets the input of a
+        narrower container shrink with it; here the layout stops at a usable one.)"""
+        if not self._label_wraps:
+            return self.natural_width()
+        lb = self.style_now().label
+        return max(self._input_width(), min_content(self.label_text, lb.font_px, lb.font_weight))
 
     def relayout(self) -> None:
         self._place_field()
 
-    def sizeHint(self) -> QSize:
+    def _height(self) -> float:
         pr = self.prompt_rect()
-        bottom = pr.bottom() if pr is not None else self.input_rect().bottom()
-        return QSize(round(self.width_hint()), round(bottom))
+        return pr.bottom() if pr is not None else self.input_rect().bottom()
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return self.follows_layout()
+
+    def _height_in(self, width: float) -> int:
+        """The field's height ``width`` px wide: only the label's lines depend on the width."""
+        return round(self._height() + self._label_height_in(width)
+                     - self._label_height_in(self._width))
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        """The height ``width`` px wide (a fixed-width field: its own height)."""
+        return self._height_in(self.box_width_in(float(width)) if self.follows_layout()
+                               else self._width)
+
+    def sizeHint(self) -> QSize:
+        w = self.width_hint()
+        return QSize(round(w), self._height_in(w))
 
     def minimumSizeHint(self) -> QSize:
-        return self.sizeHint()
+        hint = self.sizeHint()
+        if self.follows_layout():
+            hint.setWidth(math.ceil(self.min_layout_width()))
+        return hint
 
     # -- painting ---------------------------------------------------------
     def paintEvent(self, event) -> None:
@@ -450,13 +520,15 @@ class FormField(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         lb = s.label
-        y = baseline(self.label_rect().top(), round(s.line_height), lb.font_px, lb.font_weight)
+        lines, at, line_h = self.label_lines(), self.label_rect(), round(s.line_height)
+        y = baseline(at.top(), line_h, lb.font_px, lb.font_weight)
         p.setFont(font(lb.font_px, lb.font_weight))
         p.setPen(lb.color)
-        draw_text(p, QPointF(self.label_rect().left(), y), self.label_text)
+        for k, line in enumerate(lines):
+            draw_text(p, QPointF(at.left(), y + k * line_h), line)
         if s.required:
-            x = (self.label_rect().left()
-                 + text_width(self.label_text, lb.font_px, lb.font_weight)
+            y += (len(lines) - 1) * line_h
+            x = (at.left() + text_width(lines[-1], lb.font_px, lb.font_weight)
                  + s.required.margin_left)
             p.setPen(s.required.color)
             draw_text(p, QPointF(x, y + s.required.margin_top), s.required.text)

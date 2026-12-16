@@ -120,9 +120,10 @@ class LayoutTest(QtCase):
                 tw("Denied", 14, 400)) + 22
         self.assertAlmostEqual(lay.col_w[0] / lay.col_w[1], a / b, places=3)
 
-    def test_a_table_narrower_than_its_content_is_refused(self):
-        with self.assertRaises(ValueError):
-            table.layout(HEADERS, PLAIN, width=60)
+    def test_a_table_is_never_narrower_than_its_widest_words(self):
+        # as in a browser, where it overflows its container (tests/test_text_wrap.py)
+        lay = table.layout(HEADERS, PLAIN, width=60)
+        self.assertEqual(lay.width, table.layout(HEADERS, PLAIN, width=None).width)   # one word each
 
     def test_cells_stack_in_rows_below_the_header(self):
         lay = self.lay()

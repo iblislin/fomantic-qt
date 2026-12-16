@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **`Header`, the label of a `FormField` and the cells of a `Table` wrap** (#21). With `width=None`
+  a long text forced the window as wide as its one line; now a layout can make the widget as
+  narrow as its widest word (`minimumSizeHint()`), and it grows taller. It wraps as `Message`
+  does: at spaces, between CJK characters, with kinsoku. A header's text beside an icon wraps in
+  what the icon leaves, the `*` of a required field has a line of its own when it does not fit,
+  and a table shares its width out as a browser's automatic table layout does, between every
+  column's min-content and max-content width (column widths equal to Chromium's to 1/64 px in the
+  new harness components `header-narrow`, `form-field-narrow` and `table-narrow`). New:
+  `header.content_widths()`, `table.column_widths()`, `FormField.label_lines()`.
+  **What changes for an application**:
+  - A window that could not be narrower than such a text now can be, and a layout short of room
+    takes it from these widgets first. Where the old width was wanted, set it
+    (`setMinimumWidth(widget.sizeHint().width())`). A field keeps the width of its input as its
+    minimum, as before, so one with a short label does not change.
+  - With a fixed `width=`, a header or a label too long for it wraps and the widget is taller; it
+    was cut off at the edge. `Table(width=...)` narrower than its texts wraps them, and below its
+    widest words it is as wide as those; it raised a `ValueError`.
+  - Text that fits looks as it did. Three corrections show without any wrapping: a standalone
+    `Header(sub=True, width=None)` is as wide as its uppercase text (it was measured in lower
+    case), a required field's `*` counts in the width of its label, and a table with spans of two
+    and of three columns gives way to the narrow ones first, as Chromium does. Widget cells
+    passed to `Table(...)` itself, not by `set_rows()`, count in its first layout.
+  - A `Button` keeps its label on one line, as before.
 - **Bold text in a face with no Bold is as wide as in the browser** (#22). When the face that has
   the characters has no Bold (Droid Sans Fallback, WenQuanYi Zen Hei), Qt makes one and adds the
   extra weight to the width of every glyph: `新` at 14 px measured 15 px. Chromium keeps the

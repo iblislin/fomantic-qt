@@ -188,7 +188,21 @@ components:
       `Input` (a toggle, a dropdown) is placed under the label at its size
       hint (or the field's width if it expands) and gets no specimen here: its
       own row owns its look. Pending: required with a control, a control
-      other than `.ui.input`, `inline` fields.
+      other than `.ui.input`, `inline` fields, a prompt that wraps.
+  form-field-narrow:
+    fomantic: collections/form
+    status: in-progress
+    tiers:
+      3: "n/a: the transitions are those of `form-field`, which compares them; a narrow form adds none"
+      4: "n/a: the input behaviour is that of `form-field`, which compares it; a narrow form adds none"
+    notes: >-
+      A field whose label wraps in a form 210, 240 and 280 px wide (GitHub issue 21), on the Qt
+      side `FormField(width=None)` resized to that width: plain, required, around a `.ui.input`
+      (Latin) and plain with a CJK label; and a required field 187 and 192 px wide (a fixed
+      `width=` in Qt) whose label
+      fits on one line with and without room for its `*`, which then has a line of its own. The
+      label's block and the input under it are compared as rects. A width below the input's own
+      (`size=20`) is not given to a Qt field by a layout (unit tests).
   label:
     fomantic: elements/label
     milestone: 1
@@ -570,8 +584,24 @@ components:
       `fixed`, `collapsing`,
       `padded`, `attached`, `inverted`, the colours and `marked` rows, cell states
       (`td.positive`), `tfoot`, plain `basic`, alignment, `single line`, the sizes,
-      selectable cells and links, text that wraps in a cell, and striped + selectable
-      hover colours.
+      selectable cells and links, column widths of their own (`wide` cells, `<col>`), and
+      striped + selectable hover colours.
+  table-narrow:
+    fomantic: collections/table
+    status: in-progress
+    tiers:
+      3: "n/a: the transitions are those of `table`, which compares them; a narrow table adds none"
+      4: "n/a: the input behaviour is that of `table`, which compares it; a narrow table adds none"
+    notes: >-
+      Tables whose cells wrap, 120, 260, 340 and 460 px wide (GitHub issue 21), on the Qt side
+      `Table(width=None)` resized to that width (120 px is less than the min-content of any of
+      them: `Table(width=120)`, which is then as wide as its min-content, as in the browser): the
+      automatic table layout's column widths between min-content and max-content, the row heights,
+      and the ink of the header's lines (a shorter cell is centred in its row). Default, `celled`,
+      `compact` and `very basic` tables, spans over two and three columns (also both in one
+      table) that are wider than their columns, widget cells (which do not shrink) and CJK text.
+      Every cell is `width: auto`: `fixed` and `collapsing` tables, cells with a width in px or
+      percent and `single line` are not ported.
 
   # -- Elements -----------------------------------------------------------
   container:
@@ -765,14 +795,26 @@ components:
       Awesome glyph's advance when that exceeds 1.18em (icon.ADVANCE_EM, a
       measured per-glyph constant). Pending: h6, a header holding an image
       or a label, centered / aligned / floated, block, attached, colours,
-      inverted, link headers, fitted, `sub header` beside text, and text that
-      wraps over several lines in a plain header. `ui icon header` (the icon
+      inverted, link headers, fitted, `sub header` beside text. Text that wraps is
+      the `header-narrow` row. `ui icon header` (the icon
       above the centred, wrapping text, with a `sub header`) is
       `header.IconHeader`: its tokens are tier 1 here, and its boxes are tier 2
       of the `segment-placeholder` row, where it sits; it has no standalone
       specimen (its 2rem / 1rem margins and a header that is not the first child
       are not compared) and the `corner` icon, `circular` / `square` icons,
       `block`, `aligned` and a non-first header are not ported.
+  header-narrow:
+    fomantic: elements/header
+    status: in-progress
+    tiers:
+      3: "n/a: header.css declares no transition or animation for the ported variants"
+      4: "n/a: a header is static text with no input behaviour"
+    notes: >-
+      A header whose text wraps, 180, 230 and 300 px wide (GitHub issue 21), on the Qt side
+      `Header(width=None)` resized to that width: `h1`, `h3`, dividing, the standalone `sub
+      header`, and a header with an icon (alone and with a `sub header`), whose content cell
+      takes what the icon cell leaves and wraps in it; Latin and CJK text. Compared as rects and
+      declared styles, and the ink of every line of the Latin `h1` ones.
   icon:
     fomantic: elements/icon
     milestone: 2

@@ -505,7 +505,7 @@ class LayoutWidth:
         if not obj.testAttribute(Qt.WidgetAttribute.WA_Resized):
             return natural
         m = obj.margins
-        return max(float(obj.width()) - m[1] - m[3], obj.min_layout_width())
+        return obj.box_width_in(float(obj.width()) - m[1] - m[3])
 
     def __set__(self, obj, value) -> None:
         obj._fixed_width = value
@@ -525,6 +525,7 @@ class BoxWidget(QWidget):
 
     margins: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
     _fixed_width: float | None = 0.0    # see LayoutWidth; None: the width follows the layout
+    _one_line_at_hint = False           # see box_width_in
 
     # -- layout-driven width (``width=None``, see LayoutWidth) -------------------------------
     def follows_layout(self) -> bool:
@@ -542,6 +543,16 @@ class BoxWidget(QWidget):
         a widget whose content wraps overrides it with its min-content width."""
         return self.natural_width()
 
+    def box_width_in(self, given: float) -> float:
+        """The border-box width of a ``width=None`` widget the layout gives ``given`` px. With
+        ``_one_line_at_hint``, at the whole number the size hint rounds the natural width down
+        to, that is the natural width: the text must not wrap there for want of half a px."""
+        if self._one_line_at_hint:
+            natural = self.natural_width()
+            if natural - given <= 0.5:
+                return max(given, natural)      # (the widest word need not be looked for)
+        return max(given, self.min_layout_width())
+
     def width_hint(self) -> float:
         """The border-box width sizeHint reports: the fixed width, else the natural one (never
         the geometry, which would feed the layout's answer back into its question)."""
@@ -556,6 +567,12 @@ class BoxWidget(QWidget):
             self.relayout()
             self.update()
         super().resizeEvent(event)
+
+    def make_height_follow_width(self) -> None:
+        """Tell the layouts that ``heightForWidth()`` counts (a widget whose text wraps)."""
+        policy = self.sizePolicy()
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
 
     def box_rect(self) -> QRectF:
         top, right, bottom, left = self.margins

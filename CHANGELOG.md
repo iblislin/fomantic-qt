@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **`fomantic_qt.contrib`, a layer for widgets Fomantic does not have, and its first module, a
+  download row** (#14, #24). `fomantic_qt.contrib.download.DownloadRow` is a core `Progress`, the
+  text of a download below it and a Cancel or Retry button. It draws a download and does not run
+  one (no network, no thread, no file): `set_waiting()`, `set_bytes(done, total)`,
+  `set_checking()`, `set_done()`, `set_failed(reason)`, `set_cancelled()`, the signals
+  `cancelRequested` and `retryRequested`, and the read-only `state` and `percent`. The text is
+  `49.5 / 109.8 MB`: decimal units, one unit for both numbers chosen from the total, one decimal
+  (`format_progress`, `format_size`; 999,950 bytes is `1.0 MB`, never `1000.0 kB`), and its width
+  is that of the widest text for the total, so it does not jitter. `set_bytes` may be called
+  thousands of times a second on the GUI thread: the text, the bar and the accessible text change
+  at most every 100 ms, from a single-shot timer that runs only while a value waits; the first
+  value and every change of state show at once and the last value is never lost. The bar animates
+  while the download is in progress and the row is visible, and not otherwise. `compact=True` is
+  the one-line form for a table cell (a thin bar and the percentage, no button). The texts come
+  from a `texts` mapping over the built-in English and zh-TW (`locale="zh-TW"`; the core has no
+  language selection of its own). The layer is not a port: it is built from the core's components
+  and tokens, makes no one-to-one claim, is not in the acceptance harness, and the core never
+  imports it (a test checks that). See `docs/api.md` and `examples/download_row.py`. Not done:
+  speed and time left.
+
 ## 0.5.0
 
 - **`Segment(variant="placeholder")`: Fomantic's empty-state block** (#17). A light box with

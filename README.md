@@ -48,10 +48,29 @@ The icons need fomantic-qt 0.2.0 or later.
 Python 3.10 or later; installs `PySide6-Essentials` and `numpy`. The same program is
 [`examples/quickstart.py`](examples/quickstart.py).
 
+## The contrib layer
+
+`fomantic_qt.contrib` holds widgets that Fomantic-UI does not have, composed from the core
+components. They are not ports: nothing in it makes the one-to-one claim, and the core never
+imports it. The first is `DownloadRow`, a progress bar with the size of a download and a Cancel or
+Retry button. It draws a download and does not run one: no network, no thread, no file.
+
+```python
+from fomantic_qt.contrib.download import DownloadRow
+
+row = DownloadRow()                           # locale="zh-TW", compact=True, texts={...}
+row.cancelRequested.connect(on_cancel)        # it only asks; you answer with set_cancelled()
+row.set_bytes(49_500_000, 109_800_000)        # as often as you like, on the GUI thread
+row.set_checking()                            # then set_done(), or set_failed("why")
+```
+
+<img src="docs/images/contrib-download.png" width="380" alt="A download row running at 45 percent with the text Downloaded 49.5 / 109.8 MB and a Cancel button, a compact row with a thin bar and 45%, a full grey bar with Checking, a green one with Done, and a red bar at 64 percent with the reason Disk full and a blue Retry button">
+
 ## Documentation
 
 - [API and installation details](docs/api.md): `configure()`, `width=None`, and `Popup`, a tip
-  or click popup holding text or any widget (`Popup(target, widget=w, on="click")`)
+  or click popup holding text or any widget (`Popup(target, widget=w, on="click")`), and the
+  contrib `DownloadRow`
 - [How each widget is verified](docs/harness.md): the four tiers, the harness, adding a component
 - [Acceptance specification](docs/acceptance-spec.md): what "one-to-one" means
 - [Spike report](docs/spike-report.md): what the first (button) spike proved

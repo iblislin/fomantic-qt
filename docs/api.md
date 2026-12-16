@@ -331,6 +331,50 @@ layout.addWidget(seg)                              # any width: the text and the
   it wraps its text, has height for width, and carries none of the margins (2rem above unless first
   child, 1rem below, 0.5rem under the icon): those are the container's.
 
+## `contrib.download.DownloadRow`: a download row
+
+```python
+from fomantic_qt.contrib.download import DownloadRow, format_progress
+
+row = DownloadRow(locale="zh-TW", texts={"retry": "再試一次"})   # compact=True: one line, no button
+row.cancelRequested.connect(worker.cancel)       # the button only asks; the row changes
+row.retryRequested.connect(worker.start)         # when you call the next set_*
+row.set_bytes(49_500_000, 109_800_000)           # 49.5 / 109.8 MB; GUI thread only
+format_progress(400_000_000, 1_600_000_000)      # '0.4 / 1.6 GB'
+```
+
+`fomantic_qt.contrib` is not part of the one-to-one port: it is built from the core's components
+and tokens (`Progress`, `Text`, `Button`), has no Fomantic counterpart to compare against, and the
+core never imports it. `DownloadRow` draws a download and does not run one.
+
+- States (`row.state`): `waiting`, `running`, `checking`, `done`, `failed`, `cancelled`. The
+  methods are `set_waiting()`, `set_bytes(done, total)` (`total` 0 or `None`: unknown),
+  `set_checking()`, `set_done()`, `set_failed(reason)` and `set_cancelled()`. `row.percent` is the
+  last percentage given. The button is Cancel while waiting or running and Retry after a failure
+  (the signals `cancelRequested` and `retryRequested`); `checking`, `done` and `cancelled` have
+  none. A `set_bytes` after the download has ended is ignored, `set_waiting()` starts a new one.
+- Repaint limit: the text, the bar and the accessible text change at most every 100 ms, from a
+  single-shot `QTimer` that runs only while a value waits. The first value of a download and every
+  change of state show at once, and the last value is never lost. Call `set_bytes` on the GUI
+  thread, as often as you like.
+- Text: `format_size(n)` and `format_progress(done, total)` write decimal units (1 MB =
+  1,000,000 bytes) with one decimal and one unit for both numbers, chosen from the total after
+  rounding (999,949 bytes is `999.9 kB`, 999,950 is `1.0 MB`): `49.5 / 109.8 MB`, `0.4 / 1.6 GB`,
+  and `49.5 MB` for an unknown total. The line keeps the width of the widest text for the total
+  (the widest digit in every place), so it does not move while the digits change. Speed and time
+  left are not shown.
+- Language: the core has no language selection, so `locale` is `"en"` (default) or `"zh-TW"`, and
+  `texts` replaces any of `waiting`, `downloaded`, `cancel`, `retry`, `checking`, `done`, `failed`,
+  `cancelled`.
+- Compact: `compact=True` is a 6 px bar with one short text beside it (the percentage, or the
+  state's word) and no button; the text of the download is its tooltip.
+- Animation: the bar's sheen runs while the row is waiting, running or checking and visible, and
+  not after done, failed or cancelled or while hidden.
+- Accessibility: as the core's `Message`, `Header` and `Segment`, the row sets its accessible name
+  (`Downloaded 49.5 / 109.8 MB`, or the state's text) and description (`45%`); the core has no
+  `QAccessibleValueInterface` for any component, so there is no value interface.
+- `examples/download_row.py` runs a simulated download.
+
 
 Runtime dependencies: `PySide6-Essentials>=6.12` and `numpy`; Python 3.10 or later. The wheel
 holds only `fomantic_qt/`: the code and the runtime assets under `fomantic_qt/assets/` (Lato as TrueType,

@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
-from fomantic_qt._box import font_text_width, inset_shadow
+from fomantic_qt._box import draw_centred, font_text_width, inset_shadow
 from fomantic_qt._css import px_unit
 from fomantic_qt._snap import snap_edge
 from fomantic_qt.config import text_font
@@ -648,7 +648,7 @@ class Button(QAbstractButton):
                 text_rect = QRectF(lay.text_x, top, self._text_width(), _px("lineHeight"))
             p.setFont(self._text_font())
             p.setPen(self._fg.value)
-            p.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, self.text())
+            draw_centred(p, text_rect, self.text())
         if lay.icon is not None:
             size = round(_px("medium"))
             img = _icon.render(self._icon_name, size, self._fg.value)

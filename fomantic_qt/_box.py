@@ -123,9 +123,14 @@ EXACT_TEXT_PX = 1000
 def draw_text(p: QPainter, pos: QPointF, text: str) -> None:
     """``p.drawText(pos, text)`` with the painter's current ``font()``, at its exact CSS size:
     a whole pixel size is drawn by Qt as it is; a fractional one is drawn at EXACT_TEXT_PX and
-    scaled to size (Qt would round it)."""
+    scaled to size (Qt would round it). A bold text with a glyph from a face that has no Bold is
+    painted by ``fomantic_qt._synth_bold``, whatever the size."""
     f = p.font()
     px = font_px(f)
+    bold = _synth_bold.layout(_hinted(f), text)
+    if bold is not None:
+        bold.paint(p, pos, px)
+        return
     if float(px).is_integer():
         p.drawText(pos, text)
         return
@@ -137,6 +142,26 @@ def draw_text(p: QPainter, pos: QPointF, text: str) -> None:
     p.setFont(big)
     p.drawText(QPointF(0.0, 0.0), text)
     p.restore()
+
+
+def draw_centred(p: QPainter, rect: QRectF, text: str) -> None:
+    """``p.drawText(rect, AlignCenter, text)``, with a synthesised bold as ``draw_text`` paints
+    it (on the baseline of a line box as tall as ``rect``)."""
+    f = p.font()
+    bold = _synth_bold.layout(_hinted(f), text)
+    if bold is None:
+        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+        return
+    px = font_px(f)
+    x = rect.center().x() - font_text_width(_hinted(f), text) / 2
+    bold.paint(p, QPointF(x, baseline(rect.y(), rect.height(), px, int(f.weight()))), px)
+
+
+def _hinted(f: QFont) -> QFont:
+    """``f`` as layout measures it."""
+    g = QFont(f)
+    g.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+    return g
 
 
 def font_text_width(f: QFont, text: str) -> float:

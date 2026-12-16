@@ -10,6 +10,15 @@
   lines break where the browser breaks them. **What changes for an application**: on a system
   whose CJK face has no Bold, bold CJK texts are 1 px per character narrower (2 px from 36 px
   up). With a real Bold (Noto Sans CJK, Source Han Sans) nothing changes.
+- **Bold text in a face with no Bold is bold at every size, and as bold as in the browser** (#23).
+  It was painted regular weight at a fractional font size (after `configure(em_px=15)`, most
+  em-derived sizes), and at any size whose glyphs are larger than 64 device px (a 36 px header on
+  a 2x display): Qt draws those from the outlines, without the weight it makes for the others.
+  The library now paints such a glyph itself, the way Chromium does (the regular outline under a
+  pen of 1/24 to 1/32 of the size, centred, on a whole device px), at whole sizes too: there Qt's
+  own bold sat up to 1 px up and to the right of the browser's. **What changes for an
+  application**: the pixels of bold CJK text on a system whose CJK face has no Bold. Regular text
+  and text in a face with a real Bold are drawn exactly as before.
 - **`Progress(color=...)`: the 15 coloured bars** (#25). `ui primary progress`, `ui blue progress`
   and the rest of progress.css's colours (`progress.COLOURS`: primary, secondary, red, orange,
   yellow, olive, green, teal, blue, violet, purple, pink, brown, grey, black), as a constructor

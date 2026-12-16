@@ -96,10 +96,8 @@ def _whole(font_px: float) -> float:
     """A font size that an em token left a rounding error away from a whole number
     (1.28571429em of 14 px is 18.00000006) is that whole number.
 
-    It matters for what the glyphs look like: ``_box.draw_text`` draws a fractional size at
-    1000 px and scales it down, and Qt draws glyphs that large as outlines, without the
-    synthesised bold it gives a bold request for a face that has no Bold (a CJK fallback font).
-    The header's CJK text was painted regular weight by that."""
+    ``_box.draw_text`` then lets Qt draw the size itself instead of drawing it at 1000 px and
+    scaling it down, which is what a size that is really fractional needs."""
     whole = round(font_px)
     return float(whole) if abs(font_px - whole) < 1e-3 else font_px
 

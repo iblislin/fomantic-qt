@@ -149,6 +149,8 @@ class InlineFormField(_form.FormField):
     ``0.857em`` of its own font size; the input takes the rest.
     """
 
+    _label_wraps = False
+
     def label_width(self) -> float:
         s = self.style_now().label
         return text_width(self.label_text, s.font_px, s.font_weight)

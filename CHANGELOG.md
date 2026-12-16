@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - **`DownloadRow(percent_position="center")`: the percentage in the middle of the track** (#26).
   New `contrib.centered_progress.CenteredProgress`, the core `Progress` with its percentage
@@ -11,7 +11,46 @@
   (no pixel is drawn by both, at a ratio of 1.5 too). White is used on every colour, success and
   error but yellow and olive (contrast 1.70 and 1.81), which keep the dark text. The default
   (`"end"`) is the core's bar, unchanged; the compact row ignores the option.
-
+- **`Header`, the label of a `FormField` and the cells of a `Table` wrap** (#21). With `width=None`
+  a long text forced the window as wide as its one line; now a layout can make the widget as
+  narrow as its widest word (`minimumSizeHint()`), and it grows taller. It wraps as `Message`
+  does: at spaces, between CJK characters, with kinsoku. A header's text beside an icon wraps in
+  what the icon leaves, the `*` of a required field has a line of its own when it does not fit,
+  and a table shares its width out as a browser's automatic table layout does, between every
+  column's min-content and max-content width (column widths equal to Chromium's to 1/64 px in the
+  new harness components `header-narrow`, `form-field-narrow` and `table-narrow`). New:
+  `header.content_widths()`, `table.column_widths()`, `FormField.label_lines()`.
+  **What changes for an application**:
+  - A window that could not be narrower than such a text now can be, and a layout short of room
+    takes it from these widgets first. Where the old width was wanted, set it
+    (`setMinimumWidth(widget.sizeHint().width())`). A field keeps the width of its input as its
+    minimum, as before, so one with a short label does not change.
+  - With a fixed `width=`, a header or a label too long for it wraps and the widget is taller; it
+    was cut off at the edge. `Table(width=...)` narrower than its texts wraps them, and below its
+    widest words it is as wide as those; it raised a `ValueError`.
+  - Text that fits looks as it did. Three corrections show without any wrapping: a standalone
+    `Header(sub=True, width=None)` is as wide as its uppercase text (it was measured in lower
+    case), a required field's `*` counts in the width of its label, and a table with spans of two
+    and of three columns gives way to the narrow ones first, as Chromium does. Widget cells
+    passed to `Table(...)` itself, not by `set_rows()`, count in its first layout.
+  - A `Button` keeps its label on one line, as before.
+- **Bold text in a face with no Bold is as wide as in the browser** (#22). When the face that has
+  the characters has no Bold (Droid Sans Fallback, WenQuanYi Zen Hei), Qt makes one and adds the
+  extra weight to the width of every glyph: `新` at 14 px measured 15 px. Chromium keeps the
+  regular width, and so does the library now, in every text it measures (`_box.text_width`, and
+  `Button`, which measured its own): a `Button("新增文件")` is 98 px wide, not 102, and wrapped bold
+  lines break where the browser breaks them. **What changes for an application**: on a system
+  whose CJK face has no Bold, bold CJK texts are 1 px per character narrower (2 px from 36 px
+  up). With a real Bold (Noto Sans CJK, Source Han Sans) nothing changes.
+- **Bold text in a face with no Bold is bold at every size, and as bold as in the browser** (#23).
+  It was painted regular weight at a fractional font size (after `configure(em_px=15)`, most
+  em-derived sizes), and at any size whose glyphs are larger than 64 device px (a 36 px header on
+  a 2x display): Qt draws those from the outlines, without the weight it makes for the others.
+  The library now paints such a glyph itself, the way Chromium does (the regular outline under a
+  pen of 1/24 to 1/32 of the size, centred, on a whole device px), at whole sizes too: there Qt's
+  own bold sat up to 1 px up and to the right of the browser's. **What changes for an
+  application**: the pixels of bold CJK text on a system whose CJK face has no Bold. Regular text
+  and text in a face with a real Bold are drawn exactly as before.
 - **`Progress(color=...)`: the 15 coloured bars** (#25). `ui primary progress`, `ui blue progress`
   and the rest of progress.css's colours (`progress.COLOURS`: primary, secondary, red, orange,
   yellow, olive, green, teal, blue, violet, purple, pink, brown, grey, black), as a constructor

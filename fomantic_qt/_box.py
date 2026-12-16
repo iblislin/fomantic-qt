@@ -19,6 +19,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter, QPain
                            QPolygonF)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from fomantic_qt import _synth_bold
 from fomantic_qt._css import css_colour, fmt_px
 from fomantic_qt.config import root_px, text_font
 
@@ -122,9 +123,14 @@ EXACT_TEXT_PX = 1000
 def draw_text(p: QPainter, pos: QPointF, text: str) -> None:
     """``p.drawText(pos, text)`` with the painter's current ``font()``, at its exact CSS size:
     a whole pixel size is drawn by Qt as it is; a fractional one is drawn at EXACT_TEXT_PX and
-    scaled to size (Qt would round it)."""
+    scaled to size (Qt would round it). A bold text with a glyph from a face that has no Bold is
+    painted by ``fomantic_qt._synth_bold``, whatever the size."""
     f = p.font()
     px = font_px(f)
+    bold = _synth_bold.layout(_hinted(f), text)
+    if bold is not None:
+        bold.paint(p, pos, px)
+        return
     if float(px).is_integer():
         p.drawText(pos, text)
         return
@@ -138,8 +144,33 @@ def draw_text(p: QPainter, pos: QPointF, text: str) -> None:
     p.restore()
 
 
+def draw_centred(p: QPainter, rect: QRectF, text: str) -> None:
+    """``p.drawText(rect, AlignCenter, text)``, with a synthesised bold as ``draw_text`` paints
+    it (on the baseline of a line box as tall as ``rect``)."""
+    f = p.font()
+    bold = _synth_bold.layout(_hinted(f), text)
+    if bold is None:
+        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+        return
+    px = font_px(f)
+    x = rect.center().x() - font_text_width(_hinted(f), text) / 2
+    bold.paint(p, QPointF(x, baseline(rect.y(), rect.height(), px, int(f.weight()))), px)
+
+
+def _hinted(f: QFont) -> QFont:
+    """``f`` as layout measures it."""
+    g = QFont(f)
+    g.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+    return g
+
+
+def font_text_width(f: QFont, text: str) -> float:
+    """The width of ``text`` in a font made with full hinting, as Chromium lays it out."""
+    return QFontMetricsF(f).horizontalAdvance(text) - _synth_bold.excess(f, text)
+
+
 def text_width(text: str, px_size: float, weight: int) -> float:
-    return QFontMetricsF(font(px_size, weight, hinting=True)).horizontalAdvance(text)
+    return font_text_width(font(px_size, weight, hinting=True), text)
 
 
 def baseline(top: float, line_height: float, px_size: float, weight: int) -> float:
@@ -474,7 +505,7 @@ class LayoutWidth:
         if not obj.testAttribute(Qt.WidgetAttribute.WA_Resized):
             return natural
         m = obj.margins
-        return max(float(obj.width()) - m[1] - m[3], obj.min_layout_width())
+        return obj.box_width_in(float(obj.width()) - m[1] - m[3])
 
     def __set__(self, obj, value) -> None:
         obj._fixed_width = value
@@ -494,6 +525,7 @@ class BoxWidget(QWidget):
 
     margins: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
     _fixed_width: float | None = 0.0    # see LayoutWidth; None: the width follows the layout
+    _one_line_at_hint = False           # see box_width_in
 
     # -- layout-driven width (``width=None``, see LayoutWidth) -------------------------------
     def follows_layout(self) -> bool:
@@ -511,6 +543,16 @@ class BoxWidget(QWidget):
         a widget whose content wraps overrides it with its min-content width."""
         return self.natural_width()
 
+    def box_width_in(self, given: float) -> float:
+        """The border-box width of a ``width=None`` widget the layout gives ``given`` px. With
+        ``_one_line_at_hint``, at the whole number the size hint rounds the natural width down
+        to, that is the natural width: the text must not wrap there for want of half a px."""
+        if self._one_line_at_hint:
+            natural = self.natural_width()
+            if natural - given <= 0.5:
+                return max(given, natural)      # (the widest word need not be looked for)
+        return max(given, self.min_layout_width())
+
     def width_hint(self) -> float:
         """The border-box width sizeHint reports: the fixed width, else the natural one (never
         the geometry, which would feed the layout's answer back into its question)."""
@@ -525,6 +567,12 @@ class BoxWidget(QWidget):
             self.relayout()
             self.update()
         super().resizeEvent(event)
+
+    def make_height_follow_width(self) -> None:
+        """Tell the layouts that ``heightForWidth()`` counts (a widget whose text wraps)."""
+        policy = self.sizePolicy()
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
 
     def box_rect(self) -> QRectF:
         top, right, bottom, left = self.margins

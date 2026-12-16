@@ -12,7 +12,11 @@
 the table is ``width: 100%`` of ``width`` and every column's width is its
 widest cell's max-content width (text, padding, left border) plus that
 column's share of the excess, in proportion to those max-content widths, in
-1/64 px. A `th` has ``13px 11px`` padding and a bottom border, a `td`
+1/64 px. In a table narrower than that the text of its cells wraps: every column gets its
+min-content width (its widest unbreakable word) and the same part of the way from there to its
+max-content, so the columns of long texts give way first; a table is never narrower than its
+columns' min-content, and a given width below that makes it that wide (``column_widths``,
+``share_out``). A `th` has ``13px 11px`` padding and a bottom border, a `td`
 ``11px`` all round and, but for the first body row, a top border; `celled`
 adds a left border to every cell but the first of a row; `compact` and `very
 basic` change the paddings. A row's background and text colour are its
@@ -46,12 +50,14 @@ are ported as ``Span``), `sortable`, `fixed`,
 `collapsing`, `padded`, `attached`, `inverted`, colours and `marked` rows, cell
 states (`td.positive`), `tfoot`, `basic` (without `very`), text alignment,
 `single line`, the sizes, `stackable` and the stacked small-screen layout
-(the harness page is 800 px wide), selectable cells and links, text that wraps
-in a cell.
+(the harness page is 800 px wide), selectable cells and links, and a width of a column's own
+(`<col>`, a `width` on a cell in px or percent: `one wide` .. `sixteen wide`), so the column
+widths are those of cells that are all `width: auto`. A widget in a cell does not shrink.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
@@ -62,10 +68,10 @@ from fomantic_qt._box import (BoxWidget, LayoutWidth, baseline, draw_text, font,
                               text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._snap import snap_edge
-from fomantic_qt._textflow import lu_floor, lu_round
+from fomantic_qt._textflow import lu_floor, lu_round, min_content, wrap
 
 __all__ = ["Table", "RowSpec", "Span", "TOKENS", "TRANSITIONS", "STATES", "layout",
-           "resolve_row", "declared_transitions"]
+           "column_widths", "resolve_row", "declared_transitions"]
 
 STATES = (None, "active", "positive", "negative", "error", "warning", "disabled")
 
@@ -204,8 +210,11 @@ class Layout:
     rows: list[QRectF]
     cells: list[list[QRectF]]
     boxes: list[list[CellBox]]
-    contents: list[list[QRectF]]       # each body cell's content: its text line, or its widget
+    contents: list[list[QRectF]]       # each body cell's content: its text lines, or its widget
     cell_cols: list[list[tuple[int, int]]]  # per body row, per logical cell: (column, columns)
+    head_contents: list[QRectF]        # each header cell's text lines
+    head_lines: list[list[str]]
+    lines: list[list[list[str]]]       # per body row, per logical cell (a widget's: none)
 
 
 def row_columns(cells: tuple, ncols: int) -> list[tuple[int, int]]:
@@ -268,18 +277,118 @@ def widget_size(w: QWidget) -> tuple[float, float]:
     return float(max(hint.width(), 0)), float(max(hint.height(), 0))
 
 
+class TextMeasures:
+    """The widths of cell texts at the table's font size, each text measured once."""
+
+    def __init__(self) -> None:
+        self._max: dict[tuple[str, int], float] = {}
+        self._min: dict[tuple[str, int], float] = {}
+
+    def max_content(self, text: str, weight: int) -> float:
+        key = (text, weight)
+        if key not in self._max:
+            self._max[key] = text_width(text, px(TOKENS["emSize"]), weight)
+        return self._max[key]
+
+    def min_content(self, text: str, weight: int) -> float:
+        key = (text, weight)
+        if key not in self._min:
+            self._min[key] = min_content(text, px(TOKENS["emSize"]), weight)
+        return self._min[key]
+
+    def lines(self, text: str, weight: int, width: float) -> list[str]:
+        """The text's lines in a cell with ``width`` px for it (1/64 px of tolerance: column
+        widths are rounded down to that)."""
+        if self.max_content(text, weight) <= width + 1 / 64:
+            return [text]
+        return wrap(text, width, px(TOKENS["emSize"]), weight) or [text]
+
+
+def _weight_of(cell) -> int:
+    return 700 if isinstance(cell, Span) and cell.bold else 400
+
+
+def _extra(box: CellBox) -> float:
+    """What a cell's paddings and borders add to its content's width."""
+    p = box.lu_pad()
+    return p[1] + p[3] + box.border[1] + box.border[3]
+
+
+def share_out(target: float, lo: list[float], hi: list[float]) -> list[float]:
+    """``target`` px over columns with these min-content and max-content widths, as the automatic
+    table layout shares it out (CSS Tables 3, "distributing"): every column its min-content when
+    there is no more than that; between the two sums, each column the same part of the way from
+    its min-content to its max-content; above, its max-content and a part of the rest in
+    proportion to it (equal parts when all are zero). What a column is given is rounded down to
+    1/64 px, and the last one takes what that leaves, as in Chromium (whether a word still fits
+    can hang on it)."""
+    least, most = sum(lo), sum(hi)
+    if target <= least:
+        return list(lo)
+    if target < most:
+        base, weights, rest = lo, [b - a for a, b in zip(lo, hi, strict=True)], target - least
+    else:
+        base, weights, rest = hi, hi if most else [1.0] * len(hi), target - most
+    total = sum(weights)
+    out = [b + lu_floor(rest * w / total) for b, w in zip(base, weights, strict=True)]
+    out[-1] += target - sum(out)
+    return out
+
+
+def column_widths(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = False,
+                  compact: bool = False, very_basic: bool = False,
+                  measures: TextMeasures | None = None, wraps: bool = True,
+                  ) -> tuple[list[float], list[float]]:
+    """The columns' (min-content, max-content) widths, with their cells' paddings and borders.
+
+    A column is as wide as its widest single-column cell, a text cell between its widest
+    unbreakable word and its text on one line, a widget cell always its ``widget_size``. A span
+    that needs more than its columns have, at the least or at the most, widens them by
+    ``share_out``. ``wraps=False`` does not look for the words (the first list is the second):
+    enough for a table at least as wide as its max-content."""
+    ms_ = measures or TextMeasures()
+    least_of = ms_.min_content if wraps else ms_.max_content
+    n = len(headers)
+    head_w = _WEIGHTS[TOKENS["headerFontWeight"]]
+    lo, hi = [], []
+    for j, text in enumerate(headers):
+        more = _extra(_cell_box(True, j, n, 0, compact, celled, very_basic))
+        lo.append(least_of(text, head_w) + more)
+        hi.append(ms_.max_content(text, head_w) + more)
+    spans = []
+    for i, r in enumerate(rows):
+        for cell, (f, c) in zip(r.cells, row_columns(r.cells, n), strict=True):
+            more = _extra(_span_box(f, f + c - 1, n, i, compact, celled, very_basic, r.indent))
+            content = content_of(cell)
+            if isinstance(content, QWidget):
+                least = most = widget_size(content)[0]
+            else:
+                least = least_of(content, _weight_of(cell))
+                most = ms_.max_content(content, _weight_of(cell))
+            if c > 1:
+                spans.append((f, f + c, least + more, most + more))
+            else:
+                lo[f], hi[f] = max(lo[f], least + more), max(hi[f], most + more)
+    for a, b, least, most in sorted(spans, key=lambda s: s[1] - s[0]):     # the narrow ones first
+        wider = share_out(least, lo[a:b], hi[a:b]), share_out(most, lo[a:b], hi[a:b])
+        lo[a:b] = map(max, lo[a:b], wider[0])
+        hi[a:b] = map(max, hi[a:b], wider[1])
+    return lo, hi
+
+
 def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = False,
            compact: bool = False, very_basic: bool = False,
-           width: float | None = 768.0) -> Layout:
+           width: float | None = 768.0, measures: TextMeasures | None = None) -> Layout:
     """Column widths, row heights and every cell rect, as Chromium lays the table out;
     ``width=None``: the shrink-to-fit width (every column at its max-content).
 
-    A cell is a string (one line of text), a widget (a block of its ``widget_size``) or a
-    ``Span`` of either over several columns. The columns of a row's cells add up to the headers'.
-    Column widths come from the single-column cells; a span wider than its columns widens them."""
+    A cell is a string (a text, wrapped to its column), a widget (a block of its
+    ``widget_size``) or a ``Span`` of either over several columns. The columns of a row's cells
+    add up to the headers'. The table is never narrower than its min-content: given less, it is
+    that wide (as a browser's table overflows its container)."""
     T = TOKENS
+    ms_ = measures or TextMeasures()
     n = len(headers)
-    em = px(T["emSize"])
     bw = 0.0 if very_basic else px(T["borderWidth"])
     line = lu_round(px(T["lineHeight"]))
     head_w = _WEIGHTS[T["headerFontWeight"]]
@@ -287,68 +396,56 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
     cols = [row_columns(r.cells, n) for r in rows]
     bboxes = [[_span_box(f, f + c - 1, n, i, compact, celled, very_basic, rows[i].indent)
                for f, c in cols[i]] for i in range(len(rows))]
-    # a body cell's content size: a text line (bold: weight 700), or the widget's own box
-    sizes = []
-    for r in rows:
-        row_sizes = []
-        for c in r.cells:
-            content = content_of(c)
-            if isinstance(content, QWidget):
-                row_sizes.append(widget_size(content))
-            else:
-                weight = 700 if isinstance(c, Span) and c.bold else 400
-                row_sizes.append((text_width(content, em, weight), line))
-        sizes.append(row_sizes)
-
-    def extra(box: CellBox) -> float:
-        p = box.lu_pad()
-        return p[1] + p[3] + box.border[1] + box.border[3]
-
-    # a column's max-content: its widest single-column cell with its paddings and left border
-    maxc = []
-    for j in range(n):
-        w = text_width(headers[j], em, head_w) + extra(hboxes[j])
-        for i in range(len(rows)):
-            for k, (f, c) in enumerate(cols[i]):
-                if f == j and c == 1:
-                    w = max(w, sizes[i][k][0] + extra(bboxes[i][k]))
-        maxc.append(w)
-    # a span wider than its columns adds the difference to them, in proportion to their
-    # max-content (all equal when they are all zero); the table is then as wide as they are
-    for i in range(len(rows)):
-        for k, (f, c) in enumerate(cols[i]):
-            if c < 2:
-                continue
-            need = sizes[i][k][0] + extra(bboxes[i][k])
-            have = sum(maxc[f:f + c])
-            if need > have:
-                weights = maxc[f:f + c]
-                total_w = sum(weights)
-                for j in range(f, f + c):
-                    share = weights[j - f] / total_w if total_w else 1 / c
-                    maxc[j] += (need - have) * share
-    total = sum(maxc)
+    lo, hi = column_widths(headers, rows, celled, compact, very_basic, ms_, wraps=False)
     if width is None:
-        width = total + 2 * bw
+        width = sum(hi) + 2 * bw
+    if width - 2 * bw < sum(hi):
+        lo, hi = column_widths(headers, rows, celled, compact, very_basic, ms_)
+        width = max(width, sum(lo) + 2 * bw)
     avail = width - 2 * bw
-    if avail < total:
-        raise ValueError("the table is narrower than its content (wrapping cells are not ported)")
-    spare = avail - total
-    col_w = [lu_floor(m + spare * m / total) for m in maxc]
-    # the last column takes what flooring left over (the table is exactly `avail` wide)
-    col_w[-1] = avail - sum(col_w[:-1])
+    col_w = share_out(avail, lo, hi)
     xs, x = [], bw
     for w in col_w:
         xs.append(x)
         x += w
 
+    def text_block(text: str, weight: int, room: float) -> tuple[list[str], tuple[float, float]]:
+        lines = ms_.lines(text, weight, room)
+        return lines, (max(ms_.max_content(t, weight) for t in lines), len(lines) * line)
+
+    head_lines, head_sizes = zip(*(text_block(headers[j], head_w, col_w[j] - _extra(hboxes[j]))
+                                   for j in range(n)))
+    # a body cell's content: its text's lines, or the widget's own box
+    sizes, body_lines = [], []
+    for i, r in enumerate(rows):
+        row_sizes, row_lines = [], []
+        for k, (f, c) in enumerate(cols[i]):
+            content, lines = content_of(r.cells[k]), []
+            if isinstance(content, QWidget):
+                size = widget_size(content)
+            else:
+                lines, size = text_block(content, _weight_of(r.cells[k]),
+                                         sum(col_w[f:f + c]) - _extra(bboxes[i][k]))
+            row_sizes.append(size)
+            row_lines.append(lines)
+        sizes.append(row_sizes)
+        body_lines.append(row_lines)
+
     def cell_h(b: CellBox, content_h: float) -> float:
         return b.border[0] + b.lu_pad()[0] + content_h + b.lu_pad()[2] + b.border[2]
 
+    def content_rect(b: CellBox, left: float, top: float, h: float,
+                     size: tuple[float, float]) -> QRectF:
+        """A cell's content in a row ``h`` tall. `vertical-align: middle`: a cell shorter than
+        its row has the difference split above and below its content (a LayoutUnit)."""
+        off = lu_floor((h - cell_h(b, size[1])) / 2)
+        return QRectF(left + b.border[3] + b.pad[3], top + b.border[0] + b.pad[0] + off, *size)
+
     y = bw
-    hh = max(cell_h(b, line) for b in hboxes)
+    hh = max(cell_h(hboxes[j], head_sizes[j][1]) for j in range(n))
     head = QRectF(bw, y, avail, hh)
     head_cells = [QRectF(xs[j], y, col_w[j], hh) for j in range(n)]
+    head_contents = [content_rect(hboxes[j], xs[j], y, hh, head_sizes[j]) for j in range(n)]
     y += hh
     row_rects, cell_rects, content_rects = [], [], []
     for i in range(len(rows)):
@@ -359,17 +456,12 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
             last = f + c - 1
             left, right = xs[f], xs[last] + col_w[last]
             rects.append(QRectF(left, y, right - left, h))
-            b = bboxes[i][k]
-            # `vertical-align: middle`: a cell shorter than its row has the difference split
-            # above and below its content (a LayoutUnit)
-            off = lu_floor((h - cell_h(b, sizes[i][k][1])) / 2)
-            contents.append(QRectF(left + b.border[3] + b.pad[3],
-                                   y + b.border[0] + b.pad[0] + off, *sizes[i][k]))
+            contents.append(content_rect(bboxes[i][k], left, y, h, sizes[i][k]))
         cell_rects.append(rects)
         content_rects.append(contents)
         y += h
     return Layout(width, y + bw, bw, col_w, xs, head, head_cells, hboxes, row_rects, cell_rects,
-                  bboxes, content_rects, cols)
+                  bboxes, content_rects, cols, list(head_contents), list(head_lines), body_lines)
 
 
 def snap(v: float) -> int:
@@ -401,9 +493,12 @@ class _CellFilter(QObject):
 class Table(BoxWidget):
     """`.ui.table`; see the module docstring.
 
-    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``), down to
+    its min-content width; the cells' text wraps, and the height is set to what the rows need at
+    each width."""
 
     _width = LayoutWidth()
+    _one_line_at_hint = True
 
     clicked = Signal()
 
@@ -426,11 +521,12 @@ class Table(BoxWidget):
         self._track = track
         self.rows = self._specs(rows, None)
         self._row_tracks: list[dict[str, Track]] = []
-        self._layout = layout(self.headers, self.rows, celled, compact, very_basic, self._width)
+        self._measures, self._hints = TextMeasures(), {}
+        self._adopt_widgets(())     # first: a widget with no parent has no size in a layout
+        self._layout = self._lay_out()
         head_fg = colour(TOKENS["headerColor"])
         self._head_tracks = {"background": track("background", self._head_bg()),
                              "color": track("color", head_fg)}
-        self._adopt_widgets(())
         self._rebuild_row_tracks()
         self._resize_to_layout()
         self._place_widgets()
@@ -535,10 +631,14 @@ class Table(BoxWidget):
                 return k
         raise IndexError(f"column {column} is not in row {row}")
 
+    def _lay_out(self) -> Layout:
+        return layout(self.headers, self.rows, self.celled, self.compact, self.very_basic,
+                      self._width, measures=self._measures)
+
     def _reflow(self) -> None:
         """New content: lay the table out again (its width, if it has one, is kept)."""
-        self._layout = layout(self.headers, self.rows, self.celled, self.compact,
-                              self.very_basic, self._width)
+        self._measures, self._hints = TextMeasures(), {}
+        self._layout = self._lay_out()
         self._resize_to_layout()
         self._place_widgets()
         self.updateGeometry()
@@ -567,13 +667,25 @@ class Table(BoxWidget):
         else:
             self.setFixedSize(snap(self._layout.width), snap(self._layout.height))
 
+    def _content_width(self, wraps: bool) -> float:
+        """The table's min-content width (``wraps``) or its max-content width; asked for at
+        every resize, so kept until the content changes (a widget cell's size may change
+        without the table being told)."""
+        if wraps not in self._hints or self._widgets():
+            widths = column_widths(self.headers, self.rows, self.celled, self.compact,
+                                   self.very_basic, self._measures, wraps)
+            borders = 0.0 if self.very_basic else 2 * px(TOKENS["borderWidth"])
+            self._hints[wraps] = sum(widths[0]) + borders
+        return self._hints[wraps]
+
     def natural_width(self) -> float:
-        return layout(self.headers, self.rows, self.celled, self.compact, self.very_basic,
-                      None).width
+        return self._content_width(False)
+
+    def min_layout_width(self) -> float:
+        return self._content_width(True)
 
     def relayout(self) -> None:
-        self._layout = layout(self.headers, self.rows, self.celled, self.compact,
-                              self.very_basic, self._width)
+        self._layout = self._lay_out()
         self._resize_to_layout()
         self._place_widgets()
 
@@ -635,7 +747,10 @@ class Table(BoxWidget):
         return QSize(snap(self.width_hint()), snap(self._layout.height))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return self.sizeHint()
+        hint = self.sizeHint()
+        if self.follows_layout():
+            hint.setWidth(math.ceil(self.min_layout_width()))
+        return hint
 
     def box_dict(self) -> dict:
         return {"x": 0.0, "y": 0.0, "width": self._layout.width, "height": self._layout.height}
@@ -697,12 +812,14 @@ class Table(BoxWidget):
         hfg = self._head_tracks["color"].value
         p.setFont(font(em, _WEIGHTS[T["headerFontWeight"]]))
         p.setPen(hfg)
-        for j, cell in enumerate(lay.head_cells):
-            box = lay.head_boxes[j]
-            top = cell.top() + box.border[0] + box.pad[0]
-            draw_text(p, QPointF(cell.left() + box.border[3] + box.pad[3],
-                                 baseline(top, lu_round(px(T["lineHeight"])), em,
-                                          _WEIGHTS[T["headerFontWeight"]])), self.headers[j])
+        line = lu_round(px(T["lineHeight"]))
+
+        def draw_lines(lines: list[str], at: QRectF, weight: int) -> None:
+            for k, text in enumerate(lines):
+                draw_text(p, QPointF(at.left(), baseline(at.top() + k * line, line, em, weight)),
+                          text)
+        for lines, at in zip(lay.head_lines, lay.head_contents, strict=True):
+            draw_lines(lines, at, _WEIGHTS[T["headerFontWeight"]])
         # body rows: the row background, the cells' own background, borders, text
         for i, row in enumerate(lay.rows):
             st = self._row_style(i)
@@ -722,14 +839,9 @@ class Table(BoxWidget):
                                       c.height() - box.border[0]), inner)
             p.setPen(tracks["color"].value)
             for k, content in enumerate(lay.contents[i]):
-                text = content_of(self.rows[i].cells[k])
-                if isinstance(text, QWidget):
-                    continue            # a child widget paints itself
-                cell = self.rows[i].cells[k]
-                p.setFont(font(em, 700 if isinstance(cell, Span) and cell.bold else 400))
-                draw_text(p, QPointF(content.left(),
-                                     baseline(content.top(), lu_round(px(T["lineHeight"])),
-                                              em, 400)), text)
+                # (a widget cell has no lines: the child widget paints itself)
+                p.setFont(font(em, _weight_of(self.rows[i].cells[k])))
+                draw_lines(lay.lines[i][k], content, 400)
         p.end()
 
 

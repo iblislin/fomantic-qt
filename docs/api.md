@@ -50,7 +50,7 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
 `width=None` to mean "the width the layout gives": the horizontal size policy is `Expanding`,
 the widget lays itself out again on every resize, and `sizeHint().width()` is Fomantic's
 shrink-to-fit width for the content (its max-content). `minimumSizeHint()` is the same, except
-for `Message` (below). A number keeps the fixed border-box width, as before (the acceptance
+for the widgets whose text wraps (`Message`, `Header`, `FormField`, `Table`, below). A number keeps the fixed border-box width, as before (the acceptance
 harness passes numbers); a table's height is set from its layout at each width.
 
 `Message(width=None)` wraps its text to the width the layout gives, as a CSS block does:
@@ -70,9 +70,27 @@ harness passes numbers); a table's height is set from its layout at each width.
   `width=` ignores it, as before.
 - A number keeps the fixed box and size policy it always had; `hasHeightForWidth()` is false.
 
-`Header`, `FormField` and `Table` take `width=None` too, but do not wrap their text at any
-width (a `Table` refuses a width narrower than its content), so their minimum width is still
-their one-line width.
+`Header`, `FormField` and `Table` wrap their text too, at the width the layout gives and at a
+fixed `width=` alike. `sizeHint().width()` is the one-line width; a text that fits is laid out as
+it is, its white space included.
+
+- `Header`: the minimum is the widest word. Beside an icon the icon cell keeps its width and the
+  text and the sub header wrap in what is left. `heightForWidth(w)` is the wrapped height.
+- `FormField`: the label wraps and the input moves down; the `*` of a required field goes to a
+  line of its own when it does not fit after the last word. The minimum is the input's own width
+  (a control's size hint) or the label's widest word, whichever is wider: a layout does not
+  squeeze the input, which a browser would do. `heightForWidth(w)` is the height at `w`. An error
+  prompt is still one line.
+- `Table`: the columns are those of a browser's automatic table layout. Each column has a
+  min-content width (its widest word) and a max-content width (its text on one line). Where there
+  is room for neither all the texts nor only the words, every column gets the same part of the
+  way between the two, so a column of long texts gives way and one of short words hardly does.
+  A `Span` wider than its columns widens them, at both ends. The minimum is the sum of the
+  min-contents; a fixed `width=` below it makes the table that wide (it used to raise a
+  `ValueError`). A widget in a cell keeps its size hint. The table sets its own height at each
+  width (`setFixedHeight`), so a layout never stretches it. A width of a column's own (px or
+  percent), `fixed` and `collapsing` tables are not ported.
+- A `Button` keeps its label on one line and is never narrower than it.
 
 ## `icon.register`: your own SVG icons
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - **`Accordion` takes a widget as an item's content** (#29). `Accordion([("Older", widget)])`:
   the widget is placed at the content's padding, its height drives the slide, it is clipped and

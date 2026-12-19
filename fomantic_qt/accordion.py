@@ -19,6 +19,31 @@ children fade (the transition module's `fade in` / `fade out`, 350 ms,
 `ease`). The title is a `div`, so it is not focusable and no key does anything,
 exactly as in the browser.
 
+An item's content is a text, drawn as the paragraph the module's markup holds, or a
+``QWidget``: Fomantic's `.content` is arbitrary HTML, so a block of widgets in it is the same
+box with other children. The widget is taken over (reparented, so the accordion deletes it),
+placed at the content box's padding at its natural height (its ``heightForWidth()`` at the
+content width, else its ``sizeHint()``) and that height is what the slide runs to. During the
+slide it sits where the paragraph would, clipped to the content box and faded with the same 350 ms
+track as the text; while the content is `display: none` it is hidden, so it takes no focus and
+no tab stop. While the content is shown it follows the accordion's width and its own size
+hint (a row added to it grows the open accordion). ``Accordion(..., width=None)`` takes the width
+its layout gives and ``open(i, animate=False)`` starts an item open with no slide.
+
+Three options are off by default (the look and behaviour above are Fomantic's) and are extensions
+of this port, not of the module:
+
+- ``icon="name"``: another icon than the dropdown caret on every title (a Fomantic name, or one
+  registered with ``icon.register``). It is the same single icon, turned 90 degrees by the same
+  100 ms track; nothing is swapped.
+- ``focusable_titles=True``: the titles can be reached with Tab (each one a stop), Enter and Space
+  toggle the focused one, and a ring marks it. A `div.title` is not focusable in the browser; see
+  ``deviations.yaml`` (``accordion-focusable-titles``).
+- A third value in an item, ``(title, content, summary)``, or ``set_summary(i, text)``: a muted
+  text on the title row after the title, elided when the row is too short. Fomantic has no such
+  slot; it is sized and coloured as a comment's metadata (``metadataFontSize`` 0.875em,
+  ``metadataColor`` rgba(0, 0, 0, 0.4), ``metadataSpacing`` 0.5em before it).
+
 Not ported: nested accordions, `menu` / `tree` / `inverted` / `basic` /
 `compact` variants, the right-aligned icon, HTML5 ``details`` accordions.
 """
@@ -29,13 +54,15 @@ import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QWidget
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
+                              plain_part, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               px, mark_px)
+from fomantic_qt._len import length
 from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
 
@@ -68,6 +95,13 @@ TOKENS: dict[str, str] = {
     "styledTitleHoverColor": "rgba(0, 0, 0, 0.87)",
     "styledActiveTitleBackground": "rgba(0, 0, 0, 0)",
     "styledActiveTitleColor": "rgba(0, 0, 0, 0.95)",
+    # The extensions (not Fomantic's accordion): the summary is a comment's metadata
+    # (comment.variables) and the focus ring the blue of the dropdown's and the checkbox's
+    # focus borders (`selectionFocusBorderColor`, `checkboxFocusBorderColor`).
+    "summaryFontSize": "0.875em",
+    "summaryColor": "rgba(0, 0, 0, 0.4)",
+    "summarySpacing": "0.5em",
+    "focusRingColor": "#96c8da",
 }
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
 mark_px(TOKENS, "styledBoxShadow", "styledWidth")
@@ -200,11 +234,14 @@ def box_width(variant: str, container_width: float) -> float:
 
 
 def layout(variant: str, texts: list[str], slides: list[float | None], width: float,
-           margins: float = PAINT_OUTSET) -> AccordionGeometry:
+           margins: float = PAINT_OUTSET,
+           heights: list[float | None] | None = None) -> AccordionGeometry:
     """Where accordion.css puts every title and content.
 
     ``slides[i]`` is the content's slide factor (1 fully open, 0 height while
     the slide starts or ends) or ``None`` when the content is `display: none`.
+    ``heights[i]`` is the height of a widget content (the block the paddings
+    surround); ``None``, or no list, is the text's one 20 px paragraph line.
     """
     n = len(texts)
     x0, y = float(margins), float(margins)
@@ -228,11 +265,12 @@ def layout(variant: str, texts: list[str], slides: list[float | None], width: fl
         if slides[i] is not None:
             e = slides[i]
             ct, cr, cb, cl = content_padding(variant, i == n - 1)
-            natural = ct + css_px(PARAGRAPH_LINE) + cb
+            line = css_px(PARAGRAPH_LINE) if heights is None or heights[i] is None else heights[i]
+            natural = ct + line + cb
             content = QRectF(x0, y, w, e * natural)
             ptop = y + e * ct
-            para = QRectF(x0 + cl, ptop, w - cl - cr, css_px(PARAGRAPH_LINE))
-            pbase = baseline(ptop, css_px(PARAGRAPH_LINE), fpx, 400)
+            para = QRectF(x0 + cl, ptop, w - cl - cr, line)
+            pbase = baseline(ptop, line, fpx, 400)
             y += e * natural
         items.append(ItemGeometry(title, icon, tx, base, content, para, pbase))
     return AccordionGeometry(QRectF(x0, float(margins), w, y - margins), items)
@@ -257,25 +295,109 @@ def transform_css(turns: float) -> str:
     return f"matrix({c:g}, {s:g}, {-s + 0.0:g}, {c:g}, 0, 0)"
 
 
+def elide(text: str, px_size: float, available: float) -> str:
+    """``text`` cut to the longest prefix that, with an ellipsis, fits ``available`` px (the whole
+    text when it fits; empty when not even the ellipsis does)."""
+    if not text or text_width(text, px_size, 400) <= available:
+        return text
+    if text_width("\u2026", px_size, 400) > available:
+        return ""
+    lo, hi = 0, len(text)
+    while lo < hi:         # the longest prefix whose width with the ellipsis fits
+        mid = (lo + hi + 1) // 2
+        if text_width(text[:mid].rstrip() + "\u2026", px_size, 400) <= available:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo].rstrip() + "\u2026"
+
+
+def widget_height(widget: QWidget, width: float) -> float:
+    """The height a widget content takes in a content box whose paragraph is ``width`` px wide:
+    ``heightForWidth()`` where it has one, else ``sizeHint()`` (never under its minimum)."""
+    w = max(0, round(width))
+    h = widget.heightForWidth(w) if widget.hasHeightForWidth() else -1
+    if h < 0:
+        h = max(widget.sizeHint().height(), widget.minimumSizeHint().height())
+    return float(min(max(h, widget.minimumHeight(), 0), widget.maximumHeight()))
+
+
+class _Clip(QWidget):
+    """The content box of a widget item: it clips the widget to the animated height, carries
+    the fade, and tells the accordion when the widget's size hint changed or the pointer came
+    onto the content."""
+
+    def __init__(self, owner: "Accordion", widget: QWidget):
+        super().__init__(owner)
+        self._owner = owner
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.effect = QGraphicsOpacityEffect(self)
+        self.effect.setEnabled(False)       # on only while the fade is under way
+        self.setGraphicsEffect(self.effect)
+        self._widget = widget
+        widget.setParent(self)
+        widget.show()
+        widget.installEventFilter(self)
+        self.hide()                         # `display: none` until the item opens
+
+    def event(self, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.LayoutRequest:   # the widget asked for another size
+            self._owner._content_changed()
+        return super().event(event)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        # the widget's own layout was invalidated (a row was added, a text changed): its hint
+        # is final when this arrives, which is not so of the request its resize sends here
+        if obj is self._widget and event.type() == QEvent.Type.LayoutRequest:
+            self._owner._content_changed()
+        return False
+
+    def enterEvent(self, event) -> None:  # noqa: N802
+        self._owner._leave_titles()
+        super().enterEvent(event)
+
+
 # -- the widget ------------------------------------------------------------------
 
 class Accordion(BoxWidget):
-    """A `.ui.accordion`; ``items`` is a list of (title, text)."""
+    """A `.ui.accordion`; ``items`` is a list of (title, content), the content a text or a
+    ``QWidget`` (taken over, see the module docstring).
+
+    ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``) and its
+    height follows from it (``heightForWidth()``); ``styled`` keeps its 600 px."""
+
+    _width = LayoutWidth()
 
     clicked = Signal()          # any click inside the accordion (the harness counts it)
     titleClicked = Signal(int)
 
-    def __init__(self, items, variant: str = "accordion", width: float = 300.0,
-                 exclusive: bool = True, parent: QWidget | None = None):
+    def __init__(self, items, variant: str = "accordion", width: float | None = 300.0,
+                 exclusive: bool = True, parent: QWidget | None = None, *,
+                 icon: str = "accordion-arrow", focusable_titles: bool = False):
         super().__init__(parent)
+        _icon.require(icon)
+        self._icon = icon
+        self.focusable_titles = bool(focusable_titles)
+        self._focus = -1                # the title the keyboard is on (focusable_titles)
         if variant not in VARIANTS:
             raise ValueError(f"unknown accordion variant {variant!r}")
         if not items:
             raise ValueError("an accordion needs at least one item")
         self.variant = variant
-        self._titles = [t for t, _ in items]
-        self._texts = [x for _, x in items]
+        items = [tuple(it) for it in items]
+        for it in items:
+            if len(it) not in (2, 3):
+                raise ValueError("an item is (title, content) or (title, content, summary)")
+            if not isinstance(it[1], (str, QWidget)):
+                raise TypeError(f"an item's content is a str or a QWidget, not {it[1]!r}")
+        self._titles = [it[0] for it in items]
+        self._widgets = [it[1] if isinstance(it[1], QWidget) else None for it in items]
+        self._texts = [it[1] if isinstance(it[1], str) else "" for it in items]
+        self._summaries = [str(it[2]) if len(it) == 3 else "" for it in items]
+        self._syncing = False
         self._width = width
+        if width is None:
+            self.make_height_follow_width()
         self.exclusive = exclusive
         o = float(PAINT_OUTSET)
         self.margins = (o, o, o, o)
@@ -285,7 +407,9 @@ class Accordion(BoxWidget):
         self._press = -1
         self.setMouseTracking(True)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # a `div.title`: not focusable
+        # a `div.title`: not focusable (opt in with `focusable_titles`; a click never focuses)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus if self.focusable_titles
+                            else Qt.FocusPolicy.NoFocus)
         dur = ms(T["defaultDuration"])
         self._slide: list[QVariantAnimation] = []
         self._fade: list[Track] = []
@@ -302,7 +426,7 @@ class Accordion(BoxWidget):
             a.finished.connect(lambda i=i: self._slide_finished(i))
             self._slide.append(a)
             self._fade.append(Track(self, "opacity", 1.0, SETTINGS["duration"],
-                                    SETTINGS["fade_easing"], self.update))
+                                    SETTINGS["fade_easing"], lambda i=i: self._fade_changed(i)))
             self._rot.append(Track(self, "transform", 0.0, ms(T["defaultDuration"]),
                                    T["defaultEasing"], self.update))
             s = resolve_title(variant, i, False, False)
@@ -310,11 +434,34 @@ class Accordion(BoxWidget):
                                       self.update))
             self._tbg.append(Track(self, "background", s.background, dur, T["defaultEasing"],
                                    self.update))
+        self._clips = [_Clip(self, x) if x is not None else None for x in self._widgets]
         self._relayout()
 
     # -- state -------------------------------------------------------------------
     def count(self) -> int:
         return len(self._titles)
+
+    def summary(self, i: int) -> str:
+        """The summary on title ``i``'s row (``""``: none)."""
+        return self._summaries[i]
+
+    def set_summary(self, i: int, text: str) -> None:
+        """Change the summary of title ``i`` in place (``""`` removes it); it is elided to what
+        the row leaves."""
+        text = str(text)
+        if text == self._summaries[i]:
+            return
+        self._summaries[i] = text
+        self.updateGeometry()       # a ``width=None`` accordion's natural width counts it
+        self.update()
+
+    def focused_title(self) -> int:
+        """The title the keyboard is on (-1 while the accordion has no focus)."""
+        return self._focus if self.hasFocus() and self.focusable_titles else -1
+
+    def content_widget(self, i: int) -> QWidget | None:
+        """The widget item ``i`` holds (``None``: its content is a text)."""
+        return self._widgets[i]
 
     def phase(self, i: int) -> str:
         return self._phase[i]
@@ -370,7 +517,12 @@ class Accordion(BoxWidget):
             self.open(i)
         # a click while closing: "already open, skipping" (module.open's isOpen)
 
-    def open(self, i: int) -> None:
+    def open(self, i: int, animate: bool = True) -> None:
+        """Open item ``i``. ``animate=False`` opens it at once, with no slide or fade (and,
+        with ``exclusive``, closes the others the same way): the state a page starts in."""
+        if not animate:
+            self._open_now(i)
+            return
         if self._phase[i] in ("opening", "open", "closing"):
             return
         if self.exclusive:
@@ -383,6 +535,23 @@ class Accordion(BoxWidget):
         self._fade[i].start = self._fade[i].end = self._fade[i].value = 0.0
         self._fade[i].retarget(1.0)
         self._restyle()
+
+    def _open_now(self, i: int) -> None:
+        for j in range(self.count()):
+            if j != i and self.exclusive and self._phase[j] != "closed":
+                self._set_now(j, "closed")
+        if self._phase[i] != "open":
+            self._set_now(i, "open")
+        self._restyle(animate=False)
+
+    def _set_now(self, i: int, phase: str) -> None:
+        """Item ``i`` in the settled ``phase`` (``open`` / ``closed``) with every animation of
+        its content at its end."""
+        self._slide[i].stop()
+        self._phase[i] = phase
+        f = self._fade[i]
+        f.anim.stop()
+        f.start = f.end = f.value = 1.0 if phase == "open" else 0.0
 
     def close(self, i: int) -> None:
         if self._phase[i] not in ("opening", "open"):
@@ -448,33 +617,171 @@ class Accordion(BoxWidget):
     def _title_style(self, i: int) -> TitleStyle:
         return resolve_title(self.variant, i, self.title_active(i), i == self._hover)
 
-    def _restyle(self) -> None:
+    def _restyle(self, animate: bool = True) -> None:
         for i in range(self.count()):
             s = self._title_style(i)
-            self._tcolor[i].retarget(s.color)
-            self._tbg[i].retarget(s.background)
-            self._rot[i].retarget(1.0 if self.title_active(i) else 0.0)
+            turns = 1.0 if self.title_active(i) else 0.0
+            if animate:
+                self._tcolor[i].retarget(s.color)
+                self._tbg[i].retarget(s.background)
+                self._rot[i].retarget(turns)
+            else:
+                for track, value in ((self._tcolor[i], s.color), (self._tbg[i], s.background),
+                                     (self._rot[i], turns)):
+                    track.anim.stop()
+                    track.start = track.end = track.value = value
         self._relayout()
 
     def _relayout(self, *_) -> None:
         g = self.layout()
         m = self.margins
-        w, h = round(g.box.width() + m[1] + m[3]), round(g.box.height() + m[0] + m[2])
-        if (w, h) != (self.width(), self.height()):
-            self.resize(w, h)
+        self._sync_children(g)
+        self.updateGeometry()
+        if not self._in_a_layout():     # a layout sizes it from the hints; a free box sizes itself
+            w, h = round(g.box.width() + m[1] + m[3]), round(g.box.height() + m[0] + m[2])
+            if (w, h) != (self.width(), self.height()):
+                self.resize(w, h)
         self.update()
 
+    def relayout(self) -> None:
+        self._relayout()    # the width changed (``width=None``): the paragraph width did too
+
+    def _in_a_layout(self) -> bool:
+        """Whether a layout of the parent window manages this widget (and so sizes it)."""
+        parent = self.parentWidget()
+        if parent is None or parent.layout() is None:
+            return False
+
+        def holds(lay) -> bool:
+            if lay.indexOf(self) >= 0:
+                return True
+            return any(item.layout() is not None and holds(item.layout())
+                       for item in (lay.itemAt(i) for i in range(lay.count())))
+        return holds(parent.layout())
+
+    # -- widget contents -----------------------------------------------------------------
+    def _sync_children(self, g: AccordionGeometry) -> None:
+        """Put every widget content where the geometry says: its clip over the (animated)
+        content box, the widget at the paragraph's place inside it, shown only while the
+        content is not `display: none`."""
+        if self._syncing:
+            return
+        self._syncing = True
+        try:
+            for i, clip in enumerate(self._clips):
+                if clip is None:
+                    continue
+                it = g.items[i]
+                if it.content is not None:
+                    c, p = it.content, it.paragraph
+                    clip.setGeometry(round(c.x()), round(c.y()), round(c.width()),
+                                     round(c.height()))
+                    self._widgets[i].setGeometry(round(p.x() - c.x()), round(p.y() - c.y()),
+                                                 round(p.width()), round(p.height()))
+                self._fade_changed(i)
+                clip.setVisible(it.content is not None)
+        finally:
+            self._syncing = False
+
+    def _fade_changed(self, i: int) -> None:
+        self.update()
+        clip = self._clips[i] if hasattr(self, "_clips") else None
+        if clip is not None:
+            v = self._fade[i].value
+            clip.effect.setEnabled(v < 1.0)
+            clip.effect.setOpacity(min(max(v, 0.0), 1.0))
+
+    def _content_changed(self) -> None:
+        """A widget content's size hint changed: the open accordion takes the new height."""
+        self._relayout()
+
+    def _leave_titles(self) -> None:
+        """The pointer went from a title onto a content: the title is no longer hovered."""
+        if self._hover != -1:
+            self._hover = -1
+            self._restyle()
+
+    def _heights(self, box_width: float) -> list[float | None]:
+        """Each shown widget content's height at a box ``box_width`` wide (``None``: a text, or
+        a content that is `display: none`)."""
+        n = self.count()
+        out: list[float | None] = []
+        for i, widget in enumerate(self._widgets):
+            if widget is None or not self.content_shown(i):
+                out.append(None)
+                continue
+            _, cr, _, cl = content_padding(self.variant, i == n - 1)
+            out.append(widget_height(widget, box_width - cl - cr))
+        return out
+
     # -- geometry ------------------------------------------------------------------------
+    def _layout_at(self, width: float) -> AccordionGeometry:
+        """The layout when the container gives the box ``width`` px."""
+        heights = self._heights(box_width(self.variant, width))
+        return layout(self.variant, self._texts, self._slides(), width, heights=heights)
+
     def layout(self) -> AccordionGeometry:
-        return layout(self.variant, self._texts, self._slides(), self._width)
+        return self._layout_at(self._width)
+
+    def _extent(self, minimum: bool) -> float:
+        """The widest the titles and contents are: the natural (max-content) width, or with
+        ``minimum`` the narrowest a widget content can be (a text does not wrap)."""
+        em, fpx, n = _em(), _px("titleFontSize"), self.count()
+        icon = _px("iconWidth") + ICON_MARGIN_RIGHT_REM * em
+        widest = 0.0
+        for i in range(n):
+            ts = resolve_title(self.variant, i, False, False)
+            row = ts.padding[3] + icon + text_width(self._titles[i], fpx, ts.weight)
+            if self._summaries[i]:
+                row += self._summary_gap() + text_width(self._summaries[i], self._summary_px(), 400)
+            widest = max(widest, row + ts.padding[1])
+            _, cr, _, cl = content_padding(self.variant, i == n - 1)
+            widget = self._widgets[i]
+            if widget is None:
+                inner = text_width(self._texts[i], fpx, 400)
+            elif minimum:
+                inner = max(widget.minimumSizeHint().width(), widget.minimumWidth())
+            else:
+                inner = max(widget.sizeHint().width(), widget.minimumWidth())
+            widest = max(widest, cl + inner + cr)
+        return widest
+
+    def _summary_px(self) -> float:
+        return length(T["summaryFontSize"], _px("titleFontSize"))
+
+    def _summary_gap(self) -> float:
+        return length(T["summarySpacing"], self._summary_px())
+
+    def natural_width(self) -> float:
+        return box_width(self.variant, self._extent(False))
+
+    def min_layout_width(self) -> float:
+        return box_width(self.variant, self._extent(True))
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return self.follows_layout()
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        m = self.margins
+        if not self.follows_layout():
+            return round(self.layout().box.height() + m[0] + m[2])
+        g = self._layout_at(self.box_width_in(width - m[1] - m[3]))
+        return round(g.box.height() + m[0] + m[2])
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        g = self.layout()
         m = self.margins
+        if self.follows_layout():
+            width = self.width_hint()
+            g = self._layout_at(self.box_width_in(width))
+            return QSize(round(width + m[1] + m[3]), round(g.box.height() + m[0] + m[2]))
+        g = self.layout()
         return QSize(round(g.box.width() + m[1] + m[3]), round(g.box.height() + m[0] + m[2]))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return self.sizeHint()
+        if not self.follows_layout():
+            return self.sizeHint()
+        m = self.margins
+        return QSize(round(self.min_layout_width() + m[1] + m[3]), self.sizeHint().height())
 
     def title_at(self, pos) -> int:
         for i, it in enumerate(self.layout().items):
@@ -515,12 +822,50 @@ class Accordion(BoxWidget):
             over = self.title_at(event.position())
             # jQuery's delegated `click` on `.title`: down and up on the same title
             if pressed >= 0 and pressed == over:
+                if self.focusable_titles and self.hasFocus():
+                    self._focus = over      # the ring follows the pointer, as a button's would
+                    self.update()
                 self.titleClicked.emit(over)
                 self.toggle(over)
             self.clicked.emit()
             event.accept()
             return
         super().mouseReleaseEvent(event)
+
+    # -- keyboard (focusable_titles) ----------------------------------------------------------
+    def focusInEvent(self, event) -> None:  # noqa: N802
+        if self.focusable_titles:
+            reason = event.reason()
+            if reason == Qt.FocusReason.BacktabFocusReason:
+                self._focus = self.count() - 1
+            elif reason == Qt.FocusReason.TabFocusReason or self._focus < 0:
+                self._focus = 0
+            self.update()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        self.update()
+        super().focusOutEvent(event)
+
+    def focusNextPrevChild(self, next_: bool) -> bool:  # noqa: N802
+        """Tab and Shift+Tab visit the titles one by one before they leave the accordion."""
+        if self.focusable_titles and self.hasFocus():
+            i = self._focus + (1 if next_ else -1)
+            if 0 <= i < self.count():
+                self._focus = i
+                self.update()
+                return True
+        return super().focusNextPrevChild(next_)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        keys = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
+        if self.focusable_titles and 0 <= self._focus and event.key() in keys:
+            if not event.isAutoRepeat():
+                self.titleClicked.emit(self._focus)
+                self.toggle(self._focus)
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     # -- painting ------------------------------------------------------------------------
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -540,9 +885,15 @@ class Accordion(BoxWidget):
             p.setFont(font(fpx, s.weight))
             p.setPen(fg)
             draw_text(p, QPointF(it.text_x, it.text_baseline), self._titles[i])
+            shown = self.shown_summary(i, it, s)
+            if shown:
+                spx = self._summary_px()
+                p.setFont(font(spx, 400))
+                p.setPen(_c("summaryColor"))
+                draw_text(p, QPointF(self.summary_x(i, it, s), it.text_baseline), shown)
             # the icon: a right caret, turned 90 degrees about the icon box's centre
             size = round(fpx)
-            img = _icon.render("accordion-arrow", size, fg)
+            img = _icon.render(self._icon, size, fg)
             p.save()
             c = it.icon.center()
             p.translate(c)
@@ -550,7 +901,7 @@ class Accordion(BoxWidget):
             p.setOpacity(float(T["iconOpacity"]))
             p.drawImage(QPointF(-size / 2, -size / 2), img)
             p.restore()
-            if it.content is not None:
+            if it.content is not None and self._widgets[i] is None:
                 p.save()
                 p.setClipRect(it.content)
                 p.setOpacity(self._fade[i].value)
@@ -558,7 +909,36 @@ class Accordion(BoxWidget):
                 p.setPen(_c("titleColor"))
                 draw_text(p, QPointF(it.paragraph.x(), it.paragraph_baseline), self._texts[i])
                 p.restore()
+        if self.focused_title() >= 0:
+            self._paint_focus_ring(p, g.items[self._focus])
         p.end()
+
+    def _paint_focus_ring(self, p: QPainter, it: ItemGeometry) -> None:
+        """A 1 px ring round the focused title row: outside the text on a plain title (which
+        has no side padding), inside the row on a styled one (its box has the shadow's ring)."""
+        r = QRectF(it.title)
+        if self.variant == "styled":
+            r.adjust(1.5, 1.5 + (1.0 if self._focus > 0 else 0.0), -1.5, -1.5)
+        else:
+            r.adjust(-2.5, 0.5, 2.5, -0.5)
+        p.save()
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(_c("focusRingColor"), 1.0))
+        p.drawRoundedRect(r, _px("styledBorderRadius"), _px("styledBorderRadius"))
+        p.restore()
+
+    # -- the summary -----------------------------------------------------------------------
+    def summary_x(self, i: int, it: ItemGeometry, s: TitleStyle) -> float:
+        """Where the summary of title ``i`` starts: after the title, ``summarySpacing`` apart."""
+        return (it.text_x + text_width(self._titles[i], _px("titleFontSize"), s.weight)
+                + self._summary_gap())
+
+    def shown_summary(self, i: int, it: ItemGeometry, s: TitleStyle) -> str:
+        """The summary as drawn: elided to what is left of the row's content box."""
+        if not self._summaries[i]:
+            return ""
+        free = it.title.right() - s.padding[1] - self.summary_x(i, it, s)
+        return elide(self._summaries[i], self._summary_px(), free)
 
 
 # -- what the harness reads ------------------------------------------------------------

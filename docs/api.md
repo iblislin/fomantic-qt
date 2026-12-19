@@ -46,7 +46,7 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
 
 ## `width=None`: a widget that follows its layout
 
-`Progress`, `Message`, `Table`, `Header`, `Slider`, `FormField` and `Segment` take
+`Progress`, `Message`, `Table`, `Header`, `Slider`, `FormField`, `Segment` and `Accordion` take
 `width=None` to mean "the width the layout gives": the horizontal size policy is `Expanding`,
 the widget lays itself out again on every resize, and `sizeHint().width()` is Fomantic's
 shrink-to-fit width for the content (its max-content). `minimumSizeHint()` is the same, except
@@ -348,6 +348,62 @@ layout.addWidget(seg)                              # any width: the text and the
 - `header.IconHeader(text, icon=None, sub_text=None, width=None)` is `ui icon header` on its own:
   it wraps its text, has height for width, and carries none of the margins (2rem above unless first
   child, 1rem below, 0.5rem under the icon): those are the container's.
+
+## `Accordion`: a widget as the content, a summary, a title icon, focusable titles
+
+```python
+from fomantic_qt.accordion import Accordion
+
+older = QWidget()                       # your own block of rows, with a layout of its own
+acc = Accordion([("Older", older, "5 models, 1 downloaded")], width=None, exclusive=False)
+acc.open(0, animate=False)              # start open, no slide
+acc.set_summary(0, "5 models, 2 downloaded")
+layout.addWidget(acc)
+```
+
+An item is `(title, content)` or `(title, content, summary)`; `content` is a text (the module's
+paragraph, as before) or a `QWidget`. Fomantic's `.content` holds arbitrary HTML, so a block of
+widgets in it is the same box with other children.
+
+- **A widget as the content.** The accordion takes the widget over (it is reparented and deleted
+  with the accordion; `content_widget(i)` returns it). It is placed at the content's padding
+  (`.5em` above, none at the sides, `1em` below unless it is the last item; `styled`: `.5em 1em
+  1.5em`) and its natural height is what the slide runs to: `heightForWidth()` at the content
+  width where it has one, else `sizeHint()`. During the slide it is clipped to the animated
+  height, shifted down by the animated top padding, and faded with the same 350 ms track as a
+  text. While the content is `display: none` (closed, and after a slide up) the widget is hidden,
+  so it takes no focus and no tab stop; open, Tab visits it after the titles. It follows the
+  accordion's width, and its own size hint: a row added to it, a label that wraps differently or
+  a text that changes grows or shrinks the open accordion. Nothing changes for a text content (the
+  painting is the same pixels as before).
+- **Reflow.** `sizeHint()` and `heightForWidth()` give the height the accordion has *now*, slide
+  included, and every frame of the slide calls `updateGeometry()`, so a parent `QVBoxLayout`
+  moves what is under it as the content slides. A box that is in no layout resizes itself.
+- **`width=None`** takes the width the layout gives (see above): `sizeHint().width()` is the
+  widest title row or content, `minimumSizeHint().width()` the narrowest a widget content can be,
+  and its height follows its width (`heightForWidth()`), so a content that wraps grows taller as
+  the page narrows. `styled` keeps its 600 px. A number is the fixed width, as before.
+- **`open(i, animate=False)`** opens an item at once, with no slide and no fade (the state a page
+  starts in); with `exclusive` it closes the others the same way. `open(i)` is the animated
+  open it was. A single item with `exclusive=False` that starts closed is the "one title over a
+  block of rows" use.
+- **`icon="name"`** draws another icon than the dropdown caret on every title: a Fomantic name or
+  one registered with `icon.register`, else `ValueError`. It is the same single icon turned by
+  the same 90 degrees, 100 ms track; nothing is swapped. The default is the Phosphor caret-right.
+- **A summary** is a muted text on the title row after the title: `(title, content, summary)` or
+  `set_summary(i, text)` (`""` removes it, `summary(i)` reads it). It is 0.875em, `rgba(0, 0, 0,
+  0.4)`, `0.5em` after the title (a comment's `metadataFontSize`, `metadataColor` and
+  `metadataSpacing`), regular weight on the title's baseline, and is cut with an ellipsis to what
+  is left of the row. A click on it is a click on the title (the whole row toggles, and the
+  title's hover styles apply to the row; the summary keeps its colour). Fomantic has no such slot; the tokens are `summaryFontSize`, `summaryColor` and `summarySpacing`.
+- **`focusable_titles=True`** makes the titles keyboard-reachable: Tab visits each title in turn
+  (Shift+Tab comes in at the last), Enter and Space toggle the focused one (emitting
+  `titleClicked`), and a 1 px `#96c8da` ring (the blue of the dropdown's and the checkbox's
+  focus border) marks it. A click does not focus the accordion, but moves the ring when it already has
+  the focus. Off by default: Fomantic's title is a `div` that no key reaches. It is recorded as
+  the opt-in deviation `accordion-focusable-titles` in `deviations.yaml`; the default behaviour is
+  the one the acceptance harness compares.
+- Not done: arrow-key movement between titles, `aria` roles.
 
 ## `Progress(color=...)`: the coloured bars
 

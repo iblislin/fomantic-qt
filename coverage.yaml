@@ -1046,6 +1046,12 @@ components:
       frozen Date.now installed by init_js (`window.__fqtSeek`). Tier 4: click
       opens / closes, `exclusive` (the default), `.active` timing on title and
       content, and that no key does anything (a `div.title` is not focusable).
+      Beyond the specimens, and not compared with the browser (docs/api.md):
+      a QWidget as an item's content (Fomantic's `.content` is arbitrary HTML),
+      `width=None`, `open(i, animate=False)`, and three opt-in extensions that
+      leave the default untouched: `icon=`, a summary on the title row and
+      `focusable_titles` (deviation `accordion-focusable-titles`); all pinned by
+      tests/test_accordion.py.
       Pending: nested, compact, menu, tree, inverted, basic, right-aligned icon
       and the HTML5 `details` accordion.
   calendar:

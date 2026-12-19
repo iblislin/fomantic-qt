@@ -50,3 +50,16 @@ deviations:
       nothing moves `.active` and Tab visits each member. Focus and
       activation counts stay compared; tests/test_button_group_qt.py pins
       the Qt selection behaviour.
+
+  accordion-focusable-titles:
+    decided: 2026-12-20
+    tiers: [4]
+    components: [accordion]
+    checks: [focused, open, shown, content-active, clicks]
+    decision: >-
+      OPT-IN: `Accordion(focusable_titles=True)` makes every title a Tab stop; Enter and
+      Space toggle the focused title and a 1 px ring (#96c8da, the focus blue of the
+      dropdown and the checkbox) marks it. Fomantic's title is a `div` that no key reaches, and
+      that stays the default (`focusable_titles=False`), the only form the acceptance harness
+      builds, so no scenario carries this tag today. The keyboard behaviour is pinned by
+      tests/test_accordion.py (FocusableTitles).

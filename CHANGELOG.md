@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **`Accordion` takes a widget as an item's content** (#29). `Accordion([("Older", widget)])`:
+  the widget is placed at the content's padding, its height drives the slide, it is clipped and
+  faded with the text's tracks, hidden (no focus, no tab stop) while closed, and follows the
+  accordion's width and its own size hint. `sizeHint()` / `heightForWidth()` report the animated
+  height so a parent layout reflows. New: `Accordion(width=None)` (the layout's width),
+  `open(i, animate=False)`, `content_widget(i)`. Text contents paint as before.
+  Opt-in additions, off by default: `icon="name"` for the title icon (same 90 degree turn), a
+  summary on the title row (`(title, content, summary)`, `set_summary(i, text)`, elided), and
+  `focusable_titles=True` (Tab per title, Enter / Space toggle, a focus ring; deviation
+  `accordion-focusable-titles`).
+
 ## 0.6.0
 
 - **`DownloadRow(percent_position="center")`: the percentage in the middle of the track** (#26).

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.1
+
+- **`Checkbox` emits `toggled` for a click and for a key (#27).** A click, Space and Enter changed
+  the state but did not emit `toggled(bool)`. Only `stateChanged(int)` fired. Now `toggled` fires
+  once for each change of `isChecked()`, from a click, a key, `setChecked` or `setCheckState`.
+  `stateChanged` also fires once for each change of the state. A change between unchecked and
+  indeterminate emits `stateChanged` only, because `isChecked()` does not change. When a slot of
+  `toggled` runs, `checkState()` already has the new value.
+- **`Checkbox` is as tall as its label (#27).** The box has a height of 17 px (a toggle lane,
+  21 px), and a label that was taller than the box lost its top and bottom. This happens at a
+  larger root em (`configure(em_px=...)`) or with a tall font, for example a CJK font. The
+  widget now grows to the height of one line of its text, and the box stays in the middle. The
+  toggle lane now rounds its height up, so a lane of 25.5 px is not cut. A label of the
+  default size, and a widget without text, keep their size.
+
 ## 0.8.0
 
 - **`DownloadRow`'s Cancel button is the grey default button.** It was the `basic` (white outline)

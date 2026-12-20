@@ -335,6 +335,7 @@ class Checkbox(QAbstractButton):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self._hovered = False
         self._indeterminate = False
+        self._notified = False
         font = text_font()
         font.setPixelSize(round(_px("labelFontSize")))
         font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
@@ -355,12 +356,14 @@ class Checkbox(QAbstractButton):
         return CheckState.Checked if self.isChecked() else CheckState.Unchecked
 
     def setCheckState(self, state) -> None:  # noqa: N802 - Qt naming
+        # ``setChecked`` emits ``toggled`` when ``isChecked()`` changes, and ``_on_toggled`` then
+        # calls ``_changed``. A change that leaves ``isChecked()`` as it was (unchecked <->
+        # indeterminate) emits no ``toggled``, so ``_changed`` runs here. Each way, once.
         before = self.checkState()
         self._indeterminate = state == CheckState.PartiallyChecked
-        self.blockSignals(True)
+        self._notified = False
         self.setChecked(state == CheckState.Checked)
-        self.blockSignals(False)
-        if self.checkState() != before:
+        if self.checkState() != before and not self._notified:
             self._changed()
 
     def is_checked(self) -> bool:
@@ -380,6 +383,7 @@ class Checkbox(QAbstractButton):
         self._changed()
 
     def _changed(self) -> None:
+        self._notified = True
         self._restyle()
         self.stateChanged.emit(int(self.checkState().value))
 
@@ -500,9 +504,39 @@ class Checkbox(QAbstractButton):
         f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
         return f
 
+    def _text_height(self) -> float:
+        """The height of one line of the label (0 when there is no text)."""
+        if not self.text():
+            return 0.0
+        return float(math.ceil(QFontMetricsF(self._layout_font()).height() - 1e-6))
+
+    def _text_centre(self) -> float:
+        """The middle of the label's line, from the top of the box.
+
+        The line is ``checkboxLineHeight`` (CSS px) tall and starts ``_text_top()`` from the top.
+        A label of that height or less sits as Fomantic draws it. A taller label would be off the
+        middle of a box that grows with the root em (the line stays in px), so it is centred on
+        the box.
+        """
+        if self._text_height() <= _px("checkboxLineHeight"):
+            return self._text_top() + _px("checkboxLineHeight") / 2
+        return self._height() / 2
+
+    def _pad_y(self) -> float:
+        """The space above and below the box, when the label is taller than the box.
+
+        A browser draws a text that is taller than its line over the edges of the line. A widget
+        clips to its rectangle, so it is as tall as it needs to be to hold the text (issue #27).
+        A label of the default size, and a widget without text, have no space: the height is the
+        CSS height.
+        """
+        half, centre = self._text_height() / 2, self._text_centre()
+        return max(0.0, half - centre, centre + half - self._height())
+
     def sizeHint(self) -> QSize:  # noqa: N802
         w = self._label_x() + QFontMetricsF(self._layout_font()).horizontalAdvance(self.text())
-        return QSize(round(w), round(self._height()))
+        # The height rounds up: a lane of 25.5 px in a widget of 25 px loses half a pixel.
+        return QSize(round(w), math.ceil(self._height() + 2 * self._pad_y() - 1e-6))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()
@@ -515,17 +549,17 @@ class Checkbox(QAbstractButton):
 
     def part_rect(self, part: str) -> QRectF:
         """A part's box in widget coordinates (label, box, mark)."""
-        h = self._height()
+        h, y = self._height(), self._pad_y()
         if part == "label":
-            return QRectF(0, 0, self.width(), h)
+            return QRectF(0, y, self.width(), h)
         if part in ("box", "input"):  # the native input sits under the box / lane
-            return QRectF(0, 0, _px("toggleLaneWidth") if self.variant == "toggle"
+            return QRectF(0, y, _px("toggleLaneWidth") if self.variant == "toggle"
                           else _px("checkboxSize"), h)
         if part == "mark":
             if self.variant == "toggle":
                 size = _px("toggleHandleSize")
-                return QRectF(self._paint_knob_left(), 0, size, size)
-            return QRectF(0, 0, _px("checkboxSize"), _px("checkboxSize"))
+                return QRectF(self._paint_knob_left(), y, size, size)
+            return QRectF(0, y, _px("checkboxSize"), _px("checkboxSize"))
         raise KeyError(part)
 
     # -- what the harness reads -------------------------------------------------
@@ -612,15 +646,19 @@ class Checkbox(QAbstractButton):
     def _paint_label(self, p: QPainter, s: Style) -> None:
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        p.save()
+        p.translate(0.0, self._pad_y())     # the space of a label taller than the box
         if s.lane:
             self._paint_toggle(p, s)
         else:
             self._paint_box(p, s)
         p.setFont(self.font())
         p.setPen(self._label.value)
-        p.drawText(QRectF(self._label_x(), self._text_top(), self.width(),
-                          _px("checkboxLineHeight")),
+        # ``drawText`` clips to its rectangle: the rectangle is at least as tall as the text.
+        line = max(_px("checkboxLineHeight"), self._text_height())
+        p.drawText(QRectF(self._label_x(), self._text_centre() - line / 2, self.width(), line),
                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.text())
+        p.restore()
 
     def _paint_box(self, p: QPainter, s: Style) -> None:
         size, radius = _px("checkboxSize"), _px("checkboxBorderRadius")

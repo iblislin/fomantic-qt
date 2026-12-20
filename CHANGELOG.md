@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0
+
+- **`Button.set_icon(name)` changes the icon of a button that exists (#39).** The result is the
+  button that `Button(..., icon=name)` makes. `None` removes the icon.
+- **`Button` has a `red` variant (#39).** It is `.ui.red.button`: `#db2828`, with its hover, focus
+  and down shades. `Toast` actions can be red.
+- **`Button.set_active` works on `primary` and `red` buttons (#39).** An active primary button is
+  `#1279c6` and an active red one `#d41515`, in every state, as in Fomantic.
+- **`Button(circular=True)` is a circle or a pill (#39).** It is `.ui.circular.button`. An icon
+  button is a 36 px circle at the default root em.
+- **`Button.set_menu(menu)` attaches a `QMenu` (#39).** A press opens the menu under the button,
+  and a caret follows the text.
+
 ## 0.10.0
 
 - **`Message` can hold a widget (#37).** `Message(..., content=widget)` and `set_content(widget)`
@@ -14,16 +27,6 @@
 - **`Loader` can show several lines and change its text (#38).** A newline in the text starts a
   new line, and each line is centred under the ring. `Loader.set_text(text)` changes the text in
   place and does not restart the rotation. A text of one line looks as before.
-- **`Button.set_icon(name)` changes the icon of a button that exists (#39).** The result is the
-  button that `Button(..., icon=name)` makes. `None` removes the icon.
-- **`Button` has a `red` variant (#39).** It is `.ui.red.button`: `#db2828`, with its hover, focus
-  and down shades. `Toast` actions can be red.
-- **`Button.set_active` works on `primary` and `red` buttons (#39).** An active primary button is
-  `#1279c6` and an active red one `#d41515`, in every state, as in Fomantic.
-- **`Button(circular=True)` is a circle or a pill (#39).** It is `.ui.circular.button`. An icon
-  button is a 36 px circle at the default root em.
-- **`Button.set_menu(menu)` attaches a `QMenu` (#39).** A press opens the menu under the button,
-  and a caret follows the text.
 - **`Modal` and `Message` share the code of the label that draws rich text.** The link colour,
   the escape of plain text and the flags of the label are the same in both.
 

@@ -36,7 +36,9 @@ in proportion to their max-content (the way Chromium's auto layout does it), and
 padding and borders of its first column on the left and of its last column on the right.
 ``bold`` measures and draws its text at weight 700 (``<b>``); the header row has no spans.
 
-A cell is a string, or a widget: ``set_rows`` and ``RowSpec`` take either. A widget cell is a
+A cell is a string, or a widget: ``set_rows`` and ``RowSpec`` take either (``Block(widget)``: a
+widget that fills its cell's width, `display: block`, its min-content its ``minimumSizeHint()``
+width and its height its ``heightForWidth()`` there). A widget cell is a
 block of the widget's size hint at the cell's content box (left-aligned, as a block in a `td`;
 the column is its max-content wide and the row at least its height tall); the table owns it, as
 its parent, and deletes it when the rows are replaced. In a row made taller than a cell's own
@@ -98,7 +100,7 @@ from fomantic_qt._len import length
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import check_overflow_wrap, lu_floor, lu_round, min_content, wrap
 
-__all__ = ["Table", "RowSpec", "Span", "TOKENS", "TRANSITIONS", "STATES", "layout",
+__all__ = ["Table", "RowSpec", "Span", "Block", "TOKENS", "TRANSITIONS", "STATES", "layout",
            "column_widths", "resolve_row", "declared_transitions"]
 
 STATES = (None, "active", "positive", "negative", "error", "warning", "disabled")
@@ -169,9 +171,39 @@ class Span:
             raise ValueError("a span's content is a string or a widget")
 
 
+@dataclass(frozen=True)
+class Block:
+    """A widget cell that is a block (`display: block` in the `td`): it fills its cell's content
+    width; its min-content is the widget's ``minimumSizeHint()`` width and its max-content its
+    ``sizeHint()`` width, and its height is its ``heightForWidth()`` at the width it gets (a label
+    in it wraps with the column). A plain widget cell is an inline block of its size hint."""
+    widget: QWidget
+
+    def __post_init__(self):
+        if not isinstance(self.widget, QWidget):
+            raise ValueError("a block holds a widget")
+
+
 def content_of(cell) -> str | QWidget:
-    """A logical body cell's text or widget (a span's content)."""
-    return cell.content if isinstance(cell, Span) else cell
+    """A logical body cell's text or widget (a span's content, a block's widget)."""
+    if isinstance(cell, Span):
+        return cell.content
+    return cell.widget if isinstance(cell, Block) else cell
+
+
+def block_widths(w: QWidget) -> tuple[float, float]:
+    """A block's (min-content, max-content) widths: what its layout lets it shrink to, and its
+    size hint (read from the widget itself, so a block not shown yet is measured too)."""
+    least = max(w.minimumSizeHint().width(), w.minimumWidth(), 0)
+    most = max(w.sizeHint().width(), least)
+    return float(least), float(most)
+
+
+def block_height(w: QWidget, width: float) -> float:
+    """A block's height at ``width``: its height for that width, else its size hint's."""
+    if w.hasHeightForWidth():
+        return float(max(w.heightForWidth(max(0, round(width))), w.minimumHeight(), 0))
+    return float(max(w.sizeHint().height(), w.minimumHeight(), 0))
 
 
 @dataclass(frozen=True)
@@ -458,7 +490,10 @@ def column_widths(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: b
             more = _extra(_span_box(f, f + c - 1, n, i, compact, celled, very_basic, r.indent,
                                     r.collapsible))
             content = content_of(cell)
-            if isinstance(content, QWidget):
+            if isinstance(cell, Block):
+                least, most = block_widths(content)
+                least = least if wraps else most
+            elif isinstance(content, QWidget):
                 least = most = widget_size(content)[0]
             else:
                 least = least_of(content, _weight_of(cell))
@@ -539,6 +574,9 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
             content, lines = content_of(r.cells[k]), []
             if r.hidden:
                 size = (0.0, 0.0)
+            elif isinstance(r.cells[k], Block):
+                room = sum(col_w[f:f + c]) - _extra(bboxes[i][k])
+                size = (room, block_height(content, room))
             elif isinstance(content, QWidget):
                 size = widget_size(content)
             else:

@@ -347,6 +347,15 @@ under it. These rows are its group. Fomantic has no such row. The behaviour is t
   for example a file path, can break. The break is after a path separator when possible. Then the
   word does not make the table wider than its layout.
 
+**Block cell.** `Block(widget)` is a widget cell that is a block, as CSS `display: block` in a
+`td`. A plain widget cell keeps its size hint.
+
+- A block fills the width of its cell.
+- Its min-content width is the widget's `minimumSizeHint()` width. Its max-content width is its
+  `sizeHint()` width.
+- Its height is its `heightForWidth()` at the width it gets. A wrapping label in it wraps with the
+  column.
+
 **Hidden row.** `set_row_hidden(row, True)` is CSS `display: none` on the row. The row has no
 height and no part in the column widths. The table keeps its cells and hides its widgets.
 

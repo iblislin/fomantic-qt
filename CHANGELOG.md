@@ -15,6 +15,8 @@
   column in two tables.
 - **`Table(..., overflow_wrap="anywhere")`** is CSS `overflow-wrap: anywhere` on the cells. A long
   file path can break, so the table can be narrower.
+- **`Table` has block cells.** `Block(widget)` is a widget cell that fills its cell. It can be
+  narrower than its size hint, and its height follows its width (CSS `display: block`).
 - **`Table` has hidden rows.** `set_row_hidden(row, True)` is CSS `display: none` on the row. The
   table keeps the cells and hides their widgets.
 - **`Table.cell_at(pos)` and `Table.cell_rect(row, column)`** find the cell at a point.

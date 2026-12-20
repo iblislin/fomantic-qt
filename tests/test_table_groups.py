@@ -81,6 +81,33 @@ class ColumnWidthTest(QtCase):
         self.assertEqual(table.share_out(300.0, [50.0] * 3, [50.0] * 3), [100.0] * 3)
 
 
+class BlockTest(QtCase):
+    def wrapping(self, text):
+        from PySide6.QtWidgets import QHBoxLayout, QLabel
+        w = QWidget()
+        label = QLabel(text)
+        label.setWordWrap(True)
+        QHBoxLayout(w).addWidget(label)
+        w.layout().setContentsMargins(0, 0, 0, 0)
+        return w
+
+    def test_a_block_fills_its_cell_and_wraps_with_the_column(self):
+        cell = self.wrapping("Checksum mismatch, download it again")
+        inline = self.wrapping("Checksum mismatch, download it again")
+        rows = (RowSpec(("r3.2 q8_0", "1.6 GB", table.Block(cell))),)
+        lo, hi = table.column_widths(HEADERS, rows)
+        self.assertLess(lo[2], hi[2], "a block can be narrower than its size hint")
+        flat = table.column_widths(HEADERS, (RowSpec(("r3.2 q8_0", "1.6 GB", inline)),))
+        self.assertEqual(flat[0][2], flat[1][2], "an inline widget cell does not shrink")
+        w = self.own(table.Table(HEADERS, rows, width=None))
+        w.resize(round(w.min_layout_width()) + 10, 100)
+        w.relayout()
+        content = w.layout().contents[0][2]
+        self.assertEqual(cell.width(), round(content.width()), "it fills the cell")
+        self.assertGreater(cell.height(), cell.sizeHint().height(), "it wrapped, taller")
+        self.assertIs(w.cell(0, 2), cell)
+
+
 class OverflowWrapTest(QtCase):
     def test_anywhere_lets_a_long_path_break_so_the_table_can_be_narrow(self):
         path = "/home/someone/.local/share/application/models/ggml-model-name-q8_0.bin"

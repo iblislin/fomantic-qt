@@ -675,7 +675,9 @@ class Message(BoxWidget):
         """The (min, max) content width of the text a label draws, from the words the user reads."""
         f = px(TOKENS[self._args["size"]])
         lines = plain_text(self._args["text"], self._rich).split("\n")
-        return (max(min_content(line, f, 400) for line in lines),
+        # a label breaks a word that is wider than its line (a path), so the min-content width
+        # is one character's, not the word's
+        return (max(min_content(line, f, 400, overflow_wrap="anywhere") for line in lines),
                 max(text_width(line, f, 400) for line in lines))
 
     def _text_height(self, width: float) -> float:

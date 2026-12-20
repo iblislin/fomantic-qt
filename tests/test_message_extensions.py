@@ -330,8 +330,9 @@ class RichTextTest(Base):
         plain = Message("", "Open the help page for more details.", width=None)
         rich = Message("", "Open the <a href='https://example.org/some/long/address'>help page</a> "
                            "for <b>more</b> details.", width=None, text_format="rich")
+        selectable = Message("", "Open the help page for more details.", width=None, selectable=True)
         self.assertEqual(rich.sizeHint().width(), plain.sizeHint().width())
-        self.assertEqual(rich.minimumSizeHint().width(), plain.minimumSizeHint().width())
+        self.assertEqual(rich.minimumSizeHint().width(), selectable.minimumSizeHint().width())
 
     def test_a_rich_text_of_one_line_is_as_tall_as_the_painted_one(self):
         painted = Message("Header", "Saved.", width=None)
@@ -385,6 +386,27 @@ class RichTextTest(Base):
         [label] = self.labels(m)
         self.assertGreater(row.geometry().top(), label.geometry().bottom())
         self.assertLessEqual(row.geometry().bottom() + 1, m.height())
+
+
+class LongWordTest(Base):
+    PATH = "/home/someone/.local/share/application/secrets/keys/very-long-file-name-without-a-space.json"
+
+    def test_a_label_breaks_a_word_that_is_wider_than_its_line(self):
+        for options in (dict(selectable=True), dict(text_format="rich")):
+            with self.subTest(**options):
+                m = Message("", "The key is kept in " + self.PATH, width=None, **options)
+                word = message.text_width(self.PATH, message.px(message.TOKENS["medium"]), 400)
+                self.assertLess(m.minimumSizeHint().width(), word / 3)      # not the word's width
+                host = self.host(m, width=300)
+                self.assertEqual(m.width(), 300 - 2 * host.layout().contentsMargins().left())
+                [label] = self.labels(m)
+                self.assertLessEqual(label.geometry().right() + 1, m.width())
+                self.assertGreater(m.part_rects()["text"].height(), 2 * 20)    # it wraps
+
+    def test_a_quote_is_not_escaped_in_a_plain_selectable_text(self):
+        m = Message("", "Sav Bell's \"zh\" & co", width=None, selectable=True)
+        [label] = self.labels(m)
+        self.assertIn("Sav Bell's \"zh\" &amp; co", label.text())
 
 
 class SelectableTest(Base):

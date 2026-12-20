@@ -219,6 +219,8 @@ that the message had before, and the pixels are the same.
   (`EXTRA_TOKENS["linkColor"]`). By default a click on a link opens it in the browser
   (`open_links=True`). With `open_links=False` the message emits `linkActivated(str)` and opens
   nothing. The widths of the message come from the words that the user reads, not from the tags.
+  The label breaks a word that is wider than its line (a file path), so the minimum width of the
+  message is not the width of that word.
 - **Selectable text.** `selectable=True` lets the user select the text with the mouse and copy
   it, for example an error message. It also draws the text with a `QLabel`. A plain text keeps its
   newlines in this form.

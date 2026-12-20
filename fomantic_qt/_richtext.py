@@ -34,7 +34,7 @@ def label_html(text: str, rich: bool, line_height: float, link: str = LINK_COLOU
     """The HTML of ``text``: plain text is escaped and keeps its line breaks. ``line_height`` is
     a factor of the font's own line height (the label has no line height of its own), or with
     ``line_px`` the height of a line in px."""
-    inner = text if rich else html.escape(text).replace("\n", "<br>")
+    inner = text if rich else html.escape(text, quote=False).replace("\n", "<br>")
     height = f"{line_height:g}px" if line_px else f"{line_height * 100:g}%"
     # a rich text label takes the colour of a link from the application's palette, not its own
     return (f'<style>a {{ color: {link}; text-decoration: none; }}</style>'

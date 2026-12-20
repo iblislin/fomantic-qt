@@ -9,7 +9,8 @@
 - **`Message` draws rich and selectable text (#37).** `text_format="rich"` allows links and bold.
   `selectable=True` lets the user select and copy the text. `open_links=False` makes the message
   emit `linkActivated(str)` and open nothing. The names and the meaning are those of `Modal`. The
-  defaults keep the painted text and the pixels of 0.9.0.
+  defaults keep the painted text and the pixels of 0.9.0. A label breaks a word that is wider than
+  its line, such as a file path.
 - **`Loader` can show several lines and change its text (#38).** A newline in the text starts a
   new line, and each line is centred under the ring. `Loader.set_text(text)` changes the text in
   place and does not restart the rotation. A text of one line looks as before.

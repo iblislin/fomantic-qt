@@ -1,9 +1,10 @@
 # API
 
-## `fomantic_qt.configure(em_px: float = 14.0, family: str | None = None, families: Sequence[str] | None = None) -> None`
+## `fomantic_qt.configure(em_px: float = 14.0, family: str | None = None, families: Sequence[str] | None = None, variables: Mapping[str, str] | None = None) -> None`
 
-Sets the root em size in px (Fomantic's `@emSize`, 14 px by default) and the text font family
-(`None`: the bundled Lato, registered as the family "FQT Latin") for the whole process:
+Sets the root em size in px (Fomantic's `@emSize`, 14 px by default), the text font family
+(`None`: the bundled Lato, registered as the family "FQT Latin") and the theme variables for the
+whole process:
 
 ```python
 import fomantic_qt
@@ -41,6 +42,19 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
   application's CJK face, not whatever the system picks. `family="X"` is the same as
   `families=["X"]` and behaves as before; passing both raises `ValueError`, and so does an
   empty list (a bare string raises `TypeError`). Sizes, weights and metrics are unchanged.
+- `variables` changes theme variables, as a Fomantic theme does in a `<component>.variables`
+  file. The call is `configure(variables={"progress.labelFontWeight": "normal"})`. A name is
+  `<component>.<variable>`: the component is the module name (`progress`, `button`, `modal`) and
+  the variable is a key of that module's `TOKENS` table. The new value must have the form of the
+  default: a weight stays `bold` or `normal`, a length stays a length (`7px`, `0.5em`), a colour
+  stays a colour. An unknown component, an unknown variable or a value of another form raises
+  `ValueError` (a value that is not a string raises `TypeError`). The call applies nothing when
+  one name is wrong.
+- `variables` is the whole set in force. A variable that an earlier call set and a later call
+  leaves out has Fomantic's value again. The values apply to every widget created after the
+  call, and the call must come before the first widget, as for `em_px`. One table can copy a
+  variable from another table when the module loads (the text colours in the progress table);
+  `variables` does not change the copy.
 - **Pixel comparisons against Fomantic hold only at the defaults.** The acceptance harness
   never calls `configure()`.
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`configure(variables=...)` changes theme variables.** An application can now do what a
+  Fomantic theme does in a `<component>.variables` file. Example:
+  `configure(variables={"progress.labelFontWeight": "normal"})`. A name is
+  `<component>.<variable>`. The value must have the form of the default (a weight, a length, a
+  colour). An unknown component, an unknown variable or a value of another form raises an error.
+  The call must come before the first widget, as for `em_px`.
 - **`DownloadRow` centres its text line under the bar.** The line was at the left edge. In the
   normal form it is now centred, as Fomantic's `.ui.progress > .label` is. This applies to both
   values of `percent_position`. A text wider than the row starts at the left edge. The compact

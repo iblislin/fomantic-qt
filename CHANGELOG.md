@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.9.0
+
+- **`Modal` can hold a widget (#34).** `Modal(..., content=widget)` and `set_content(widget)` put
+  a widget under the text, for example a form or a list of choices. Tab goes through the
+  focusable widgets of the content, and then through the actions. The first stop takes the focus
+  when the modal is open, as the `autofocus` of modal.js does. `default_button` chooses an action
+  for the focus instead.
+- **`Modal` draws rich and selectable text (#34).** `text_format="rich"` allows links and bold.
+  `selectable=True` lets the user select and copy the text, for example an error message.
+  `open_links=False` makes the modal emit `linkActivated(str)` and open nothing.
+- **`Modal` changes after it exists (#34).** `set_title`, `set_text`, `add_button` and
+  `set_button_visible` change the header, the text and the actions of a modal that is open. The
+  modal lays itself out again at once.
+- **`Modal` scrolls a tall content area (#34).** The whole modal is at most 80% of the height of
+  its parent. A content area that is taller scrolls, and the header and the actions stay in view.
+  `scrolling=False` turns this off.
+- **`Modal` can stop blocking (#34).** `blocking=False` draws no dimmer, does not trap the focus,
+  and lets the mouse reach the window outside the box. `dimmer=False` draws only the box.
+- **`Modal` has options for what Fomantic fixes (#34).** `closable=False` keeps the modal open on a
+  click on the dimmer (the default is Fomantic's `True`). `duration` sets the time of the scale
+  and the fade in ms (the default is 500). `width_follows_em=True` makes the width follow
+  `configure(em_px=...)`. `hard_breaks` and `overflow_wrap` set how a painted text breaks.
+  `box_size()` returns the size of the box.
+- **`Modal.phaseChanged` emits `in` before `shown`.** With a duration of 0 the signals came in
+  the other order.
+- **`Button` does not clip its label (#35).** The text was clipped to a line box of one em, and
+  Lato needs 1.2 em. The tails of `g`, `p`, `q` and `y` were cut, most at a large root em or at a
+  device pixel ratio of 1.5. The label now draws as in a browser, and the button keeps its size.
+
 ## 0.8.1
 
 - **`Checkbox` emits `toggled` for a click and for a key (#27).** A click, Space and Enter changed

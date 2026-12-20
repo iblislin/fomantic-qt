@@ -146,11 +146,16 @@ def draw_text(p: QPainter, pos: QPointF, text: str) -> None:
 
 def draw_centred(p: QPainter, rect: QRectF, text: str) -> None:
     """``p.drawText(rect, AlignCenter, text)``, with a synthesised bold as ``draw_text`` paints
-    it (on the baseline of a line box as tall as ``rect``)."""
+    it (on the baseline of a line box as tall as ``rect``).
+
+    The text is not clipped to ``rect``. A browser does not clip the text of a line box either:
+    ``rect`` is one em tall (``line-height: 1em``), and a font whose ascent and descent are
+    larger than that (Lato is 1.2 em) has glyphs that pass the box. A clip cut the tails of
+    ``g``, ``p`` and ``y`` at a larger root em (issue #35)."""
     f = p.font()
     bold = _synth_bold.layout(_hinted(f), text)
     if bold is None:
-        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+        p.drawText(rect, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextDontClip, text)
         return
     px = font_px(f)
     x = rect.center().x() - font_text_width(_hinted(f), text) / 2

@@ -578,6 +578,80 @@ core never imports it. `DownloadRow` draws a download and does not run one.
   reaches a button; a `&` in a button text you give is the core `Button`'s mnemonic, as anywhere.
 - `examples/download_row.py` runs a simulated download.
 
+## `Modal`: a content widget, rich text, changing text, scrolling and a modal that does not block
+
+```python
+from fomantic_qt.modal import Modal
+
+m = Modal(window, "Sign out", "Sign out of this computer?",
+          (("Cancel", "default", "cancel"), ("Sign out", "primary", "ok")),
+          content=QCheckBox("Also revoke the key on the server"),
+          default_button="ok", width_follows_em=True)
+m.buttons[1].clicked.connect(on_sign_out)
+m.show_modal()
+```
+
+`Modal(parent, title="", text="", buttons=(), size="tiny", *, content=None, text_format="plain",
+selectable=False, open_links=True, closable=True, duration=None, dimmer=True, blocking=True,
+scrolling=True, default_button=None, hard_breaks=False, overflow_wrap="normal",
+width_follows_em=False)`. Every argument after `size` is new. The default of each one is the
+behaviour that the modal had before, and that Fomantic defines.
+
+- **A content widget.** `content=` or `set_content(widget)` puts a widget under the text.
+  `set_content(None)` removes it. The modal does not delete a widget that it removes. The widget
+  has the width of the content area. Its height is `heightForWidth()` where it has one, else
+  `sizeHint()`. A gap of 1 em separates the text from the widget.
+- **Rich text.** `text_format="rich"` draws the text with a `QLabel`. The text can have links and
+  bold (the HTML subset of Qt). A link has the colour of Fomantic's links, `#4183c4`. By default a
+  click on a link opens it in the browser (`open_links=True`). With `open_links=False` the modal
+  emits `linkActivated(str)` and opens nothing.
+- **Selectable text.** `selectable=True` lets the user select the text with the mouse and copy
+  it. It also draws the text with a `QLabel`. A plain text keeps its newlines in this form.
+- **Change the text.** `set_title(str)` and `set_text(str)` change the header and the text. An open
+  modal lays itself out again at once. `title()` and `text()` return the current values.
+- **Actions.** `add_button(text, variant="default", name="")` adds an action at the right end and
+  returns the `Button`. `set_button_visible(button, visible)` shows or hides an action. A hidden
+  action has no place in the row and no stop in the Tab order. `buttons` is the list of all
+  actions. `default_button` (a `Button`, an index or an object name) is the action that takes the
+  focus when the modal is open. Without it, the first stop takes the focus: the first focusable
+  widget of the content, else the first action. This is the `autofocus` of modal.js.
+- **Tab order.** In a modal that blocks, Tab and Shift+Tab go through the focusable widgets of the
+  content (in the focus order of the window), then through the actions, and then start again.
+- **Scrolling.** The whole modal is at most 80% of the height of its parent. The content area has
+  the height that is left after the header, the actions and a margin of 10 em. A content area that
+  is taller scrolls, and the header and the actions stay in view. This is the idea of Fomantic's
+  `scrolling content`. The limit is a choice of this library: no browser comparison measured it.
+  A plain text that does not fit is drawn with a `QLabel` and scrolls too. `scrolling=False`
+  turns it off.
+- **A modal that does not block.** `blocking=False` draws no dimmer and does not trap the focus.
+  The mouse reaches the window outside the box. The box still scales in and out. Use it for a
+  notice that must not stop the application.
+- **`closable`.** A click on the dimmer closes a modal. This is Fomantic's `closable` and the
+  default. `closable=False` keeps the modal open. The Esc key still closes it.
+- **`duration`.** The scale and the fade last `duration` ms. The default is
+  `SETTINGS["duration"]`, 500 ms as in Fomantic. A duration of 0 shows and hides the modal at
+  once. `phaseChanged` now emits `in` before `shown`, also when the duration is 0.
+- **`dimmer=False`** draws only the box, with its scale and fade, and keeps the modal blocking.
+  Use it when the modal has a window of its own and no page to dim.
+- **Text breaks.** `hard_breaks=True` ends a line at a newline of a painted text.
+  `overflow_wrap="anywhere"` breaks a word that is wider than a line (a long path). These are the
+  arguments of `_textflow.wrap`. The defaults are the browser's.
+- **`width_follows_em=True`.** The widths of a window of 992 px or more are px values in Fomantic.
+  They do not grow with `configure(em_px=...)`. With this argument they grow as other lengths do,
+  up to 95% of the parent. Three actions in a row need it at a larger root em.
+- **`box_size(context=None)`** returns the border box (`QSizeF`) for a parent of the size
+  `context`, or for the real parent. A program that shows the modal in a window of its own makes
+  that window `box_size()` plus `OUTSET` on every side.
+- `modal_width(size, window_width, container_width, follows_em=False)` and `layout(...)` take the
+  same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
+  `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
+
+## `Button`: a label that is taller than the line box
+
+The label of a button is not clipped to the line box. A line box is one em tall, and Lato needs
+1.2 em. The tails of `g`, `p`, `q` and `y` were cut at every em, and most at a large em or at a
+device pixel ratio of 1.5. The label now draws as in a browser. The button keeps its size.
+
 
 Runtime dependencies: `PySide6-Essentials>=6.12` and `numpy`; Python 3.10 or later. The wheel
 holds only `fomantic_qt/`: the code and the runtime assets under `fomantic_qt/assets/` (Lato as TrueType,

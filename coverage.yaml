@@ -364,6 +364,10 @@ components:
       mobile widths (the px widths are tier 1 tokens; the percentages are
       constants no tier compares) and the dimmer's own tokens, which no
       component's tier 1 owns until the `dimmer` row exists.
+      Extensions (0.9.0, tests/test_modal_extensions.py, no harness comparison): a content
+      widget, rich and selectable text, text and actions that change, a scrolling content area,
+      a modal that does not block, `closable`, `duration`, `width_follows_em`. The default of
+      each is the behaviour that the harness compares.
   progress:
     fomantic: modules/progress
     milestone: 1

@@ -1,6 +1,6 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
-"""Fomantic `.ui.button` (default, primary, basic) — spike implementation.
+"""Fomantic `.ui.button` (default, primary, red, basic) — spike implementation.
 
 Minimal on purpose: it exists so the acceptance harness has something to
 measure. Every visual value comes from ``fomantic_qt.tokens.TOKENS`` and every
@@ -11,13 +11,14 @@ either reaches the rendered widget as well as the declared tables.
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt,
+from PySide6.QtCore import (QEasingCurve, QPoint, QPointF, QRectF, QSize, Qt,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QFont, QPainter, QPainterPath,
                            QPolygonF, QTransform)
-from PySide6.QtWidgets import QAbstractButton, QWidget
+from PySide6.QtWidgets import QAbstractButton, QMenu, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
@@ -48,6 +49,23 @@ EXTRA_TOKENS: dict[str, str] = {
     "invertedLoaderFillColor": "rgba(0, 0, 0, 0.15)",     # the ring
     "invertedLoaderLineColor": "#ffffff",                 # the arc
     "loaderFillColor": "rgba(0, 0, 0, 0.1)",              # a basic button's ring
+    # Red (`.ui.red.button`: site.variables @red and its hover, focus, down and active shades)
+    "redColor": "#db2828",
+    "redColorHover": "#d01919",
+    "redColorFocus": "#ca1010",
+    "redColorDown": "#b21e1e",
+    "redColorActive": "#d41515",
+    # `.ui.primary.active.button`: the chosen member of a group
+    "primaryColorActive": "#1279c6",
+    # Circular (`.ui.circular.button`: `border-radius: 10em; min-width: 2.5em`; the icon is 1em wide)
+    "circularMinWidth": "35px",           # 2.5em
+    "circularRadius": "140px",            # 10em
+    "circularIconWidth": "14px",          # 1em
+    # The caret of a button with a menu (`.ui.dropdown > .dropdown.icon`: 0.85714286em of the
+    # button's font, 1em of its own font away from the text)
+    "menuIconFontSize": "12px",
+    "menuIconMargin": "12px",
+    "menuIconOpacity": "0.8",
 }
 
 # CSS easing keywords -> cubic-bezier control points (CSS Easing Level 1).
@@ -140,19 +158,36 @@ class Style:
         return (v, h, v, h)
 
 
-VARIANTS = ("default", "primary", "basic")
+VARIANTS = ("default", "primary", "red", "basic")
+
+
+def _tok(name: str) -> str:
+    """A value of the button's LESS scope: ``TOKENS`` first, then ``EXTRA_TOKENS``."""
+    return T[name] if name in T else EXTRA_TOKENS[name]
+
+
+# the colours of the filled variants: state -> token name, and the `.active` colour
+_FILLED = {
+    "primary": ({"default": "primaryColor", "hover": "primaryColorHover",
+                 "focus": "primaryColorFocus", "active": "primaryColorDown",
+                 "disabled": "primaryColor"}, "primaryColorActive"),
+    "red": ({"default": "redColor", "hover": "redColorHover", "focus": "redColorFocus",
+             "active": "redColorDown", "disabled": "redColor"}, "redColorActive"),
+}
 
 
 def resolve_style(variant: str, state: str, active: bool = False) -> Style:
     """Fomantic's cascade for the spike's variants and states, flattened.
 
-    ``active`` is Fomantic's `.active` class (the selected member of a
-    `.ui.buttons` group); only the default variant supports it so far.
+    ``active`` is Fomantic's `.active` class (the selected member of a `.ui.buttons` group).
+    The default variant and the filled ones (`primary`, `red`) support it. A filled button that
+    is `.active` keeps its active colour in every state (`.ui.primary.active.button` comes after
+    the hover, focus and down rules with the same specificity), white text included.
     """
     transparent = QColor(0, 0, 0, 0)
-    if active and state != "disabled":
-        if variant != "default":
-            raise ValueError(f"an active {variant} button is not implemented")
+    if active and variant == "basic" and state != "disabled":
+        raise ValueError("an active basic button is not implemented")
+    if active and state != "disabled" and variant == "default":
         # `.ui.active.button` beats :hover and :focus; pressed, the
         # background stays (`.ui.active.button:active`) and the colour is
         # the down colour (`.ui.button:active, .ui.active.button:active`).
@@ -166,11 +201,10 @@ def resolve_style(variant: str, state: str, active: bool = False) -> Style:
         fg = {"default": "textColor", "hover": "hoverColor", "focus": "focusColor",
               "active": "downColor", "disabled": "textColor"}[state]
         style = Style(colour(T[bg]), colour(T[fg]), font_weight=_weight("fontWeight"))
-    elif variant == "primary":
-        bg = {"default": "primaryColor", "hover": "primaryColorHover",
-              "focus": "primaryColorFocus", "active": "primaryColorDown",
-              "disabled": "primaryColor"}[state]
-        style = Style(colour(T[bg]), colour(T["primaryTextColor"]),
+    elif variant in _FILLED:
+        by_state, on_active = _FILLED[variant]
+        bg = on_active if active else by_state[state]
+        style = Style(colour(_tok(bg)), colour(T["primaryTextColor"]),
                       font_weight=_weight("fontWeight"))
     elif variant == "basic":
         bg = {"default": None, "hover": "basicHoverBackground",
@@ -274,6 +308,7 @@ class _Layout:
     height: float
     text_x: float                # the text's left edge
     icon: QRectF | None          # the `.icon` element's box
+    menu: QRectF | None = None   # the caret of a button with a menu
 
 
 class Button(QAbstractButton):
@@ -285,6 +320,14 @@ class Button(QAbstractButton):
     text only, an inline icon before the text. ``icon_side`` ("left" or "right") picks the
     side (`right labeled`, `right icon`).
 
+    ``variant`` is "default", "primary", "red" (`.ui.red.button`) or "basic". ``active=True``
+    through ``set_active`` is Fomantic's `.active` (the chosen member of a group) for the
+    default, primary and red variants. ``circular=True`` is `.ui.circular.button`: a pill, or
+    with an icon and no text a circle (at least 2.5em wide; the icon is 1em wide).
+    ``set_icon(name)`` changes the icon of a button that exists (``None`` removes it).
+    ``set_menu(menu)`` attaches a ``QMenu``: a click opens it under the button and a caret
+    follows the text.
+
     ``set_loading(True)`` is the `loading` state: the text and icon go transparent and a ring
     with a quarter arc turning once every 0.6 s takes their place. Like Fomantic's it neither
     disables nor resizes the button, and colours change at once (`transition: all 0s`).
@@ -292,7 +335,7 @@ class Button(QAbstractButton):
 
     def __init__(self, text: str = "", variant: str = "default",
                  parent: QWidget | None = None, *, icon: str | None = None,
-                 labeled: bool = False, icon_side: str = "left"):
+                 labeled: bool = False, icon_side: str = "left", circular: bool = False):
         super().__init__(parent)
         if variant not in VARIANTS:
             raise ValueError(variant)
@@ -305,7 +348,11 @@ class Button(QAbstractButton):
         self.variant = variant
         self._icon_name = icon
         self._labeled = bool(labeled and text)
+        self._labeled_asked = bool(labeled)
         self._icon_side = icon_side
+        self._circular = bool(circular)
+        self._menu: QMenu | None = None
+        self._menu_hidden_at = float("-inf")
         self._loading = False
         self._spinner: QVariantAnimation | None = None
         self.setText(text)
@@ -330,6 +377,7 @@ class Button(QAbstractButton):
         self._opacity = _Track(self, "opacity", s.opacity)
         self.pressed.connect(self._restyle)
         self.released.connect(self._restyle)
+        self.pressed.connect(self._open_menu)
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:
@@ -356,8 +404,69 @@ class Button(QAbstractButton):
         self.update()
 
     def corner_radius(self, corner: int) -> float:
-        """Declared radius of one corner (0 tl, 1 tr, 2 br, 3 bl)."""
+        """Declared radius of one corner (0 tl, 1 tr, 2 br, 3 bl). A circular button has
+        `border-radius: 10em`, which the box clamps to half of its shorter side."""
+        if self._circular:
+            w, h = (self.width(), self.height()) if self.width() > 0 else self.box_size()
+            return min(_ex("circularRadius"), w / 2, h / 2)
         return _px("borderRadius") if self.corners[corner] else 0.0
+
+    # -- icon, circular and menu, changed after the button exists ---------------
+    def icon_name(self) -> str | None:
+        return self._icon_name
+
+    def set_icon(self, name: str | None) -> None:
+        """Change the icon in place (``None`` removes it). The button keeps its variant, state
+        and place in a layout, and tells the layout that its size changed. A labeled button
+        that loses its icon is a plain one, and is labeled again when an icon comes back."""
+        if name is not None:
+            _icon.require(name)
+        if name == self._icon_name:
+            return
+        self._icon_name = name
+        self._labeled = bool(self._labeled_asked and name is not None and self.text())
+        self.updateGeometry()
+        self.update()
+
+    def is_circular(self) -> bool:
+        return self._circular
+
+    def set_circular(self, circular: bool) -> None:
+        if bool(circular) == self._circular:
+            return
+        self._circular = bool(circular)
+        self.updateGeometry()
+        self.update()
+
+    def menu(self) -> QMenu | None:
+        return self._menu
+
+    def set_menu(self, menu: QMenu | None) -> None:
+        """Attach a menu (``None`` detaches it). A press opens it with its top left corner at
+        the bottom left corner of the button, and a caret follows the text. The button does not
+        own the menu. A press that closes the open menu does not open it again."""
+        if menu is self._menu:
+            return
+        if self._menu is not None:
+            self._menu.aboutToHide.disconnect(self._menu_closed)
+        self._menu = menu
+        if menu is not None:
+            menu.aboutToHide.connect(self._menu_closed)
+        self.updateGeometry()
+        self.update()
+
+    def _menu_closed(self) -> None:
+        self._menu_hidden_at = time.monotonic()
+
+    def _open_menu(self) -> None:
+        menu = self._menu
+        if menu is None:
+            return
+        # the press that closes an open menu is replayed to the button: it must not reopen it
+        if time.monotonic() - self._menu_hidden_at > 0.2 and not menu.isVisible():
+            menu.popup(self.mapToGlobal(QPoint(0, self.height())))
+        self.setDown(False)
+        self._restyle()
 
     def tracks(self) -> list[_Track]:
         return [self._bg, self._fg, self._ring, self._opacity]
@@ -447,14 +556,34 @@ class Button(QAbstractButton):
         return (top, right, bottom, left)
 
     def _layout(self) -> _Layout:
-        """The border box and the content's places at the button's natural width."""
+        """The border box and the content's places at the button's natural width: the content,
+        then the caret of a menu, and at least 2.5em for a circular button."""
+        lay = self._base_layout()
+        if self._menu is None and not self._circular:
+            return lay
+        w = lay.width
+        menu = None
+        if self._menu is not None:
+            right = self.padding()[1]
+            em = _ex("menuIconFontSize")
+            iw = _icon.ADVANCE_EM["dropdown"] * em
+            x = w - right + _ex("menuIconMargin")
+            menu = QRectF(x, self.padding()[0], iw, _px("lineHeight"))
+            w = x + iw + right
+        if self._circular:
+            w = max(w, _ex("circularMinWidth"))
+        return _Layout(w, lay.height, lay.text_x, lay.icon, menu)
+
+    def _base_layout(self) -> _Layout:
+        """The content's places without the caret and the circular minimum."""
         top, right, bottom, left = self.padding()
         tw = self._text_width()
         h = top + _px("lineHeight") + bottom
         if self._icon_name is None:
             return _Layout(left + tw + right, h, left, None)
         em, line = _px("medium"), _px("lineHeight")
-        iw = _icon.width_em() * em                  # i.icon { width: 1.18em }
+        iw = (_ex("circularIconWidth") if self._circular     # `.ui.circular.button > .icon`: 1em
+              else _icon.width_em() * em)                    # i.icon { width: 1.18em }
         if not self.text():
             # `.ui.icon.button`: padding .78571429em all round, a 1em tall icon, no margins
             return _Layout(2 * top + iw, h, top + iw, QRectF(top, top, iw, line))
@@ -486,7 +615,8 @@ class Button(QAbstractButton):
             icon = icon.translated(extra, 0)
         elif icon is not None and self._icon_side == "right":
             icon = QRectF(self.width() - icon.width(), icon.y(), icon.width(), icon.height())
-        return _Layout(lay.width, lay.height, lay.text_x + extra, icon)
+        menu = lay.menu.translated(extra, 0) if lay.menu is not None else None
+        return _Layout(lay.width, lay.height, lay.text_x + extra, icon, menu)
 
     def box_size(self) -> tuple[float, float]:
         """The border box at its natural size (what sizeHint rounds)."""
@@ -607,7 +737,7 @@ class Button(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setOpacity(self._opacity.value)
         r = QRectF(self.rect())
-        radius = _px("borderRadius")
+        radius = self.corner_radius(0) if self._circular else _px("borderRadius")
         outer = rounded_path(r, [self.corner_radius(i) for i in range(4)])
         p.fillPath(outer, self._bg.value)
 
@@ -642,7 +772,7 @@ class Button(QAbstractButton):
                      else [0.0, self.corner_radius(1), self.corner_radius(2), 0.0])
             p.fillPath(rounded_path(lay.icon, radii), tint)
         if self.text():
-            if lay.icon is None:
+            if lay.icon is None and lay.menu is None:
                 text_rect = QRectF(left, top, r.width() - left - right, _px("lineHeight"))
             else:
                 text_rect = QRectF(lay.text_x, top, self._text_width(), _px("lineHeight"))
@@ -656,6 +786,14 @@ class Button(QAbstractButton):
             cx, cy = lay.icon.center().x(), lay.icon.center().y()
             p.save()
             p.setOpacity(p.opacity() * self.icon_opacity())
+            p.drawImage(QPointF(round(cx - size / 2), round(cy - size / 2)), img)
+            p.restore()
+        if lay.menu is not None:
+            size = round(_ex("menuIconFontSize"))
+            img = _icon.render("dropdown", size, self._fg.value)
+            cx, cy = lay.menu.center().x(), lay.menu.center().y()
+            p.save()
+            p.setOpacity(p.opacity() * float(EXTRA_TOKENS["menuIconOpacity"]))
             p.drawImage(QPointF(round(cx - size / 2), round(cy - size / 2)), img)
             p.restore()
         p.end()

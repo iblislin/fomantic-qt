@@ -28,6 +28,11 @@
 - **`Button` does not clip its label (#35).** The text was clipped to a line box of one em, and
   Lato needs 1.2 em. The tails of `g`, `p`, `q` and `y` were cut, most at a large root em or at a
   device pixel ratio of 1.5. The label now draws as in a browser, and the button keeps its size.
+- **`Checkbox` is as wide as its label (#36).** The widget measured the label with full-hinting
+  (integer) advances, as Chromium does, but it paints the label with no hinting. At a root em
+  that is not 14 px, the painted label could be up to 3 px wider than the widget, and the last
+  glyph was cut. The width is now the wider of the two advances, rounded up. At the default root
+  em the widget has the same width as before.
 
 ## 0.8.1
 

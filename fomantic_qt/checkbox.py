@@ -534,9 +534,17 @@ class Checkbox(QAbstractButton):
         return max(0.0, half - centre, centre + half - self._height())
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        w = self._label_x() + QFontMetricsF(self._layout_font()).horizontalAdvance(self.text())
-        # The height rounds up: a lane of 25.5 px in a widget of 25 px loses half a pixel.
-        return QSize(round(w), math.ceil(self._height() + 2 * self._pad_y() - 1e-6))
+        # The label is laid out with full-hinting (integer) advances, as Chromium does, but it is
+        # PAINTED with no hinting, whose advances can be wider (up to 3 px at a root em that is not
+        # 14 px): the widget holds whichever is wider, or the last glyph is cut (issue #36). At the
+        # default root em the hinted advance is the wider or the same, so the width is Chromium's.
+        text = self.text()
+        advance = max(QFontMetricsF(self._layout_font()).horizontalAdvance(text),
+                      QFontMetricsF(self.font()).horizontalAdvance(text))
+        w = self._label_x() + advance
+        # Both sizes round up: a lane of 25.5 px in a widget of 25 px, or a label 0.4 px wider
+        # than the widget, loses its edge.
+        return QSize(math.ceil(w - 1e-6), math.ceil(self._height() + 2 * self._pad_y() - 1e-6))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()

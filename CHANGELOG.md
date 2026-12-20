@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **`Table` has collapsible rows.** A collapsible row is a group title row (one `Span` over every
+  column) with `RowSpec(..., collapsible=True)`. It opens and closes the rows under it in the same
+  table. The behaviour is the accordion's: the chevron, the summary, the 350 ms slide and the
+  keyboard focus. The rows above the group do not move during the slide. New: `open_group`,
+  `close_group`, `toggle_group`, `group_phase`, `group_open`, `group_rows`, `groups`,
+  `set_summary`, `summary`, `focused_group`, `group_animation` and the signal `groupClicked(int)`.
+  This is the opt-in deviation `table-collapsible-rows`.
+- **`Table` takes column widths from the application.** `Table(..., collapsing=(...))` is
+  Fomantic's `collapsing` column: its text is on one line and the column gets no excess width.
+  `set_column_width(column, px)` gives a column a minimum width in px, for example to align a
+  column in two tables.
+- **`Table` has hidden rows.** `set_row_hidden(row, True)` is CSS `display: none` on the row. The
+  table keeps the cells and hides their widgets.
+- **`Table.cell_at(pos)` and `Table.cell_rect(row, column)`** find the cell at a point.
+- `RowSpec` has the new fields `hidden`, `collapsible`, `expanded` and `summary`. `set_text` keeps
+  them.
+
 ## 0.7.0
 
 - **`Accordion` takes a widget as an item's content** (#29). `Accordion([("Older", widget)])`:

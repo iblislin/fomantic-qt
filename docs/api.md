@@ -294,6 +294,63 @@ their max-content; a narrower one changes nothing. Its padding and borders are t
 column on the left and its last column on the right. Row spans and Fomantic's `structured` class
 (its `border-collapse` model) are not ported.
 
+## `Table`: collapsible rows, column widths and hidden rows
+
+```python
+from fomantic_qt.table import RowSpec, Span, Table
+
+t = Table(("Model", "Size", "State"), (
+    RowSpec((Span("Newest", 3, bold=True),)),
+    RowSpec(("r6 q8_0", "874 MB", "In use")),
+    RowSpec((Span("Older", 3, bold=True),), collapsible=True,
+            summary="4 models, 1 downloaded"),
+    RowSpec(("r4 q8_0", "800 MB", "Downloaded")),
+), compact=True, width=None, collapsing=(0, 1))
+t.open_group(2, animate=False)      # open at once, with no slide
+t.set_summary(2, "4 models, 2 downloaded")
+```
+
+**Collapsible row.** A collapsible row is a group title row that opens and closes the rows
+under it. These rows are its group. Fomantic has no such row. The behaviour is the accordion's.
+
+- The row is one `Span` over every column. Any other collapsible row is a `ValueError`.
+- The group is the rows under the collapsible row, up to the next group title row or the end.
+  A group title row is a row with one span over every column.
+- The group stays in the same table. It has the same columns and the same column widths.
+- A closed row still counts for the column widths, so the columns do not move when a group opens.
+  This is the CSS `visibility: collapse` behaviour.
+- The row starts closed. `RowSpec(..., expanded=True)` starts it open.
+- The text starts after the accordion's chevron. The chevron turns 90 degrees while the group is
+  open.
+- `summary` is a muted text after the title. It is the accordion's summary. `set_summary(row, text)`
+  changes it, and `summary(row)` reads it.
+- A click on the row toggles the group and emits `groupClicked(row)`.
+- The table takes the keyboard focus once for each collapsible row (Tab, Shift+Tab). Enter and
+  Space toggle the focused row. A ring marks it.
+- `open_group(row, animate=True)`, `close_group(row, animate=True)` and `toggle_group(row)` change
+  the state from code. `group_phase(row)` gives `"closed"`, `"opening"`, `"open"` or `"closing"`.
+- The slide is the accordion's: 350 ms, `easeOutQuad`. The rows of the group fade over the same
+  350 ms. The rows above the group do not move. The rows below the group move with it.
+- `sizeHint()` and the height follow each frame of the slide, so a parent layout moves too.
+- The widgets of a closed group are hidden. They take no focus.
+- `group_animation(row)` gives the slide animation. Use it to step a frame in a test.
+
+**Column widths.**
+
+- `Table(..., collapsing=(0, 1))` is Fomantic's `collapsing` on these columns. A collapsing column
+  is as wide as its longest text on one line, the header included. Its text does not wrap.
+- `set_column_width(column, px)` gives a column a width in px. The column is at least that wide.
+  Use it to align a column in two tables. `None` removes the width.
+- A column with a width (collapsing, or in px) gets no part of the excess width. The other columns
+  get it.
+
+**Hidden row.** `set_row_hidden(row, True)` is CSS `display: none` on the row. The row has no
+height and no part in the column widths. The table keeps its cells and hides its widgets.
+
+**Cells under the pointer.** `cell_at(pos)` gives `(row, column)` of the cell at a point, or
+`(-1, -1)`. `cell_rect(row, column)` gives the shown rect of a cell. Use them for a tooltip on one
+cell.
+
 ## `Segment(variant="placeholder")`: the empty-state block
 
 ```python

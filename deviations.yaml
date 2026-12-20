@@ -51,6 +51,20 @@ deviations:
       activation counts stay compared; tests/test_button_group_qt.py pins
       the Qt selection behaviour.
 
+  table-collapsible-rows:
+    decided: 2026-12-20
+    tiers: [4]
+    components: [table]
+    checks: [shown, open, focused, clicks]
+    decision: >-
+      OPT-IN: `RowSpec(..., collapsible=True)` makes a group title row (one span over every
+      column) open and close the rows under it, with the accordion's chevron, summary, 350 ms
+      slide and fade, and keyboard focus (Tab once per collapsible row, Enter and Space toggle,
+      the accordion's focus ring). Fomantic's table has no such row and its `tr` takes no key;
+      a table without a collapsible row is unchanged, and that is the only form the acceptance
+      harness builds, so no scenario carries this tag today. The behaviour is pinned by
+      tests/test_table_groups.py (CollapsibleRowTest).
+
   accordion-focusable-titles:
     decided: 2026-12-20
     tiers: [4]

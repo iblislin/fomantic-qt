@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - **`DownloadRow`'s Cancel button is the grey default button.** It was the `basic` (white outline)
   button. Grey is the usual look of a cancel action in Fomantic. New: `cancel_variant="basic"` gives
@@ -40,6 +40,11 @@
 - **`Table.cell_at(pos)` and `Table.cell_rect(row, column)`** find the cell at a point.
 - `RowSpec` has the new fields `hidden`, `collapsible`, `expanded` and `summary`. `set_text` keeps
   them.
+- **A release checks its milestone.** The `publish` workflow has a new first job,
+  `milestone-gate`. It fails the run if the milestone with the title of the version (`v0.8.0`
+  gives `0.8.0`) has an open issue. It warns if no milestone has that title. It skips a
+  pre-release. The last job closes the milestone after the release is published. See
+  `docs/releasing.md` and `tools/release_milestone.py`.
 
 ## 0.7.0
 

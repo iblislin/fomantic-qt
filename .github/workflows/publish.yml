@@ -6,6 +6,9 @@
 # publishes them to PyPI through Trusted Publishing (OIDC, no token secret).
 # The PyPI (pending) publisher must be registered first: owner iblislin,
 # repository fomantic-qt, workflow publish.yml, environment pypi.
+# The milestone gate fails the run before any build if the milestone named like the version has an
+# open issue. The last job closes that milestone after the release is published
+# (tools/release_milestone.py).
 name: publish
 
 on:
@@ -16,7 +19,20 @@ permissions:
   contents: read
 
 jobs:
+  milestone-gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The milestone of the version has no open issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release_milestone.py check "$GITHUB_REF_NAME"
+
   build:
+    needs: milestone-gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,3 +97,17 @@ jobs:
           name: dist
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  milestone-close:
+    needs: [milestone-gate, build, github-release, pypi]
+    if: success()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Close the milestone of the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release_milestone.py close "$GITHUB_REF_NAME"

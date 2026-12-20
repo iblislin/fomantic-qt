@@ -6,6 +6,7 @@ import unittest
 
 from fomantic_qt import loader
 from fomantic_qt._css import css_colour as rgba
+from tests.qt_cleanup import QtCleanup
 
 
 class SizeTest(unittest.TestCase):
@@ -126,6 +127,90 @@ class WidgetTest(unittest.TestCase):
         self.assertFalse(ld.animations()[0].state() == ld.animations()[0].State.Running)
         ld.set_active(True)
         self.assertEqual(ld.animations()[0].state(), ld.animations()[0].State.Running)
+
+
+class MultiLineTest(QtCleanup):
+    """A text of several lines, and ``set_text`` (issue #38)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    def make(self, text="", **kw):
+        from PySide6.QtWidgets import QWidget
+        host = QWidget()
+        host.resize(300, 200)
+        self.shown(host)
+        return host, loader.Loader(host, text, **kw)
+
+    def test_a_newline_starts_a_line_and_the_widest_line_sets_the_width(self):
+        one = loader.layout("medium", "Reloading the engine")
+        three = loader.layout("medium", "Reloading the engine\n4 s\nlast time 6 s")
+        self.assertEqual(three.lines, 3)
+        self.assertEqual(three.width, one.width)            # the first line is the widest
+        self.assertEqual(three.height, one.height + 2 * one.line)
+        self.assertEqual(three.text_top, one.text_top)
+
+    def test_a_text_of_one_line_is_as_it_was(self):
+        lay = loader.layout("medium", "Saving")
+        self.assertEqual((lay.width, lay.text_top, lay.height, lay.lines), (40.0, 43.0, 63.0, 1))
+
+    def test_set_text_changes_the_text_and_the_size_in_place(self):
+        host, ld = self.make("one")
+        before = ld.sizeHint()
+        ld.set_text("one\ntwo\nthree")
+        self.assertEqual(ld.text(), "one\ntwo\nthree")
+        self.assertEqual(ld.sizeHint().height(), before.height() + 2 * ld.layout().line)
+        self.assertIn(ld.geometry().height() - ld.sizeHint().height(), (0, 1))   # whole pixels
+
+    def test_set_text_does_not_restart_the_rotation(self):
+        host, ld = self.make("one")
+        turn = ld.animations()[0]
+        turn.pause()
+        turn.setCurrentTime(300)
+        ld.set_text("two")
+        self.assertIs(ld.animations()[0], turn)
+        self.assertEqual(turn.currentTime(), 300)
+        turn.resume()
+        self.assertEqual(turn.state(), turn.State.Running)
+
+    def test_set_text_with_the_same_text_does_nothing(self):
+        host, ld = self.make("one")
+        lay = ld.layout()
+        ld.set_text("one")
+        self.assertIs(ld.layout(), lay)
+
+    def test_set_text_can_add_and_remove_the_text(self):
+        host, ld = self.make()
+        ring_only = ld.sizeHint()
+        ld.set_text("Saving")
+        self.assertGreater(ld.sizeHint().height(), ring_only.height())
+        ld.set_text("")
+        self.assertEqual(ld.sizeHint(), ring_only)
+
+    def test_a_loader_that_centres_itself_stays_centred_after_set_text(self):
+        host, ld = self.make("one")
+        ld.set_text("one\ntwo\nthree")
+        box = ld.box()
+        self.assertEqual(round(box.center().x()), 150)
+        self.assertLessEqual(abs(box.center().y() - 100), 1.0)
+
+    def test_every_line_is_painted_centred_under_the_ring(self):
+        from PySide6.QtGui import QColor
+        host, ld = self.make("HHHHHHHHHHHH\nHH\nHHHHHH")
+        img = ld.grab().toImage()
+        lay = ld.layout()
+        ink = []
+        for i in range(3):
+            top = round(lay.text_top + i * lay.line)
+            xs = [x for x in range(img.width()) for y in range(top, top + round(lay.line))
+                  if img.pixelColor(x, y).alpha() > 128 and img.pixelColor(x, y).lightness() < 160]
+            self.assertTrue(xs, f"no ink in line {i + 1}")
+            ink.append((min(xs) + max(xs)) / 2)
+        for centre in ink:
+            self.assertLessEqual(abs(centre - (ld.box().center().x() - ld.geometry().x())), 3.0, ink)
+        self.assertIsInstance(QColor(), QColor)             # (the module imports it for this test)
 
 
 if __name__ == "__main__":

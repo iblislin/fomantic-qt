@@ -188,6 +188,70 @@ msg.text(), msg.header(), msg.items()    # read back: str, str, tuple[str, ...]
   change; `QWidget.setAccessibleName` sends the `NameChanged` event, as `Popup` relies on. A
   name the application set with `setAccessibleName()` is not replaced.
 
+## `Message`: a content widget, rich text and selectable text
+
+```python
+from fomantic_qt.message import Message
+
+msg = Message("Update ready", "Read the <a href='https://example.org/notes'>release notes</a>.",
+              kind="info", width=None, text_format="rich", content=row_of_buttons)
+msg.linkActivated.connect(show_page)      # only with open_links=False
+```
+
+`Message(header, text, items, icon, closable, kind, size, compact, width, parent, *, content=None,
+text_format="plain", selectable=False, open_links=True)`. The four keyword arguments are new. They
+have the names and the meaning that they have in `Modal`. The default of each one is the behaviour
+that the message had before, and the pixels are the same.
+
+- **A content widget.** `content=` or `set_content(widget)` puts a widget inside the box, under
+  the text. `set_content(None)` removes it. `content()` returns it. The message does not delete a
+  widget that it removes. The widget has the width of the text. Its height is `heightForWidth()`
+  where it has one, else `sizeHint()`. The widget follows the gap of a following paragraph
+  (0.75 em), or the gap of a text after a header (0.25 em) when the widget comes after a header
+  with no text.
+- **A hidden widget has no place.** The message lays itself out again when the widget is shown or
+  hidden, or when its layout changes. A widget that the caller hid before `set_content` stays
+  hidden. A widget with no layout of its own calls `updateGeometry()` after a change of its size.
+- **The width counts the widget.** The minimum width of a `width=None` message is at least the
+  minimum width of the widget, and the natural width is at least the size hint of the widget.
+- **Rich text.** `text_format="rich"` draws the text with a `QLabel`. The text can have links and
+  bold (the HTML subset of Qt). A link has the colour of Fomantic's links, `#4183c4`
+  (`EXTRA_TOKENS["linkColor"]`). By default a click on a link opens it in the browser
+  (`open_links=True`). With `open_links=False` the message emits `linkActivated(str)` and opens
+  nothing. The widths of the message come from the words that the user reads, not from the tags.
+- **Selectable text.** `selectable=True` lets the user select the text with the mouse and copy
+  it, for example an error message. It also draws the text with a `QLabel`. A plain text keeps its
+  newlines in this form.
+- **The label has the line height of the painted text.** A line of a rich or selectable text is
+  as tall as a line of a painted text. The height of a one-line text is the same in both forms.
+- **`set_text`, `set_header` and `set_items`** work on a message that shows, with every option.
+  `set_kind` changes the colour of the label at once, without the transition of 0.1 s.
+- **Limits.** The label and the content widget are children of the message. They do not fade
+  with the message after `dismiss()`. They disappear when the fade ends. A click on the label or
+  on the widget does not emit `clicked`. A click on the box emits it, as before.
+- `content_widths(...)` has the new keyword arguments `text_widths` and `widget_widths`.
+  `layout(...)` has the new keyword arguments `text_widths`, `text_height`, `widget_widths` and
+  `widget_height`. The block of the content widget is named `"widget"` in `Layout.blocks` and in
+  `part_rects()`.
+
+## `Loader`: a text of several lines, and `set_text`
+
+```python
+loader = Loader(window, "Reloading the engine\n4 s", context="inverted-dimmer")
+loader.set_text("Reloading the engine\n5 s\nlast time 6 s")     # the ring keeps turning
+```
+
+- **Several lines.** A newline in the text starts a new line. Each line is centred under the ring.
+  The width of the loader is the width of the widest line, or the size of the ring if that is
+  larger. The text does not wrap. A text of one line is as it was.
+- **`set_text(text)`** changes the text in place. The rotation does not restart. The loader lays
+  itself out again and updates its size hint. `""` removes the text. The same text does nothing.
+- A loader that centres itself in its parent stays centred. Its ring moves when the number of
+  lines changes, because the ring and the text are one box. Place an `inline` loader yourself if
+  the ring must not move.
+- `layout(size, text, line_height)` counts the lines. `Layout` has the new field `lines`, and
+  `text_width` is the width of the widest line.
+
 ## `Popup`: a tip or an interactive popup holding text or any widget
 
 ```python

@@ -41,7 +41,6 @@ approve / deny classes on actions.
 
 from __future__ import annotations
 
-import html
 from dataclasses import dataclass
 
 from PySide6.QtCore import (QEvent, QPoint, QPointF, QRectF, QSize, QSizeF, Qt, QVariantAnimation,
@@ -52,6 +51,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QLabel, QScrollArea, QVBoxLa
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css, mark_px
 from fomantic_qt._css import easing_curve, px
+from fomantic_qt._richtext import LINK_COLOUR, check_text_format, label_html, make_label
 from fomantic_qt.config import css_px
 from fomantic_qt import dimmer as _dimmer
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
@@ -111,7 +111,7 @@ mark_px(TOKENS, "boxShadow", "computerWidth", "largeMonitorWidth", "miniComputer
 # (which the harness compares with Fomantic's variables). Lengths are px at the 14 px design.
 EXTRA_TOKENS: dict[str, str] = {
     "contentGap": "14px",             # between the text and the content widget (1em)
-    "linkColor": "#4183c4",           # site.variables @linkColor, the colour of a link in the text
+    "linkColor": LINK_COLOUR,         # site.variables @linkColor, the colour of a link in the text
     "scrollingTopBottom": "140px",    # 10em: the height `scrolling content` leaves for the header,
                                       # the actions and the window's margin (80vh - 10em)
 }
@@ -386,8 +386,7 @@ class Modal(QWidget):
                  overflow_wrap: str = "normal", width_follows_em: bool = False):
         super().__init__(parent)
         resolve(size)  # validate early
-        if text_format not in ("plain", "rich"):
-            raise ValueError(f"text_format must be 'plain' or 'rich', not {text_format!r}")
+        check_text_format(text_format)
         self._size, self._title, self._text = size, title, text
         self._rich, self._selectable, self._open_links = text_format == "rich", selectable, open_links
         self._closable, self._blocking, self._scrolling = closable, blocking, scrolling
@@ -563,22 +562,9 @@ class Modal(QWidget):
         pad = round(s.content_pad)
         lay.setContentsMargins(pad, pad, pad, pad)
         lay.setSpacing(round(px(EXTRA_TOKENS["contentGap"])))
-        label = QLabel(holder)
-        label.setWordWrap(True)
-        label.setTextFormat(Qt.TextFormat.RichText)
-        label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        label.setFont(font(s.content_px, 400))
-        palette = label.palette()
-        palette.setColor(QPalette.ColorRole.WindowText, s.box.color)
-        palette.setColor(QPalette.ColorRole.Link, css(EXTRA_TOKENS["linkColor"]))
-        label.setPalette(palette)
-        flags = Qt.TextInteractionFlag.NoTextInteraction
-        if self._selectable:
-            flags |= Qt.TextInteractionFlag.TextSelectableByMouse
-        if self._rich:
-            flags |= Qt.TextInteractionFlag.LinksAccessibleByMouse
-        label.setTextInteractionFlags(flags)
-        label.setOpenExternalLinks(self._open_links)
+        label = make_label(holder, s.content_px, s.box.color, rich=self._rich,
+                           selectable=self._selectable, open_links=self._open_links,
+                           link=EXTRA_TOKENS["linkColor"])
         label.linkActivated.connect(self.linkActivated)
         lay.addWidget(label)
         scroll.setWidget(holder)
@@ -588,12 +574,8 @@ class Modal(QWidget):
         self._scroll, self._holder, self._label = scroll, holder, label
 
     def _label_html(self) -> str:
-        inner = self._text if self._rich else html.escape(self._text).replace("\n", "<br>")
-        line = float(TOKENS["contentLineHeight"]) * 100
-        link = EXTRA_TOKENS["linkColor"]
-        # a rich text label takes the colour of a link from the application's palette, not its own
-        return (f'<style>a {{ color: {link}; text-decoration: none; }}</style>'
-                f'<div style="line-height: {line:g}%">{inner}</div>')
+        return label_html(self._text, self._rich, float(TOKENS["contentLineHeight"]),
+                          EXTRA_TOKENS["linkColor"])
 
     def _measure_body(self, width: float) -> float:
         """The height of the text and the content widget at the box ``width``, without the

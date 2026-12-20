@@ -29,7 +29,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 CheckState = Qt.CheckState
 
 
-def _run(code: str) -> dict:
+def _run(code: str, scale: float | None = None) -> dict:
     prelude = textwrap.dedent(f"""\
         import json, sys
         sys.path.insert(0, {str(ROOT)!r})
@@ -37,6 +37,8 @@ def _run(code: str) -> dict:
         app = QApplication([])
         """)
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
+    if scale is not None:
+        env["QT_SCALE_FACTOR"] = repr(scale)      # the device pixel ratio of every widget
     out = subprocess.run([sys.executable, "-c", prelude + textwrap.dedent(code)], env=env,
                          capture_output=True, text=True, timeout=120, cwd=ROOT)
     if out.returncode != 0:
@@ -202,6 +204,70 @@ class TallLabelTest(unittest.TestCase):
         self.assertEqual(Checkbox("Beta gy", "checkbox").sizeHint().height(), 17)
         self.assertEqual(Checkbox("Beta gy", "toggle").sizeHint().height(), 21)
         self.assertEqual(Checkbox("", "toggle").sizeHint().height(), 21)
+
+
+class LabelWidthTest(unittest.TestCase):
+    """The widget is as wide as the label it paints (issue #36): the layout measures the text with
+    full-hinting advances, the paint uses none, and the last glyph was cut where the second is
+    wider (the app's root em of 17.33 px; WhisperNib's toggles "punctuatio", "comm", "spacin")."""
+
+    CODE = """
+        import fomantic_qt
+        EM
+        from PySide6.QtGui import QColor, QFontMetricsF
+        from fomantic_qt.checkbox import Checkbox
+        res = []
+        for variant in ("checkbox", "toggle"):
+            for text in ("Collapse punctuation", "Full-width comma", "CJK-Latin spacing",
+                         "Make my profile visible", "Check me", "Radio"):
+                w = Checkbox(text, variant)
+                hint = w.sizeHint()
+                w.resize(hint)
+                w.show()
+                hinted = QFontMetricsF(w._layout_font()).horizontalAdvance(text)
+                unhinted = QFontMetricsF(w.font()).horizontalAdvance(text)
+                img = w.grab().toImage()
+                bg = img.pixelColor(img.width() - 1, 0).red()
+                # strong ink in the last device column = a glyph cut by the widget's edge
+                ink = any(bg - img.pixelColor(img.width() - 1, y).red() > 80
+                          for y in range(img.height()))
+                res.append({"variant": variant, "text": text, "width": hint.width(),
+                            "label_x": w._label_x(), "hinted": hinted, "unhinted": unhinted,
+                            "ink_on_edge": ink, "dpr": img.devicePixelRatio()})
+        print(json.dumps(res))
+    """
+    DEFAULT = "pass"
+    APP_EM = 'fomantic_qt.configure(em_px=17.33, families=["FQT Latin"])'
+
+    def measure(self, em_code, scale):
+        return _run(self.CODE.replace("EM", em_code), scale)
+
+    def cases(self):
+        for name, em_code in (("default em", self.DEFAULT), ("em 17.33", self.APP_EM)):
+            for scale in (1.0, 1.5):
+                yield name, em_code, scale
+
+    def test_the_widget_holds_the_wider_of_the_two_advances(self):
+        for name, em_code, scale in self.cases():
+            for v in self.measure(em_code, scale):
+                with self.subTest(em=name, scale=scale, variant=v["variant"], text=v["text"]):
+                    self.assertGreaterEqual(v["width"] - v["label_x"], v["hinted"])
+                    self.assertGreaterEqual(v["width"] - v["label_x"], v["unhinted"])
+
+    def test_the_last_glyph_is_not_cut_by_the_edge(self):
+        for name, em_code, scale in self.cases():
+            for v in self.measure(em_code, scale):
+                with self.subTest(em=name, scale=scale, variant=v["variant"], text=v["text"]):
+                    self.assertEqual(v["dpr"], scale, "control: the picture has the scale's ratio")
+                    self.assertFalse(v["ink_on_edge"])
+
+    def test_at_the_default_root_em_the_width_is_still_chromiums(self):
+        # the hinted (integer) advance is the one Chromium lays out; the default em keeps it
+        # whenever it is the wider (it is, for these labels)
+        for v in self.measure(self.DEFAULT, 1.0):
+            with self.subTest(variant=v["variant"], text=v["text"]):
+                self.assertGreaterEqual(v["hinted"], v["unhinted"], "control: hinted is wider here")
+                self.assertEqual(v["width"] - v["label_x"], v["hinted"])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0
+
+- **`Checkbox` is as wide as its label (#36).** The widget measured the label with full-hinting
+  (integer) advances, as Chromium does, but it paints the label with no hinting. At a root em
+  that is not 14 px, the painted label could be up to 3 px wider than the widget, and the last
+  glyph was cut. The width is now the wider of the two advances, rounded up. At the default root
+  em the widget has the same width as before.
+
 ## 0.8.1
 
 - **`Checkbox` emits `toggled` for a click and for a key (#27).** A click, Space and Enter changed

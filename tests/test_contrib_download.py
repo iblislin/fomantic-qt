@@ -595,6 +595,31 @@ class LineWeightTest(RowCase):
         self.assertEqual(row._progress.style_now().percent_weight, 700)
 
 
+class CancelButtonTest(RowCase):
+    def test_the_cancel_button_is_the_grey_default_button(self):
+        row = self.row()
+        self.assertEqual(row.cancel_button.variant, "default")
+        self.assertEqual(row.retry_button.variant, "primary")
+
+    def test_a_basic_cancel_button_is_an_option(self):
+        self.assertEqual(self.row(cancel_variant="basic").cancel_button.variant, "basic")
+
+    def test_an_unknown_variant_is_an_error(self):
+        with self.assertRaises(ValueError):
+            DownloadRow(cancel_variant="huge")
+
+    def test_the_grey_button_paints_the_buttons_grey(self):
+        """Control: the variant reaches the paint (a basic button is white inside)."""
+        grey = self.shown(DownloadRow())
+        basic = self.shown(DownloadRow(cancel_variant="basic"))
+        pixels = []
+        for row in (grey, basic):
+            image = row.cancel_button.grab().toImage()
+            pixels.append(image.pixelColor(image.width() // 2, 3).name())
+        self.assertEqual(pixels[0], "#e0e1e2")
+        self.assertNotEqual(pixels[0], pixels[1])
+
+
 class SignalTest(RowCase):
     def test_cancel_is_asked_while_waiting_and_running(self):
         self.clock()

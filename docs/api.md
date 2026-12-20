@@ -547,6 +547,8 @@ core never imports it. `DownloadRow` draws a download and does not run one.
   A text wider than the row starts at the left edge. The line is bold, as the label is: its weight
   is the variable `progress.labelFontWeight`, and the centred percentage in the bar uses
   `progress.progressFontWeight` (see `configure(variables=...)`). The compact line is regular.
+- Cancel: the Cancel button is the grey default `Button`. `cancel_variant="basic"` makes it the white
+  outline button. The Retry button is `primary`.
 - Compact: `compact=True` is a 6 px bar with one short text beside it (the percentage, or the
   state's word) and no button; the text of the download is its tooltip.
 - Colour: `DownloadRow(color="primary")` gives the core `Progress` that colour (`progress.COLOURS`;

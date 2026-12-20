@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`DownloadRow`'s Cancel button is the grey default button.** It was the `basic` (white outline)
+  button. Grey is the usual look of a cancel action in Fomantic. New: `cancel_variant="basic"` gives
+  the old look back. The Retry button stays `primary`.
 - **`DownloadRow`'s text line is bold, as Fomantic's progress label.** The line of the normal
   form follows the variable `progress.labelFontWeight`. The default is `bold`. An application
   sets `normal` with `configure(variables={"progress.labelFontWeight": "normal"})`. The centred

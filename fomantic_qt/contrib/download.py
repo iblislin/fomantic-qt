@@ -266,6 +266,11 @@ class DownloadRow(QWidget):
     not. The compact row has no text in its bar and ignores it. Anything else raises
     ``ValueError``.
 
+    ``cancel_variant`` is the Cancel button's ``Button`` variant: ``"default"`` (the default) is
+    the grey ``ui button``, Fomantic's usual look of a cancel or deny action. ``"basic"`` is the
+    white outline button. The Retry button is always ``"primary"``. An unknown variant raises
+    ``ValueError``.
+
     ``texts`` replaces any of ``TEXT_KEYS`` (``waiting``, ``downloaded``, ``cancel``,
     ``retry``, ``checking``, ``done``, ``failed``, ``cancelled``); ``locale`` picks the built-in
     set the rest comes from (``"en"`` or ``"zh-TW"``). An unknown key or locale raises
@@ -279,7 +284,8 @@ class DownloadRow(QWidget):
 
     def __init__(self, texts: Mapping[str, str] | None = None, *, locale: str = "en",
                  compact: bool = False, color: str | None = None,
-                 percent_position: str = "end", parent: QWidget | None = None):
+                 percent_position: str = "end", cancel_variant: str = "default",
+                 parent: QWidget | None = None):
         super().__init__(parent)
         merged = dict(TEXTS[_normalise_locale(locale)])
         for key, value in (texts or {}).items():
@@ -317,7 +323,7 @@ class DownloadRow(QWidget):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._flush)
 
-        self._cancel = Button(merged["cancel"], "basic", parent=self)
+        self._cancel = Button(merged["cancel"], cancel_variant, parent=self)
         self._retry = Button(merged["retry"], "primary", parent=self)
         self._cancel.clicked.connect(self._on_cancel)
         self._retry.clicked.connect(self._on_retry)

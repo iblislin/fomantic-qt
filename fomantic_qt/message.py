@@ -30,6 +30,18 @@ transition module, so it fades the message back in afterwards.
 and ``items()``) change the content of a message that already exists, with no counterpart in
 Fomantic: the message is laid out again in place (see ``Message._set_content``).
 
+Options that Fomantic's message has no counterpart for (each one has Fomantic's behaviour as
+its default, and the names are those of ``Modal``):
+
+* ``content``: a widget inside the box, under the text (``set_content``); a row of buttons, for
+  example. The message lays out the widget at its ``heightForWidth`` or its size hint, and again
+  when the widget is shown, hidden or changes its layout. A hidden widget takes no place.
+* ``text_format="rich"``: the text has links and bold (a subset of HTML); ``selectable=True``:
+  the user can select and copy the text; ``open_links``: a click on a link opens it in the
+  browser, with False the message emits ``linkActivated(str)`` instead. These draw the text with
+  a ``QLabel``. The label and the content widget are children of the message: they do not fade
+  with the message when it is dismissed, and they disappear when the fade ends.
+
 Not ported: `attached`, `floating`, `icon` messages with an `.icons` stack or a
 loading icon, the other colours, `inverted`, `centered`, `right aligned`,
 messages in a dropdown menu, several paragraphs, a `hidden` / `visible` class
@@ -42,18 +54,22 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
+from collections.abc import Callable
+
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
                               rounded, text_width)
 from fomantic_qt._css import CssPx, Track, bezier_of, colour, easing_curve, ms, px, mark_px
+from fomantic_qt._richtext import (LINK_COLOUR, check_text_format, label_html, make_label,
+                                   plain_text, set_label_colour)
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_floor, lu_round, min_content, wrap
 
-__all__ = ["Message", "TOKENS", "TRANSITIONS", "KINDS", "SIZES", "FADE", "ICON_ADVANCE_EM",
+__all__ = ["Message", "TOKENS", "EXTRA_TOKENS", "TRANSITIONS", "KINDS", "SIZES", "FADE", "ICON_ADVANCE_EM",
            "icon_advance_em", "resolve", "layout", "content_widths", "parse_shadows", "declared_transitions"]
 
 KINDS = ("default", "info", "positive", "warning", "negative", "error", "success")
@@ -106,6 +122,12 @@ TOKENS: dict[str, str] = {
 }
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
 mark_px(TOKENS, "borderWidth", "boxShadow")
+
+# What the options need and Fomantic's message has no variable for, kept apart from ``TOKENS``
+# (which the harness compares with Fomantic's variables).
+EXTRA_TOKENS: dict[str, str] = {
+    "linkColor": LINK_COLOUR,         # site.variables @linkColor, the colour of a link in the text
+}
 
 # message.css literals that are no LESS variable.
 CLOSE_HOVER_OPACITY = 1.0          # `.ui.message > .close.icon:hover { opacity: 1 }`
@@ -276,11 +298,15 @@ def _flow(blocks: list[Block], x: float, y0: float) -> float:
 
 
 def content_widths(header: str = "", text: str = "", items: tuple[str, ...] = (),
-                   icon: str | None = None, size: str = "medium") -> tuple[float, float]:
+                   icon: str | None = None, size: str = "medium", *,
+                   text_widths: tuple[float, float] | None = None,
+                   widget_widths: tuple[float, float] | None = None) -> tuple[float, float]:
     """The message's (min-content, max-content) border-box width in CSS px: the widest
     unbreakable word, or the widest block on one line, of the header, the paragraph and the
     list items (an item indented by 1em), plus the icon, its gap and the horizontal padding.
-    A close icon is absolutely positioned (`.ui.message > .close.icon`), so it adds nothing."""
+    A close icon is absolutely positioned (`.ui.message > .close.icon`), so it adds nothing.
+    ``text_widths``: the (min, max) content widths of a text that a label draws (instead of
+    ``text`` measured as plain text); ``widget_widths``: those of a content widget."""
     T = TOKENS
     if size not in SIZES:
         raise ValueError(f"unknown message size {size!r}")
@@ -299,18 +325,32 @@ def content_widths(header: str = "", text: str = "", items: tuple[str, ...] = ()
            [("item", s) for s in items]
     lo = hi = 0.0
     for kind, s in spec:
+        if kind == "text" and text_widths is not None:
+            lo, hi = max(lo, text_widths[0]), max(hi, text_widths[1])
+            continue
         px_size, weight, extra = (hf, 700, 0.0) if kind == "header" else \
             (f, 400, indent if kind == "item" else 0.0)
         lo = max(lo, min_content(s, px_size, weight) + extra)
         hi = max(hi, text_width(s, px_size, weight) + extra)
+    if widget_widths is not None:
+        lo, hi = max(lo, widget_widths[0]), max(hi, widget_widths[1])
     return lo + side + 2 * pad_h, hi + side + 2 * pad_h
 
 
 def layout(header: str = "", text: str = "", items: tuple[str, ...] = (), icon: str | None = None,
            closable: bool = False, size: str = "medium", compact: bool = False,
-           width: float | None = 300.0) -> Layout:
+           width: float | None = 300.0, *,
+           text_widths: tuple[float, float] | None = None,
+           text_height: Callable[[float], float] | None = None,
+           widget_widths: tuple[float, float] | None = None,
+           widget_height: Callable[[float], float] | None = None) -> Layout:
     """The message's geometry (CSS px, as laid out) for the given content; ``width=None``:
-    the shrink-to-fit width (the widest block's max-content, as a compact message)."""
+    the shrink-to-fit width (the widest block's max-content, as a compact message).
+
+    A text that a label draws gives ``text_widths`` and ``text_height(width)`` (the block "text"
+    then has no painted lines). A content widget gives ``widget_widths`` and
+    ``widget_height(width)``; it is the block "widget", the last one, below the text like a
+    following paragraph. Each ``width`` is the width of the block."""
     T = TOKENS
     if size not in SIZES:
         raise ValueError(f"unknown message size {size!r}")
@@ -334,10 +374,11 @@ def layout(header: str = "", text: str = "", items: tuple[str, ...] = (), icon: 
     side = icon_w + icon_gap
 
     spec = ([("header", header)] if header else []) + ([("text", text)] if text else []) + \
-           [("item", s) for s in items]
+           [("item", s) for s in items] + ([("widget", "")] if widget_height is not None else [])
     if compact or width is None:
         # inline-block: shrinks to the widest max-content of its blocks
-        total_w = content_widths(header, text, items, icon, size)[1]
+        total_w = content_widths(header, text, items, icon, size, text_widths=text_widths,
+                                 widget_widths=widget_widths)[1]
     else:
         total_w = width
     inner_w = total_w - 2 * pad_h - side
@@ -355,10 +396,18 @@ def layout(header: str = "", text: str = "", items: tuple[str, ...] = (), icon: 
                 flow.append(Block("header", 0, 0, inner_w, len(lines) * line, lines, hf, 700,
                                   0.0 if first else -h_off, 0.0, line))
             elif kind == "text":
-                lines = wrap(s, inner_w, f, 400)
+                if text_height is not None:
+                    lines, h = [], text_height(inner_w)      # a label draws it
+                else:
+                    lines = wrap(s, inner_w, f, 400)
+                    h = len(lines) * line
                 mt = hp_gap if prev == "header" else (0.0 if first else p_margin)
-                flow.append(Block("text", 0, 0, inner_w, len(lines) * line, lines, f, 400, mt,
+                flow.append(Block("text", 0, 0, inner_w, h, lines, f, 400, mt,
                                   0.0 if last else p_margin, line))
+            elif kind == "widget":
+                mt = hp_gap if prev == "header" else (0.0 if first else p_margin)
+                flow.append(Block("widget", 0, 0, inner_w, widget_height(inner_w), [], f, 400, mt,
+                                  0.0, line))
             elif prev != "item":
                 # all the items are one `ul.list`; each `li` is a block with its own margins
                 lis = [s2 for kind2, s2 in spec if kind2 == "item"]
@@ -437,12 +486,15 @@ class Message(BoxWidget):
 
     closed = Signal()      # the fade out has finished (the message is `display: none`)
     clicked = Signal()     # a click inside the box
+    linkActivated = Signal(str)     # a link was clicked and ``open_links`` is False
 
     def __init__(self, header: str = "", text: str = "", items: tuple[str, ...] = (),
                  icon: str | None = None, closable: bool = False, kind: str = "default",
                  size: str = "medium", compact: bool = False, width: float | None = 300.0,
-                 parent: QWidget | None = None):
+                 parent: QWidget | None = None, *, content: QWidget | None = None,
+                 text_format: str = "plain", selectable: bool = False, open_links: bool = True):
         super().__init__(parent)
+        check_text_format(text_format)
         if kind not in KINDS:
             raise ValueError(f"unknown message type {kind!r}")
         if size not in SIZES:
@@ -454,6 +506,20 @@ class Message(BoxWidget):
                           closable=closable, size=size, compact=compact, width=width)
         self._width = width
         self._hints: dict = {}         # the content-only answers sizeHint() and friends cache
+        self._rich, self._selectable, self._open_links = text_format == "rich", selectable, open_links
+        self._content: QWidget | None = None
+        self._label: QLabel | None = None       # draws the text when it is rich or selectable
+        self._placing = False                   # relayout() is moving the children
+        self._ready = False                     # the constructor is done: a layout request may lay out again
+        if self._rich or self._selectable:
+            self._label = make_label(self, px(TOKENS[size]), self._label_colour(kind),
+                                     rich=self._rich, selectable=selectable, open_links=open_links,
+                                     link=EXTRA_TOKENS["linkColor"])
+            self._label.linkActivated.connect(self.linkActivated)
+            self._label.hide()
+            self._sync_label()
+        if content is not None:
+            self._adopt(content)
         if width is None:
             # the height follows from the width (heightForWidth). The vertical policy stays
             # Preferred: a Fixed or Maximum one caps the widget at its one-line sizeHint height
@@ -462,7 +528,7 @@ class Message(BoxWidget):
             policy.setHeightForWidth(True)
             self.setSizePolicy(policy)
         self.kind, self.size_name = kind, size
-        self._layout = layout(**self._args)
+        self._layout = layout(**self._args, **self._measures())
         s = resolve(kind)
         self._phase = "visible"
         self._queued = 0
@@ -491,8 +557,10 @@ class Message(BoxWidget):
         self._resize_to_layout()
         if self.follows_layout():
             self.resize(self.sizeHint())    # a message with no layout around it has its own size
+        self._place_children()
         self._auto_name = ""
         self._update_accessible()
+        self._ready = True
 
     # -- content -------------------------------------------------------------------
     def text(self) -> str:
@@ -529,12 +597,130 @@ class Message(BoxWidget):
         if all(self._args[k] == v for k, v in change.items()):
             return
         self._args.update(change)
+        if "text" in change and self._label is not None:
+            self._sync_label()
+        self._relayout_in_place()
+        self._update_accessible()
+
+    def _relayout_in_place(self) -> None:
+        """The content changed: forget the cached hints, size a free message, lay out again."""
         self._invalidate()                       # first: relayout() reads the cached hints
         if self.follows_layout() and not self._in_a_layout():
             self.resize(self.sizeHint())         # as the constructor sizes a free message
         self.relayout()
         self.update()
-        self._update_accessible()
+
+    # -- the options: a content widget, and a text that a label draws -------------------
+    def content(self) -> QWidget | None:
+        return self._content
+
+    def set_content(self, widget: QWidget | None) -> None:
+        """Put ``widget`` inside the box, under the text, or remove the content with None. The
+        message does not delete a widget that it removes. A widget that is hidden takes no
+        place, and the message lays itself out again when the widget is shown or hidden or
+        changes its layout."""
+        if widget is self._content:
+            return
+        if self._content is not None:
+            self._content.hide()
+            self._content.setParent(None)
+        self._content = None
+        if widget is not None:
+            self._adopt(widget)
+        self._relayout_in_place()
+
+    def _adopt(self, widget: QWidget) -> None:
+        # setParent hides a widget: it is shown again unless the caller had hidden it
+        hidden = widget.isHidden() and widget.testAttribute(
+            Qt.WidgetAttribute.WA_WState_ExplicitShowHide)
+        widget.setParent(self)
+        if not hidden:
+            widget.show()
+        self._content = widget
+
+    def _widget_present(self) -> bool:
+        return self._content is not None and not self._content.isHidden()
+
+    def event(self, event) -> bool:
+        # A child that is shown, hidden or calls updateGeometry() (the label, a content widget,
+        # or the layout of a content widget) asks its parent, this message, to lay out again.
+        if (event.type() == QEvent.Type.LayoutRequest and self._ready and not self._placing
+                and (self._content is not None or self._label is not None)):
+            self._relayout_in_place()
+        return super().event(event)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        # a child changed while the message was hidden posted no request
+        if self._content is not None or self._label is not None:
+            self._relayout_in_place()
+        super().showEvent(event)
+
+    def _label_colour(self, kind: str) -> QColor:
+        """The text colour of a paragraph: ``messageTextOpacity`` of the type's colour over its
+        background (a label has no opacity of its own)."""
+        s = resolve(kind)
+        k = float(TOKENS["messageTextOpacity"])
+        mix = [s.color.redF() * k + s.background.redF() * (1 - k),
+               s.color.greenF() * k + s.background.greenF() * (1 - k),
+               s.color.blueF() * k + s.background.blueF() * (1 - k)]
+        return QColor.fromRgbF(*mix)
+
+    def _sync_label(self) -> None:
+        # a line is as tall as the painted text's: the line box of message.css, in whole px
+        line = lu_round(LINE_HEIGHT_EM * px(TOKENS[self._args["size"]]))
+        self._label.setText(label_html(self._args["text"], self._rich, line,
+                                       EXTRA_TOKENS["linkColor"], line_px=True))
+
+    def _text_widths(self) -> tuple[float, float]:
+        """The (min, max) content width of the text a label draws, from the words the user reads."""
+        f = px(TOKENS[self._args["size"]])
+        lines = plain_text(self._args["text"], self._rich).split("\n")
+        # a label breaks a word that is wider than its line (a path), so the min-content width
+        # is one character's, not the word's
+        return (max(min_content(line, f, 400, overflow_wrap="anywhere") for line in lines),
+                max(text_width(line, f, 400) for line in lines))
+
+    def _text_height(self, width: float) -> float:
+        return float(self._label.heightForWidth(max(1, int(width))))
+
+    def _widget_height(self, width: float) -> float:
+        item, w = QWidgetItem(self._content), max(1, int(width))
+        return float(max(0, item.heightForWidth(w) if item.hasHeightForWidth()
+                         else item.sizeHint().height()))
+
+    def _measures(self) -> dict:
+        """What ``layout`` needs of the label and the content widget, as its keywords."""
+        out: dict = {}
+        if self._label is not None and self._args["text"]:
+            out["text_widths"] = self._text_widths()
+            out["text_height"] = self._text_height
+        if self._widget_present():
+            c = self._content
+            item = QWidgetItem(c)       # the answers a layout would get: they count setFixedWidth
+            out["widget_widths"] = (float(item.minimumSize().width()),
+                                    float(item.sizeHint().width()))
+            out["widget_height"] = self._widget_height
+        return out
+
+    def _place_children(self) -> None:
+        """Put the label on the text block and the content widget on the widget block."""
+        self._placing = True
+        try:
+            lay = self._layout
+            if self._label is not None:
+                block = lay.block("text")
+                if block is None:
+                    self._label.hide()
+                else:
+                    self._label.setGeometry(round(block.x), round(block.y), round(block.w),
+                                            round(block.h))
+                    self._label.show()
+            block = lay.block("widget")
+            if block is not None and self._widget_present():
+                self._content.setGeometry(round(block.x), round(block.y), round(block.w),
+                                          round(block.h))
+        finally:
+            self._placing = False
 
     def _in_a_layout(self) -> bool:
         """Whether a layout of the parent window manages this widget (and so sizes it)."""
@@ -599,6 +785,8 @@ class Message(BoxWidget):
         self._tracks["color"].retarget(s.color)
         self._tracks["background"].retarget(s.background)
         self._tracks["box-shadow"].retarget(s.ring)
+        if self._label is not None:         # the text does not go through the 0.1 s transition
+            set_label_colour(self._label, self._label_colour(kind), EXTRA_TOKENS["linkColor"])
         self.update()
 
     def set_opacity(self, value: float) -> None:
@@ -680,16 +868,16 @@ class Message(BoxWidget):
         max-content, and not below its min-content."""
         args = dict(self._args)
         if width is not None and self.follows_layout():
-            lo, hi = content_widths(*(args[k] for k in ("header", "text", "items", "icon", "size")))
+            lo, hi = self._content_widths()
             if args["compact"]:
                 width, args["compact"] = min(max(width, lo), hi), False
             args["width"] = max(width, lo)
-        return layout(**args)
+        return layout(**args, **self._measures())
 
     def _natural(self) -> Layout:
         """The layout at the natural (max-content) width, whatever the geometry is now."""
         if "natural" not in self._hints:
-            self._hints["natural"] = layout(**{**self._args, "width": None})
+            self._hints["natural"] = layout(**{**self._args, "width": None}, **self._measures())
         return self._hints["natural"]
 
     def natural_width(self) -> float:
@@ -698,13 +886,19 @@ class Message(BoxWidget):
     def min_layout_width(self) -> float:
         """The min-content width: the widest unbreakable word plus the padding and the icon."""
         if "min" not in self._hints:
-            self._hints["min"] = content_widths(*(self._args[k] for k in (
-                "header", "text", "items", "icon", "size")))[0]
+            self._hints["min"] = self._content_widths()[0]
         return self._hints["min"]
+
+    def _content_widths(self) -> tuple[float, float]:
+        m = self._measures()
+        return content_widths(*(self._args[k] for k in ("header", "text", "items", "icon", "size")),
+                              text_widths=m.get("text_widths"),
+                              widget_widths=m.get("widget_widths"))
 
     def relayout(self) -> None:
         self._layout = self._layout_in(self._width)
         self._resize_to_layout()
+        self._place_children()
 
     def _invalidate(self) -> None:
         """Forget the cached size hints and tell the layout the message's hints changed

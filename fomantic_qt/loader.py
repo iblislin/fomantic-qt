@@ -16,6 +16,9 @@ round, the arc's is the loader's text colour on its top side only, which is a
 diagonals of the box). ``@keyframes loader`` rotates the arc 360 degrees
 linearly in ``@loaderSpeed``, forever; a ``loader`` has no CSS transition.
 
+``text`` may have several lines: a newline (``"\\n"``) starts a new line, and each line is centred under
+the ring. ``set_text()`` changes it in place and does not restart the rotation.
+
 ``Loader(parent, text, size, inline, context)``: a non-inline loader centres
 itself in its parent (``top: 50%; left: 50%; transform: translate(-50%, -50%)``)
 and follows its resizing; an inline one is placed by its owner. ``context`` is
@@ -112,23 +115,26 @@ class Layout:
     ring: float           # the ring's / arc's square (the loader's size)
     ring_left: float      # offsets of the ring inside the loader box (`left: 50%`, negative margin)
     text_top: float       # where the text line box starts (padding-top), or 0 with no text
-    text_width: float
+    text_width: float     # the widest line
     line: float           # the text's line box
+    lines: int = 0        # the number of lines of text
 
 
 def layout(size: str = "medium", text: str = "", line_height: float | None = None) -> Layout:
     """The loader's box. A text loader is ``width: auto`` with ``min-width: size`` and
-    ``padding-top: size + @textDistance``, one line of text below the ring."""
+    ``padding-top: size + @textDistance``, the lines of the text below the ring (a newline starts
+    a line; the box is as wide as the widest one)."""
     T = TOKENS
     s = px(T[size])
     if not text:
         return Layout(s, s, s, 0.0, 0.0, 0.0, 0.0)
     fpx = px(T[f"{size}FontSize"])
-    tw = text_width(text, fpx, 400)
+    lines = text.split("\n")
+    tw = max(text_width(part, fpx, 400) for part in lines)
     w = max(s, tw)
     line = lu_round(px(T["lineHeight"]) if line_height is None else line_height)
     top = s + px(T["textDistance"])
-    return Layout(w, top + line, s, (w - s) / 2, top, tw, line)
+    return Layout(w, top + len(lines) * line, s, (w - s) / 2, top, tw, line, len(lines))
 
 
 def snap(v: float) -> int:
@@ -202,6 +208,18 @@ class Loader(QWidget):
     # -- state ---------------------------------------------------------------------
     def text(self) -> str:
         return self._text
+
+    def set_text(self, text: str) -> None:
+        """Change the text in place (a newline starts a new line; ``""`` removes the text). The
+        rotation goes on. A loader that centres itself stays centred, so its ring moves when the
+        number of lines changes. The same text is a no-op."""
+        if text == self._text:
+            return
+        self._text = text
+        self._layout = layout(self.size_name, text, self._line_height)
+        self.reposition()
+        self.updateGeometry()
+        self.update()
 
     def state(self) -> str:
         return "default"
@@ -310,9 +328,11 @@ class Loader(QWidget):
         p.fillPath(tr.map(shape.intersected(wedge_path)), arc_colour)
         if self._text:
             fpx = px(TOKENS[f"{self.size_name}FontSize"])
-            x = self._paint[0] + (lay.width - lay.text_width) / 2 - origin_pt.x()
             top = self._paint[1] + lay.text_top - origin_pt.y()
             p.setFont(font(fpx, 400))
             p.setPen(arc_colour)
-            draw_text(p, QPointF(x, baseline(top, lay.line, fpx, 400)), self._text)
+            for i, part in enumerate(self._text.split("\n")):
+                # each line is centred in the box (`text-align: center`)
+                lx = self._paint[0] + (lay.width - text_width(part, fpx, 400)) / 2 - origin_pt.x()
+                draw_text(p, QPointF(lx, baseline(top + i * lay.line, lay.line, fpx, 400)), part)
         p.end()

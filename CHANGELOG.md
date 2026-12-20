@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.0
+
+- **`Message` can hold a widget (#37).** `Message(..., content=widget)` and `set_content(widget)`
+  put a widget inside the box, under the text, for example a row of buttons. The message uses the
+  `heightForWidth()` or the size hint of the widget. It lays itself out again when the widget is
+  shown or hidden or changes its size. A hidden widget has no place.
+- **`Message` draws rich and selectable text (#37).** `text_format="rich"` allows links and bold.
+  `selectable=True` lets the user select and copy the text. `open_links=False` makes the message
+  emit `linkActivated(str)` and open nothing. The names and the meaning are those of `Modal`. The
+  defaults keep the painted text and the pixels of 0.9.0. A label breaks a word that is wider than
+  its line, such as a file path.
+- **`Loader` can show several lines and change its text (#38).** A newline in the text starts a
+  new line, and each line is centred under the ring. `Loader.set_text(text)` changes the text in
+  place and does not restart the rotation. A text of one line looks as before.
+- **`Modal` and `Message` share the code of the label that draws rich text.** The link colour,
+  the escape of plain text and the flags of the label are the same in both.
+
 ## 0.9.0
 
 - **`Modal` can hold a widget (#34).** `Modal(..., content=widget)` and `set_content(widget)` put

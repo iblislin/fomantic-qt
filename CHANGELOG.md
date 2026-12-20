@@ -13,6 +13,8 @@
   Fomantic's `collapsing` column: its text is on one line and the column gets no excess width.
   `set_column_width(column, px)` gives a column a minimum width in px, for example to align a
   column in two tables.
+- **`Table(..., overflow_wrap="anywhere")`** is CSS `overflow-wrap: anywhere` on the cells. A long
+  file path can break, so the table can be narrower.
 - **`Table` has hidden rows.** `set_row_hidden(row, True)` is CSS `display: none` on the row. The
   table keeps the cells and hides their widgets.
 - **`Table.cell_at(pos)` and `Table.cell_rect(row, column)`** find the cell at a point.

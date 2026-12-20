@@ -50,7 +50,10 @@ Column widths an application controls: ``Table(..., collapsing=(0, 1))`` is Foma
 each is its text on one line wide, header included, and takes no share of the excess while another
 column can. ``set_column_width(column, px)`` is a `width` in px on a column's cells: the column is at
 least that wide, wraps only a word wider than that, and takes no share of the excess either (two
-tables can line up a column this way). ``set_row_hidden(row, True)`` is `display: none` on the
+tables can line up a column this way). ``Table(..., overflow_wrap="anywhere")`` is CSS
+`overflow-wrap: anywhere` on the cells: a word (a long path) breaks where it must, preferably after
+a path separator, so it no longer sets the column's min-content. ``set_row_hidden(row, True)`` is
+`display: none` on the
 `tr`: the row has no height and no part in the column widths, and its widgets are hidden, not
 deleted.
 
@@ -93,7 +96,7 @@ from fomantic_qt._box import (BoxWidget, LayoutWidth, baseline, draw_text, font,
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._len import length
 from fomantic_qt._snap import snap_edge
-from fomantic_qt._textflow import lu_floor, lu_round, min_content, wrap
+from fomantic_qt._textflow import check_overflow_wrap, lu_floor, lu_round, min_content, wrap
 
 __all__ = ["Table", "RowSpec", "Span", "TOKENS", "TRANSITIONS", "STATES", "layout",
            "column_widths", "resolve_row", "declared_transitions"]
@@ -354,9 +357,10 @@ def widget_size(w: QWidget) -> tuple[float, float]:
 class TextMeasures:
     """The widths of cell texts at the table's font size, each text measured once."""
 
-    def __init__(self) -> None:
+    def __init__(self, overflow_wrap: str = "normal") -> None:
         self._max: dict[tuple[str, int], float] = {}
         self._min: dict[tuple[str, int], float] = {}
+        self.overflow_wrap = overflow_wrap   # the cells' CSS `overflow-wrap`
 
     def max_content(self, text: str, weight: int) -> float:
         key = (text, weight)
@@ -367,7 +371,8 @@ class TextMeasures:
     def min_content(self, text: str, weight: int) -> float:
         key = (text, weight)
         if key not in self._min:
-            self._min[key] = min_content(text, px(TOKENS["emSize"]), weight)
+            self._min[key] = min_content(text, px(TOKENS["emSize"]), weight,
+                                         overflow_wrap=self.overflow_wrap)
         return self._min[key]
 
     def lines(self, text: str, weight: int, width: float) -> list[str]:
@@ -375,7 +380,8 @@ class TextMeasures:
         widths are rounded down to that)."""
         if self.max_content(text, weight) <= width + 1 / 64:
             return [text]
-        return wrap(text, width, px(TOKENS["emSize"]), weight) or [text]
+        return wrap(text, width, px(TOKENS["emSize"]), weight,
+                    overflow_wrap=self.overflow_wrap) or [text]
 
 
 def _weight_of(cell) -> int:
@@ -668,8 +674,11 @@ class Table(BoxWidget):
     def __init__(self, headers: tuple[str, ...], rows: tuple = (), celled: bool = False,
                  striped: bool = False, selectable: bool = False, compact: bool = False,
                  very_basic: bool = False, width: float | None = 768.0,
-                 parent: QWidget | None = None, *, collapsing=()):
+                 parent: QWidget | None = None, *, collapsing=(),
+                 overflow_wrap: str = "normal"):
         super().__init__(parent)
+        check_overflow_wrap(overflow_wrap)
+        self.overflow_wrap = overflow_wrap
         self.headers = tuple(headers)
         self.celled, self.striped, self.selectable = celled, striped, selectable
         self.compact, self.very_basic = compact, very_basic
@@ -694,7 +703,7 @@ class Table(BoxWidget):
         self._track = track
         self.rows = self._specs(rows, None)
         self._row_tracks: list[dict[str, Track]] = []
-        self._measures, self._hints = TextMeasures(), {}
+        self._measures, self._hints = TextMeasures(self.overflow_wrap), {}
         self._natural: Layout | None = None
         self._rebuild_groups()
         self._adopt_widgets(())     # first: a widget with no parent has no size in a layout
@@ -1049,7 +1058,7 @@ class Table(BoxWidget):
 
     def _reflow(self) -> None:
         """New content: lay the table out again (its width, if it has one, is kept)."""
-        self._measures, self._hints = TextMeasures(), {}
+        self._measures, self._hints = TextMeasures(self.overflow_wrap), {}
         self._layout = self._lay_out()
         self._resize_to_layout()
         self._place_widgets()

@@ -81,6 +81,20 @@ class ColumnWidthTest(QtCase):
         self.assertEqual(table.share_out(300.0, [50.0] * 3, [50.0] * 3), [100.0] * 3)
 
 
+class OverflowWrapTest(QtCase):
+    def test_anywhere_lets_a_long_path_break_so_the_table_can_be_narrow(self):
+        path = "/home/someone/.local/share/application/models/ggml-model-name-q8_0.bin"
+        rows = (RowSpec(("Model", path, "x")),)
+        normal = self.own(table.Table(HEADERS, rows, width=None))
+        anywhere = self.own(table.Table(HEADERS, rows, width=None, overflow_wrap="anywhere"))
+        self.assertLess(anywhere.min_layout_width(), normal.min_layout_width() / 2)
+        anywhere.resize(round(anywhere.min_layout_width()) + 40, 100)
+        anywhere.relayout()
+        self.assertGreater(len(anywhere.layout().lines[0][1]), 1, "the path wraps")
+        with self.assertRaises(ValueError):
+            table.Table(HEADERS, rows, overflow_wrap="break-all")
+
+
 class HiddenRowTest(QtCase):
     def test_a_hidden_row_has_no_height_and_keeps_its_widget(self):
         cell = sized(30, 50)

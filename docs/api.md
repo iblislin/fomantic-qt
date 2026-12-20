@@ -343,6 +343,9 @@ under it. These rows are its group. Fomantic has no such row. The behaviour is t
   Use it to align a column in two tables. `None` removes the width.
 - A column with a width (collapsing, or in px) gets no part of the excess width. The other columns
   get it.
+- `Table(..., overflow_wrap="anywhere")` is CSS `overflow-wrap: anywhere` on the cells. A long word,
+  for example a file path, can break. The break is after a path separator when possible. Then the
+  word does not make the table wider than its layout.
 
 **Hidden row.** `set_row_hidden(row, True)` is CSS `display: none` on the row. The row has no
 height and no part in the column widths. The table keeps its cells and hides its widgets.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`DownloadRow` centres its text line under the bar.** The line was at the left edge. In the
+  normal form it is now centred, as Fomantic's `.ui.progress > .label` is. This applies to both
+  values of `percent_position`. A text wider than the row starts at the left edge. The compact
+  form does not change.
 - **`Table` has collapsible rows.** A collapsible row is a group title row (one `Span` over every
   column) with `RowSpec(..., collapsible=True)`. It opens and closes the rows under it in the same
   table. The behaviour is the accordion's: the chevron, the summary, the 350 ms slide and the

@@ -477,6 +477,80 @@ class StatesTest(RowCase):
             row.set_bytes(1, -10)
 
 
+class LinePlacementTest(RowCase):
+    """The text of the normal form is centred under the bar (Fomantic's `.ui.progress > .label`
+    has `text-align: center`); the compact form keeps its text beside the bar."""
+
+    @staticmethod
+    def ink_centre(widget) -> float:
+        """The x centre of the painted pixels of ``widget`` (they differ from the background)."""
+        image = widget.grab().toImage()
+        background = image.pixel(0, 0)
+        columns = [x for x in range(image.width())
+                   if any(image.pixel(x, y) != background for y in range(image.height()))]
+        assert columns, "the widget painted nothing"
+        return (columns[0] + columns[-1] + 1) / 2.0
+
+    def centre_gap(self, row) -> float:
+        line, bar = row._line, row._progress
+        return (line.x() + self.ink_centre(line)) - (bar.x() + bar.width() / 2.0)
+
+    def test_the_line_is_centred_under_the_bar_in_every_state(self):
+        now = self.clock()
+        row = self.shown(DownloadRow(percent_position="end"))
+        row.resize(420, row.sizeHint().height())
+        QTest.qWait(0)
+        steps = [("waiting", lambda: row.set_waiting()),
+                 ("running", lambda: row.set_bytes(49_500_000, 109_800_000)),
+                 ("checking", lambda: row.set_checking()),
+                 ("done", lambda: row.set_done()),
+                 ("failed", lambda: row.set_failed("No space left"))]
+        for state, act in steps:
+            with self.subTest(state=state):
+                now[0] += 1.0
+                act()
+                QTest.qWait(0)
+                self.assertEqual(row.state, state)
+                self.assertLessEqual(abs(self.centre_gap(row)), 1.0, row.text())
+
+    def test_it_is_centred_with_the_centred_percentage_too(self):
+        self.clock()
+        row = self.shown(DownloadRow(percent_position="center"))
+        row.resize(420, row.sizeHint().height())
+        row.set_bytes(49_500_000, 109_800_000)
+        QTest.qWait(0)
+        self.assertLessEqual(abs(self.centre_gap(row)), 1.0)
+
+    def test_the_instrument_sees_a_left_aligned_line(self):             # control
+        self.clock()
+        row = self.shown(DownloadRow())
+        row.resize(420, row.sizeHint().height())
+        row.set_bytes(49_500_000, 109_800_000)
+        QTest.qWait(0)
+        row._line._centered = False
+        self.assertGreater(abs(self.centre_gap(row)), 20.0)
+
+    def test_a_text_wider_than_the_line_starts_at_the_left_edge(self):
+        row = self.shown(DownloadRow())
+        row.resize(120, row.sizeHint().height())
+        row.set_failed("A reason that is much too long to fit in this narrow row")
+        QTest.qWait(0)
+        line = row._line
+        self.assertGreater(line.layout_now().width, line.width())
+        image = line.grab().toImage()
+        background = image.pixel(0, 0)
+        first = next(x for x in range(image.width())
+                     if any(image.pixel(x, y) != background for y in range(image.height())))
+        self.assertLessEqual(first, 2)
+
+    def test_the_compact_line_stays_beside_the_bar(self):
+        row = self.shown(DownloadRow(compact=True))
+        row.resize(260, row.sizeHint().height())
+        QTest.qWait(0)
+        self.assertGreaterEqual(row._line.x(), row._progress.x() + row._progress.width())
+        self.assertFalse(row._line._centered)
+
+
 class SignalTest(RowCase):
     def test_cancel_is_asked_while_waiting_and_running(self):
         self.clock()

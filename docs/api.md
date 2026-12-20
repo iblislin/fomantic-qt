@@ -528,6 +528,9 @@ core never imports it. `DownloadRow` draws a download and does not run one.
 - Language: the core has no language selection, so `locale` is `"en"` (default) or `"zh-TW"`, and
   `texts` replaces any of `waiting`, `downloaded`, `cancel`, `retry`, `checking`, `done`, `failed`,
   `cancelled`.
+- Line: in the normal form the text line is centred under the bar, as Fomantic's
+  `.ui.progress > .label` (`text-align: center`). This is true for both `percent_position` values.
+  A text wider than the row starts at the left edge.
 - Compact: `compact=True` is a 6 px bar with one short text beside it (the percentage, or the
   state's word) and no button; the text of the download is its tooltip.
 - Colour: `DownloadRow(color="primary")` gives the core `Progress` that colour (`progress.COLOURS`;

@@ -56,9 +56,11 @@ import math
 import time
 from collections.abc import Mapping
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QHBoxLayout, QSizePolicy, QStackedLayout, QVBoxLayout, QWidget)
 
+from fomantic_qt._box import draw_text, font
 from fomantic_qt.button import Button
 from fomantic_qt.config import css_px
 from fomantic_qt.contrib.centered_progress import CenteredProgress
@@ -154,11 +156,31 @@ def format_progress(done: int, total: int | None) -> str:
 class _Line(Text):
     """The core ``Text`` with the two things a changing line needs and ``Text`` has not: a
     setter, and a width that does not shrink. (``Text`` has no ``set_text``; this subclass
-    sets its text field itself.)"""
+    sets its text field itself.)
 
-    def __init__(self, parent: QWidget):
+    ``centered`` is CSS ``text-align: center``, as Fomantic's ``.ui.progress > .label``: the text
+    is painted at the centre of the widget. A text wider than the widget starts at the left edge
+    (CSS aligns an overflowing line to the start)."""
+
+    def __init__(self, parent: QWidget, centered: bool = False):
         super().__init__("", parent=parent)
         self._reserved = 0
+        self._centered = centered
+
+    def paintEvent(self, event) -> None:
+        if not self._centered:
+            super().paintEvent(event)
+            return
+        s = self.style_now()
+        lay = self.layout_now()
+        x = max(0.0, (self.width() - lay.width) / 2.0)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        p.setOpacity(s.opacity)
+        p.setFont(font(s.font_px, s.font_weight))
+        p.setPen(s.color)
+        draw_text(p, QPointF(x, lay.ascent), self._text)
+        p.end()
 
     def set_line(self, text: str, error: bool = False) -> bool:
         """Show ``text`` (red for an error). Returns whether anything changed."""
@@ -221,6 +243,9 @@ class DownloadRow(QWidget):
     beside it (the percentage; the state's word when it is not running), and no button. The
     text of the download is then the tooltip.
 
+    In the normal form the text is centred under the bar, as Fomantic's ``.ui.progress >
+    .label`` is, whatever ``percent_position`` is.
+
     ``color`` is the core ``Progress``'s bar colour (one of ``progress.COLOURS``, for example
     ``"primary"``; None, the default, is Fomantic's plain grey bar). Done and failed keep their
     green and red, which win over a colour as they do in the core.
@@ -277,7 +302,7 @@ class DownloadRow(QWidget):
             self._progress = Progress(0.0, width=None, auto_success=False, show_percent=False,
                                       size="tiny" if compact else "default", color=color,
                                       parent=self)
-        self._line = _Line(self)
+        self._line = _Line(self, centered=not compact)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._flush)

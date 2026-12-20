@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`DownloadRow`'s text line is bold, as Fomantic's progress label.** The line of the normal
+  form follows the variable `progress.labelFontWeight`. The default is `bold`. An application
+  sets `normal` with `configure(variables={"progress.labelFontWeight": "normal"})`. The centred
+  percentage follows `progress.progressFontWeight` in the same way. The compact line stays
+  regular. New: `progress.label_font_weight()`.
 - **`configure(variables=...)` changes theme variables.** An application can now do what a
   Fomantic theme does in a `<component>.variables` file. Example:
   `configure(variables={"progress.labelFontWeight": "normal"})`. A name is

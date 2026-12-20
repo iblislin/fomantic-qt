@@ -55,17 +55,19 @@ import html
 import math
 import time
 from collections.abc import Mapping
+from dataclasses import replace
 
 from PySide6.QtCore import QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QHBoxLayout, QSizePolicy, QStackedLayout, QVBoxLayout, QWidget)
 
+from fomantic_qt import progress
 from fomantic_qt._box import draw_text, font
 from fomantic_qt.button import Button
 from fomantic_qt.config import css_px
 from fomantic_qt.contrib.centered_progress import CenteredProgress
 from fomantic_qt.progress import Progress
-from fomantic_qt.text import Text, layout as text_layout
+from fomantic_qt.text import Text, TextStyle, layout as text_layout
 
 __all__ = ["DownloadRow", "format_size", "format_progress", "REPAINT_INTERVAL_MS", "TEXTS",
            "TEXT_KEYS", "STATES", "PERCENT_POSITIONS"]
@@ -160,12 +162,20 @@ class _Line(Text):
 
     ``centered`` is CSS ``text-align: center``, as Fomantic's ``.ui.progress > .label``: the text
     is painted at the centre of the widget. A text wider than the widget starts at the left edge
-    (CSS aligns an overflowing line to the start)."""
+    (CSS aligns an overflowing line to the start). That form is the progress label, so its weight
+    is the progress ``labelFontWeight`` variable (bold, unless ``configure(variables=...)`` set
+    it); the compact line is a cell value and keeps the page's weight."""
 
     def __init__(self, parent: QWidget, centered: bool = False):
         super().__init__("", parent=parent)
         self._reserved = 0
         self._centered = centered
+
+    def style_now(self) -> TextStyle:
+        style = super().style_now()
+        if self._centered:
+            style = replace(style, font_weight=progress.label_font_weight())
+        return style
 
     def paintEvent(self, event) -> None:
         if not self._centered:

@@ -30,7 +30,8 @@ from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, 
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 from fomantic_qt.text import COLOURS, TOKENS as _TEXT_TOKENS, colour_token
 
-__all__ = ["Progress", "TOKENS", "TRANSITIONS", "COLOURS", "resolve", "bar_width"]
+__all__ = ["Progress", "TOKENS", "TRANSITIONS", "COLOURS", "resolve", "bar_width",
+           "label_font_weight"]
 
 TOKENS: dict[str, str] = {
     "emSize": "14px",
@@ -111,6 +112,12 @@ class ProgressStyle:
 
 
 _WEIGHTS = {"bold": 700, "normal": 400}
+
+
+def label_font_weight() -> int:
+    """The weight of ``.ui.progress > .label`` now: the ``labelFontWeight`` variable (bold, or what
+    ``configure(variables=...)`` set)."""
+    return _WEIGHTS[TOKENS["labelFontWeight"]]
 
 
 def resolve(state: str = "default", active: bool = False, size: str = "default",

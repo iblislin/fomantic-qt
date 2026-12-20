@@ -481,6 +481,10 @@ class LinePlacementTest(RowCase):
     """The text of the normal form is centred under the bar (Fomantic's `.ui.progress > .label`
     has `text-align: center`); the compact form keeps its text beside the bar."""
 
+    # The ink of a text is not its advance box: the left bearing of one end and the right bearing
+    # of the other differ by up to 2 px in the bold face, so the ink centre is within 2 px.
+    TOLERANCE = 2.0
+
     @staticmethod
     def ink_centre(widget) -> float:
         """The x centre of the painted pixels of ``widget`` (they differ from the background)."""
@@ -511,7 +515,7 @@ class LinePlacementTest(RowCase):
                 act()
                 QTest.qWait(0)
                 self.assertEqual(row.state, state)
-                self.assertLessEqual(abs(self.centre_gap(row)), 1.0, row.text())
+                self.assertLessEqual(abs(self.centre_gap(row)), self.TOLERANCE, row.text())
 
     def test_it_is_centred_with_the_centred_percentage_too(self):
         self.clock()
@@ -519,7 +523,7 @@ class LinePlacementTest(RowCase):
         row.resize(420, row.sizeHint().height())
         row.set_bytes(49_500_000, 109_800_000)
         QTest.qWait(0)
-        self.assertLessEqual(abs(self.centre_gap(row)), 1.0)
+        self.assertLessEqual(abs(self.centre_gap(row)), self.TOLERANCE)
 
     def test_the_instrument_sees_a_left_aligned_line(self):             # control
         self.clock()
@@ -549,6 +553,46 @@ class LinePlacementTest(RowCase):
         QTest.qWait(0)
         self.assertGreaterEqual(row._line.x(), row._progress.x() + row._progress.width())
         self.assertFalse(row._line._centered)
+
+
+class LineWeightTest(RowCase):
+    """The text line of the normal form is the progress label: bold as Fomantic's, or what the
+    application sets in the variable ``progress.labelFontWeight``."""
+
+    def test_the_default_line_is_bold_and_the_compact_one_is_regular(self):
+        self.assertEqual(self.row()._line.style_now().font_weight, 700)
+        self.assertEqual(self.row(compact=True)._line.style_now().font_weight, 400)
+
+    def test_the_bold_line_is_what_is_painted_and_measured(self):
+        row = self.row()
+        self.clock()
+        row.set_bytes(49_500_000, 109_800_000)
+        line = row._line
+        bold = line.width_of(line.text())
+        plain = download._Line(row)
+        plain._text = line.text()
+        self.assertNotEqual(bold, plain.width_of(plain.text()))   # the weight reaches the metrics
+        self.assertEqual(line.sizeHint().width(), max(bold, line._reserved))
+
+    def test_the_variable_sets_the_line_and_the_centred_percentage(self):
+        from tests.test_configure import _run
+        res = _run("""
+            import fomantic_qt
+            fomantic_qt.configure(variables={"progress.labelFontWeight": "normal",
+                                             "progress.progressFontWeight": "normal"})
+            from fomantic_qt.contrib.download import DownloadRow
+            row = DownloadRow(percent_position="center")
+            compact = DownloadRow(compact=True)
+            row.set_bytes(49_500_000, 109_800_000)
+            print(json.dumps({"line": row._line.style_now().font_weight,
+                              "compact": compact._line.style_now().font_weight,
+                              "percent": row._progress.style_now().percent_weight}))
+        """)
+        self.assertEqual(res, {"line": 400, "compact": 400, "percent": 400})
+
+    def test_the_centred_percentage_is_bold_by_default(self):
+        row = self.row(percent_position="center")
+        self.assertEqual(row._progress.style_now().percent_weight, 700)
 
 
 class SignalTest(RowCase):

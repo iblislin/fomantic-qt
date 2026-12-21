@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+
+- **`Input` ignores an application stylesheet (#44).** The editor of an `Input` (and of a
+  `NumberInput`) has a stylesheet of its own that sets its border, background, padding, margin,
+  minimum size, font and colours. A `QLineEdit` rule of the application no longer draws a second
+  box inside the input or moves the text. The colours are the editor's palette, so the states
+  look as before.
+
 ## 0.11.0
 
 - **`Button.set_icon(name)` changes the icon of a button that exists (#39).** The result is the

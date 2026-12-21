@@ -712,6 +712,18 @@ behaviour that the modal had before, and that Fomantic defines.
   same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
   `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
 
+## `Input`: an application stylesheet does not restyle the editor
+
+`Input` paints its box, its label and its icon, and hosts a frameless editor (a `QLineEdit`, or a
+spin box in `NumberInput`) over the text. The editor has a stylesheet of its own. It sets the
+border, border radius, background, padding, margin, minimum size, font family, size, weight and
+style, and the colours. The colours are `palette(text)`, `palette(placeholder-text)`,
+`palette(highlight)` and `palette(highlighted-text)` of the editor, so the states of the input
+change them as before. A widget's own stylesheet wins over the application's for every property it
+sets, in every state. A `QLineEdit` rule in the application stylesheet therefore draws no second
+box and changes no size, font or colour in the editor. `tests/test_input_stylesheet.py` compares
+what the widget paints with and without a hostile application stylesheet.
+
 ## `Button`: `set_icon`, a red variant, active, circular and a menu
 
 ```python

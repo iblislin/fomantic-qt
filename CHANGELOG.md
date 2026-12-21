@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.14.0
+
+- **`Segment(flush=True)`: the widget is the border box (#52).** A segment has room for its shadow
+  and its pages on every side, 18 px each, so an attached segment could not sit flush under the
+  buttons of a `top attached` group. With `flush=True` the room is what the segment's shadow draws
+  outside its box, measured on a painted box: none for a `top` attached segment, 2 px under a
+  `bottom` attached one, none at the sides. `box_rect()` starts at the widget's corner, so its
+  edges are the edges of the group above it (Chromium: a 402 x 36 group, then a 402 x 49 segment
+  that follows it). A stacked segment cannot be flush. `shadow_reach(shadows)` gives the room. The
+  default is the same as before.
+- **`Input` can have a label on each side, and the icon of a label can be a `QIcon` (#51).**
+  `Input(label=..., right_label="kg")` is Fomantic's `.ui.right.labeled.input` with a label as its
+  first and its last child. The input has square corners and a clear border on both sides, and the
+  focus colour on both when it has the focus. `right_label_basic=True` makes the last label a
+  `.basic` one. `label_icon` takes a Fomantic icon name, a `QIcon` or a `QPixmap`: the application's
+  own icon is drawn 1:1 on the device's physical pixels in a 1 em square, so a coloured icon keeps
+  the weight of its strokes. `right_label_rect()`, `right_label_width()` and `has_right_label()`
+  are new.
+- **`Input.set_label()`, `set_label_icon()` and `set_right_label()` change the labels in place
+  (#51).** `set_label_icon` takes an icon name, a `QIcon` or a `QPixmap`, and `None` removes a
+  label. The corners, the size hint and the picture follow.
+- **A labeled `Input` in the `error` state draws the labels' error border (#51).** For one label or
+  two, a label has a 1 px border of the error colour on top, at the bottom and on its outer side, as
+  `.ui.labeled.input.error > .ui.label` has in Chromium. It makes the label 1 px wider and moves its
+  text and icon 1 px right and down. A basic last label keeps its own grey left border. Before, the
+  labels had no border in the `error` state.
+
 ## 0.13.0
 
 - **A disabled `FormField` has Fomantic's disabled look (#50).** `.ui.form .disabled.field` fades

@@ -1043,6 +1043,75 @@ a `(text, value)` pair or a `DropdownItem`. The defaults are the behaviour of 0.
   `changed`.
 - `EXTRA_TOKENS` has the error colours.
 
+## `Segment(flush=True)`: no outset round the box
+
+```python
+group = ButtonGroup(["One", "Two"], attached="top")
+seg = Segment(attached="bottom", follows_attached=True, width=None, flush=True)
+```
+
+A `Segment` widget is larger than its border box by `PAINT_OUTSET` (18 px) on every side, for its
+shadows and its stacked pages. A `bottom attached` segment under a `top attached` button group
+therefore sits 17 px in from the group's edges. `flush=True` shrinks that room to the ink that the
+segment draws outside its box.
+
+- **Attached.** A `top` attached segment has no shadow, so no room at all. A `bottom` attached one
+  has the shadow `0 2px 1px -1px`: 2 px under the box. The sides have none: the little the blur
+  leaks to them (under 1 px) is cut off. `box_rect()` is `(0, 0, width, height)` of the widget less
+  that room, so the box's edges are the widget's edges, as the group's are.
+- **The overhang.** Fomantic's attached segment is `width: calc(100% + 2px); margin: 0 -1px`: it
+  sticks out 1 px on each side of its container, and so does the group above it. A flush widget
+  does not do that itself: give it `width=402` in a 400 px container (or place it with a
+  margin of -1 px a side, as for the group). Chromium: the group is 402 x 36 at x -1, the segment
+  402 x 49 at y 36, and `follows_attached=True` drops its top border.
+- **Other variants.** A `raised` segment keeps the room its shadow needs on each side (less than 18
+  px). A `basic` one has none. The text, the content layout and a placeholder's minimum height
+  follow the smaller room. A `stacked` segment draws its pages outside its box: `ValueError`.
+- `shadow_reach(shadows)` returns (top, right, bottom, left): the whole px where a list of outer
+  shadows has ink (alpha 1/255 or more) outside the box. `flush=False` (the default) is as before.
+
+## `Input`: a label on each side, and an icon as a QIcon
+
+```python
+stat = Input(label_icon=QIcon(pixmap), right_label="kg", right_label_basic=True)
+url = Input(label="http://", right_label=".com")
+```
+
+`Input(..., label=None, label_icon=None, label_side="left", right_label=None,
+right_label_basic=False)`. The values are from headless Chromium on Fomantic-UI 2.9.4
+(`<div class="ui right labeled input">` with a label as first and last child).
+
+- **`right_label`** is the text of a second label, after the value. The `label` or `label_icon` is
+  then the first label, on the left. `right_label` with `label_side="right"` raises `ValueError`.
+  Without a left label `right_label` is the old right label.
+- **The input** has square corners on both sides and a clear border on both (the border is the
+  labels' seam). When it has the focus, both seams are the blue focus colour. The labels have the
+  outer corners: `4px 0 0 4px` and `0 4px 4px 0`.
+- **The widths** are those of Chromium: an icon label 37.31 px, a `http://` label 64.31 px, a
+  `.com` label 53.31 px, a basic `kg` label 37.31 px, the input 201 px. A fluid input takes what
+  both labels leave. A click on a label does not focus the input.
+- **`right_label_basic=True`** is `.ui.basic.label`: white, with the border of the input on all
+  four sides, and the padding less that border (so it is as wide as the grey one). The default is
+  the grey fill, as the left label has.
+- **`label_icon`** is a Fomantic icon name (checked), a `QIcon` or a `QPixmap`. A label holds text or
+  an icon, not both. An application icon is drawn in a 1 em square (14 px by default), centred in
+  the label, with the label's padding on both sides (37 px wide). `QIcon.pixmap(size, ratio)` gives
+  the picture, and it is drawn 1:1 on physical pixels: an icon made at twice the size, with a pixmap
+  ratio of 2, keeps the width of its strokes on a 2x screen. The icon keeps its own colours.
+- **Setters.** `set_label(text)`, `set_label_icon(icon)` and `set_right_label(text)` change the
+  labels of an input that exists, as `Dropdown`'s setters do. `set_label` and `set_label_icon`
+  replace each other, and `None` (or `""`) removes the label; `set_label_icon` takes a Fomantic icon
+  name (a wrong one raises `ValueError` and changes nothing), a `QIcon` or a `QPixmap`.
+  `set_right_label` with `label_side="right"` raises `ValueError`. The corners and borders of the
+  <input>, the size hint and the picture follow. The widget keeps its size: a layout asks for the
+  new hint, and a fluid input gives the field what the labels leave.
+- **The `error` state** gives the labels a border of the error colour (`#e0b4b4`, 1 px), for one
+  label or two (`.ui.labeled.input.error > .ui.label`): on top, at the bottom and on the outer side
+  of each, the left of the first label and the right of the last one. The border adds to a label's
+  width (a `http://` label is 65 px, not 64) and moves its text and icon 1 px right and down. A basic
+  last label has its own border already: its top, right and bottom turn to the error colour, and its
+  left stays grey. Phosphor's icons are thinner than Font Awesome's glyphs.
+
 ## `Input`: an application stylesheet does not restyle the editor
 
 `Input` paints its box, its label and its icon, and hosts a frameless editor (a `QLineEdit`, or a

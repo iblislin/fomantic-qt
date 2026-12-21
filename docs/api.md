@@ -443,6 +443,42 @@ height and no part in the column widths. The table keeps its cells and hides its
 `(-1, -1)`. `cell_rect(row, column)` gives the shown rect of a cell. Use them for a tooltip on one
 cell.
 
+## `FormField`: widgets in the label row
+
+```python
+field = FormField("Name", required=True)
+field.add_label_widget(Label("Needs restart", basic=True), "after")      # a badge after the text
+field.add_label_widget(Checkbox("No limit", "toggle"), "end")            # at the right end
+```
+
+`add_label_widget(widget, where="after")` makes `widget` a child of the field and puts it in the
+label row. `remove_label_widget(widget)` takes it out (hidden, no parent, not deleted).
+`label_widgets()` lists them. The values below were read in headless Chromium on Fomantic-UI 2.9.4
+(a 368 px wide field, a basic label after the text "Name").
+
+- **`where="after"`** follows the text, one space of the label's font after it (38 px from the
+  left for "Name"). Several `"after"` widgets keep their order, one space apart. When the text
+  wraps, they stay on its last line if they fit there, and else they take a row of their own at
+  `x = 0`, as inline blocks do.
+- **`where="end"`** is at the right end of the first row: its box ends at the field's right edge.
+  Several `"end"` widgets keep their order, one space apart. The text wraps in the width that they
+  leave.
+- **The row** is as tall as the text line (20 px) or the tallest widget. Each item is aligned on
+  its baseline. A widget gives its baseline with a `baseline()` method (the distance from the top
+  of its box to its text's baseline). `Label` and `Checkbox` have one. A widget without it is
+  centred on the middle of the text's line. The basic label above makes the row 26 px high and the
+  text 2 px lower than in a field without it, and the input starts at `y = 30`, as in Chromium.
+- **A widget's box** is its `box_rect()` when it has one (the widget may be larger than its box by
+  an ink margin, like a toggle), else the whole widget. Alignment and the row's height use the box.
+- **`label_rect()`** stays the text: the rectangle of its lines, at the height of the first line's
+  box. `label_lines()` is the text only.
+- **The `required` mark** follows the last inline content, the `"after"` widgets (`label::after`),
+  and goes to a line of its own when nothing fits after them.
+- **`label=None`** with label widgets is a row of widgets only. The label's gap stays under it.
+- `natural_width()` counts the text, the widgets and the mark on one line. The minimum width is the
+  widest of the widest word beside the `"end"` widgets and the widest widget.
+- `InlineFormField` (the inline fields of `Form`) has no label row for widgets.
+
 ## `FormField`: a control whose height depends on its width
 
 A control that wraps its content (a row of buttons that goes under the input when the row is

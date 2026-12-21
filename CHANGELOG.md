@@ -2,6 +2,13 @@
 
 ## 0.13.0
 
+- **`FormField.add_label_widget(widget, where="after" | "end")` puts widgets in the label row
+  (#47).** `"after"` follows the label's text (a badge), `"end"` sits at the right end of the row (a
+  companion control). The text wraps in the width that the end widgets leave. The row is as tall as
+  the text line or the tallest widget, and the widgets sit on the text's baseline, as inline
+  content of a `<label>` does in Chromium (a basic label after "Name": 38, 0, 89 x 26 px, the input
+  at 30 px). `label_rect()` stays the text. `remove_label_widget()` and `label_widgets()` are new,
+  and so is `baseline()` on `Label` and `Checkbox`.
 - **`FormField` uses `heightForWidth` of its control (#48).** A control whose height depends on its
   width (buttons that wrap under the input in a narrow row) is as tall as `heightForWidth()` of the
   width it gets, in `input_rect()`, `sizeHint()` and the field's own `heightForWidth()`. The field

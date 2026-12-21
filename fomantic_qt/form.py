@@ -160,6 +160,39 @@ def resolve(state: str = "default", error: bool = False, required: bool = False,
                       req, pr)
 
 
+@dataclass
+class _Item:
+    """A widget in the label row, measured: the size of its box, where its text baseline is in
+    the box, and where the box sits in the widget (an ink margin)."""
+    widget: QWidget
+    where: str
+    w: float
+    h: float
+    base: float
+    dx: float
+    dy: float
+
+
+@dataclass
+class _Row:
+    top: float
+    height: float
+    base: float                 # the baseline's distance from the top of the row
+
+
+@dataclass
+class _LabelLayout:
+    """The label row(s) at one width: the text's lines, the rows (a line, with the widgets that
+    share it), where each widget's box goes, the `required` mark, and the whole height."""
+    lines: list[str]
+    rows: list[_Row]
+    line_rows: list[int]                          # the row of each text line
+    placed: list[tuple[_Item, float, int]]        # (item, x of its box, row)
+    mark: tuple[float, int] | None
+    height: float
+    text_top: float                               # the top of the first text line box
+
+
 class _FocusWatch(QObject):
     def __init__(self, owner: "FormField"):
         super().__init__(owner)
@@ -179,6 +212,13 @@ class FormField(BoxWidget):
     label block and no gap above the input, ``label_lines()`` is ``[]`` and ``label_rect()`` is
     empty. The `required` mark belongs to the label, so a field without one has none. ``""``
     (the default) is a label that is empty: it keeps its line and its gap, as before.
+
+    ``add_label_widget(widget, where)`` puts a widget in the label row: ``"after"`` follows the
+    label's text on its last line (a badge), ``"end"`` sits at the right end of the first line (a
+    companion control). The text wraps in the width that the ``"end"`` widgets leave; the row is as
+    tall as the text line or the tallest widget, and a widget is aligned on the baseline of the
+    text, as inline content of a `<label>` is (``baseline()`` of a widget, else its centre on the
+    middle of the line). ``label_rect()`` stays the text.
 
     ``control`` is any widget the field wraps instead of its own text input
     (`<div class="field"><label>..</label> <control> <prompt></div>`). A control whose height
@@ -210,6 +250,7 @@ class FormField(BoxWidget):
                  prompt: str | None = None, width: float | None = 300.0,
                  parent: QWidget | None = None, *, control: QWidget | None = None):
         super().__init__(parent)
+        self._label_widgets: list[tuple[QWidget, str]] = []
         self.label_text, self.required, self.error = label, required, error
         self.prompt_text = prompt if error else None
         self.control = control
@@ -423,10 +464,148 @@ class FormField(BoxWidget):
         return s.required.margin_left + text_width(s.required.text, s.label.font_px,
                                                    s.label.font_weight)
 
+    # -- widgets in the label row ----------------------------------------------
+    def add_label_widget(self, widget: QWidget, where: str = "after") -> None:
+        """Put ``widget`` in the label row (it becomes a child of the field). ``where``:
+        ``"after"`` follows the label's text, ``"end"`` is at the right end of the row. Widgets
+        of one kind keep the order they were added in, one space of the label's font apart."""
+        if where not in ("after", "end"):
+            raise ValueError(f"where is 'after' or 'end', not {where!r}")
+        if any(w is widget for w, _ in self._label_widgets):
+            raise ValueError("that widget is in the label row already")
+        widget.setParent(self)
+        widget.show()
+        self._label_widgets.append((widget, where))
+        self.updateGeometry()
+        self._place_field()
+        self.update()
+
+    def remove_label_widget(self, widget: QWidget) -> None:
+        """Take ``widget`` out of the label row (hidden, no parent, not deleted)."""
+        self._label_widgets = [(w, where) for w, where in self._label_widgets if w is not widget]
+        widget.hide()
+        widget.setParent(None)
+        self.updateGeometry()
+        self._place_field()
+        self.update()
+
+    def label_widgets(self) -> list[QWidget]:
+        return [w for w, _ in self._label_widgets]
+
+    def _measure_item(self, widget: QWidget, where: str, line_h: float, base_t: float) -> _Item:
+        hint = widget.sizeHint()
+        if widget.size() != hint:
+            widget.resize(hint)
+        box = widget.box_rect() if hasattr(widget, "box_rect") else QRectF(0, 0, hint.width(),
+                                                                          hint.height())
+        baseline_of = getattr(widget, "baseline", None)
+        if callable(baseline_of):
+            base = float(baseline_of())
+        else:
+            base = box.height() / 2 + (base_t - line_h / 2)      # the middle of the text's line
+        return _Item(widget, where, box.width(), box.height(), base, box.x(), box.y())
+
+    def _measured_items(self) -> list[_Item]:
+        s = self.style_now()
+        line_h = float(round(s.line_height))
+        base_t = baseline(0.0, line_h, s.label.font_px, s.label.font_weight)
+        return [self._measure_item(w, where, line_h, base_t) for w, where in self._label_widgets]
+
+    def _label_layout(self, width: float) -> _LabelLayout:
+        """The label row(s) in a field ``width`` px wide (see ``add_label_widget``)."""
+        s = self.style_now()
+        lb = s.label
+        line_h = float(round(s.line_height))
+        base_t = baseline(0.0, line_h, lb.font_px, lb.font_weight)
+        gap = text_width(" ", lb.font_px, lb.font_weight)
+        items = self._measured_items()
+        after = [i for i in items if i.where == "after"]
+        end = [i for i in items if i.where == "end"]
+        end_total = sum(i.w for i in end) + gap * max(len(end) - 1, 0)
+        avail = max(width - (end_total + gap if end else 0.0), 1.0)
+        if not self.has_label():
+            lines = []
+        elif self._label_wraps:
+            lines = fit_lines(self.label_text, avail, lb.font_px, lb.font_weight)
+        else:
+            lines = [self.label_text]
+        # entries: (item or None for the text, x, height, base), per row
+        rows_entries: list[list[tuple[_Item | None, float]]] = [[] for _ in lines]
+        line_rows = list(range(len(lines)))
+        placed_x: list[tuple[_Item, float, int]] = []
+        for k in range(len(lines)):
+            rows_entries[k].append((None, 0.0))
+        if not rows_entries:
+            rows_entries.append([])
+        # the widgets at the end: on the first row, from the right edge
+        x = width - end_total
+        for i in end:
+            placed_x.append((i, x, 0))
+            x += i.w + gap
+        mark_x = None
+        mark_row = None
+        end_of_text = 0.0
+        if lines:
+            end_of_text = text_width(lines[-1], lb.font_px, lb.font_weight)
+        row_of_last = len(lines) - 1 if lines else 0
+        if after:
+            after_total = sum(i.w for i in after) + gap * (len(after) - 1)
+            start = end_of_text + (gap if end_of_text > 0 else 0.0)
+            if not lines or start + after_total <= avail + 1e-6:
+                x = start if lines else 0.0
+            else:
+                rows_entries.append([])
+                row_of_last = len(rows_entries) - 1
+                x = 0.0
+            for i in after:
+                placed_x.append((i, x, row_of_last))
+                x += i.w + gap
+            end_of_text = x - gap
+        if self.required and self.has_label() and s.required is not None:
+            mark_w = text_width(s.required.text, lb.font_px, lb.font_weight)
+            mx = end_of_text + s.required.margin_left
+            if lines and mx + mark_w > avail + 1e-6 and (after or lines[-1]):
+                lines.append("")                 # no room after the last item: a line for it
+                rows_entries.append([(None, 0.0)])
+                line_rows.append(len(rows_entries) - 1)
+                mx, row_of_last = s.required.margin_left, len(rows_entries) - 1
+            mark_x, mark_row = mx, row_of_last
+        # row metrics
+        by_row: dict[int, list[_Item]] = {}
+        for i, _, r in placed_x:
+            by_row.setdefault(r, []).append(i)
+        rows: list[_Row] = []
+        top = 0.0
+        for r, entries in enumerate(rows_entries):
+            has_text = any(it is None for it, _ in entries)
+            ascent = base_t if has_text else 0.0
+            descent = line_h - base_t if has_text else 0.0
+            for i in by_row.get(r, []):
+                ascent = max(ascent, i.base)
+                descent = max(descent, i.h - i.base)
+            height = line_h if (has_text and not by_row.get(r)) else ascent + descent
+            rows.append(_Row(top, height, ascent))
+            top += height
+        text_top = (rows[line_rows[0]].base - base_t + rows[line_rows[0]].top) if line_rows else 0.0
+        return _LabelLayout(lines, rows, line_rows, placed_x,
+                            None if mark_x is None else (mark_x, mark_row), top, text_top)
+
+    def _place_label_widgets(self) -> None:
+        if not self._label_widgets:
+            return
+        lay = self._label_layout(self._width)
+        for item, x, r in lay.placed:
+            row = lay.rows[r]
+            item.widget.setGeometry(round(x - item.dx), round(row.top + row.base - item.base
+                                                              - item.dy),
+                                    item.widget.width(), item.widget.height())
+
     def _label_lines_in(self, width: float) -> list[str]:
         """The label's lines ``width`` px wide. The `required` mark (an inline-block after the
         text) is not in them: when it does not fit after the last one, an empty line follows for
         it."""
+        if self._label_widgets:
+            return self._label_layout(width).lines
         lb = self.style_now().label
         if not self.has_label():
             return []
@@ -444,15 +623,21 @@ class FormField(BoxWidget):
         return self._label_lines_in(self._width)
 
     def _label_height_in(self, width: float) -> float:
+        if self._label_widgets:
+            return self._label_layout(width).height
         return float(len(self._label_lines_in(width)) * round(self.style_now().line_height))
 
     def label_rect(self) -> QRectF:
         """The label's block, all its lines (above the input; a subclass lays it out inline)."""
+        if self._label_widgets:
+            lay = self._label_layout(self._width)
+            return QRectF(0.0, lay.text_top, float(self.width()),
+                          len(lay.lines) * float(round(self.style_now().line_height)))
         return QRectF(0.0, 0.0, float(self.width()), self._label_height_in(self._width))
 
     def _label_block(self, s: FieldStyle) -> float:
         """The label's height and the gap under it: nothing without a label."""
-        if not self.has_label():
+        if not self.has_label() and not self._label_widgets:
             return 0.0
         return self._label_height_in(self._width) + s.label_gap
 
@@ -486,6 +671,7 @@ class FormField(BoxWidget):
                       s.input_line)
 
     def _place_field(self) -> None:
+        self._place_label_widgets()
         if self.control is not None:
             r = self.input_rect()
             self.control.setGeometry(round(r.x()), round(r.y()), round(r.width()),
@@ -508,15 +694,46 @@ class FormField(BoxWidget):
         """Shrink-to-fit: the wider of the label on one line (with its `required` mark) and the
         input's own width (`width: 100%` of a shrink-to-fit field contributes that)."""
         lb = self.style_now().label
-        if not self.has_label():
+        if not self.has_label() and not self._label_widgets:
             return self._input_width()
+        if self._label_widgets:
+            return max(self._input_width(), self._label_row_width())
         return max(self._input_width(), text_width(self.label_text, lb.font_px, lb.font_weight)
                    + self._required_extent())
+
+    def _label_row_width(self) -> float:
+        """The label row on one line: the text, the ``"after"`` widgets and the `required` mark,
+        then the ``"end"`` widgets after a space."""
+        lb = self.style_now().label
+        gap = text_width(" ", lb.font_px, lb.font_weight)
+        items = self._measured_items()
+        after = [i.w for i in items if i.where == "after"]
+        end = [i.w for i in items if i.where == "end"]
+        text = text_width(self.label_text, lb.font_px, lb.font_weight) if self.has_label() else 0.0
+        width = text
+        if after:
+            width += (gap if text > 0 else 0.0) + sum(after) + gap * (len(after) - 1)
+        width += self._required_extent()
+        if end:
+            width += gap + sum(end) + gap * (len(end) - 1)
+        return width
 
     def min_layout_width(self) -> float:
         """The input's own width, or the label's widest word. (The browser lets the input of a
         narrower container shrink with it; here the layout stops at a usable one.)"""
         floor = self._input_width()
+        if self._label_widgets:             # the widest widget, or the widest word beside "end"
+            lb = self.style_now().label
+            gap = text_width(" ", lb.font_px, lb.font_weight)
+            items = self._measured_items()
+            end = [i.w for i in items if i.where == "end"]
+            word = min_content(self.label_text, lb.font_px, lb.font_weight) \
+                if self.has_label() and self._label_wraps else 0.0
+            beside = gap + sum(end) + gap * (len(end) - 1) if end else 0.0
+            need = max([word + beside] + [i.w for i in items])
+            floor = max(floor if not self._control_has_hfw() else
+                        float(max(self.control.minimumSizeHint().width(), 0)), need)
+            return floor
         if self._control_has_hfw():
             # a control that wraps can be narrower than its size hint: down to its minimum
             floor = float(max(self.control.minimumSizeHint().width(), 0))
@@ -567,18 +784,28 @@ class FormField(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         lb = s.label
-        lines, at, line_h = self.label_lines(), self.label_rect(), round(s.line_height)
-        y = baseline(at.top(), line_h, lb.font_px, lb.font_weight)
         p.setFont(font(lb.font_px, lb.font_weight))
         p.setPen(lb.color)
-        for k, line in enumerate(lines):
-            draw_text(p, QPointF(at.left(), y + k * line_h), line)
-        if s.required and lines:
-            y += (len(lines) - 1) * line_h
-            x = (at.left() + text_width(lines[-1], lb.font_px, lb.font_weight)
-                 + s.required.margin_left)
-            p.setPen(s.required.color)
-            draw_text(p, QPointF(x, y + s.required.margin_top), s.required.text)
+        if self._label_widgets:
+            lay = self._label_layout(self._width)
+            for line, r in zip(lay.lines, lay.line_rows):
+                draw_text(p, QPointF(0.0, lay.rows[r].top + lay.rows[r].base), line)
+            if lay.mark is not None:
+                mx, r = lay.mark
+                p.setPen(s.required.color)
+                draw_text(p, QPointF(mx, lay.rows[r].top + lay.rows[r].base
+                                     + s.required.margin_top), s.required.text)
+        else:
+            lines, at, line_h = self.label_lines(), self.label_rect(), round(s.line_height)
+            y = baseline(at.top(), line_h, lb.font_px, lb.font_weight)
+            for k, line in enumerate(lines):
+                draw_text(p, QPointF(at.left(), y + k * line_h), line)
+            if s.required and lines:
+                y += (len(lines) - 1) * line_h
+                x = (at.left() + text_width(lines[-1], lb.font_px, lb.font_weight)
+                     + s.required.margin_left)
+                p.setPen(s.required.color)
+                draw_text(p, QPointF(x, y + s.required.margin_top), s.required.text)
         if self.control is None:
             paint_box(p, self.input_rect(), s.input, border=self._border.value)
         pr = self.prompt_rect()

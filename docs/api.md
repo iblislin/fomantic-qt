@@ -712,6 +712,56 @@ behaviour that the modal had before, and that Fomantic defines.
   same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
   `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
 
+## `Button`: `set_icon`, a red variant, active, circular and a menu
+
+```python
+from fomantic_qt.button import Button
+
+delete = Button("Delete", "red", icon="close")
+delete.set_icon(None)                      # the same button, with no icon
+choice = Button("Fast", "primary")
+choice.set_active(True)                    # the chosen member of a group
+add = Button("", icon="heart", circular=True)     # a circle
+more = Button("More")
+more.set_menu(menu)                        # a click opens `menu` under the button
+```
+
+`Button(text, variant, parent, *, icon=None, labeled=False, icon_side="left", circular=False)`.
+`circular` is new. The default of each new option is the behaviour of 0.9.0.
+
+- **`set_icon(name)`** changes the icon of a button that exists. `None` removes it. The button keeps
+  its variant, its state and its place in a layout, and it tells the layout that its size changed.
+  The result is the button that `Button(..., icon=name)` makes: the same size, icon box and pixels.
+  A name that is not an icon is a `ValueError`, and the button does not change. A labeled button
+  that loses its icon is a plain one. It is labeled again when an icon comes back.
+  `icon_name()` returns the current name.
+- **The `red` variant** is `.ui.red.button`. The colours are `#db2828`, hover `#d01919`, focus
+  `#ca1010`, down `#b21e1e`, and `#d41515` when the button is active. The text is white, and a
+  disabled button is faded to 0.45. The size is that of a primary button. `VARIANTS` has the new
+  name `"red"`, so a `Toast` action can be red too. The values are in `button.EXTRA_TOKENS`.
+- **`active` on a primary or a red button.** `set_active(True)` draws `.ui.primary.active.button`
+  (`#1279c6`, white text) or `.ui.red.active.button` (`#d41515`). The colour does not change on
+  hover, focus or press, because the rule comes after those rules with the same specificity. A
+  disabled active button keeps its colour and is faded. `resolve_style(variant, state, active)`
+  takes the same arguments. An active `basic` button is still a `ValueError`.
+- **`circular=True`** is `.ui.circular.button`: `border-radius: 10em` and `min-width: 2.5em`. The
+  box clamps the radius to half of its shorter side. An icon button is a circle (36 px at the
+  default root em), and a button with text is a pill. The icon of a circular button is 1 em wide
+  (the default is 1.18 em). `set_circular(bool)` and `is_circular()` change and read it. In a
+  group, a circular button keeps its radius on every corner.
+- **`set_menu(menu)`** attaches a `QMenu`. `None` detaches it. `menu()` returns it. The button
+  does not own the menu. A press (the mouse, Space or Enter) opens the menu, and its top left
+  corner is at the bottom left corner of the button. A caret follows the text: the solid down
+  triangle of the `Dropdown` icon font, in a box of 1 em of its own size (12 px at a 14 px root)
+  that is 1 em from the text, as in `.ui.dropdown > .dropdown.icon`. A button with a menu is 24 px
+  wider than the same button without one, as in Chromium.
+  The button is not held down while the menu is open. A press that closes the open menu does not
+  open it again.
+  As with `QPushButton`, the mouse release belongs to the menu, so a mouse click on a button with a
+  menu emits `pressed` and not `clicked`. The keyboard emits both.
+- `Style` and `resolve_style` accept the variant `"red"`. `Button.corner_radius(corner)` returns
+  the radius of a circular button.
+
 ## `Button`: a label that is taller than the line box
 
 The label of a button is not clipped to the line box. A line box is one em tall, and Lato needs

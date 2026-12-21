@@ -344,6 +344,115 @@ class QIconTest(Base):
         self.assertEqual(self.picture(w).pixelColor(18, 19).name(), "#00aa00")
 
 
+class SetterTest(Base):
+    def test_set_label_changes_the_text_in_place(self):
+        w = self.make(label="http://")
+        w.set_label("https://")
+        built = self.make(label="https://")
+        self.assertEqual((w.label_text, w.label_width()), ("https://", built.label_width()))
+        self.assertGreater(w.label_width(), 64.0)
+        self.assertEqual(w.field_rect().x(), w.label_width())
+        self.assertEqual(w.sizeHint(), built.sizeHint())
+
+    def test_a_label_can_be_added_and_removed(self):
+        w = self.make()
+        before = self.picture(w)
+        self.assertEqual(w.style_now().field.radius, 4.0)
+        w.set_label("http://")
+        self.assertTrue(w.has_label())
+        self.assertEqual((w.field_rect().x(), w.style_now().field.radius), (64.0, (0.0, 4.0, 4.0, 0.0)))
+        w.set_label(None)
+        self.assertEqual((w.has_label(), w.field_rect().x(), w.sizeHint().width()), (False, 0.0, 201))
+        w.resize(w.sizeHint())
+        self.assertEqual(self.picture(w), before)
+        w.set_label("")
+        self.assertFalse(w.has_label())
+
+    def test_set_label_replaces_an_icon_and_set_label_icon_a_text(self):
+        w = self.make(label_icon="search")
+        w.set_label("kg")
+        self.assertEqual((w.label_icon, w.label_text), (None, "kg"))
+        w.set_label_icon("search")
+        self.assertEqual((w.label_icon, w.label_text, w.label_width()), ("search", None, 37.0))
+
+    def test_set_label_icon_takes_a_name_a_qicon_and_a_qpixmap(self):
+        w = self.make(label="http://")
+        pm = QPixmap(14, 14)
+        pm.fill(QColor("#ff0000"))
+        w.set_label_icon(QIcon(pm))
+        self.assertEqual(w.label_width(), 37.0)
+        w.resize(w.sizeHint())
+        self.assertEqual(self.picture(w).pixelColor(18, 19).name(), "#ff0000")
+        w.set_label_icon(pm)
+        self.assertTrue(isinstance(w.label_icon, QIcon))
+        w.set_label_icon("search")
+        self.assertEqual(w.label_icon, "search")
+        w.set_label_icon(None)
+        self.assertFalse(w.has_label())
+
+    def test_a_wrong_icon_name_raises_and_changes_nothing(self):
+        w = self.make(label="http://")
+        with self.assertRaises(ValueError):
+            w.set_label_icon("no-such-icon")
+        self.assertEqual((w.label_text, w.label_icon), ("http://", None))
+
+    def test_set_right_label(self):
+        w = self.make(label_icon="search")
+        w.set_right_label("kg")
+        self.assertEqual((w.has_right_label(), w.right_label_width()), (True, 37.0))
+        self.assertEqual(w.sizeHint().width(), 37 + 201 + 37)
+        self.assertEqual(w.style_now().field.radius, (0.0, 0.0, 0.0, 0.0))
+        w.set_right_label("t")
+        self.assertEqual(w.right_label_text, "t")
+        w.set_right_label(None)
+        self.assertEqual((w.has_right_label(), w.sizeHint().width()), (False, 37 + 201))
+        self.assertEqual(w.style_now().field.radius, (0.0, 4.0, 4.0, 0.0))
+
+    def test_a_right_label_goes_with_a_left_one(self):
+        w = self.make(label="kg", label_side="right")
+        with self.assertRaises(ValueError):
+            w.set_right_label("x")
+
+    def test_the_picture_follows_the_new_label(self):
+        w = self.make(label="http://", right_label=".com")
+        w.set_label_icon("search")
+        w.set_right_label("kg")
+        w.resize(w.sizeHint())
+        w.parentWidget().resize(w.size())
+        built = self.make(label_icon="search", right_label="kg")
+        self.assertEqual(self.picture(w), self.picture(built))
+
+    def test_a_fluid_input_keeps_its_width_and_gives_the_field_the_rest(self):
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        w = Input(label="http://", fluid=True, parent=host)
+        w.resize(400, 38)
+        w.set_right_label(".com")
+        self.assertEqual((w.width(), w.field_rect().width()), (400, 400 - 64 - 53))
+        w.set_label(None)
+        self.assertEqual(w.field_rect().width(), 400 - 53)
+
+    def test_the_error_border_follows_the_labels_that_come(self):
+        w = self.make(error=True)
+        w.set_label("http://")
+        self.assertEqual(w.label_width(), 65.0)
+        self.assertEqual(w.style_now().label.border_width, (1.0, 0.0, 1.0, 1.0))
+
+    def test_the_size_hint_change_reaches_the_layout(self):
+        from PySide6.QtWidgets import QVBoxLayout
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        lay = QVBoxLayout(host)
+        w = Input(parent=host)
+        lay.addWidget(w)
+        host.show()
+        QApplication.processEvents()
+        before = lay.sizeHint().width()
+        w.set_label("http://")
+        QApplication.processEvents()
+        self.assertEqual(lay.sizeHint().width(), before + 64)
+
+
 class ApiTest(Base):
     def test_a_label_holds_text_or_an_icon(self):
         with self.assertRaises(ValueError):

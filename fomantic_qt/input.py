@@ -337,6 +337,43 @@ class Input(BoxWidget):
     def has_right_label(self) -> bool:
         return bool(self.right_label_text)
 
+    def _labels_changed(self) -> None:
+        """A label came, went or changed: the corners and borders of the <input>, the size hint
+        and the editor follow (the widget keeps its size: a layout asks for the new hint)."""
+        self.updateGeometry()
+        self._restyle()
+        self.update()
+
+    def set_label(self, text: str | None) -> None:
+        """Set the label's text (``None`` or '' removes the label); it replaces an icon label."""
+        text = text or None
+        if text == self.label_text and self.label_icon is None:
+            return
+        self.label_text, self.label_icon = text, None
+        self._labels_changed()
+
+    def set_label_icon(self, icon: "str | QIcon | QPixmap | None") -> None:
+        """Set the label's icon: a Fomantic icon name, a ``QIcon`` or a ``QPixmap`` (``None``
+        removes the label); it replaces a text label. A wrong name raises ``ValueError`` and
+        changes nothing."""
+        if isinstance(icon, QPixmap):
+            icon = QIcon(icon)
+        if isinstance(icon, str):
+            _icon.require(icon)
+        self.label_text, self.label_icon = None, icon
+        self._labels_changed()
+
+    def set_right_label(self, text: str | None) -> None:
+        """Set the second label's text, after the value (``None`` or '' removes it). It goes
+        with a label on the left: an input whose one label is on the right raises ``ValueError``."""
+        text = text or None
+        if text and self.label_side == "right":
+            raise ValueError("right_label goes with a label on the left")
+        if text == self.right_label_text:
+            return
+        self.right_label_text = text
+        self._labels_changed()
+
     def state(self) -> str:
         if not self.isEnabled():
             return "disabled"

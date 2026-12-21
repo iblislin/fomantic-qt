@@ -1098,6 +1098,13 @@ right_label_basic=False)`. The values are from headless Chromium on Fomantic-UI 
   the label, with the label's padding on both sides (37 px wide). `QIcon.pixmap(size, ratio)` gives
   the picture, and it is drawn 1:1 on physical pixels: an icon made at twice the size, with a pixmap
   ratio of 2, keeps the width of its strokes on a 2x screen. The icon keeps its own colours.
+- **Setters.** `set_label(text)`, `set_label_icon(icon)` and `set_right_label(text)` change the
+  labels of an input that exists, as `Dropdown`'s setters do. `set_label` and `set_label_icon`
+  replace each other, and `None` (or `""`) removes the label; `set_label_icon` takes a Fomantic icon
+  name (a wrong one raises `ValueError` and changes nothing), a `QIcon` or a `QPixmap`.
+  `set_right_label` with `label_side="right"` raises `ValueError`. The corners and borders of the
+  <input>, the size hint and the picture follow. The widget keeps its size: a layout asks for the
+  new hint, and a fluid input gives the field what the labels leave.
 - **The `error` state** gives the labels a border of the error colour (`#e0b4b4`, 1 px), for one
   label or two (`.ui.labeled.input.error > .ui.label`): on top, at the bottom and on the outer side
   of each, the left of the first label and the right of the last one. The border adds to a label's

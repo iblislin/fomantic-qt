@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.13.0
+
+- **A disabled `FormField` has Fomantic's disabled look (#50).** `.ui.form .disabled.field` fades
+  the field to 0.45, and its label once more, so the label, its `*` mark and the label widgets are
+  at 0.2025 (read in Chromium). Its own input and the prompt are at 0.45. A wrapped control keeps
+  its own disabled look: nothing fades it a second time. Nothing in the field takes the pointer or
+  the keys.
+- **`FormField` follows a later change of its control's or label widgets' size (#49).** A control
+  that changes its size hint or its height for width later (a child added, buttons that wrap, a
+  call of `updateGeometry()`) now reaches the layout above the field. Before, the field's own
+  `sizeHint()` was right and the parent layout kept the old height. The same holds for a widget in
+  the label row.
+- **`FormField.add_label_widget(widget, where="after" | "end")` puts widgets in the label row
+  (#47).** `"after"` follows the label's text (a badge), `"end"` sits at the right end of the row (a
+  companion control). The text wraps in the width that the end widgets leave. The `"after"` widgets
+  sit on the text's baseline and make the row as tall as the tallest of them, as inline content of a
+  `<label>` does in Chromium; an `"end"` widget floats at the top of the row, as in Chromium (a basic label after "Name": 38, 0, 89 x 26 px, the input
+  at 30 px). `label_rect()` stays the text. `remove_label_widget()` and `label_widgets()` are new,
+  and so is `baseline()` on `Label` and `Checkbox`.
+- **`FormField` uses `heightForWidth` of its control (#48).** A control whose height depends on its
+  width (buttons that wrap under the input in a narrow row) is as tall as `heightForWidth()` of the
+  width it gets, in `input_rect()`, `sizeHint()` and the field's own `heightForWidth()`. The field
+  reports `hasHeightForWidth()` for such a control, also with a fixed `width`, and a layout may
+  make it as narrow as the control's `minimumSizeHint()`.
+- **`FormField(label=None)` is a field without a label (#46).** This is `.field > .ui.checkbox`:
+  there is no label block and no gap above the control. `label_lines()` is `[]`, `label_rect()` is
+  empty, and `has_label()` is false. `label=""` still keeps its empty line, as before.
+
 ## 0.12.0
 
 - **`Checkbox(variant="toggle")` no longer cuts its knob and its shadow (#45).** Fomantic's knob

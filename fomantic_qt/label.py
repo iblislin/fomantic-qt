@@ -354,6 +354,20 @@ class Label(BoxWidget):
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
 
+    def baseline(self) -> float:
+        """The distance from the top of the label's box to its text's baseline: what inline
+        content aligns on (a label in a form field's label row)."""
+        b = self.style_now().box
+        bw, t = b.border_width, b.padding[0]
+        d = self._delete_layout(b)
+        top = bw[0] + t
+        if self._centred and d is None:
+            return baseline((self.box_rect().height() - b.font_px) / 2, b.font_px, b.font_px,
+                            b.font_weight)
+        if d is None:
+            return baseline(top, b.font_px, b.font_px, b.font_weight)
+        return top + d.above
+
     # -- painting ---------------------------------------------------------
     def paintEvent(self, event) -> None:
         s = self.style_now()

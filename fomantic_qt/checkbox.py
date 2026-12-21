@@ -568,6 +568,14 @@ class Checkbox(QAbstractButton):
         t, r, b, left = self.margins()
         return QRectF(left, t, self.width() - left - r, self.height() - t - b)
 
+    def baseline(self) -> float:
+        """The distance from the top of the label box (`box_rect()`) to the baseline of the
+        text, for aligning the widget with text beside it. Without text: the middle of the box."""
+        if not self.text():
+            return self._height() / 2
+        fm = QFontMetricsF(self.font())
+        return self._pad_y() + self._text_centre() - fm.height() / 2 + fm.ascent()
+
     def hitButton(self, pos) -> bool:  # noqa: N802
         """A press toggles inside the label box, not in the ink margin (the shadow)."""
         return self.box_rect().contains(QPointF(pos))

@@ -443,6 +443,99 @@ height and no part in the column widths. The table keeps its cells and hides its
 `(-1, -1)`. `cell_rect(row, column)` gives the shown rect of a cell. Use them for a tooltip on one
 cell.
 
+## `FormField`: the disabled look
+
+`field.setEnabled(False)` is `.ui.form .disabled.field`. Chromium on Fomantic-UI 2.9.4 shows:
+
+- The field is at opacity 0.45 as one group, with `pointer-events: none`. The label is at 0.45
+  again, so the label, its `*` mark and a badge inside it end at 0.2025 (a label of
+  `rgb(159, 58, 56)` shows as `rgb(235, 215, 215)` on white).
+- The input is at 0.45 only: `.field.disabled :disabled { opacity: 1 }` stops a disabled input
+  from being faded by its own rule as well. The prompt is at 0.45.
+- The own input (`control=None`) is the field's: its box and its text, and its placeholder, are
+  at 0.45. The editor's text keeps its colour at that opacity.
+- **A wrapped `control` keeps its own disabled look** (an `Input`'s 0.45): the field does not fade
+  it a second time. A control without a disabled look is just disabled.
+- **Label widgets** are at the label's two fades, 0.45 x 0.45. A `Button`, `Checkbox`, `Dropdown`
+  or `Input` fades itself when it is disabled, and gets the rest of the opacity from the field. A
+  widget that has no disabled look gets the whole 0.2025. This is a graphics effect: a widget that
+  has its own graphics effect loses it while the field is disabled, and gets nothing back.
+- `setEnabled(True)` puts everything back.
+
+## `FormField`: widgets in the label row
+
+```python
+field = FormField("Name", required=True)
+field.add_label_widget(Label("Needs restart", basic=True), "after")      # a badge after the text
+field.add_label_widget(Checkbox("No limit", "toggle"), "end")            # at the right end
+```
+
+`add_label_widget(widget, where="after")` makes `widget` a child of the field and puts it in the
+label row. `remove_label_widget(widget)` takes it out (hidden, no parent, not deleted).
+`label_widgets()` lists them. The values below were read in headless Chromium on Fomantic-UI 2.9.4
+(a 368 px wide field, a basic label after the text "Name").
+
+- **`where="after"`** follows the text, one space of the label's font after it (38 px from the
+  left for "Name"). Several `"after"` widgets keep their order, one space apart. When the text
+  wraps, they stay on its last line if they fit there, and else they take a row of their own at
+  `x = 0`, as inline blocks do.
+- **`where="end"`** is a float at the right end: at the top of the first row, with its box's right
+  edge at the field's right edge (Chromium: a toggle at y 0, the row stays 20 px, the input at
+  y 24). Several `"end"` widgets keep their order, one space apart. The text wraps in the width
+  that they leave. An end widget is not in the row's height, so it does not move the text. When it
+  is taller than the row and the 4 px gap, the row grows so that it stops short of the input.
+- **The row** is as tall as the text line (20 px) or the tallest `"after"` widget. Each of those
+  items is aligned on its baseline. A widget gives its baseline with a `baseline()` method (the distance from the top
+  of its box to its text's baseline). `Label` and `Checkbox` have one. A widget without it is
+  centred on the middle of the text's line. The basic label above makes the row 26 px high and the
+  text 2 px lower than in a field without it, and the input starts at `y = 30`, as in Chromium.
+- **A widget's box** is its `box_rect()` when it has one (the widget may be larger than its box by
+  an ink margin, like a toggle), else the whole widget. Alignment and the row's height use the box.
+- **`label_rect()`** stays the text: the rectangle of its lines, at the height of the first line's
+  box. `label_lines()` is the text only.
+- **The `required` mark** follows the last inline content, the `"after"` widgets (`label::after`),
+  and goes to a line of its own when nothing fits after them.
+- **`label=None`** with label widgets is a row of widgets only. The label's gap stays under it.
+- `natural_width()` counts the text, the widgets and the mark on one line. The minimum width is the
+  widest of the widest word beside the `"end"` widgets and the widest widget.
+- `InlineFormField` (the inline fields of `Form`) has no label row for widgets.
+
+## `FormField`: a control whose height depends on its width
+
+A control that wraps its content (a row of buttons that goes under the input when the row is
+narrow) has `hasHeightForWidth()` and a `heightForWidth(width)`. `FormField(control=...)` uses
+them:
+
+- The control's box is as tall as `control.heightForWidth(w)`, where `w` is the width it gets: the
+  field's width when the control stretches, else its size hint's width held to the field's. A
+  negative answer means "no opinion", and the size hint's height is used. `input_rect()`, the
+  control's geometry, the prompt under it and `sizeHint()` all follow.
+- `FormField.heightForWidth(width)` adds the control's height at that width to the label's lines at
+  that width. The field's `hasHeightForWidth()` is true for such a control, also with a fixed
+  `width` (the answer is then the same at every width).
+- A field that follows its layout (`width=None`) may be as narrow as the control's
+  `minimumSizeHint().width()`. For a control without height for width the minimum stays its size
+  hint's width, as before.
+- Give the control a size policy with height for width, or override `hasHeightForWidth()` and
+  `heightForWidth()` in its class. The field makes its own size policy follow the control's.
+
+## `FormField`: a field without a label
+
+```python
+toggle = FormField(None, control=Checkbox("Use the API", "toggle"))
+```
+
+`FormField(label=None, ...)` is `<div class="field"><div class="ui checkbox">`: the field has no
+`<label>`, so no label block and no `margin-bottom` gap sit above the control.
+
+- `label_lines()` returns `[]` and `label_rect()` is empty (zero height). `has_label()` is `False`.
+  The control or the input starts at `y = 0`, and the prompt follows it as before.
+- The `required` mark belongs to the label. A field without a label has none, and `required=True`
+  changes nothing about its look.
+- `label=""` (the default) is a label that is empty: it keeps its 20 px line and its 4 px gap, so
+  the pixels of an earlier version do not change.
+- `InlineFormField` (the `Form` class's inline fields) always has a label.
+
 ## `Segment(variant="placeholder")`: the empty-state block
 
 ```python

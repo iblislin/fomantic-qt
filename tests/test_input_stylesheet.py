@@ -60,6 +60,9 @@ class Base(QtCleanup):
             if prepare is not None:
                 prepare(w)
             QApplication.processEvents()
+            for t in w.tracks():        # the colour transitions end, so the picture does not depend on timing
+                t.anim.setCurrentTime(t.anim.duration())
+            QApplication.processEvents()
             out.append((picture(w), w))
         app.setStyleSheet("")
         return out

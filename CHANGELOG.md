@@ -2,6 +2,10 @@
 
 ## 0.12.0
 
+- **`Dropdown(label=..., label_icon=..., label_side=...)` joins a label to the box (#41).** This is
+  Fomantic's `.ui.labeled.input` (and `.ui.right.labeled.input`) around a dropdown. The label has
+  the look of the `Input` label. The box has square corners and no border on the label side, in
+  every state. The menu is as wide as the box and starts at its edge.
 - **`Dropdown(search=True)` is `.ui.search.selection.dropdown` (#42).** A text editor in the box
   filters the items while the user types, to the items whose text or value contain the text, in any
   case. Typing opens the menu, and the first result is highlighted. Enter chooses it, Escape closes

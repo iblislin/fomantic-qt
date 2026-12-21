@@ -712,6 +712,33 @@ behaviour that the modal had before, and that Fomantic defines.
   same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
   `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
 
+## `Dropdown`: a label next to the box
+
+```python
+url = Dropdown(["http", "https"], "Scheme", label="Protocol")
+size = Dropdown(units, "Unit", label_icon="search", label_side="right")
+```
+
+`Dropdown(..., label=None, label_icon=None, label_side="left")`. This is `.ui.labeled.input` (or
+`.ui.right.labeled.input`) around a `.ui.selection.dropdown`, read in headless Chromium.
+
+- **`label`** is the text of a `.ui.label`. **`label_icon`** is a Fomantic icon name for a label
+  that holds only that icon. Use one of them. A wrong icon name or a wrong ``label_side`` raises
+  `ValueError`. ``label_side`` is `"left"` or `"right"`.
+- The label has the box and the colours of the `Input` label: fill `rgb(232,232,232)`, text
+  `rgba(0,0,0,.6)`, a 4 px radius on its outer corners, as tall as the box. It is 64 px wide for
+  `http://` and 37 px for an icon. A click on the label does nothing.
+- The box keeps its width (196 px at least). The widget is wider than the box by the label:
+  `sizeHint()` counts it. When the widget is wider still, the box takes the extra room.
+- **The side at the label is square**: both corners on that side have radius 0 and the border on
+  that side is transparent in every state (focus, open, hover and `error`). An open box has the
+  radius `0 4px 0 0` (left label).
+- The open menu has the width of the box and starts at its edge, not at the label's.
+- A disabled dropdown dims the box and not the label.
+- Only the filled label is available. `.ui.basic.label` is not ported.
+- `box_rect()` is the box without the label, `label_rect()` is the label (or `None`),
+  `label_width()` is its width, and `measure()` adds a `label` part.
+
 ## `Dropdown`: a search box and `allow_additions`
 
 ```python

@@ -43,6 +43,9 @@ Fomantic's behaviour or the port's earlier behaviour as its default):
 - ``search`` (`.ui.search.selection.dropdown`): a text editor in the box filters the items while
   the user types, and ``allow_additions`` (`allowAdditions`) offers the typed text as a new item.
 
+- ``label`` / ``label_icon`` / ``label_side`` (`.ui.labeled.input` around a dropdown): a label
+  joined to the box on one side. The box has square corners and no border on that side.
+
 Not ported: Page Up / Down, multiple, sub menus.
 """
 
@@ -55,6 +58,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from fomantic_qt import icon as _icon
+from fomantic_qt import input as _input
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._css import (px_unit, mark_px, Track, bezier_of, colour, css_colour,
                               easing_curve, fmt_px, ms)
@@ -693,8 +697,16 @@ class Dropdown(BoxWidget):
                  scrolling: bool = False, max_menu_height: float | None = None,
                  direction: str = "auto", search: bool = False, allow_additions: bool = False,
                  add_on_blur: bool = False, no_results_text: str = "No results found.",
-                 add_text: str = "Add "):
+                 add_text: str = "Add ", label: str | None = None,
+                 label_icon: str | None = None, label_side: str = "left"):
         super().__init__(parent)
+        if label and label_icon:
+            raise ValueError("a label holds text or an icon, not both")
+        if label_icon is not None:
+            _icon.require(label_icon)
+        if label_side not in ("left", "right"):
+            raise ValueError(f"unknown label side {label_side!r}")
+        self.label_text, self.label_icon, self.label_side = label, label_icon, label_side
         self._items = [_as_item(i) for i in items]
         if not self._items:
             raise ValueError("a dropdown needs at least one item")
@@ -1395,6 +1407,60 @@ class Dropdown(BoxWidget):
         else:
             super().keyPressEvent(event)
 
+    # -- the label of a labeled input ---------------------------------------------
+    def has_label(self) -> bool:
+        return bool(self.label_text) or self.label_icon is not None
+
+    def _label_style(self) -> Box | None:
+        """The `.ui.label` of the labeled input (the box and colours `Input` uses)."""
+        if not self.has_label():
+            return None
+        return _input.resolve(label=True, label_side=self.label_side).label
+
+    def label_width(self) -> float:
+        """The label's border box width: its padding and its content (the text, or the icon)."""
+        b = self._label_style()
+        if b is None:
+            return 0.0
+        if self.label_icon is not None:
+            content = _icon.advance_em(self.label_icon, 1.0) * b.font_px
+        else:
+            content = text_width(self.label_text, b.font_px, b.font_weight)
+        return float(round(b.padding[3] + content + b.padding[1]))
+
+    def label_rect(self) -> QRectF | None:
+        """The label's border box in this widget's coordinates: as tall as the box."""
+        if not self.has_label():
+            return None
+        full, w = super().box_rect(), self.label_width()
+        x = full.left() if self.label_side == "left" else full.right() - w
+        return QRectF(x, full.top(), w, full.height())
+
+    def box_rect(self) -> QRectF:
+        """The dropdown's border box: what the label leaves over."""
+        full, w = super().box_rect(), self.label_width()
+        if self.label_side == "left":
+            return QRectF(full.left() + w, full.top(), full.width() - w, full.height())
+        return QRectF(full.left(), full.top(), full.width() - w, full.height())
+
+    def _paint_label(self, p: QPainter) -> None:
+        b, lr = self._label_style(), self.label_rect()
+        if b is None:
+            return
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        paint_box(p, snap(lr), b)
+        if self.label_icon is not None:
+            size = round(b.font_px)
+            img = _icon.render(self.label_icon, size, b.color)
+            p.drawImage(QPointF(round(lr.center().x() - size / 2),
+                                round(lr.center().y() - size / 2)), img)
+        else:
+            y = baseline(lr.top() + b.padding[0], b.font_px, b.font_px, b.font_weight)
+            p.setFont(font(b.font_px, b.font_weight))
+            p.setPen(b.color)
+            draw_text(p, QPointF(lr.left() + b.padding[3], y), self.label_text)
+
     # -- geometry -----------------------------------------------------------------
     def box_size(self) -> tuple[float, float]:
         tw = text_width(self.text(), _len("emSize"), 400)
@@ -1403,7 +1469,7 @@ class Dropdown(BoxWidget):
     def sizeHint(self) -> QSize:  # noqa: N802
         w, h = self.box_size()
         m = self.margins
-        return QSize(round(w + m[1] + m[3]), round(h + m[0] + m[2]))
+        return QSize(round(w + self.label_width() + m[1] + m[3]), round(h + m[0] + m[2]))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()
@@ -1447,6 +1513,10 @@ class Dropdown(BoxWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         s = self._root_style()
+        if self.has_label():        # `.ui.disabled.dropdown` dims the box, not the label next to it
+            lp = QPainter(self)
+            self._paint_label(lp)
+            lp.end()
         if s.opacity >= 1.0:
             p = QPainter(self)
             self._paint(p, s)
@@ -1488,10 +1558,22 @@ class Dropdown(BoxWidget):
     def root_box(self, s: RootStyle | None = None) -> Box:
         s = s or self._root_style()
         pad = root_padding()
-        return Box(background=s.background or _c("selectionBackground"),
-                   color=_c("selectionTextColor"), padding=pad, border_width=(ROOT_BORDER_WIDTH,) * 4,
-                   border_color=s.border_color, radius=s.radius,
-                   shadows=self.current_shadows(), font_px=_len("emSize"), font_weight=400)
+        box = Box(background=s.background or _c("selectionBackground"),
+                  color=_c("selectionTextColor"), padding=pad, border_width=(ROOT_BORDER_WIDTH,) * 4,
+                  border_color=s.border_color, radius=s.radius,
+                  shadows=self.current_shadows(), font_px=_len("emSize"), font_weight=400)
+        if self.has_label():
+            # `.ui.labeled.input .label:first-child + .dropdown` and `.ui[class*="right labeled"]
+            # .input > .dropdown:not(:last-child)`: the side at the label has square corners and a
+            # transparent border, whatever the state (open, focus, hover, error)
+            tl, tr, br, bl = s.radius
+            if self.label_side == "left":
+                box.radius = (0.0, tr, br, 0.0)
+                box.side_colors = (s.border_color, s.border_color, s.border_color, CLEAR)
+            else:
+                box.radius = (tl, 0.0, 0.0, bl)
+                box.side_colors = (s.border_color, CLEAR, s.border_color, s.border_color)
+        return box
 
 
 # -- what the harness reads ------------------------------------------------------
@@ -1574,4 +1656,10 @@ def measure(widget: Dropdown) -> dict:
                 "borderTopWidth": fmt_px(ITEM_BORDER_WIDTH),
                 "borderTopColor": css_colour(st.border_top), "fontWeight": str(st.weight),
                 **{f"padding{n}": fmt_px(v) for n, v in zip(names, st.padding)}})}
+    if widget.has_label():
+        lb = widget._label_style()
+        parts["label"] = {"rect": _rect(widget.label_rect()), "style": plain_part({
+            "color": css_colour(lb.color), "backgroundColor": css_colour(lb.background),
+            "fontWeight": str(lb.font_weight), "fontSize": fmt_px(lb.font_px),
+            **{f"padding{n}": fmt_px(v) for n, v in zip(names, lb.padding)}})}
     return {"style": root, "parts": parts, "box": _rect(widget.box_rect())}

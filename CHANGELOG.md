@@ -2,6 +2,14 @@
 
 ## 0.14.0
 
+- **`Segment(flush=True)`: the widget is the border box (#52).** A segment has room for its shadow
+  and its pages on every side, 18 px each, so an attached segment could not sit flush under the
+  buttons of a `top attached` group. With `flush=True` the room is what the segment's shadow draws
+  outside its box, measured on a painted box: none for a `top` attached segment, 2 px under a
+  `bottom` attached one, none at the sides. `box_rect()` starts at the widget's corner, so its
+  edges are the edges of the group above it (Chromium: a 402 x 36 group, then a 402 x 49 segment
+  that follows it). A stacked segment cannot be flush. `shadow_reach(shadows)` gives the room. The
+  default is the same as before.
 - **`Input` can have a label on each side, and the icon of a label can be a `QIcon` (#51).**
   `Input(label=..., right_label="kg")` is Fomantic's `.ui.right.labeled.input` with a label as its
   first and its last child. The input has square corners and a clear border on both sides, and the

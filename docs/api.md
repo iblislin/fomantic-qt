@@ -1043,6 +1043,33 @@ a `(text, value)` pair or a `DropdownItem`. The defaults are the behaviour of 0.
   `changed`.
 - `EXTRA_TOKENS` has the error colours.
 
+## `Segment(flush=True)`: no outset round the box
+
+```python
+group = ButtonGroup(["One", "Two"], attached="top")
+seg = Segment(attached="bottom", follows_attached=True, width=None, flush=True)
+```
+
+A `Segment` widget is larger than its border box by `PAINT_OUTSET` (18 px) on every side, for its
+shadows and its stacked pages. A `bottom attached` segment under a `top attached` button group
+therefore sits 17 px in from the group's edges. `flush=True` shrinks that room to the ink that the
+segment draws outside its box.
+
+- **Attached.** A `top` attached segment has no shadow, so no room at all. A `bottom` attached one
+  has the shadow `0 2px 1px -1px`: 2 px under the box. The sides have none: the little the blur
+  leaks to them (under 1 px) is cut off. `box_rect()` is `(0, 0, width, height)` of the widget less
+  that room, so the box's edges are the widget's edges, as the group's are.
+- **The overhang.** Fomantic's attached segment is `width: calc(100% + 2px); margin: 0 -1px`: it
+  sticks out 1 px on each side of its container, and so does the group above it. A flush widget
+  does not do that itself: give it `width=402` in a 400 px container (or place it with a
+  margin of -1 px a side, as for the group). Chromium: the group is 402 x 36 at x -1, the segment
+  402 x 49 at y 36, and `follows_attached=True` drops its top border.
+- **Other variants.** A `raised` segment keeps the room its shadow needs on each side (less than 18
+  px). A `basic` one has none. The text, the content layout and a placeholder's minimum height
+  follow the smaller room. A `stacked` segment draws its pages outside its box: `ValueError`.
+- `shadow_reach(shadows)` returns (top, right, bottom, left): the whole px where a list of outer
+  shadows has ink (alpha 1/255 or more) outside the box. `flush=False` (the default) is as before.
+
 ## `Input`: a label on each side, and an icon as a QIcon
 
 ```python

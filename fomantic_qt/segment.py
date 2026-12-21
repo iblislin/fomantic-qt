@@ -11,7 +11,8 @@ unported `.loading` state animates), so there is no transition table.
 A segment is a block: its width is the container's. ``Segment(width=...)``
 sets the border-box width; its height follows the text (one line) and the
 padding. The widget is larger than the border box by ``PAINT_OUTSET`` on
-every side so the outer shadows and the stacked page can paint there.
+every side so the outer shadows and the stacked page can paint there. ``flush=True`` limits that
+room to what the segment's own shadow draws (see ``Segment``).
 
 A segment holds one line of text (``text``) or a layout: ``content_layout`` is a vertical
 layout inside the segment's borders and padding, for any child widgets. An attached segment
@@ -35,7 +36,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QLayout, QVBoxLayout, QWidget, QWidgetItem
 
 from fomantic_qt import header as _header
@@ -45,7 +46,8 @@ from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, dra
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt.config import root_px
 
-__all__ = ["Segment", "PlaceholderLayout", "TOKENS", "VARIANTS", "resolve", "PAINT_OUTSET"]
+__all__ = ["Segment", "PlaceholderLayout", "TOKENS", "VARIANTS", "resolve", "PAINT_OUTSET",
+           "shadow_reach"]
 
 VARIANTS = ("default", "basic", "raised", "stacked", "padded", "vertical", "placeholder")
 ATTACHED = (None, "top", "bottom")
@@ -459,8 +461,46 @@ class PlaceholderLayout(QLayout):
         return list(self._boxes)
 
 
+_REACH_CACHE: dict[tuple, tuple[int, int, int, int]] = {}
+
+
+def shadow_reach(shadows: list[Shadow]) -> tuple[int, int, int, int]:
+    """How far the outer ``shadows`` of a box have ink (alpha 1/255 or more) beyond its border
+    box: (top, right, bottom, left) in whole px. It is measured on a painted box, so it is what
+    ``paint_box`` really draws."""
+    outer = [sh for sh in shadows if not sh.inset]
+    key = tuple((sh.x, sh.y, sh.blur, sh.spread, sh.colour.rgba()) for sh in outer)
+    if key not in _REACH_CACHE:
+        pad, size = 40, 40
+        img = QImage(size + 2 * pad, size + 2 * pad, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(0)
+        p = QPainter(img)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        paint_box(p, QRectF(pad, pad, size, size),
+                  Box(background=QColor(0, 0, 0, 0), color=QColor(0, 0, 0), shadows=list(outer)))
+        p.end()
+        hits = [(x, y) for y in range(img.height()) for x in range(img.width())
+                if img.pixelColor(x, y).alpha() >= 1]
+        if hits:
+            xs, ys = [x for x, _ in hits], [y for _, y in hits]
+            _REACH_CACHE[key] = (max(0, pad - min(ys)), max(0, max(xs) + 1 - pad - size),
+                                 max(0, max(ys) + 1 - pad - size), max(0, pad - min(xs)))
+        else:
+            _REACH_CACHE[key] = (0, 0, 0, 0)
+    return _REACH_CACHE[key]
+
+
 class Segment(BoxWidget):
     """`.ui.segment` holding one line of text, or the widgets added to ``content_layout``.
+
+    ``flush=True``: the widget is the border box and no more room than its shadow draws outside
+    it, instead of ``PAINT_OUTSET`` on every side. For an attached segment that is nothing above and
+    beside it (a `top` one has no shadow at all) and the room of the `@bottomShadow` under a `bottom`
+    one (the little that the blur leaks to its sides is cut off). ``box_rect()`` then starts at the
+    widget's edge, so it lines up with the edge of the buttons above it; the segment still
+    overhangs its container by 1 px a side in the browser, and the layout that places the group
+    and the segment (a margin of -1 px a side) does it for both. A stacked segment, whose pages are
+    drawn outside its box, cannot be flush.
 
     ``attached``: ``"top"`` / ``"bottom"`` for `ui top attached segment` / `ui bottom attached
     segment`; ``follows_attached``: the element above it is attached too (it then shares its
@@ -486,8 +526,10 @@ class Segment(BoxWidget):
 
     def __init__(self, text: str = "", variant: str = "default", width: float | None = 300.0,
                  first: bool = True, parent: QWidget | None = None, attached: str | None = None,
-                 follows_attached: bool = False, placeholder: bool = False):
+                 follows_attached: bool = False, placeholder: bool = False, *,
+                 flush: bool = False):
         super().__init__(parent)
+        self.flush = bool(flush)
         if variant == "placeholder":
             variant, placeholder = "default", True
         if placeholder and text:
@@ -500,11 +542,20 @@ class Segment(BoxWidget):
         o = float(PAINT_OUTSET)
         h = o - s.overhang      # the border box sticks out of the container by the overhang
         self.margins = (o, h, o, h)
+        if self.flush:
+            if s.page is not None:
+                raise ValueError("a stacked segment draws its pages outside its box: not flush")
+            t, r, bo, left = shadow_reach(s.box.shadows)
+            if attached:
+                t = r = left = 0        # the sub-pixel blur at the sides is cut off
+            self.margins = (float(t), float(r), float(bo), float(left))
+            o = 0.0
         # The layout sits inside the border box's borders and padding.
         b = s.box
         t, r, bo, left = (self.margins[i] + b.border_width[i] + b.padding[i] for i in range(4))
         if placeholder:
-            self.content_layout = PlaceholderLayout(self, s.min_height + o + o)
+            self.content_layout = PlaceholderLayout(
+                self, s.min_height + self.margins[0] + self.margins[2])
             self._header: _header.IconHeader | None = None
             self._row_widgets: list[QWidget] = []
             self._last_focus: QWidget | None = None
@@ -680,8 +731,8 @@ class Segment(BoxWidget):
         if self.has_content():
             return QSize(round(self.width_hint() + self._margin_w()),
                          self.content_layout.sizeHint().height())
-        o = 2 * PAINT_OUTSET
-        return QSize(round(self.width_hint() + self._margin_w()), round(self.box_height()) + o)
+        o = self.margins[0] + self.margins[2]
+        return QSize(round(self.width_hint() + self._margin_w()), round(self.box_height() + o))
 
     def minimumSizeHint(self) -> QSize:
         if self.placeholder and not self.follows_layout():

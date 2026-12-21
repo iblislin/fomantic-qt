@@ -35,7 +35,10 @@ Fomantic's behaviour or the port's earlier behaviour as its default):
 - items that are ``disabled`` (`.disabled.item`: faded to 0.45, skipped by the keys, no click, a
   tooltip may say why) or ``hidden``; ``set_items`` replaces the items of a dropdown that exists;
 - ``set_error`` (`.ui.error.dropdown`: red border, fill and text);
-- type-ahead: a letter key moves to the next item that starts with it, open or closed.
+- type-ahead: a letter key moves to the next item that starts with it, open or closed;
+- ``scrolling`` / ``max_menu_height``: a menu no taller than Fomantic's `max-height` that scrolls
+  (wheel, the keys, a 10 px scroll bar as the site's webkit scroll bar), and ``direction``: the
+  menu opens upward when it does not fit below (`.upward`), and is kept inside the window.
 
 Not ported: Page Up / Down, multiple, sub menus.
 """
@@ -129,10 +132,34 @@ EXTRA_TOKENS: dict[str, str] = {
     "errorTextColor": "#9f3a38",
     "errorHoveredItemBackground": "#fbe7e7",
     "errorActiveItemBackground": "#fdcfcf",
+    # `.ui.selection.dropdown:not(.unlimited) .menu` max-height per media tier (under 768 px,
+    # from 768, from 992, from 1920): the window's width picks one, as the media queries do
+    "menuMaxHeightMobile": "8.01428571rem",
+    "menuMaxHeightTablet": "10.68571429rem",
+    "menuMaxHeightComputer": "16.02857143rem",
+    "menuMaxHeightWide": "21.37142857rem",
+    # `.ui.scrolling.dropdown .menu { min-width: 100% !important }`: Chromium measured the menu
+    # of a scrolling dropdown 2 px narrower than the box (194 against 196 px)
+    "scrollingMenuInset": "2px",
+    # site.css `body ::-webkit-scrollbar`
+    "scrollbarWidth": "10px",
+    "scrollbarTrack": "rgba(0, 0, 0, 0.1)",
+    "scrollbarThumb": "rgba(0, 0, 0, 0.25)",
+    "scrollbarThumbHover": "rgba(128, 135, 139, 0.8)",
+    "scrollbarThumbRadius": "5px",
+    "scrollbarThumbMin": "20px",
+    # `.ui.upward.selection.dropdown` (measured in Chromium)
+    "upwardMenuShadow": "0px -2px 3px 0px rgba(0, 0, 0, 0.08)",
+    "upwardRootShadow": "0px 0px 3px 0px rgba(0, 0, 0, 0.08)",
+    "upwardRootHoverShadow": "0px 0px 3px 0px rgba(0, 0, 0, 0.05)",
+    "wheelStep": "100px",
 }
+mark_px(EXTRA_TOKENS, "scrollingMenuInset", "upwardMenuShadow", "upwardRootShadow",
+        "upwardRootHoverShadow")
 
 # Literals in dropdown.variables / dropdown.css / the Icons font that are not
 # LESS variables of this scope.
+DIRECTIONS = ("auto", "downward", "upward")
 ROOT_BORDER_WIDTH = 1.0        # `@selectionBorder: 1px solid ...`
 ITEM_BORDER_WIDTH = 1.0        # `@selectionItemDivider: 1px solid ...`
 ICON_GLYPH_ADVANCE = 7.0       # the caret-down glyph's advance at 12 px in Fomantic's Icons font
@@ -189,7 +216,10 @@ def _len(name: str, font_px: float | None = None) -> float:
 
 
 def _shadow(name: str) -> Shadow:
-    value = T[name]
+    return _shadow_of(T[name])
+
+
+def _shadow_of(value: str) -> Shadow:
     lengths, col = value[:value.index("rgb")].split(), value[value.index("rgb"):]
     x, y, blur, spread = (length(v) for v in lengths)
     return Shadow(x, y, blur, spread, colour(col))
@@ -215,7 +245,7 @@ class RootStyle:
 
 def resolve_root(open_: bool = False, focus: bool = False, hover: bool = False,
                  disabled: bool = False, has_value: bool = False,
-                 error: bool = False) -> RootStyle:
+                 error: bool = False, upward: bool = False) -> RootStyle:
     """dropdown.css for `.ui.selection.dropdown`: hover, open (`.active`), focus
     and open + hover come in that order in the source and have one specificity,
     so a later one wins. The border colour is the same for open and focus; the
@@ -246,7 +276,9 @@ def resolve_root(open_: bool = False, focus: bool = False, hover: bool = False,
     raised = open_ and (not focus or hover)
     background = colour(EXTRA_TOKENS["errorBackground"]) if error else _c("selectionBackground")
     icon = colour(EXTRA_TOKENS["errorTextColor"]) if error else _c("selectionTextColor")
-    return RootStyle(border, raised, (r, r, 0.0, 0.0) if open_ else (r,) * 4,
+    # `.ui.upward.selection.dropdown.visible`: the box loses its top corners, not its bottom ones
+    opened = (0.0, 0.0, r, r) if upward else (r, r, 0.0, 0.0)
+    return RootStyle(border, raised, opened if open_ else (r,) * 4,
                      float(T["selectionIconFocusOpacity" if focus else "selectionIconOpacity"]),
                      text, weight, float(T["disabledOpacity"]) if disabled else 1.0,
                      background, icon)
@@ -261,7 +293,8 @@ class MenuStyle:
     shadow: Shadow
 
 
-def resolve_menu(open_: bool = False, focus: bool = False, error: bool = False) -> MenuStyle:
+def resolve_menu(open_: bool = False, focus: bool = False, error: bool = False,
+                 upward: bool = False) -> MenuStyle:
     """`.ui.selection.dropdown .menu`: its border follows the dropdown being
     `.active` or `:focus`, whether or not the menu is displayed; an `error` dropdown has the
     error border otherwise (`.ui.dropdown.error > .menu`; the open and focus rules win)."""
@@ -275,6 +308,9 @@ def resolve_menu(open_: bool = False, focus: bool = False, error: bool = False) 
         border = _c("menuBorderColor")
     r = _len("menuBorderRadius")
     bw = _len("menuBorderWidth")
+    if upward:      # `.ui.ui.upward.selection.dropdown > .menu`
+        return MenuStyle(border, _c("menuBackground"), (r, r, 0.0, 0.0), (bw, bw, 0.0, bw),
+                         _shadow_of(EXTRA_TOKENS["upwardMenuShadow"]))
     return MenuStyle(border, _c("menuBackground"), (0.0, 0.0, r, r), (0.0, bw, bw, bw),
                      _shadow("selectionMenuBoxShadow"))
 
@@ -395,6 +431,8 @@ class _Panel(QWidget):
         self.owner = owner
         self.hover = -1          # the row under the pointer (an enabled item), or -1
         self._pressed = -1
+        self._drag: float | None = None     # the pointer's offset in the thumb while it is dragged
+        self._thumb_hover = False
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
@@ -404,14 +442,25 @@ class _Panel(QWidget):
         o = float(PAINT_OUTSET)
         return QRectF(o, o, self.width() - 2 * o, self.height() - 2 * o)
 
+    def menu_style(self) -> MenuStyle:
+        own = self.owner
+        return resolve_menu(own.is_open(), own.hasFocus(), own.error, own._upward)
+
+    def viewport(self) -> QRectF:
+        """Where the items show: inside the menu's borders."""
+        b, m = self.box(), self.menu_style().border
+        return QRectF(b.x() + m[3], b.y() + m[0], b.width() - m[1] - m[3], b.height() - m[0] - m[2])
+
     def item_rect(self, row: int) -> QRectF:
-        b, bw = self.box(), _len("menuBorderWidth")
-        h = item_height(self.owner.scrolling)
-        return QRectF(b.x() + bw, b.y() + row * h, b.width() - 2 * bw, h)
+        v, h = self.viewport(), item_height(self.owner.scrolling)
+        return QRectF(v.x(), v.y() + row * h - self.owner._scroll, v.width() - self.owner.scrollbar_width(), h)
 
     def row_at(self, pos) -> int:
+        pos = QPointF(pos)
+        if not self.viewport().contains(pos):
+            return -1
         for row in range(len(self.owner._rows())):
-            if self.item_rect(row).contains(QPointF(pos)):
+            if self.item_rect(row).contains(pos):
                 return row
         return -1
 
@@ -423,12 +472,47 @@ class _Panel(QWidget):
         rows = self.owner._rows()
         return 0 <= row < len(rows) and not self.owner._items[rows[row]].disabled
 
+    # -- the scroll bar (site.css `::-webkit-scrollbar`)
+    def track_rect(self) -> QRectF:
+        v, w = self.viewport(), self.owner.scrollbar_width()
+        return QRectF(v.right() - w, v.y(), w, v.height())
+
+    def thumb_rect(self) -> QRectF:
+        own = self.owner
+        t, mx = self.track_rect(), own.max_scroll()
+        if mx <= 0:
+            return QRectF()
+        content = own.viewport_height() + mx
+        h = max(t.height() * own.viewport_height() / content, length(EXTRA_TOKENS["scrollbarThumbMin"]))
+        return QRectF(t.x(), t.y() + (t.height() - h) * own._scroll / mx, t.width(), h)
+
     # -- events
+    def wheelEvent(self, event) -> None:  # noqa: N802
+        own = self.owner
+        if own.max_scroll() > 0 and own.is_open():
+            own.set_scroll(own._scroll - event.angleDelta().y() / 120.0
+                           * length(EXTRA_TOKENS["wheelStep"]))
+            event.accept()
+            return
+        super().wheelEvent(event)
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        row = self.row_at(event.position()) if self.owner.is_open() else -1
+        own = self.owner
+        pos = event.position()
+        if self._drag is not None:
+            t, mx = self.track_rect(), own.max_scroll()
+            room = t.height() - self.thumb_rect().height()
+            if room > 0:
+                own.set_scroll((pos.y() - self._drag - t.y()) / room * mx)
+            return
+        over_thumb = self.thumb_rect().contains(pos)
+        if over_thumb != self._thumb_hover:
+            self._thumb_hover = over_thumb
+            self.update()
+        row = self.row_at(pos) if own.is_open() else -1
         hover = row if self._enabled(row) else -1       # `pointer-events: none` on a disabled item
-        rows = self.owner._rows()
-        tip = self.owner._items[rows[row]].tooltip if 0 <= row < len(rows) else ""
+        rows = own._rows()
+        tip = own._items[rows[row]].tooltip if 0 <= row < len(rows) else ""
         if tip != self.toolTip():
             self.setToolTip(tip)
         if hover != self.hover:
@@ -437,13 +521,25 @@ class _Panel(QWidget):
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         self.hover = -1
+        self._thumb_hover = False
         self.setToolTip("")
         self.update()
         super().leaveEvent(event)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton and self.owner.is_open():
-            row = self.row_at(event.position())
+        own = self.owner
+        if event.button() == Qt.MouseButton.LeftButton and own.is_open():
+            pos = event.position()
+            if own.max_scroll() > 0 and self.track_rect().contains(pos):
+                thumb = self.thumb_rect()
+                if thumb.contains(pos):
+                    self._drag = pos.y() - thumb.y()
+                else:       # a click on the track pages toward it
+                    own.set_scroll(own._scroll + (own.viewport_height() if pos.y() > thumb.y()
+                                                  else -own.viewport_height()))
+                event.accept()
+                return
+            row = self.row_at(pos)
             self._pressed = row if self._enabled(row) else -1
             event.accept()
             return
@@ -451,6 +547,10 @@ class _Panel(QWidget):
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
+            if self._drag is not None:
+                self._drag = None
+                event.accept()
+                return
             pressed, self._pressed = self._pressed, -1
             if self.owner.is_open():
                 row = self.row_at(event.position())
@@ -469,18 +569,22 @@ class _Panel(QWidget):
     def render_menu(self, p: QPainter) -> None:
         """The menu at full size (scale 1), in this widget's coordinates."""
         own = self.owner
-        m = resolve_menu(own.is_open(), own.hasFocus(), own.error)
+        m = self.menu_style()
         box = Box(background=m.background, color=_c("selectionTextColor"),
                   border_width=m.border, border_color=m.border_color, radius=m.radius,
                   shadows=[m.shadow])
         rect = self.box()
         paint_box(p, snap(rect), box)
         fpx = _len("emSize")
+        p.save()
+        p.setClipRect(self.viewport())
         for row, idx in enumerate(own._rows()):
             item = own._items[idx]
+            r = snap(self.item_rect(row))
+            if r.bottom() < self.viewport().top() or r.top() > self.viewport().bottom():
+                continue
             s = resolve_item(own.chosen_index() == idx, self.hover == row, own.error,
                              item.disabled, own.scrolling)
-            r = snap(self.item_rect(row))
             p.save()
             p.setOpacity(p.opacity() * s.opacity)
             p.fillRect(r, s.background)
@@ -492,6 +596,21 @@ class _Panel(QWidget):
             p.setPen(s.color)
             draw_text(p, QPointF(r.x() + s.padding[3], y), item.text)
             p.restore()
+        p.restore()
+        if own.max_scroll() > 0:
+            self._paint_scrollbar(p)
+
+    def _paint_scrollbar(self, p: QPainter) -> None:
+        p.save()
+        p.setClipRect(self.viewport())
+        p.fillRect(self.track_rect(), colour(EXTRA_TOKENS["scrollbarTrack"]))
+        thumb = self.thumb_rect()
+        hot = self._thumb_hover or self._drag is not None
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(colour(EXTRA_TOKENS["scrollbarThumbHover" if hot else "scrollbarThumb"]))
+        r = length(EXTRA_TOKENS["scrollbarThumbRadius"])
+        p.drawRoundedRect(thumb, r, r)
+        p.restore()
 
     def paintEvent(self, event) -> None:  # noqa: N802
         s = self.owner._slide.value
@@ -511,12 +630,12 @@ class _Panel(QWidget):
         lp.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         self.render_menu(lp)
         lp.end()
-        top = self.box().top()
+        anchor = self.box().bottom() if self.owner._upward else self.box().top()
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         p.setOpacity(s)
-        p.translate(0, top)  # transform-origin: top center
+        p.translate(0, anchor)  # transform-origin: top center (bottom center when upward)
         p.scale(1.0, s)
-        p.translate(0, -top)
+        p.translate(0, -anchor)
         p.drawImage(0, 0, layer)
         p.end()
 
@@ -529,13 +648,21 @@ class Dropdown(BoxWidget):
 
     def __init__(self, items, placeholder: str = "Choose", value: str | None = None,
                  parent: QWidget | None = None, *, error: bool = False,
-                 scrolling: bool = False):
+                 scrolling: bool = False, max_menu_height: float | None = None,
+                 direction: str = "auto"):
         super().__init__(parent)
         self._items = [_as_item(i) for i in items]
         if not self._items:
             raise ValueError("a dropdown needs at least one item")
+        if direction not in DIRECTIONS:
+            raise ValueError(f"direction must be one of {DIRECTIONS}, not {direction!r}")
         self.error = bool(error)
         self.scrolling = bool(scrolling)
+        self.max_menu_height = max_menu_height
+        self.direction = direction
+        self._upward = False                   # the menu is above the box (decided at each open)
+        self._menu_h: float | None = None      # the height of the open menu (None: natural)
+        self._scroll = 0.0
         self._placeholder = placeholder
         self._index = -1
         self._open = False
@@ -639,6 +766,8 @@ class Dropdown(BoxWidget):
         self.update()
         if self._panel is not None:
             if self._open:
+                self._layout_menu()
+                self._scroll = min(self._scroll, self.max_scroll())
                 self._place_panel()
             self._panel.hover = -1
             self._panel.update()
@@ -648,6 +777,8 @@ class Dropdown(BoxWidget):
             return
         self._index = i
         self.update()
+        if self._open:
+            self._reveal(i)
         if self._panel is not None:
             self._panel.update()
         self.changed.emit(self.value())
@@ -665,7 +796,7 @@ class Dropdown(BoxWidget):
 
     def _root_style(self) -> RootStyle:
         return resolve_root(self._open, self.hasFocus(), self._hovered,
-                            not self.isEnabled(), self._index >= 0, self.error)
+                            not self.isEnabled(), self._index >= 0, self.error, self._upward)
 
     def style_now(self) -> RootStyle:
         return self._root_style()
@@ -706,6 +837,10 @@ class Dropdown(BoxWidget):
             return
         self._open = True
         self._ensure_panel()
+        self._layout_menu()
+        self._scroll = 0.0
+        if self._index >= 0:
+            self._reveal(self._index, top=True)     # the module scrolls the chosen item to the top
         self._place_panel()
         self._panel.show()
         self._panel.raise_()
@@ -733,6 +868,7 @@ class Dropdown(BoxWidget):
     def _slide_finished(self) -> None:
         if not self._open and self._panel is not None:
             self._panel.hide()
+            self._menu_h = None
 
     def _ensure_panel(self) -> None:
         if self._panel is None or self._panel.parentWidget() is not self.window():
@@ -740,11 +876,100 @@ class Dropdown(BoxWidget):
                 self._panel.deleteLater()
             self._panel = _Panel(self)
 
+    # -- the menu's size, its side and its scrolling -----------------------------------
+    def _max_height(self) -> float | None:
+        """The tallest the menu may be: ``max_menu_height``, else with ``scrolling`` Fomantic's
+        `max-height` of the window's width tier; None for a menu as tall as its items."""
+        if self.max_menu_height is not None:
+            return float(self.max_menu_height)
+        if not self.scrolling:
+            return None
+        w = self.window().width()
+        tier = ("Wide" if w >= 1920 else "Computer" if w >= 992 else "Tablet" if w >= 768
+                else "Mobile")
+        return length(EXTRA_TOKENS[f"menuMaxHeight{tier}"])
+
+    def _natural_menu_height(self) -> float:
+        h = menu_height(self.visible_count(), self.scrolling)
+        cap = self._max_height()
+        return h if cap is None else min(h, cap)
+
+    def _layout_menu(self) -> None:
+        """Choose the side and the height of the menu for this open: below the box, unless it
+        does not fit there and fits above (or has more room above); never taller than the room
+        on the chosen side, so that it stays inside the window."""
+        h = self._natural_menu_height()
+        win, b = self.window(), self.box_rect()
+        top = self.mapTo(win, b.topLeft().toPoint()).y()
+        below = win.height() - (top + b.height() - ROOT_BORDER_WIDTH)
+        above = top + ROOT_BORDER_WIDTH
+        if self.direction == "upward":
+            up = True
+        elif self.direction == "downward":
+            up = False
+        else:
+            up = h > below and (h <= above or above > below)
+        least = item_height(self.scrolling) + _len("menuBorderWidth")
+        if (above if up else below) < least <= (below if up else above):
+            up = not up                       # an explicit side with no room at all: the other one
+        room = above if up else below
+        self._upward = up
+        self._menu_h = min(h, max(room, least))
+
+    def is_upward(self) -> bool:
+        """Whether the open menu is above the box."""
+        return self._upward
+
     def menu_box(self) -> QRectF:
         """The menu's border box in this widget's coordinates."""
         b = self.box_rect()
-        return QRectF(b.x(), b.bottom() - ROOT_BORDER_WIDTH, b.width(),
-                      menu_height(self.visible_count(), self.scrolling))
+        h = self._menu_h if self._menu_h is not None else self._natural_menu_height()
+        inset = length(EXTRA_TOKENS["scrollingMenuInset"]) if self.scrolling else 0.0
+        y = b.top() + ROOT_BORDER_WIDTH - h if self._upward else b.bottom() - ROOT_BORDER_WIDTH
+        return QRectF(b.x(), y, b.width() - inset, h)
+
+    def viewport_height(self) -> float:
+        """The height of the menu that shows items: the menu less its one vertical border."""
+        return self.menu_box().height() - _len("menuBorderWidth")
+
+    def content_height(self) -> float:
+        return self.visible_count() * item_height(self.scrolling)
+
+    def max_scroll(self) -> float:
+        return max(0.0, self.content_height() - self.viewport_height())
+
+    def scroll_offset(self) -> float:
+        return self._scroll
+
+    def has_scrollbar(self) -> bool:
+        return self.max_scroll() > 0.5
+
+    def scrollbar_width(self) -> float:
+        """The width of the classic scroll bar the items make room for (0 when there is none)."""
+        return length(EXTRA_TOKENS["scrollbarWidth"]) if self.has_scrollbar() else 0.0
+
+    def set_scroll(self, offset: float) -> None:
+        """Scroll the items to ``offset`` px from the top (clamped)."""
+        offset = min(max(float(offset), 0.0), self.max_scroll())
+        if offset != self._scroll:
+            self._scroll = offset
+            if self._panel is not None:
+                self._panel.update()
+
+    def _reveal(self, i: int, top: bool = False) -> None:
+        """Scroll item ``i`` into view: to the top of the menu (``top``, as the module does when
+        it opens), else by the least that shows it."""
+        rows = self._rows()
+        if i not in rows:
+            return
+        h = item_height(self.scrolling)
+        y = rows.index(i) * h
+        if top:
+            self.set_scroll(y)
+        elif y < self._scroll:
+            self.set_scroll(y)
+        elif y + h > self._scroll + self.viewport_height():
+            self.set_scroll(y + h - self.viewport_height())
 
     def _place_panel(self) -> None:
         if self._panel is None:
@@ -756,12 +981,14 @@ class Dropdown(BoxWidget):
 
     def item_rect(self, i: int) -> QRectF:
         """Item i's border box in this widget's coordinates (an empty rectangle when the item
-        is hidden)."""
+        is hidden), at the scroll position now."""
         rows = self._rows()
         if i not in rows:
             return QRectF()
-        m, bw, h = self.menu_box(), _len("menuBorderWidth"), item_height(self.scrolling)
-        return QRectF(m.x() + bw, m.y() + rows.index(i) * h, m.width() - 2 * bw, h)
+        m, h = self.menu_box(), item_height(self.scrolling)
+        mb = resolve_menu(self._open, self.hasFocus(), self.error, self._upward).border
+        return QRectF(m.x() + mb[3], m.y() + mb[0] + rows.index(i) * h - self._scroll,
+                      m.width() - mb[1] - mb[3] - self.scrollbar_width(), h)
 
     # -- events -------------------------------------------------------------------
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
@@ -952,7 +1179,9 @@ class Dropdown(BoxWidget):
         t = max(min(self._shadow.value, 1.0), 0.0)
         if t <= 0.0:
             return []
-        full = _shadow("selectionVisibleBoxShadow")
+        full = (_shadow_of(EXTRA_TOKENS["upwardRootHoverShadow" if self._hovered
+                                        else "upwardRootShadow"])
+                if self._upward else _shadow("selectionVisibleBoxShadow"))
         c = QColor(full.colour)
         c.setAlphaF(full.colour.alphaF() * t)
         return [Shadow(full.x * t, full.y * t, full.blur * t, full.spread * t, c)]
@@ -1058,7 +1287,7 @@ def measure(widget: Dropdown) -> dict:
         **{f"padding{n}": fmt_px(pad) for n in names}})}
     panel = widget._panel
     if panel is not None and panel.isVisible():
-        m = resolve_menu(widget.is_open(), widget.hasFocus(), widget.error)
+        m = resolve_menu(widget.is_open(), widget.hasFocus(), widget.error, widget._upward)
         slide = widget._slide.value
         mstyle = {
             "color": css_colour(_c("selectionTextColor")),

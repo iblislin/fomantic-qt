@@ -712,6 +712,51 @@ behaviour that the modal had before, and that Fomantic defines.
   same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
   `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
 
+## `Dropdown`: a scrolling menu and the upward direction
+
+```python
+languages = Dropdown(items, "Language", scrolling=True)       # 101 items
+device = Dropdown(items, "Device", direction="auto")           # the default
+```
+
+`Dropdown(items, placeholder, value, parent, *, error=False, scrolling=False, max_menu_height=None,
+direction="auto")`. The measured values are from headless Chromium on Fomantic-UI 2.9.4 at a 14 px
+root (a `.scrolling` dropdown of 101 items in a window 1280 px wide: menu 194 x 224.39, items
+182 x 36; an `upward` dropdown: menu 196 x 223 above a box at y = 320 in a window 420 px high).
+
+- **`scrolling=True`** is `.ui.scrolling.dropdown`. The menu is at most
+  `.ui.selection.dropdown .menu`'s `max-height` of the window's width: 8.01428571 rem below 768 px,
+  10.68571429 rem from 768 px, 16.02857143 rem from 992 px and 21.37142857 rem from 1920 px. It is
+  2 px narrower than the box. The items have no top border (36 px high instead of 37 px). A menu
+  that fits has no scroll bar.
+- **`max_menu_height=px`** is the maximum height in px, and it turns the scrolling on by itself.
+  Without `scrolling` and `max_menu_height` the menu is as tall as its items. Fomantic's plain
+  selection dropdown has the same maximum, and this port does not apply it, to keep the earlier
+  pixels.
+- **The scroll bar** is the one of site.css `body ::-webkit-scrollbar`: 10 px wide, the track
+  `rgba(0,0,0,.1)`, the thumb `rgba(0,0,0,.25)` with a radius of 5 px (`rgba(128,135,139,.8)` under
+  the pointer). It takes 10 px of the width of the items. Headless Chromium draws overlay scroll
+  bars by default, so the values are the CSS's and the 10 px is measured with
+  `--hide-scrollbars` off. The wheel scrolls 100 px a notch. The thumb is dragged, and a click
+  on the track scrolls one page. `scroll_offset()`, `max_scroll()`, `set_scroll(px)`,
+  `has_scrollbar()`, `viewport_height()` and `content_height()` read and set the scroll.
+- **The scroll follows the chosen item.** When the menu opens, the chosen item is scrolled to the top
+  (Chromium: `scrollTop` 1800 for item 50). The arrow keys and type-ahead scroll by the least
+  that shows the item.
+- **`direction`** is `"auto"`, `"downward"` or `"upward"` (`ValueError` otherwise). `auto` opens
+  the menu below the box if it fits there. Otherwise it opens above if it fits there, or if there
+  is more room above. The side is chosen at each open. `is_upward()` says which. An explicit side
+  with no room for even one item gives way to the other.
+- **The menu stays inside the window.** It is never taller than the room on its side. A menu that
+  is cut this way scrolls, also without `scrolling`.
+- **Upward looks** (`.ui.upward.selection.dropdown`): the menu has the top border and no bottom
+  border, the top corners round, and the shadow `0 -2px 3px rgba(0,0,0,.08)`. The box loses its top
+  corners instead of its bottom ones, and its raised shadow is `0 0 3px rgba(0,0,0,.08)`
+  (`.05` under the pointer). The slide animation grows from the bottom edge.
+  `resolve_root` and `resolve_menu` take the argument `upward`.
+- `menu_box()` and `item_rect(i)` are in the dropdown's coordinates and follow the side, the height
+  and the scroll position now.
+
 ## `Dropdown`: disabled and hidden items, `set_items`, the error state and type-ahead
 
 ```python

@@ -2,6 +2,17 @@
 
 ## 0.12.0
 
+- **`Dropdown` has a scrolling menu with a maximum height (#40).** `Dropdown(scrolling=True)` is
+  `.ui.scrolling.dropdown`: the menu is no taller than Fomantic's `max-height` for the width of the
+  window (8.01, 10.69, 16.03 or 21.37 rem), and the items scroll with the wheel, the arrow keys
+  and a 10 px scroll bar as site.css draws it. The items have no top border. Opening the menu
+  scrolls the chosen item to the top, as the module does. `max_menu_height=px` sets the height
+  itself. Without these arguments the menu is as tall as its items, as before.
+- **`Dropdown` opens upward when there is no room below (#40).** `direction="auto"` (the default)
+  puts the menu above the box when it does not fit below and fits above, or when there is more room
+  above. The radii, the borders and the shadows flip as in `.ui.upward.selection.dropdown`. The menu
+  is never taller than the room on its side, so it stays inside the window (and scrolls).
+  `direction="downward"` and `"upward"` choose the side.
 - **`Dropdown` items can be disabled, hidden and have a tooltip (#43).** `DropdownItem(text, value,
   disabled, hidden, tooltip)` is an item. `set_item_disabled(value, disabled, tooltip)`,
   `set_item_hidden(value, hidden)` and `set_item_tooltip(value, text)` change one. A disabled item is

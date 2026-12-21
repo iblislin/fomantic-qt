@@ -40,6 +40,9 @@ Fomantic's behaviour or the port's earlier behaviour as its default):
   (wheel, the keys, a 10 px scroll bar as the site's webkit scroll bar), and ``direction``: the
   menu opens upward when it does not fit below (`.upward`), and is kept inside the window.
 
+- ``search`` (`.ui.search.selection.dropdown`): a text editor in the box filters the items while
+  the user types, and ``allow_additions`` (`allowAdditions`) offers the typed text as a new item.
+
 Not ported: Page Up / Down, multiple, sub menus.
 """
 
@@ -48,10 +51,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtGui import QColor, QImage, QPainter, QPalette
+from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from fomantic_qt import icon as _icon
+from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._css import (px_unit, mark_px, Track, bezier_of, colour, css_colour,
                               easing_curve, fmt_px, ms)
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
@@ -153,13 +157,23 @@ EXTRA_TOKENS: dict[str, str] = {
     "upwardRootShadow": "0px 0px 3px 0px rgba(0, 0, 0, 0.08)",
     "upwardRootHoverShadow": "0px 0px 3px 0px rgba(0, 0, 0, 0.05)",
     "wheelStep": "100px",
+    # `.ui.search.dropdown`: the box text moves 1 px (`.text { left: 1px }`), and the message of a
+    # menu with no results (`.ui.dropdown .menu > .message`)
+    "searchTextOffset": "1px",
+    "messageColor": "rgba(0, 0, 0, 0.4)",
+    "searchEditorColor": "rgb(0, 0, 0)",
+    # `.ui.dropdown:not(.button) > input:focus ~ .default.text`: the placeholder of a search box
+    # whose editor has the focus
+    "searchFocusPlaceholderColor": "rgba(115, 115, 115, 0.87)",
+    "editorLineHeight": "17px",
 }
 mark_px(EXTRA_TOKENS, "scrollingMenuInset", "upwardMenuShadow", "upwardRootShadow",
-        "upwardRootHoverShadow")
+        "upwardRootHoverShadow", "searchTextOffset")
 
 # Literals in dropdown.variables / dropdown.css / the Icons font that are not
 # LESS variables of this scope.
 DIRECTIONS = ("auto", "downward", "upward")
+ADDITION = -1                  # the row that offers the typed text as a new item
 ROOT_BORDER_WIDTH = 1.0        # `@selectionBorder: 1px solid ...`
 ITEM_BORDER_WIDTH = 1.0        # `@selectionItemDivider: 1px solid ...`
 ICON_GLYPH_ADVANCE = 7.0       # the caret-down glyph's advance at 12 px in Fomantic's Icons font
@@ -245,7 +259,8 @@ class RootStyle:
 
 def resolve_root(open_: bool = False, focus: bool = False, hover: bool = False,
                  disabled: bool = False, has_value: bool = False,
-                 error: bool = False, upward: bool = False) -> RootStyle:
+                 error: bool = False, upward: bool = False,
+                 search_focus: bool = False) -> RootStyle:
     """dropdown.css for `.ui.selection.dropdown`: hover, open (`.active`), focus
     and open + hover come in that order in the source and have one specificity,
     so a later one wins. The border colour is the same for open and focus; the
@@ -271,6 +286,8 @@ def resolve_root(open_: bool = False, focus: bool = False, hover: bool = False,
     weight = 400
     if error:
         text = colour(EXTRA_TOKENS["errorTextColor"])
+    if search_focus and not has_value:      # that rule is more specific than `.error > .default.text`
+        text = colour(EXTRA_TOKENS["searchFocusPlaceholderColor"])
     if open_ and has_value:  # `.ui.selection.visible.dropdown > .text:not(.default)`
         text, weight = _c("selectionVisibleTextColor"), _w("selectionVisibleTextFontWeight")
     raised = open_ and (not focus or hover)
@@ -326,7 +343,8 @@ class ItemStyle:
 
 
 def resolve_item(chosen: bool = False, hover: bool = False, error: bool = False,
-                 disabled: bool = False, scrolling: bool = False) -> ItemStyle:
+                 disabled: bool = False, scrolling: bool = False,
+                 selected: bool = False) -> ItemStyle:
     """`.ui.dropdown .menu > .item`: a chosen item is `.active.selected` (its
     `.selected` background wins over `:hover`, which comes earlier). A `.disabled.item` is faded
     to 0.45 and has `pointer-events: none`, so it never shows the hover. In an `error` dropdown
@@ -336,8 +354,11 @@ def resolve_item(chosen: bool = False, hover: bool = False, error: bool = False,
     bg, fg, weight = CLEAR, _c("itemColor"), _w("itemFontWeight")
     if error:
         fg = colour(EXTRA_TOKENS["errorTextColor"])
-    if chosen:
-        bg, weight = _c("selectedBackground"), _w("activeItemFontWeight")
+    if chosen or selected:
+        # `.active` is the chosen item (bold), `.selected` the highlighted one: in a search
+        # dropdown they are different items
+        bg = _c("selectedBackground")
+        weight = _w("activeItemFontWeight") if chosen else weight
         fg = fg if error else _c("selectedColor")
         if error:
             bg = colour(EXTRA_TOKENS["errorActiveItemBackground"])
@@ -470,7 +491,7 @@ class _Panel(QWidget):
 
     def _enabled(self, row: int) -> bool:
         rows = self.owner._rows()
-        return 0 <= row < len(rows) and not self.owner._items[rows[row]].disabled
+        return 0 <= row < len(rows) and not self.owner._row_item(rows[row]).disabled
 
     # -- the scroll bar (site.css `::-webkit-scrollbar`)
     def track_rect(self) -> QRectF:
@@ -512,7 +533,7 @@ class _Panel(QWidget):
         row = self.row_at(pos) if own.is_open() else -1
         hover = row if self._enabled(row) else -1       # `pointer-events: none` on a disabled item
         rows = own._rows()
-        tip = own._items[rows[row]].tooltip if 0 <= row < len(rows) else ""
+        tip = own._row_item(rows[row]).tooltip if 0 <= row < len(rows) else ""
         if tip != self.toolTip():
             self.setToolTip(tip)
         if hover != self.hover:
@@ -578,13 +599,16 @@ class _Panel(QWidget):
         fpx = _len("emSize")
         p.save()
         p.setClipRect(self.viewport())
-        for row, idx in enumerate(own._rows()):
-            item = own._items[idx]
+        rows = own._rows()
+        if not rows and own._shows_message():
+            self._paint_message(p)
+        for row, idx in enumerate(rows):
+            item = own._row_item(idx)
             r = snap(self.item_rect(row))
             if r.bottom() < self.viewport().top() or r.top() > self.viewport().bottom():
                 continue
             s = resolve_item(own.chosen_index() == idx, self.hover == row, own.error,
-                             item.disabled, own.scrolling)
+                             item.disabled, own.scrolling, own.search and own._hl == row)
             p.save()
             p.setOpacity(p.opacity() * s.opacity)
             p.fillRect(r, s.background)
@@ -592,13 +616,31 @@ class _Panel(QWidget):
             if sep:
                 self._paint_separator(p, r, s.border_top)
             y = baseline(r.y() + sep + s.padding[0], line_height(), fpx, s.weight)
+            x = r.x() + s.padding[3]
             p.setFont(font(fpx, s.weight))
             p.setPen(s.color)
-            draw_text(p, QPointF(r.x() + s.padding[3], y), item.text)
+            if idx == ADDITION:         # `Add <b>term</b>`: the typed text is bold
+                p.setFont(font(fpx, 400))
+                draw_text(p, QPointF(x, y), own._addition_prefix)
+                x += text_width(own._addition_prefix, fpx, 400)
+                p.setFont(font(fpx, 700))
+                draw_text(p, QPointF(x, y), own._filter)
+            else:
+                draw_text(p, QPointF(x, y), item.text)
             p.restore()
         p.restore()
         if own.max_scroll() > 0:
             self._paint_scrollbar(p)
+
+    def _paint_message(self, p: QPainter) -> None:
+        """`.ui.dropdown .menu > .message`: the line that says nothing matched."""
+        own, v = self.owner, self.viewport()
+        fpx = _len("emSize")
+        vp, hp = _len("selectionItemVerticalPadding"), _len("selectionItemHorizontalPadding")
+        p.setFont(font(fpx, 400))
+        p.setPen(colour(EXTRA_TOKENS["messageColor"]))
+        y = baseline(v.y() + vp, line_height(), fpx, 400)
+        draw_text(p, QPointF(v.x() + hp, y), own.no_results_text)
 
     def _paint_scrollbar(self, p: QPainter) -> None:
         p.save()
@@ -649,15 +691,27 @@ class Dropdown(BoxWidget):
     def __init__(self, items, placeholder: str = "Choose", value: str | None = None,
                  parent: QWidget | None = None, *, error: bool = False,
                  scrolling: bool = False, max_menu_height: float | None = None,
-                 direction: str = "auto"):
+                 direction: str = "auto", search: bool = False, allow_additions: bool = False,
+                 add_on_blur: bool = False, no_results_text: str = "No results found.",
+                 add_text: str = "Add "):
         super().__init__(parent)
         self._items = [_as_item(i) for i in items]
         if not self._items:
             raise ValueError("a dropdown needs at least one item")
         if direction not in DIRECTIONS:
             raise ValueError(f"direction must be one of {DIRECTIONS}, not {direction!r}")
+        if allow_additions and not search:
+            raise ValueError("allow_additions needs search=True")
         self.error = bool(error)
         self.scrolling = bool(scrolling)
+        self.search = bool(search)
+        self.allow_additions = bool(allow_additions)
+        self.add_on_blur = bool(add_on_blur)
+        self.no_results_text = no_results_text
+        self._addition_prefix = add_text
+        self._filter = ""                      # what the user has typed (search)
+        self._hl = -1                          # the highlighted row of a search dropdown
+        self._edit: QLineEdit | None = None
         self.max_menu_height = max_menu_height
         self.direction = direction
         self._upward = False                   # the menu is above the box (decided at each open)
@@ -679,6 +733,8 @@ class Dropdown(BoxWidget):
         self._slide = Track(self, "slide", 0.0, SLIDE["duration_ms"], SLIDE["easing"],
                             self._slide_changed)
         self._slide.anim.finished.connect(self._slide_finished)
+        if self.search:
+            self._make_editor()
         if value is not None:
             self.set_value(value)
 
@@ -690,11 +746,38 @@ class Dropdown(BoxWidget):
     def count(self) -> int:
         return len(self._items)
 
+    def _matches(self, item: DropdownItem) -> bool:
+        """Whether a typed filter finds the item: a case-insensitive part of its text or value
+        (the module's default `fullTextSearch` over `searchFields: name, value`)."""
+        needle = self._filter.lower()
+        return needle in item.text.lower() or needle in item.value.lower()
+
+    def _offers_addition(self) -> bool:
+        """The "Add <text>" row: the user typed something that no item has as its text."""
+        if not (self.allow_additions and self._filter.strip()):
+            return False
+        typed = self._filter.strip().lower()
+        return not any(item.text.lower() == typed for item in self._items)
+
     def _rows(self) -> list[int]:
-        """The indexes of the items the menu shows, in order."""
-        return [i for i, item in enumerate(self._items) if not item.hidden]
+        """The rows of the menu in order: the indexes of the items it shows (those that match
+        the typed text in a search dropdown), and ``ADDITION`` first when text can be added."""
+        rows = [i for i, item in enumerate(self._items) if not item.hidden
+                and (not (self.search and self._filter) or self._matches(item))]
+        return [ADDITION] + rows if self.search and self._offers_addition() else rows
+
+    def _row_item(self, idx: int) -> DropdownItem:
+        """The item of a row; the addition row has the typed text as its value."""
+        if idx == ADDITION:
+            return DropdownItem(self._addition_prefix + self._filter.strip(), self._filter.strip())
+        return self._items[idx]
+
+    def _shows_message(self) -> bool:
+        """A search dropdown with a filter and no row says so (`No results found.`)."""
+        return self.search and bool(self._filter) and not self._rows()
 
     def visible_count(self) -> int:
+        """The rows of the menu (the items shown, and the addition row)."""
         return len(self._rows())
 
     def chosen_index(self) -> int:
@@ -790,13 +873,174 @@ class Dropdown(BoxWidget):
         self.error = bool(error)
         self._restyle()
 
+    # -- search (`.ui.search.selection.dropdown`) ---------------------------------------
+    def _make_editor(self) -> None:
+        """The editor over the text area: frameless, transparent, with a stylesheet of its own
+        (see ``_editor``), and the focus proxy of the box."""
+        edit = QLineEdit(self)
+        edit.setFrame(False)
+        edit.setFont(font(_len("emSize"), 400))
+        pal = edit.palette()
+        for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
+                      QPalette.ColorGroup.Disabled):
+            pal.setColor(group, QPalette.ColorRole.Text, colour(EXTRA_TOKENS["searchEditorColor"]))
+            pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
+            pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
+        edit.setPalette(pal)
+        edit.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
+        _neutralise(edit)
+        self.setFocusProxy(edit)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        edit.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        edit.installEventFilter(self)
+        edit.textEdited.connect(self._typed)
+        self._edit = edit
+        self._place_editor()
+
+    def _place_editor(self) -> None:
+        """Put the editor on the text area, as wide as the box less the icon's distance. A
+        QLineEdit keeps a 2 px horizontal and 1 px vertical inner margin: the editor is that
+        much bigger, so the text starts where the box's text does."""
+        if self._edit is None:
+            return
+        b, tr = self.box_rect(), self.text_rect()
+        right = b.right() - ROOT_BORDER_WIDTH - _len("selectionIconDistance")
+        h = length(EXTRA_TOKENS["editorLineHeight"])
+        self._edit.setGeometry(round(tr.left()) - 2, round(tr.center().y() - h / 2),
+                               round(right - tr.left()) + 4, round(h) + 2)
+
+    def search_text(self) -> str:
+        """The text the user has typed (search), or ''."""
+        return self._edit.text() if self._edit is not None else ""
+
+    def is_typing(self) -> bool:
+        return bool(self.search_text())
+
+    def _typed(self, text: str) -> None:
+        """The user edited the text: filter the items, highlight the first row, open the menu."""
+        self._filter = text
+        self._hl = 0 if self._rows() else -1
+        if not self._open:
+            self.open()
+        else:
+            self._refresh_menu()
+        self.update()
+
+    def _refresh_menu(self) -> None:
+        """The rows changed while the menu is open: lay it out again from the top."""
+        if self._panel is None or not self._open:
+            return
+        self._layout_menu()
+        self._scroll = 0.0
+        self._place_panel()
+        self._panel.hover = -1
+        self._panel.update()
+
+    def _clear_search(self) -> None:
+        if self._edit is None:
+            return
+        self._filter = ""
+        self._hl = -1
+        self._edit.blockSignals(True)
+        self._edit.clear()
+        self._edit.blockSignals(False)
+        self.update()
+
+    def add_item(self, text: str, value: str | None = None) -> int:
+        """Append an item (a typed text that matches no item becomes one) and return its index;
+        an item with that text already (any case) is not added twice."""
+        for i, item in enumerate(self._items):
+            if item.text.lower() == text.lower():
+                return i
+        self._items.append(DropdownItem(text, text if value is None else value))
+        self._items_changed()
+        return len(self._items) - 1
+
+    def _move_highlight(self, step: int) -> None:
+        """Up and Down in a search dropdown: highlight the next row that can be chosen and
+        choose it, as the module's `selectOnKeydown` does; the typed text goes."""
+        rows = self._rows()
+        row = self._hl + step
+        while 0 <= row < len(rows) and self._row_item(rows[row]).disabled:
+            row += step
+        if not 0 <= row < len(rows):
+            return
+        self._hl = row
+        self._reveal_row(row)
+        if rows[row] != ADDITION:
+            self._choose(rows[row])
+            self._edit.blockSignals(True)
+            self._edit.clear()
+            self._edit.blockSignals(False)
+        if self._panel is not None:
+            self._panel.update()
+        self.update()
+
+    def _reveal_row(self, row: int) -> None:
+        h = item_height(self.scrolling)
+        y = row * h
+        if y < self._scroll:
+            self.set_scroll(y)
+        elif y + h > self._scroll + self.viewport_height():
+            self.set_scroll(y + h - self.viewport_height())
+
+    def _commit_row(self, idx: int) -> None:
+        """Choose a row of the menu: an item, or the typed text as a new item."""
+        if idx == ADDITION:
+            idx = self.add_item(self._filter.strip())
+        self._choose(idx)
+
+    def _editor_event(self, event) -> bool:
+        """The keys, the clicks and the focus of the editor (a filter on it)."""
+        kind = event.type()
+        if kind == QEvent.Type.KeyPress:
+            key = event.key()
+            if key == Qt.Key.Key_Down:
+                if not self._open:
+                    self.open()
+                else:
+                    self._move_highlight(1)
+                return True
+            if key == Qt.Key.Key_Up:
+                if self._open:
+                    self._move_highlight(-1)
+                return True
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                rows = self._rows()
+                if self._open and 0 <= self._hl < len(rows):
+                    self._item_clicked(rows[self._hl])
+                return True
+            if key == Qt.Key.Key_Escape and self._open:
+                self.close_menu()
+                return True
+        elif kind == QEvent.Type.MouseButtonPress and not self._open \
+                and event.button() == Qt.MouseButton.LeftButton:
+            self.open()
+        elif kind == QEvent.Type.FocusIn:
+            self._restyle()
+        elif kind == QEvent.Type.FocusOut:
+            if event.reason() not in (Qt.FocusReason.ActiveWindowFocusReason,
+                                      Qt.FocusReason.PopupFocusReason):
+                self._leave_search()
+            self._restyle()
+        return False
+
+    def _leave_search(self) -> None:
+        """The box lost the focus: with ``add_on_blur`` the typed text that no item has is added
+        and chosen (an item with that text is chosen); then the text is cleared and the menu closes."""
+        typed = self.search_text().strip()
+        if typed and self.add_on_blur and self.allow_additions:
+            self._choose(self.add_item(typed))
+        self.close_menu()
+
     # -- state --------------------------------------------------------------------
     def is_open(self) -> bool:
         return self._open
 
     def _root_style(self) -> RootStyle:
         return resolve_root(self._open, self.hasFocus(), self._hovered,
-                            not self.isEnabled(), self._index >= 0, self.error, self._upward)
+                            not self.isEnabled(), self._index >= 0, self.error, self._upward,
+                            self.search and self.hasFocus())
 
     def style_now(self) -> RootStyle:
         return self._root_style()
@@ -839,6 +1083,9 @@ class Dropdown(BoxWidget):
         self._ensure_panel()
         self._layout_menu()
         self._scroll = 0.0
+        if self.search:     # the chosen item, else the first row, is the highlighted one
+            rows = self._rows()
+            self._hl = rows.index(self._index) if self._index in rows else (0 if rows else -1)
         if self._index >= 0:
             self._reveal(self._index, top=True)     # the module scrolls the chosen item to the top
         self._place_panel()
@@ -853,6 +1100,7 @@ class Dropdown(BoxWidget):
             return
         self._open = False
         QApplication.instance().removeEventFilter(self)
+        self._clear_search()
         self._slide.retarget(0.0)
         if self._panel is not None:
             self._panel.hover = -1
@@ -882,7 +1130,7 @@ class Dropdown(BoxWidget):
         `max-height` of the window's width tier; None for a menu as tall as its items."""
         if self.max_menu_height is not None:
             return float(self.max_menu_height)
-        if not self.scrolling:
+        if not (self.scrolling or self.search):     # `.ui.search.dropdown:not(.unlimited) .menu`
             return None
         w = self.window().width()
         tier = ("Wide" if w >= 1920 else "Computer" if w >= 992 else "Tablet" if w >= 768
@@ -890,7 +1138,11 @@ class Dropdown(BoxWidget):
         return length(EXTRA_TOKENS[f"menuMaxHeight{tier}"])
 
     def _natural_menu_height(self) -> float:
-        h = menu_height(self.visible_count(), self.scrolling)
+        if self._shows_message():       # one `.message` line of the padding of an item
+            h = 2 * _len("selectionItemVerticalPadding") + _len("itemLineHeight") \
+                + _len("menuBorderWidth")
+        else:
+            h = menu_height(self.visible_count(), self.scrolling)
         cap = self._max_height()
         return h if cap is None else min(h, cap)
 
@@ -993,12 +1245,17 @@ class Dropdown(BoxWidget):
     # -- events -------------------------------------------------------------------
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
         """A press outside the dropdown closes it and blurs, as the module's
-        document click handler does."""
+        document click handler does. The editor of a search dropdown is filtered too."""
+        if obj is self._edit and self._edit is not None:
+            return self._editor_event(event)
         if event.type() == QEvent.Type.MouseButtonPress and isinstance(obj, QWidget):
             inside = (obj is self or self.isAncestorOf(obj) or obj is self._panel
                       or (self._panel is not None and self._panel.isAncestorOf(obj)))
             if not inside and self._open:
-                self.close_menu()
+                if self.search:
+                    self._leave_search()
+                else:
+                    self.close_menu()
                 self.clearFocus()
         return False
 
@@ -1038,6 +1295,7 @@ class Dropdown(BoxWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
+        self._place_editor()
         if self._open:
             self._place_panel()
 
@@ -1064,14 +1322,14 @@ class Dropdown(BoxWidget):
         self.clicked.emit()
 
     def _item_clicked(self, i: int) -> None:
-        self._choose(i)
+        self._commit_row(i)
         self.close_menu()
         self.clearFocus()  # the module blurs the active element on an item click
 
     def _step(self, direction: int) -> int:
         """The index of the next item in ``direction`` that the keys can reach (not disabled,
         not hidden), or -1 when there is none."""
-        rows = [i for i in self._rows() if not self._items[i].disabled]
+        rows = [i for i in self._rows() if i != ADDITION and not self._items[i].disabled]
         if direction > 0:
             after = [i for i in rows if i > self._index]
             return after[0] if after else -1
@@ -1084,7 +1342,7 @@ class Dropdown(BoxWidget):
         """The module's `selectedLetter`: the next item when the chosen one starts with the
         letter and the one after it does too, else the first item that starts with it."""
         letter = letter.lower()
-        rows = [i for i in self._rows() if not self._items[i].disabled]
+        rows = [i for i in self._rows() if i != ADDITION and not self._items[i].disabled]
 
         def starts(i: int) -> bool:
             return self._items[i].text[:1].lower() == letter
@@ -1154,7 +1412,8 @@ class Dropdown(BoxWidget):
         b = self.box_rect()
         t, _, _, left = root_padding()
         tw = text_width(self.text(), _len("emSize"), 400)
-        return QRectF(b.x() + ROOT_BORDER_WIDTH + left, b.y() + ROOT_BORDER_WIDTH + t, tw,
+        shift = length(EXTRA_TOKENS["searchTextOffset"]) if self.search else 0.0   # `.text { left: 1px }`
+        return QRectF(b.x() + ROOT_BORDER_WIDTH + left + shift, b.y() + ROOT_BORDER_WIDTH + t, tw,
                       line_height())
 
     def icon_rects(self) -> tuple[QRectF, QRectF, float]:
@@ -1215,7 +1474,8 @@ class Dropdown(BoxWidget):
         y = baseline(tr.y(), line_height(), fpx, s.text_weight)
         p.setFont(font(fpx, s.text_weight))
         p.setPen(s.text_color)
-        draw_text(p, QPointF(tr.x(), y), self.text())
+        if not self.is_typing():                    # `.text.filtered` is hidden while the user types
+            draw_text(p, QPointF(tr.x(), y), self.text())
         _, inner, ipx = self.icon_rects()
         size = round(ipx)
         img = _icon.render("dropdown", size, s.icon_color or _c("selectionTextColor"))
@@ -1307,7 +1567,8 @@ def measure(widget: Dropdown) -> dict:
         parts["menu"] = {"rect": _rect(widget.menu_box()), "style": mstyle}
         for row, i in enumerate(widget._rows()):
             st = resolve_item(widget.chosen_index() == i, panel.hover == row, widget.error,
-                              widget._items[i].disabled, widget.scrolling)
+                              widget._row_item(i).disabled, widget.scrolling,
+                              widget.search and widget._hl == row)
             parts[f"i{row + 1}"] = {"rect": _rect(widget.item_rect(i)), "style": plain_part({
                 "color": css_colour(st.color), "backgroundColor": css_colour(st.background),
                 "borderTopWidth": fmt_px(ITEM_BORDER_WIDTH),

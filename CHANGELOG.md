@@ -2,6 +2,17 @@
 
 ## 0.12.0
 
+- **`Dropdown(search=True)` is `.ui.search.selection.dropdown` (#42).** A text editor in the box
+  filters the items while the user types, to the items whose text or value contain the text, in any
+  case. Typing opens the menu, and the first result is highlighted. Enter chooses it, Escape closes
+  the menu, and leaving the box clears the text. Up and Down move the highlight and choose the item.
+  A text that matches nothing shows `No results found.`. The menu has the maximum height of
+  Fomantic's search menu. `search_text()` and `is_typing()` read the editor, and the editor ignores an
+  application stylesheet (#44).
+- **`Dropdown(allow_additions=True)` offers the typed text as a new item (#42).** The first row is
+  `Add <b>text</b>`, highlighted. Enter or a click adds the text as an item and chooses it.
+  `add_on_blur=True` also makes the typed text the value when the box loses the focus (Fomantic
+  clears it). `add_item(text, value)` adds an item.
 - **`Dropdown` has a scrolling menu with a maximum height (#40).** `Dropdown(scrolling=True)` is
   `.ui.scrolling.dropdown`: the menu is no taller than Fomantic's `max-height` for the width of the
   window (8.01, 10.69, 16.03 or 21.37 rem), and the items scroll with the wheel, the arrow keys

@@ -712,6 +712,52 @@ behaviour that the modal had before, and that Fomantic defines.
   same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
   `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
 
+## `Dropdown`: a search box and `allow_additions`
+
+```python
+model = Dropdown(models, "Model", search=True, allow_additions=True, add_on_blur=True)
+model.changed.connect(on_model)            # also for a text that the user typed
+```
+
+`Dropdown(items, placeholder, value, parent, *, error=False, scrolling=False, max_menu_height=None,
+direction="auto", search=False, allow_additions=False, add_on_blur=False,
+no_results_text="No results found.", add_text="Add ")`. The behaviour was read in headless Chromium
+on Fomantic-UI 2.9.4.
+
+- **`search=True`** puts a text editor over the text of the box. The editor is the focus proxy of
+  the dropdown, so `hasFocus()`, `setFocus()` and the focus look work as before. It has a stylesheet
+  of its own (see `Input`), so an application stylesheet does not restyle it. The text of the box is
+  1 px to the right of a plain dropdown's (`.ui.search.dropdown > .text { left: 1px }`). The text of
+  the chosen item (or the placeholder) is hidden while the editor has text. The placeholder is
+  `rgba(115,115,115,.87)` while the editor has the focus. `search_text()` is the typed text.
+- **Filtering.** Typing opens the menu. The menu shows the items whose text or value contain the
+  typed text, in any case (`an` finds Banana and Orange), and the first row is highlighted. The
+  highlighted row is not the chosen item: it has the `.selected` fill and the chosen item is bold.
+  A search menu has the maximum height of `.ui.search.dropdown .menu` (the same four steps as
+  `scrolling`), and its items keep their top border. An open menu shows the chosen item as the
+  highlighted row.
+- **Keys.** Down opens a closed menu. When it is open, Down and Up move the highlight over the rows
+  that are not disabled, choose the item, and clear the text; the menu stays open. Enter chooses the
+  highlighted row, closes the menu, clears the text and takes the focus away, as an item click does.
+  Enter with no row does nothing. Escape closes the menu and clears the text, and keeps the focus
+  and the value. A letter is text: there is no type-ahead in a search box. A click on the box
+  opens the menu, and a second click on the text keeps it open.
+- **No result.** The menu is one line, `no_results_text` (36 px high, `rgba(0,0,0,.4)`).
+- **Leaving the box** (the focus, a press outside) clears the typed text and closes the menu. It
+  chooses nothing: the module's `forceSelection` did not choose anything in the pinned build.
+- **`allow_additions=True`** is `allowAdditions` with `hideAdditions: false`. When the typed text is
+  not the text of an item (any case), the first row is `Add <b>text</b>`: `add_text` and the
+  text in bold. It is highlighted. Enter or a click adds an item with the text for text and value,
+  and chooses it, so `changed(text)` is emitted. An item with that text is never added twice.
+  Up and Down only highlight the row (they do not add). `allow_additions` needs `search=True`.
+- **`add_on_blur=True`** is an extension for a field whose value is free text with suggestions.
+  When the box loses the focus, the typed text becomes the value: the item with that text, or a new
+  item. Fomantic clears the text and chooses nothing, and so does the default.
+- **`add_item(text, value=None)`** appends an item and returns its index (the index of the item with
+  that text, if there is one).
+- `ADDITION` is the row value of the addition row in `_rows()`, and `visible_count()` counts it.
+  `resolve_item` has the argument `selected`, and `resolve_root` the argument `search_focus`.
+
 ## `Dropdown`: a scrolling menu and the upward direction
 
 ```python

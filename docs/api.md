@@ -443,6 +443,25 @@ height and no part in the column widths. The table keeps its cells and hides its
 `(-1, -1)`. `cell_rect(row, column)` gives the shown rect of a cell. Use them for a tooltip on one
 cell.
 
+## `FormField`: the disabled look
+
+`field.setEnabled(False)` is `.ui.form .disabled.field`. Chromium on Fomantic-UI 2.9.4 shows:
+
+- The field is at opacity 0.45 as one group, with `pointer-events: none`. The label is at 0.45
+  again, so the label, its `*` mark and a badge inside it end at 0.2025 (a label of
+  `rgb(159, 58, 56)` shows as `rgb(235, 215, 215)` on white).
+- The input is at 0.45 only: `.field.disabled :disabled { opacity: 1 }` stops a disabled input
+  from being faded by its own rule as well. The prompt is at 0.45.
+- The own input (`control=None`) is the field's: its box and its text, and its placeholder, are
+  at 0.45. The editor's text keeps its colour at that opacity.
+- **A wrapped `control` keeps its own disabled look** (an `Input`'s 0.45): the field does not fade
+  it a second time. A control without a disabled look is just disabled.
+- **Label widgets** are at the label's two fades, 0.45 x 0.45. A `Button`, `Checkbox`, `Dropdown`
+  or `Input` fades itself when it is disabled, and gets the rest of the opacity from the field. A
+  widget that has no disabled look gets the whole 0.2025. This is a graphics effect: a widget that
+  has its own graphics effect loses it while the field is disabled, and gets nothing back.
+- `setEnabled(True)` puts everything back.
+
 ## `FormField`: widgets in the label row
 
 ```python

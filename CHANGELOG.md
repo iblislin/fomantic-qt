@@ -2,6 +2,11 @@
 
 ## 0.13.0
 
+- **A disabled `FormField` has Fomantic's disabled look (#50).** `.ui.form .disabled.field` fades
+  the field to 0.45, and its label once more, so the label, its `*` mark and the label widgets are
+  at 0.2025 (read in Chromium). Its own input and the prompt are at 0.45. A wrapped control keeps
+  its own disabled look: nothing fades it a second time. Nothing in the field takes the pointer or
+  the keys.
 - **`FormField` follows a later change of its control's or label widgets' size (#49).** A control
   that changes its size hint or its height for width later (a child added, buttons that wrap, a
   call of `updateGeometry()`) now reaches the layout above the field. Before, the field's own

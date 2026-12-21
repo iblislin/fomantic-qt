@@ -25,8 +25,8 @@ import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QPainter, QPalette
-from PySide6.QtWidgets import QLineEdit, QSizePolicy, QWidget
+from PySide6.QtGui import QColor, QImage, QPainter, QPalette
+from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
@@ -83,6 +83,11 @@ INPUT_BORDER_WIDTH = 1.0       # @inputBorder: 1px solid @borderColor
 # A `.ui.label` that is not its parent's first child keeps label.css's
 # `margin: 0 0.14285714em` on the left (the prompt follows the input).
 PROMPT_MARGIN_LEFT_EM = 0.14285714
+# `.ui.form .disabled.field { opacity: .45; pointer-events: none }`, and `.ui.form .field.disabled >
+# label { opacity: .45 }` inside it (the label is faded twice), and `.ui.form .field.disabled
+# :disabled { opacity: 1 }` (a disabled input is not faded by its own rule on top of the field's).
+DISABLED_OPACITY = 0.45
+LABEL_DISABLED_OPACITY = 0.45
 
 
 @dataclass
@@ -226,6 +231,13 @@ class FormField(BoxWidget):
     label block and no gap above the input, ``label_lines()`` is ``[]`` and ``label_rect()`` is
     empty. The `required` mark belongs to the label, so a field without one has none. ``""``
     (the default) is a label that is empty: it keeps its line and its gap, as before.
+
+    A disabled field (``setEnabled(False)``) is `.ui.form .disabled.field`: everything it draws
+    (the label, the `required` mark, its own input and the prompt) is at opacity 0.45 as one
+    group, and the label and its mark are faded once more (0.45 inside 0.45, as in Chromium). A
+    wrapped ``control`` keeps its own disabled look: the field does not fade it again. The widgets
+    of the label row are faded as the label is (0.45 x 0.45; a library widget that fades itself
+    when disabled is given the rest). Nothing in it takes the pointer or the keys.
 
     ``add_label_widget(widget, where)`` puts a widget in the label row: ``"after"`` follows the
     label's text on its last line (a badge), ``"end"`` sits at the right end of the first line (a
@@ -452,9 +464,48 @@ class FormField(BoxWidget):
         for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
             pal.setColor(group, QPalette.ColorRole.Text, self._color.value)
             pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
+        # A disabled field fades its input with the rest, but the editor is a child that paints by
+        # itself: its text and its placeholder keep their colour at the field's opacity.
+        placeholder = QColor(pal.color(QPalette.ColorGroup.Active, QPalette.ColorRole.PlaceholderText))
+        for role, colour_ in ((QPalette.ColorRole.Text, QColor(self._color.value)),
+                              (QPalette.ColorRole.PlaceholderText, placeholder)):
+            faded = QColor(colour_)
+            faded.setAlphaF(faded.alphaF() * DISABLED_OPACITY)
+            pal.setColor(QPalette.ColorGroup.Disabled, role, faded)
+        pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
         self.field.setPalette(pal)
         self._place_field()
         self.update()
+
+    def changeEvent(self, event) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange:
+            self._fade_label_widgets()
+            self._apply()
+
+    def _own_fade(self, widget: QWidget) -> float:
+        """The opacity a widget of the label row applies to itself when it is disabled (a library
+        widget with a disabled look); 1 for any other."""
+        from fomantic_qt.button import Button
+        from fomantic_qt.checkbox import Checkbox
+        from fomantic_qt.dropdown import Dropdown
+        from fomantic_qt.input import Input
+        return DISABLED_OPACITY if isinstance(widget, (Button, Checkbox, Dropdown, Input)) else 1.0
+
+    def _fade_label_widgets(self) -> None:
+        """The widgets of the label row are inside the label, which the field fades twice: 0.45 x
+        0.45, less what a widget fades itself when it is disabled."""
+        for widget, _ in self._label_widgets:
+            self._fade_label_widget(widget)
+
+    def _fade_label_widget(self, widget: QWidget) -> None:
+        if self.isEnabled():
+            if widget.graphicsEffect() is not None:
+                widget.setGraphicsEffect(None)
+            return
+        effect = QGraphicsOpacityEffect(widget)
+        effect.setOpacity(min(1.0, DISABLED_OPACITY * LABEL_DISABLED_OPACITY / self._own_fade(widget)))
+        widget.setGraphicsEffect(effect)
 
     def event(self, event) -> bool:  # noqa: N802
         # A control or a label widget whose size hint (or height for width) changed calls
@@ -504,6 +555,7 @@ class FormField(BoxWidget):
         widget.installEventFilter(self._layout_watch)
         widget.show()
         self._label_widgets.append((widget, where))
+        self._fade_label_widget(widget)
         self.updateGeometry()
         self._place_field()
         self.update()
@@ -512,6 +564,8 @@ class FormField(BoxWidget):
         """Take ``widget`` out of the label row (hidden, no parent, not deleted)."""
         self._label_widgets = [(w, where) for w, where in self._label_widgets if w is not widget]
         widget.removeEventFilter(self._layout_watch)
+        if widget.graphicsEffect() is not None:
+            widget.setGraphicsEffect(None)
         widget.hide()
         widget.setParent(None)
         self.updateGeometry()
@@ -815,11 +869,32 @@ class FormField(BoxWidget):
 
     # -- painting ---------------------------------------------------------
     def paintEvent(self, event) -> None:
-        s = self.style_now()
+        if self.isEnabled():
+            p = QPainter(self)
+            self._paint(p)
+            p.end()
+            return
+        # `.disabled.field { opacity: .45 }` composites the field's own painting as one group
+        layer = QImage(self.size() * self.devicePixelRatioF(),
+                       QImage.Format.Format_ARGB32_Premultiplied)
+        layer.setDevicePixelRatio(self.devicePixelRatioF())
+        layer.fill(Qt.GlobalColor.transparent)
+        lp = QPainter(layer)
+        self._paint(lp)
+        lp.end()
         p = QPainter(self)
+        p.setOpacity(DISABLED_OPACITY)
+        p.drawImage(0, 0, layer)
+        p.end()
+
+    def _paint(self, p: QPainter) -> None:
+        s = self.style_now()
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         lb = s.label
+        if not self.isEnabled():
+            p.save()                       # `.field.disabled > label`: the label and its mark, again
+            p.setOpacity(LABEL_DISABLED_OPACITY)
         p.setFont(font(lb.font_px, lb.font_weight))
         p.setPen(lb.color)
         if self._label_widgets:
@@ -842,6 +917,8 @@ class FormField(BoxWidget):
                      + s.required.margin_left)
                 p.setPen(s.required.color)
                 draw_text(p, QPointF(x, y + s.required.margin_top), s.required.text)
+        if not self.isEnabled():
+            p.restore()
         if self.control is None:
             paint_box(p, self.input_rect(), s.input, border=self._border.value)
         pr = self.prompt_rect()
@@ -860,7 +937,6 @@ class FormField(BoxWidget):
             p.setPen(b.color)
             draw_text(p, QPointF(pr.left() + b.border_width[3] + b.padding[3], ty),
                          self.prompt_text)
-        p.end()
 
 
 def declared_transitions(widget: FormField) -> list[dict]:

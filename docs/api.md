@@ -723,6 +723,32 @@ the triangle is drawn in: it is centred on the content box and 0.9 px under its 
 the text colour at the opacity of the icon (0.5, and 1 when the box has the focus or is open), or
 the error colour of an `error` dropdown.
 
+## `Dropdown`: a clear icon
+
+```python
+model = Dropdown(models, "Model", search=True, clearable=True)
+model.clear()                       # the same as a click on the icon
+```
+
+`Dropdown(..., clearable=False)` is `.ui.clearable.dropdown`. The behaviour was read in headless
+Chromium on Fomantic-UI 2.9.4 and in the module's source.
+
+- **The icon** is a 22 px square, at 3em of its 12 px font from the right padding edge. It
+  overlaps the left 5 px of the caret's box. The glyph is the `remove` icon (a heavy x, drawn as
+  two bars) in an 8.25 px square, in the text colour (the error colour of an `error` dropdown).
+  Its opacity is 0.5, and 1 under the pointer (0.1 s). The text of a box with a value gets
+  `margin-right: 1.5em`, so a long text makes the box 21 px wider.
+- **It shows** when the box has a value and is not disabled. `has_clear()` says so, and
+  `clear_rect()` is its box.
+- **A click on the icon** empties the box: the placeholder shows again, the typed text of a search
+  box goes, and `changed("")` is emitted. The menu does not open or close. In a search box the
+  editor stops at the icon, so the icon gets the click.
+- **`clear()`** does the same from code, also when `clearable` is off. `set_clearable(bool)`
+  changes the class later.
+- **No key clears the box.** The module has no key for a single selection: Backspace and Delete
+  only act on the labels of a `multiple` dropdown, and in a search box they edit the typed text.
+  The port does the same. To empty a box from the keyboard, call `clear()` from your own shortcut.
+
 ## `Dropdown`: a label next to the box
 
 ```python
@@ -747,6 +773,10 @@ size = Dropdown(units, "Unit", label_icon="search", label_side="right")
 - The open menu has the width of the box and starts at its edge, not at the label's.
 - A disabled dropdown dims the box and not the label.
 - Only the filled label is available. `.ui.basic.label` is not ported.
+- **`set_label(text)`** and **`set_label_icon(name)`** change the label of a dropdown that exists:
+  each one replaces the other kind, and `None` removes the label. `set_label_icon` raises
+  `ValueError` for a wrong name and changes nothing. The size hint, the editor and an open menu
+  follow the new width.
 - The label icon is a Phosphor glyph (the library's icon set), so it is thinner than the Font
   Awesome glyph of Fomantic. The caret of the box is not an icon of that set: it is the solid triangle
   of the Fomantic `Dropdown` font (see the next section).
@@ -816,10 +846,18 @@ root (a `.scrolling` dropdown of 101 items in a window 1280 px wide: menu 194 x 
 182 x 36; an `upward` dropdown: menu 196 x 223 above a box at y = 320 in a window 420 px high).
 
 - **`scrolling=True`** is `.ui.scrolling.dropdown`. The menu is at most
-  `.ui.selection.dropdown .menu`'s `max-height` of the window's width: 8.01428571 rem below 768 px,
-  10.68571429 rem from 768 px, 16.02857143 rem from 992 px and 21.37142857 rem from 1920 px. It is
-  2 px narrower than the box. The items have no top border (36 px high instead of 37 px). A menu
+  `.ui.selection.dropdown .menu`'s `max-height` of the viewport's width: 8.01428571 rem below
+  768 px, 10.68571429 rem from 768 px, 16.02857143 rem from 992 px and 21.37142857 rem (299 px,
+  8 rows) from 1920 px. It is 2 px narrower than the box. The items have no top border (36 px high instead of 37 px). A menu
   that fits has no scroll bar.
+- **`viewport_width`** picks the tier. Fomantic's media queries read the width of the viewport, and
+  a desktop program has none. The default is the width of the screen that the widget is on, so a
+  narrow dialog on a 1920 px screen still gets 8 rows. Give `viewport_width=px` (or call
+  `set_viewport_width(px)`; `None` goes back to the screen) to choose the tier yourself. The window
+  width is not used. The vendored CSS also has `.ui.scrolling.dropdown .menu` rules (10.29, 15.43,
+  20.57 and 20.57 rem), but in Chromium the more specific `.ui.selection.dropdown:not(.unlimited)
+  .menu` rule above wins for a selection dropdown (measured: 224.39 px at 1280 px), so the port
+  follows the second one.
 - **`max_menu_height=px`** is the maximum height in px, and it turns the scrolling on by itself.
   Without `scrolling` and `max_menu_height` the menu is as tall as its items. Fomantic's plain
   selection dropdown has the same maximum, and this port does not apply it, to keep the earlier

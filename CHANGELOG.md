@@ -6,6 +6,14 @@
   Fomantic's `.ui.labeled.input` (and `.ui.right.labeled.input`) around a dropdown. The label has
   the look of the `Input` label. The box has square corners and no border on the label side, in
   every state. The menu is as wide as the box and starts at its edge.
+- **`Dropdown(clearable=True)` is `.ui.clearable.dropdown`.** A clear icon shows when the box has a
+  value. A click on it empties the box and the typed text, and emits `changed("")`. `clear()` does
+  the same from code. Fomantic has no key that clears a single selection, so the port has none.
+- **`Dropdown.set_label(text)` and `set_label_icon(name)` change the label in place.**
+- **The maximum height of a scrolling or search menu follows the screen's width, not the
+  window's.** Fomantic's media queries read the viewport, and a desktop program has none. A narrow
+  dialog on a 1920 px screen now gets 8 rows. `viewport_width=px` (and `set_viewport_width`) picks
+  the tier yourself.
 - **`Dropdown(search=True)` is `.ui.search.selection.dropdown` (#42).** A text editor in the box
   filters the items while the user types, to the items whose text or value contain the text, in any
   case. Typing opens the menu, and the first result is highlighted. Enter chooses it, Escape closes

@@ -41,6 +41,7 @@ class Base(QtCleanup):
         win.resize(width, height)
         self.track(win)
         kw.setdefault("search", True)
+        kw.setdefault("viewport_width", width)
         d = Dropdown(items, "Choose", kw.pop("value", None), win, **kw)
         d.resize(d.sizeHint())
         d.move(20 - 6, y - 6)

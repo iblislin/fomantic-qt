@@ -120,6 +120,57 @@ class GeometryTest(Base):
         self.assertTrue(d.is_open())
 
 
+class SetterTest(Base):
+    def test_set_label_icon_changes_the_label_in_place(self):
+        d = self.make(label="http://")
+        d.set_label_icon("search")
+        self.assertEqual((d.label_icon, d.label_text, d.label_width(), d.box_rect().x()),
+                         ("search", None, 37.0, 43.0))
+        self.assertEqual(d.sizeHint().width(), self.make(label_icon="search").sizeHint().width())
+
+    def test_set_label_changes_the_text_and_replaces_an_icon(self):
+        d = self.make(label_icon="search")
+        d.set_label("http://")
+        self.assertEqual((d.label_icon, d.label_text, d.label_width()), (None, "http://", 64.0))
+
+    def test_a_label_can_be_added_and_taken_away(self):
+        d = self.make()
+        d.set_label("kg")
+        self.assertTrue(d.has_label())
+        self.assertEqual(d.box_rect().x(), 6.0 + d.label_width())
+        d.set_label(None)
+        self.assertEqual((d.has_label(), d.box_rect().x(), d.label_width()), (False, 6.0, 0.0))
+        d.set_label_icon("search")
+        d.set_label_icon(None)
+        self.assertFalse(d.has_label())
+
+    def test_a_wrong_icon_name_raises_and_changes_nothing(self):
+        d = self.make(label="http://")
+        with self.assertRaises(ValueError):
+            d.set_label_icon("no-such-icon")
+        self.assertEqual((d.label_text, d.label_icon), ("http://", None))
+
+    def test_the_size_hint_and_the_picture_follow(self):
+        d = self.make(label="http://")
+        before = self.picture(d)
+        hint = d.sizeHint().width()
+        d.set_label("a longer label")
+        self.assertGreater(d.sizeHint().width(), hint)
+        d.set_label("http://")
+        self.assertEqual(d.sizeHint().width(), hint)
+        self.assertEqual(self.picture(d), before)
+
+    def test_an_open_menu_and_the_editor_follow_the_new_width(self):
+        d = self.make(label="http://", search=True)
+        d.open()
+        self.settle(d)
+        d.set_label_icon("search")
+        self.settle(d)
+        m, b = d.menu_box(), d.box_rect()
+        self.assertEqual((m.x(), m.width()), (b.x(), b.width()))
+        self.assertGreaterEqual(d._edit.geometry().left(), b.left() + 14)
+
+
 class LookTest(Base):
     def test_the_box_has_square_corners_and_no_border_at_the_label(self):
         d = self.make(label="http://")

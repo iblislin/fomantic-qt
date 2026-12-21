@@ -45,6 +45,10 @@ Fomantic's behaviour or the port's earlier behaviour as its default):
 
 - ``label`` / ``label_icon`` / ``label_side`` (`.ui.labeled.input` around a dropdown): a label
   joined to the box on one side. The box has square corners and no border on that side.
+  ``set_label`` and ``set_label_icon`` change it later.
+- ``clearable`` (`.ui.clearable.dropdown`): a clear icon that empties the box (``clear()``).
+- ``viewport_width``: the width that picks the tier of the menu's maximum height (the screen's,
+  by default).
 
 Not ported: Page Up / Down, multiple, sub menus.
 """
@@ -54,7 +58,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPalette
+from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from fomantic_qt import icon as _icon
@@ -171,10 +175,23 @@ EXTRA_TOKENS: dict[str, str] = {
     # `.ui.dropdown:not(.button) > input:focus ~ .default.text`: the placeholder of a search box
     # whose editor has the focus
     "searchFocusPlaceholderColor": "rgba(115, 115, 115, 0.87)",
+    # `.ui.dropdown > .remove.icon` of a `.ui.clearable.dropdown` (12 px font, the caret's hitbox
+    # margin and padding): 3em from the right padding edge, opacity .5 and 1 under the pointer;
+    # the text of a box with a value has `margin-right: 1.5em`. The glyph is 8.25 px square, its
+    # ink starts 11 px and 12.4 px from the icon box's left and top edges (Chromium, 8x).
+    "clearRight": "3em",
+    "clearTextMargin": "1.5em",
+    "clearInkSize": "8.25px",
+    "clearInkLeft": "11px",
+    "clearStroke": "2.4px",
+    "clearInkTop": "12.375px",
+    "clearOpacity": "0.5",
+    "clearHoverOpacity": "1",
     "editorLineHeight": "17px",
 }
 mark_px(EXTRA_TOKENS, "scrollingMenuInset", "upwardMenuShadow", "upwardRootShadow",
-        "upwardRootHoverShadow", "searchTextOffset", "caretTop")
+        "upwardRootHoverShadow", "searchTextOffset", "caretTop", "clearInkSize",
+        "clearInkLeft", "clearInkTop", "clearStroke")
 
 # Literals in dropdown.variables / dropdown.css / the Icons font that are not
 # LESS variables of this scope.
@@ -700,8 +717,12 @@ class Dropdown(BoxWidget):
                  direction: str = "auto", search: bool = False, allow_additions: bool = False,
                  add_on_blur: bool = False, no_results_text: str = "No results found.",
                  add_text: str = "Add ", label: str | None = None,
-                 label_icon: str | None = None, label_side: str = "left"):
+                 label_icon: str | None = None, label_side: str = "left",
+                 clearable: bool = False, viewport_width: float | None = None):
         super().__init__(parent)
+        self.clearable = bool(clearable)
+        self.viewport_width = viewport_width
+        self._clear_hover = False
         if label and label_icon:
             raise ValueError("a label holds text or an icon, not both")
         if label_icon is not None:
@@ -744,6 +765,9 @@ class Dropdown(BoxWidget):
         s = self._root_style()
         self._shadow = _track(self, "root", "box-shadow", 0.0, self.update)
         self._icon = _track(self, "icon", "opacity", s.icon_opacity, self.update)
+        self._clear = _track(self, "icon", "opacity", float(EXTRA_TOKENS["clearOpacity"]),
+                             self.update)
+        self.setMouseTracking(True)
         self._slide = Track(self, "slide", 0.0, SLIDE["duration_ms"], SLIDE["easing"],
                             self._slide_changed)
         self._slide.anim.finished.connect(self._slide_finished)
@@ -880,6 +904,42 @@ class Dropdown(BoxWidget):
             self._panel.update()
         self.changed.emit(self.value())
 
+    # -- clearable (`.ui.clearable.dropdown`) ---------------------------------------
+    def clear(self) -> None:
+        """Empty the box, as the module's `clear` does: nothing is chosen (the placeholder shows
+        again), the typed text of a search box goes, and ``changed("")`` is emitted when there
+        was a value."""
+        self._clear_search()
+        self._choose(-1)
+        self._set_clear_hover(False)
+
+    def set_clearable(self, clearable: bool = True) -> None:
+        self.clearable = bool(clearable)
+        self._place_editor()
+        self.updateGeometry()
+        self.update()
+
+    def has_clear(self) -> bool:
+        """Whether the clear icon shows: a clearable box with a value, that is not disabled
+        (`input[value=""] ~ .remove.icon` and `.disabled.dropdown > .remove.icon` hide it)."""
+        return self.clearable and self._index >= 0 and self.isEnabled()
+
+    def clear_rect(self) -> QRectF:
+        """The clear icon's border box (22 px square): 3em of its 12 px font from the right
+        padding edge, with the margin that offsets its padding, so it sits at the top edge."""
+        fpx = _len("dropdownIconSize")
+        b = self.box_rect()
+        pad, hit = _len("selectionIconPadding", fpx), _len("selectionIconHitbox", fpx)
+        side = 2 * pad
+        right = b.right() - ROOT_BORDER_WIDTH - length(EXTRA_TOKENS["clearRight"], fpx) + hit
+        return QRectF(right - side, b.top() + ROOT_BORDER_WIDTH, side, side)
+
+    def _set_clear_hover(self, hover: bool) -> None:
+        if hover != self._clear_hover:
+            self._clear_hover = hover
+            self._clear.retarget(float(EXTRA_TOKENS["clearHoverOpacity" if hover
+                                                     else "clearOpacity"]))
+
     def set_error(self, error: bool = True) -> None:
         """The `error` class: the fill, the border and the text are the error colours."""
         if bool(error) == self.error:
@@ -919,6 +979,8 @@ class Dropdown(BoxWidget):
             return
         b, tr = self.box_rect(), self.text_rect()
         right = b.right() - ROOT_BORDER_WIDTH - _len("selectionIconDistance")
+        if self.has_clear():                # the clear icon's box is not the editor's
+            right = min(right, self.clear_rect().left())
         h = length(EXTRA_TOKENS["editorLineHeight"])
         self._edit.setGeometry(round(tr.left()) - 2, round(tr.center().y() - h / 2),
                                round(right - tr.left()) + 4, round(h) + 2)
@@ -1084,7 +1146,7 @@ class Dropdown(BoxWidget):
         return super().underMouse() or panel_under
 
     def tracks(self) -> list[Track]:
-        return [self._shadow, self._icon, self._slide]
+        return [self._shadow, self._icon, self._clear, self._slide]
 
     def _restyle(self) -> None:
         s = self._root_style()
@@ -1153,10 +1215,30 @@ class Dropdown(BoxWidget):
             return float(self.max_menu_height)
         if not (self.scrolling or self.search):     # `.ui.search.dropdown:not(.unlimited) .menu`
             return None
-        w = self.window().width()
+        w = self._viewport_width()
         tier = ("Wide" if w >= 1920 else "Computer" if w >= 992 else "Tablet" if w >= 768
                 else "Mobile")
         return length(EXTRA_TOKENS[f"menuMaxHeight{tier}"])
+
+    def _viewport_width(self) -> float:
+        """The width that picks the tier of `max-height`. Fomantic's media queries read the
+        viewport, which a desktop program does not have: this is ``viewport_width`` if it was
+        given, else the width of the screen the widget is on (a page fills its browser, and the
+        browser the screen), else the window's. A dialog narrower than the screen does not
+        change the tier."""
+        if self.viewport_width is not None:
+            return float(self.viewport_width)
+        screen = self.screen()
+        return float(screen.geometry().width()) if screen is not None else float(self.window().width())
+
+    def set_viewport_width(self, width: float | None) -> None:
+        """Pick the tier of the menu's maximum height for ``width`` px (None: the screen's)."""
+        self.viewport_width = width
+        if self._open:
+            self._layout_menu()
+            self._place_panel()
+            if self._panel is not None:
+                self._panel.update()
 
     def _natural_menu_height(self) -> float:
         if self._shows_message():       # one `.message` line of the padding of an item
@@ -1287,8 +1369,13 @@ class Dropdown(BoxWidget):
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         self._hovered = False
+        self._set_clear_hover(False)
         self._restyle()
         super().leaveEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        self._set_clear_hover(self.has_clear() and self.clear_rect().contains(event.position()))
+        super().mouseMoveEvent(event)
 
     def focusInEvent(self, event) -> None:  # noqa: N802
         super().focusInEvent(event)
@@ -1331,6 +1418,11 @@ class Dropdown(BoxWidget):
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self.has_clear() \
+                and self.clear_rect().contains(QPointF(event.position())):
+            self.clear()                # `clearIcon.click`: it empties, it does not open or close
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton and self.box_rect().contains(
                 QPointF(event.position())):
             self.clicked.emit()
@@ -1437,6 +1529,32 @@ class Dropdown(BoxWidget):
             content = text_width(self.label_text, b.font_px, b.font_weight)
         return float(round(b.padding[3] + content + b.padding[1]))
 
+    def _label_changed(self) -> None:
+        """The label's width changed: the widget's hint, the editor and an open menu follow."""
+        self.updateGeometry()
+        self._place_editor()
+        if self._open:
+            self._place_panel()
+        self.update()
+
+    def set_label(self, text: str | None) -> None:
+        """Set (or, with None or '', remove) the label's text; it replaces an icon label."""
+        text = text or None
+        if text == self.label_text and self.label_icon is None:
+            return
+        self.label_text, self.label_icon = text, None
+        self._label_changed()
+
+    def set_label_icon(self, name: str | None) -> None:
+        """Set (or, with None, remove) the label's icon (a Fomantic name); it replaces the text.
+        A wrong name raises ``ValueError`` and changes nothing."""
+        if name is not None:
+            _icon.require(name)
+        if name == self.label_icon and not self.label_text:
+            return
+        self.label_icon, self.label_text = name, None
+        self._label_changed()
+
     def label_rect(self) -> QRectF | None:
         """The label's border box in this widget's coordinates: as tall as the box."""
         if not self.has_label():
@@ -1473,6 +1591,8 @@ class Dropdown(BoxWidget):
     # -- geometry -----------------------------------------------------------------
     def box_size(self) -> tuple[float, float]:
         tw = text_width(self.text(), _len("emSize"), 400)
+        if self.clearable and self._index >= 0:     # `.ui.clearable.dropdown .text:not(.default)`
+            tw += length(EXTRA_TOKENS["clearTextMargin"])
         return root_width(tw), root_height()
 
     def sizeHint(self) -> QSize:  # noqa: N802
@@ -1490,6 +1610,12 @@ class Dropdown(BoxWidget):
         shift = length(EXTRA_TOKENS["searchTextOffset"]) if self.search else 0.0   # `.text { left: 1px }`
         return QRectF(b.x() + ROOT_BORDER_WIDTH + left + shift, b.y() + ROOT_BORDER_WIDTH + t, tw,
                       line_height())
+
+    def clear_ink_rect(self) -> QRectF:
+        """Where the clear glyph's ink is (8.25 px square), as in Chromium."""
+        r, ink = self.clear_rect(), length(EXTRA_TOKENS["clearInkSize"])
+        return QRectF(r.x() + length(EXTRA_TOKENS["clearInkLeft"]),
+                      r.y() + length(EXTRA_TOKENS["clearInkTop"]), ink, ink)
 
     def icon_rects(self) -> tuple[QRectF, QRectF, float]:
         return icon_geometry(self.box_rect())
@@ -1571,6 +1697,20 @@ class Dropdown(BoxWidget):
         p.setBrush(s.icon_color or _c("selectionTextColor"))
         p.drawPolygon(caret_polygon(self.caret_box()))
         p.restore()
+        if self.has_clear():
+            # Fomantic's `remove` glyph (Font Awesome's heavy x): two flat-ended bars across the
+            # ink square. (Phosphor's `x` is a thin stroke: its ink is a third of the weight.)
+            ink = self.clear_ink_rect()
+            w = length(EXTRA_TOKENS["clearStroke"])
+            k = w * 0.35355339         # the flat end of a 45 degree bar reaches w / (2 sqrt 2) sideways
+            p.save()
+            p.setOpacity(p.opacity() * self._clear.value)
+            pen = QPen(s.icon_color or _c("selectionTextColor"), w, Qt.PenStyle.SolidLine,
+                       Qt.PenCapStyle.FlatCap)
+            p.setPen(pen)
+            p.drawLine(QPointF(ink.left() + k, ink.top() + k), QPointF(ink.right() - k, ink.bottom() - k))
+            p.drawLine(QPointF(ink.right() - k, ink.top() + k), QPointF(ink.left() + k, ink.bottom() - k))
+            p.restore()
 
     def root_box(self, s: RootStyle | None = None) -> Box:
         s = s or self._root_style()
@@ -1673,6 +1813,10 @@ def measure(widget: Dropdown) -> dict:
                 "borderTopWidth": fmt_px(ITEM_BORDER_WIDTH),
                 "borderTopColor": css_colour(st.border_top), "fontWeight": str(st.weight),
                 **{f"padding{n}": fmt_px(v) for n, v in zip(names, st.padding)}})}
+    if widget.has_clear():
+        parts["clear"] = {"rect": _rect(widget.clear_rect()), "style": plain_part({
+            "opacity": f"{widget._clear.value:g}", "color": css_colour(
+                s.icon_color or _c("selectionTextColor"))})}
     if widget.has_label():
         lb = widget._label_style()
         parts["label"] = {"rect": _rect(widget.label_rect()), "style": plain_part({

@@ -38,6 +38,7 @@ class Base(QtCleanup):
         win = QWidget()
         win.resize(width, height)
         self.track(win)
+        kw.setdefault("viewport_width", width)     # the tier follows this, not the offscreen screen
         d = Dropdown(items, "Choose", value, win, **kw)
         d.move(20 - 6, y - 6)
         win.show()
@@ -83,12 +84,41 @@ class Base(QtCleanup):
 
 
 class MaxHeightTest(Base):
-    def test_the_window_width_picks_fomantics_tier(self):
-        for width, rem in ((500, 8.01428571), (800, 10.68571429), (1280, 16.02857143),
-                           (1919, 16.02857143), (1920, 21.37142857)):
+    def test_the_viewport_width_picks_fomantics_tier(self):
+        for width, rem in ((500, 8.01428571), (767, 8.01428571), (768, 10.68571429),
+                           (800, 10.68571429), (991, 10.68571429), (992, 16.02857143),
+                           (1280, 16.02857143), (1919, 16.02857143), (1920, 21.37142857)):
             with self.subTest(width=width):
                 d = self.make(width=width, height=800, scrolling=True)
                 self.assertAlmostEqual(d._max_height(), rem * 14, delta=0.01)
+
+    def test_without_a_viewport_width_the_screen_picks_the_tier_not_the_window(self):
+        # Chromium: a `.ui.selection.scrolling.dropdown` takes the selection rule's max-height
+        # (16.03rem from 992 px), which beats `.ui.scrolling.dropdown .menu` (20.57rem)
+        screen = QApplication.primaryScreen().geometry().width()
+        tier = ("Wide" if screen >= 1920 else "Computer" if screen >= 992 else "Tablet"
+                if screen >= 768 else "Mobile")
+        want = length(EXTRA_TOKENS[f"menuMaxHeight{tier}"])
+        for window in (300, 1280, 2400):
+            with self.subTest(window=window):
+                d = self.make(width=window, height=800, scrolling=True, viewport_width=None)
+                self.assertEqual(d._viewport_width(), float(screen))
+                self.assertAlmostEqual(d._max_height(), want, delta=0.01)
+
+    def test_a_wide_screen_shows_eight_rows(self):
+        d = self.make(width=1920, height=900, scrolling=True)
+        self.open(d)
+        self.assertAlmostEqual(d.menu_box().height(), 21.37142857 * 14, delta=0.01)    # 299.2 px
+        self.assertEqual(int(d.viewport_height() // 37), 8)
+
+    def test_set_viewport_width_changes_the_open_menu(self):
+        d = self.make(width=1280, height=900, scrolling=True)
+        self.open(d)
+        before = d.menu_box().height()
+        d.set_viewport_width(1920)
+        self.assertGreater(d.menu_box().height(), before)
+        d.set_viewport_width(None)
+        self.assertEqual(d._viewport_width(), float(QApplication.primaryScreen().geometry().width()))
 
     def test_a_menu_of_101_items_is_chromiums_box(self):
         d = self.make(scrolling=True)

@@ -2,6 +2,19 @@
 
 ## 0.12.0
 
+- **`Dropdown` items can be disabled, hidden and have a tooltip (#43).** `DropdownItem(text, value,
+  disabled, hidden, tooltip)` is an item. `set_item_disabled(value, disabled, tooltip)`,
+  `set_item_hidden(value, hidden)` and `set_item_tooltip(value, text)` change one. A disabled item is
+  `.disabled.item`: faded to 0.45, skipped by the arrow keys, no hover and no click. Its tooltip says
+  why. A hidden item is not in the menu.
+- **`Dropdown.set_items(items, value=None)` replaces the items of a dropdown that exists (#43).**
+  The widget, its focus, its menu and its place in a layout stay. The chosen value stays when an
+  item has it still.
+- **`Dropdown` has the `error` state (#43).** `Dropdown(error=True)` and `set_error(bool)`. The
+  fill, the border and the text are the colours of `.ui.selection.dropdown.error`, as Chromium
+  reads them.
+- **`Dropdown` has type-ahead (#43).** A letter key chooses the next item that starts with it,
+  open or closed, as the `selectedLetter` of the module does.
 - **`Input` ignores an application stylesheet (#44).** The editor of an `Input` (and of a
   `NumberInput`) has a stylesheet of its own that sets its border, background, padding, margin,
   minimum size, font and colours. A `QLineEdit` rule of the application no longer draws a second

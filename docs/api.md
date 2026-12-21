@@ -712,6 +712,50 @@ behaviour that the modal had before, and that Fomantic defines.
   same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
   `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
 
+## `Dropdown`: disabled and hidden items, `set_items`, the error state and type-ahead
+
+```python
+from fomantic_qt.dropdown import Dropdown, DropdownItem
+
+d = Dropdown([DropdownItem("CPU", "cpu"),
+              DropdownItem("GPU", "gpu", disabled=True, tooltip="No GPU found")],
+             "Device", error=False)
+d.set_item_hidden("cpu")                   # out of the menu
+d.set_items([("CPU", "cpu"), ("GPU", "gpu")], value="cpu")     # the same widget, new items
+d.set_error(True)
+```
+
+`Dropdown(items, placeholder, value, parent, *, error=False)`. An item is a text,
+a `(text, value)` pair or a `DropdownItem`. The defaults are the behaviour of 0.11.0.
+
+- **`DropdownItem(text, value, disabled=False, hidden=False, tooltip="")`.**
+  `item(value)` returns a copy of the item with that value.
+- **A disabled item** is `.disabled.item`: opacity 0.45 and `pointer-events: none`. The arrow keys
+  and the type-ahead skip it. A click on it does nothing, and the menu stays open. It shows no hover.
+  Its `tooltip` is the tooltip of the menu while the pointer is over the item, also when the item
+  is disabled, so that it can say why. `set_item_disabled(value, disabled=True, tooltip=None)`
+  changes it. `tooltip=None` keeps the text.
+- **A hidden item** is not in the menu and not reached by the keys. A hidden item that is chosen
+  stays chosen and shows its text. `set_item_hidden(value, hidden=True)` changes it, and
+  `set_item_tooltip(value, text)` sets a tooltip. `count()` counts all items and `visible_count()`
+  the items in the menu. `item_rect(i)` is empty for a hidden item.
+- **`set_items(items, value=None)`** replaces the items in place. The widget, its focus, its menu
+  and its place in a layout stay, and an open menu is laid out again. The chosen value stays when
+  one of the new items has it. Otherwise nothing is chosen and `changed("")` is emitted. `value`
+  chooses an item of the new list (`ValueError` when there is none). The list may be empty.
+- **`set_error(bool)` and `error=True`** draw `.ui.selection.dropdown.error`, as Chromium reads it:
+  the fill `#fff6f6`, the border `#e0b4b4` and the text `#9f3a38` in every state. The icon and the
+  items have the text colour. The hover fill of an item is `#fbe7e7`, and the chosen item has
+  `#fdcfcf`. The menu border is `#e0b4b4` until the dropdown is open or has the focus, and then it
+  has the blue border of those states. An open box with a value keeps its visible text colour.
+  `resolve_root`, `resolve_menu` and `resolve_item` take the argument `error`.
+- **Type-ahead.** A printable letter key (no Ctrl, Alt or Meta) chooses an item that starts with
+  the letter, ignoring case. When the chosen item starts with the letter and the next item does too,
+  the next item is chosen. Otherwise the first item with the letter is chosen. A letter with no
+  item does nothing. It works when the menu is open and when it is closed, and it emits
+  `changed`.
+- `EXTRA_TOKENS` has the error colours.
+
 ## `Input`: an application stylesheet does not restyle the editor
 
 `Input` paints its box, its label and its icon, and hosts a frameless editor (a `QLineEdit`, or a

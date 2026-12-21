@@ -27,8 +27,17 @@ build (tests/test_dropdown.py and scenarios/dropdown pin it):
   same item, so there is one index.
 
 A disabled dropdown is neither focusable nor clickable (Qt's model; the
-project's ``disabled-follows-qt`` decision). Not ported: type-ahead letters,
-Page Up / Down, search, multiple, upward, sub menus, scrolling menus.
+project's ``disabled-follows-qt`` decision).
+
+Options that Fomantic's dropdown has and the first port did not (issues #40 to #43; each has
+Fomantic's behaviour or the port's earlier behaviour as its default):
+
+- items that are ``disabled`` (`.disabled.item`: faded to 0.45, skipped by the keys, no click, a
+  tooltip may say why) or ``hidden``; ``set_items`` replaces the items of a dropdown that exists;
+- ``set_error`` (`.ui.error.dropdown`: red border, fill and text);
+- type-ahead: a letter key moves to the next item that starts with it, open or closed.
+
+Not ported: Page Up / Down, multiple, sub menus.
 """
 
 from __future__ import annotations
@@ -47,7 +56,7 @@ from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font,
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
-__all__ = ["Dropdown", "TOKENS", "TRANSITIONS", "SLIDE", "declared_transitions",
+__all__ = ["Dropdown", "DropdownItem", "EXTRA_TOKENS", "TOKENS", "TRANSITIONS", "SLIDE", "declared_transitions",
            "resolve_root", "resolve_menu", "resolve_item", "measure"]
 
 # Fomantic LESS variables in the dropdown scope (site.variables, then
@@ -110,6 +119,17 @@ TOKENS: dict[str, str] = {
 mark_px(TOKENS, "menuBorderWidth", "menuBoxShadow", "raisedShadow", "selectionMenuBoxShadow",
         "selectionVisibleBoxShadow")
 T = TOKENS
+
+# What the options need and the dropdown's LESS scope has no variable for (dropdown.css literals
+# and the site's error colours), kept apart from ``TOKENS``, which the harness compares.
+EXTRA_TOKENS: dict[str, str] = {
+    # `.ui.dropdown.error` (form.variables @formErrorColor and friends)
+    "errorBackground": "#fff6f6",
+    "errorBorderColor": "#e0b4b4",
+    "errorTextColor": "#9f3a38",
+    "errorHoveredItemBackground": "#fbe7e7",
+    "errorActiveItemBackground": "#fdcfcf",
+}
 
 # Literals in dropdown.variables / dropdown.css / the Icons font that are not
 # LESS variables of this scope.
@@ -189,17 +209,27 @@ class RootStyle:
     text_color: QColor
     text_weight: int
     opacity: float
+    background: QColor | None = None
+    icon_color: QColor | None = None
 
 
 def resolve_root(open_: bool = False, focus: bool = False, hover: bool = False,
-                 disabled: bool = False, has_value: bool = False) -> RootStyle:
+                 disabled: bool = False, has_value: bool = False,
+                 error: bool = False) -> RootStyle:
     """dropdown.css for `.ui.selection.dropdown`: hover, open (`.active`), focus
     and open + hover come in that order in the source and have one specificity,
     so a later one wins. The border colour is the same for open and focus; the
     raised shadow is lost to `:focus { box-shadow: none }` unless the pointer
-    is also over the box (`.active:hover` comes last)."""
+    is also over the box (`.active:hover` comes last).
+
+    ``error`` is `.ui.selection.dropdown.error` (measured in Chromium): the fill, the border
+    and the text are the error colours in every state, except that an open box with a value
+    keeps the visible text colour (`.ui.selection.visible.dropdown > .text:not(.default)`
+    is the more specific rule)."""
     r = _len("selectionBorderRadius")
-    if open_:
+    if error:
+        border = colour(EXTRA_TOKENS["errorBorderColor"])
+    elif open_:
         border = _c("selectionVisibleBorderColor")
     elif focus:
         border = _c("selectionFocusBorderColor")
@@ -209,12 +239,17 @@ def resolve_root(open_: bool = False, focus: bool = False, hover: bool = False,
         border = _c("selectionBorderColor")
     text = _c("defaultTextColor") if not has_value else _c("selectionTextColor")
     weight = 400
+    if error:
+        text = colour(EXTRA_TOKENS["errorTextColor"])
     if open_ and has_value:  # `.ui.selection.visible.dropdown > .text:not(.default)`
         text, weight = _c("selectionVisibleTextColor"), _w("selectionVisibleTextFontWeight")
     raised = open_ and (not focus or hover)
+    background = colour(EXTRA_TOKENS["errorBackground"]) if error else _c("selectionBackground")
+    icon = colour(EXTRA_TOKENS["errorTextColor"]) if error else _c("selectionTextColor")
     return RootStyle(border, raised, (r, r, 0.0, 0.0) if open_ else (r,) * 4,
                      float(T["selectionIconFocusOpacity" if focus else "selectionIconOpacity"]),
-                     text, weight, float(T["disabledOpacity"]) if disabled else 1.0)
+                     text, weight, float(T["disabledOpacity"]) if disabled else 1.0,
+                     background, icon)
 
 
 @dataclass
@@ -226,13 +261,16 @@ class MenuStyle:
     shadow: Shadow
 
 
-def resolve_menu(open_: bool = False, focus: bool = False) -> MenuStyle:
+def resolve_menu(open_: bool = False, focus: bool = False, error: bool = False) -> MenuStyle:
     """`.ui.selection.dropdown .menu`: its border follows the dropdown being
-    `.active` or `:focus`, whether or not the menu is displayed."""
+    `.active` or `:focus`, whether or not the menu is displayed; an `error` dropdown has the
+    error border otherwise (`.ui.dropdown.error > .menu`; the open and focus rules win)."""
     if open_:
         border = _c("selectionVisibleBorderColor")
     elif focus:
         border = _c("selectionFocusBorderColor")
+    elif error:
+        border = colour(EXTRA_TOKENS["errorBorderColor"])
     else:
         border = _c("menuBorderColor")
     r = _len("menuBorderRadius")
@@ -248,18 +286,30 @@ class ItemStyle:
     weight: int
     padding: tuple[float, float, float, float]
     border_top: QColor
+    opacity: float = 1.0
 
 
-def resolve_item(chosen: bool = False, hover: bool = False) -> ItemStyle:
+def resolve_item(chosen: bool = False, hover: bool = False, error: bool = False,
+                 disabled: bool = False, scrolling: bool = False) -> ItemStyle:
     """`.ui.dropdown .menu > .item`: a chosen item is `.active.selected` (its
-    `.selected` background wins over `:hover`, which comes earlier)."""
+    `.selected` background wins over `:hover`, which comes earlier). A `.disabled.item` is faded
+    to 0.45 and has `pointer-events: none`, so it never shows the hover. In an `error` dropdown
+    the text is the error colour, the hover fill #fbe7e7 and the chosen fill #fdcfcf. The items of a
+    `.scrolling` dropdown have no top border (`.ui.ui.ui.scrolling.dropdown .menu .item`)."""
     vp, hp = _len("selectionItemVerticalPadding"), _len("selectionItemHorizontalPadding")
     bg, fg, weight = CLEAR, _c("itemColor"), _w("itemFontWeight")
+    if error:
+        fg = colour(EXTRA_TOKENS["errorTextColor"])
     if chosen:
-        bg, fg, weight = _c("selectedBackground"), _c("selectedColor"), _w("activeItemFontWeight")
-    elif hover:
-        bg, fg = _c("hoveredItemBackground"), _c("hoveredItemColor")
-    return ItemStyle(bg, fg, weight, (vp, hp, vp, hp), _c("solidInternalBorderColor"))
+        bg, weight = _c("selectedBackground"), _w("activeItemFontWeight")
+        fg = fg if error else _c("selectedColor")
+        if error:
+            bg = colour(EXTRA_TOKENS["errorActiveItemBackground"])
+    elif hover and not disabled:
+        bg = colour(EXTRA_TOKENS["errorHoveredItemBackground"]) if error else _c("hoveredItemBackground")
+        fg = fg if error else _c("hoveredItemColor")
+    return ItemStyle(bg, fg, weight, (vp, hp, vp, hp), CLEAR if scrolling else _c("solidInternalBorderColor"),
+                     float(T["disabledOpacity"]) if disabled else 1.0)
 
 
 # -- geometry ------------------------------------------------------------------
@@ -284,13 +334,14 @@ def root_width(text_w: float) -> float:
     return max(_len("selectionMinWidth"), 2 * ROOT_BORDER_WIDTH + left + text_w + r)
 
 
-def item_height() -> float:
+def item_height(scrolling: bool = False) -> float:
+    """An item's border box: its top border (none in a scrolling dropdown), its padding, one line."""
     vp = _len("selectionItemVerticalPadding")
-    return ITEM_BORDER_WIDTH + 2 * vp + _len("itemLineHeight")
+    return (0.0 if scrolling else ITEM_BORDER_WIDTH) + 2 * vp + _len("itemLineHeight")
 
 
-def menu_height(n: int) -> float:
-    return n * item_height() + _len("menuBorderWidth")
+def menu_height(n: int, scrolling: bool = False) -> float:
+    return n * item_height(scrolling) + _len("menuBorderWidth")
 
 
 def icon_geometry(box: QRectF) -> tuple[QRectF, QRectF, float]:
@@ -314,13 +365,35 @@ def icon_geometry(box: QRectF) -> tuple[QRectF, QRectF, float]:
 
 # -- the widget ----------------------------------------------------------------
 
+@dataclass
+class DropdownItem:
+    """One item of a dropdown: its ``text``, its ``value`` and what Fomantic's classes say about
+    it. ``disabled`` is `.disabled.item` (faded to 0.45, skipped by the keys, no click),
+    ``hidden`` removes it from the menu, and ``tooltip`` is shown over the item (also over a
+    disabled one, to say why)."""
+    text: str
+    value: str
+    disabled: bool = False
+    hidden: bool = False
+    tooltip: str = ""
+
+
+def _as_item(spec) -> DropdownItem:
+    """A text, a (text, value) pair, a (text, value, flags...) tuple or a ``DropdownItem``."""
+    if isinstance(spec, DropdownItem):
+        return DropdownItem(spec.text, spec.value, spec.disabled, spec.hidden, spec.tooltip)
+    if isinstance(spec, str):
+        return DropdownItem(spec, spec)
+    return DropdownItem(spec[0], spec[1])
+
+
 class _Panel(QWidget):
     """The open menu: a child of the window, so it can overlap what is below."""
 
     def __init__(self, owner: Dropdown):
         super().__init__(owner.window())
         self.owner = owner
-        self.hover = -1
+        self.hover = -1          # the row under the pointer (an enabled item), or -1
         self._pressed = -1
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -331,32 +404,47 @@ class _Panel(QWidget):
         o = float(PAINT_OUTSET)
         return QRectF(o, o, self.width() - 2 * o, self.height() - 2 * o)
 
-    def item_rect(self, i: int) -> QRectF:
+    def item_rect(self, row: int) -> QRectF:
         b, bw = self.box(), _len("menuBorderWidth")
-        h = item_height()
-        return QRectF(b.x() + bw, b.y() + i * h, b.width() - 2 * bw, h)
+        h = item_height(self.owner.scrolling)
+        return QRectF(b.x() + bw, b.y() + row * h, b.width() - 2 * bw, h)
+
+    def row_at(self, pos) -> int:
+        for row in range(len(self.owner._rows())):
+            if self.item_rect(row).contains(QPointF(pos)):
+                return row
+        return -1
 
     def item_at(self, pos) -> int:
-        for i in range(self.owner.count()):
-            if self.item_rect(i).contains(QPointF(pos)):
-                return i
-        return -1
+        """The row under ``pos``, or -1."""
+        return self.row_at(pos)
+
+    def _enabled(self, row: int) -> bool:
+        rows = self.owner._rows()
+        return 0 <= row < len(rows) and not self.owner._items[rows[row]].disabled
 
     # -- events
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        i = self.item_at(event.position()) if self.owner.is_open() else -1
-        if i != self.hover:
-            self.hover = i
+        row = self.row_at(event.position()) if self.owner.is_open() else -1
+        hover = row if self._enabled(row) else -1       # `pointer-events: none` on a disabled item
+        rows = self.owner._rows()
+        tip = self.owner._items[rows[row]].tooltip if 0 <= row < len(rows) else ""
+        if tip != self.toolTip():
+            self.setToolTip(tip)
+        if hover != self.hover:
+            self.hover = hover
             self.update()
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         self.hover = -1
+        self.setToolTip("")
         self.update()
         super().leaveEvent(event)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and self.owner.is_open():
-            self._pressed = self.item_at(event.position())
+            row = self.row_at(event.position())
+            self._pressed = row if self._enabled(row) else -1
             event.accept()
             return
         super().mousePressEvent(event)
@@ -365,10 +453,10 @@ class _Panel(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             pressed, self._pressed = self._pressed, -1
             if self.owner.is_open():
-                i = self.item_at(event.position())
+                row = self.row_at(event.position())
                 self.owner._clicked_inside()
-                if i >= 0 and i == pressed:
-                    self.owner._item_clicked(i)
+                if row >= 0 and row == pressed and self._enabled(row):
+                    self.owner._item_clicked(self.owner._rows()[row])
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -381,22 +469,29 @@ class _Panel(QWidget):
     def render_menu(self, p: QPainter) -> None:
         """The menu at full size (scale 1), in this widget's coordinates."""
         own = self.owner
-        m = resolve_menu(own.is_open(), own.hasFocus())
+        m = resolve_menu(own.is_open(), own.hasFocus(), own.error)
         box = Box(background=m.background, color=_c("selectionTextColor"),
                   border_width=m.border, border_color=m.border_color, radius=m.radius,
                   shadows=[m.shadow])
         rect = self.box()
         paint_box(p, snap(rect), box)
         fpx = _len("emSize")
-        for i in range(own.count()):
-            s = resolve_item(own.chosen_index() == i, self.hover == i)
-            r = snap(self.item_rect(i))
+        for row, idx in enumerate(own._rows()):
+            item = own._items[idx]
+            s = resolve_item(own.chosen_index() == idx, self.hover == row, own.error,
+                             item.disabled, own.scrolling)
+            r = snap(self.item_rect(row))
+            p.save()
+            p.setOpacity(p.opacity() * s.opacity)
             p.fillRect(r, s.background)
-            self._paint_separator(p, r, s.border_top)
-            y = baseline(r.y() + ITEM_BORDER_WIDTH + s.padding[0], line_height(), fpx, s.weight)
+            sep = 0.0 if own.scrolling else ITEM_BORDER_WIDTH
+            if sep:
+                self._paint_separator(p, r, s.border_top)
+            y = baseline(r.y() + sep + s.padding[0], line_height(), fpx, s.weight)
             p.setFont(font(fpx, s.weight))
             p.setPen(s.color)
-            draw_text(p, QPointF(r.x() + s.padding[3], y), own.items()[i][0])
+            draw_text(p, QPointF(r.x() + s.padding[3], y), item.text)
+            p.restore()
 
     def paintEvent(self, event) -> None:  # noqa: N802
         s = self.owner._slide.value
@@ -433,11 +528,14 @@ class Dropdown(BoxWidget):
     clicked = Signal()      # a click on the box or on a menu item
 
     def __init__(self, items, placeholder: str = "Choose", value: str | None = None,
-                 parent: QWidget | None = None):
+                 parent: QWidget | None = None, *, error: bool = False,
+                 scrolling: bool = False):
         super().__init__(parent)
-        self._items = [(i, i) if isinstance(i, str) else (i[0], i[1]) for i in items]
+        self._items = [_as_item(i) for i in items]
         if not self._items:
             raise ValueError("a dropdown needs at least one item")
+        self.error = bool(error)
+        self.scrolling = bool(scrolling)
         self._placeholder = placeholder
         self._index = -1
         self._open = False
@@ -459,26 +557,91 @@ class Dropdown(BoxWidget):
 
     # -- value ------------------------------------------------------------------
     def items(self) -> list[tuple[str, str]]:
-        return list(self._items)
+        """(text, value) of every item, hidden ones included."""
+        return [(i.text, i.value) for i in self._items]
 
     def count(self) -> int:
         return len(self._items)
+
+    def _rows(self) -> list[int]:
+        """The indexes of the items the menu shows, in order."""
+        return [i for i, item in enumerate(self._items) if not item.hidden]
+
+    def visible_count(self) -> int:
+        return len(self._rows())
 
     def chosen_index(self) -> int:
         return self._index
 
     def value(self) -> str:
-        return self._items[self._index][1] if self._index >= 0 else ""
+        return self._items[self._index].value if self._index >= 0 else ""
 
     def text(self) -> str:
-        return self._items[self._index][0] if self._index >= 0 else self._placeholder
+        return self._items[self._index].text if self._index >= 0 else self._placeholder
 
     def set_value(self, value: str) -> None:
-        for i, (_, v) in enumerate(self._items):
-            if v == value:
+        for i, item in enumerate(self._items):
+            if item.value == value:
                 self._choose(i)
                 return
         raise ValueError(f"no item with value {value!r}")
+
+    def _index_of(self, value: str) -> int:
+        for i, item in enumerate(self._items):
+            if item.value == value:
+                return i
+        raise ValueError(f"no item with value {value!r}")
+
+    def item(self, value: str) -> DropdownItem:
+        """A copy of the item with ``value`` (change it with the ``set_item_*`` methods)."""
+        i = self._items[self._index_of(value)]
+        return DropdownItem(i.text, i.value, i.disabled, i.hidden, i.tooltip)
+
+    def set_items(self, items, value: str | None = None) -> None:
+        """Replace the items of the dropdown in place: the widget, its focus and its place in a
+        layout stay. The chosen value stays when an item has it still (or ``value`` chooses
+        one); otherwise nothing is chosen and ``changed("")`` is emitted. An open menu is laid out
+        again. The list may be empty."""
+        before = self.value()
+        self._items = [_as_item(i) for i in items]
+        self._index = -1
+        keep = value if value is not None else before
+        for i, item in enumerate(self._items):
+            if keep and item.value == keep:
+                self._index = i
+        if value is not None and self._index < 0:
+            raise ValueError(f"no item with value {value!r}")
+        self._items_changed()
+        if self.value() != before:
+            self.changed.emit(self.value())
+
+    def set_item_disabled(self, value: str, disabled: bool = True,
+                          tooltip: str | None = None) -> None:
+        """Make an item `.disabled.item` (or enable it again). ``tooltip`` sets the text that
+        says why; None leaves it as it is."""
+        item = self._items[self._index_of(value)]
+        item.disabled = bool(disabled)
+        if tooltip is not None:
+            item.tooltip = tooltip
+        self._items_changed()
+
+    def set_item_hidden(self, value: str, hidden: bool = True) -> None:
+        """Take an item out of the menu (or put it back). A hidden item that is chosen stays
+        chosen and shows its text."""
+        self._items[self._index_of(value)].hidden = bool(hidden)
+        self._items_changed()
+
+    def set_item_tooltip(self, value: str, tooltip: str) -> None:
+        self._items[self._index_of(value)].tooltip = tooltip or ""
+
+    def _items_changed(self) -> None:
+        self.updateGeometry()
+        self.update()
+        if self._panel is not None:
+            if self._open:
+                self._place_panel()
+            self._panel.hover = -1
+            self._panel.update()
 
     def _choose(self, i: int) -> None:
         if i == self._index:
@@ -489,13 +652,20 @@ class Dropdown(BoxWidget):
             self._panel.update()
         self.changed.emit(self.value())
 
+    def set_error(self, error: bool = True) -> None:
+        """The `error` class: the fill, the border and the text are the error colours."""
+        if bool(error) == self.error:
+            return
+        self.error = bool(error)
+        self._restyle()
+
     # -- state --------------------------------------------------------------------
     def is_open(self) -> bool:
         return self._open
 
     def _root_style(self) -> RootStyle:
         return resolve_root(self._open, self.hasFocus(), self._hovered,
-                            not self.isEnabled(), self._index >= 0)
+                            not self.isEnabled(), self._index >= 0, self.error)
 
     def style_now(self) -> RootStyle:
         return self._root_style()
@@ -573,7 +743,8 @@ class Dropdown(BoxWidget):
     def menu_box(self) -> QRectF:
         """The menu's border box in this widget's coordinates."""
         b = self.box_rect()
-        return QRectF(b.x(), b.bottom() - ROOT_BORDER_WIDTH, b.width(), menu_height(self.count()))
+        return QRectF(b.x(), b.bottom() - ROOT_BORDER_WIDTH, b.width(),
+                      menu_height(self.visible_count(), self.scrolling))
 
     def _place_panel(self) -> None:
         if self._panel is None:
@@ -584,9 +755,13 @@ class Dropdown(BoxWidget):
                                 round(m.width() + 2 * o), round(m.height() + 2 * o))
 
     def item_rect(self, i: int) -> QRectF:
-        """Item i's border box in this widget's coordinates."""
-        m, bw, h = self.menu_box(), _len("menuBorderWidth"), item_height()
-        return QRectF(m.x() + bw, m.y() + i * h, m.width() - 2 * bw, h)
+        """Item i's border box in this widget's coordinates (an empty rectangle when the item
+        is hidden)."""
+        rows = self._rows()
+        if i not in rows:
+            return QRectF()
+        m, bw, h = self.menu_box(), _len("menuBorderWidth"), item_height(self.scrolling)
+        return QRectF(m.x() + bw, m.y() + rows.index(i) * h, m.width() - 2 * bw, h)
 
     # -- events -------------------------------------------------------------------
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
@@ -666,18 +841,51 @@ class Dropdown(BoxWidget):
         self.close_menu()
         self.clearFocus()  # the module blurs the active element on an item click
 
+    def _step(self, direction: int) -> int:
+        """The index of the next item in ``direction`` that the keys can reach (not disabled,
+        not hidden), or -1 when there is none."""
+        rows = [i for i in self._rows() if not self._items[i].disabled]
+        if direction > 0:
+            after = [i for i in rows if i > self._index]
+            return after[0] if after else -1
+        if self._index < 0:                 # the module's Up with nothing chosen: the first item
+            return rows[0] if rows else -1
+        before = [i for i in rows if i < self._index]
+        return before[-1] if before else -1
+
+    def _type_ahead(self, letter: str) -> bool:
+        """The module's `selectedLetter`: the next item when the chosen one starts with the
+        letter and the one after it does too, else the first item that starts with it."""
+        letter = letter.lower()
+        rows = [i for i in self._rows() if not self._items[i].disabled]
+
+        def starts(i: int) -> bool:
+            return self._items[i].text[:1].lower() == letter
+
+        target = -1
+        if self._index in rows and starts(self._index):
+            pos = rows.index(self._index)
+            if pos + 1 < len(rows) and starts(rows[pos + 1]):
+                target = rows[pos + 1]
+        if target < 0:
+            target = next((i for i in rows if starts(i)), -1)
+        if target < 0:
+            return False
+        self._choose(target)
+        return True
+
     def keyPressEvent(self, event) -> None:  # noqa: N802
         key = event.key()
         if key == Qt.Key.Key_Down:
             if not self._open:
                 self.open()
             else:
-                nxt = 0 if self._index < 0 else self._index + 1
-                if nxt < self.count():
+                nxt = self._step(1)
+                if nxt >= 0:
                     self._choose(nxt)
             event.accept()
         elif key == Qt.Key.Key_Up and self._open:
-            nxt = 0 if self._index < 0 else self._index - 1
+            nxt = self._step(-1)
             if nxt >= 0:
                 self._choose(nxt)
             event.accept()
@@ -691,6 +899,14 @@ class Dropdown(BoxWidget):
         elif key in (Qt.Key.Key_Up, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space,
                      Qt.Key.Key_Escape):
             event.accept()  # closed: the module prevents the default and does nothing
+        elif (len(event.text()) == 1 and event.text().isprintable() and not event.text().isspace()
+              and not event.modifiers() & (Qt.KeyboardModifier.ControlModifier
+                                           | Qt.KeyboardModifier.AltModifier
+                                           | Qt.KeyboardModifier.MetaModifier)):
+            if self._type_ahead(event.text()):      # type-ahead, open or closed
+                event.accept()
+            else:
+                super().keyPressEvent(event)
         else:
             super().keyPressEvent(event)
 
@@ -773,7 +989,7 @@ class Dropdown(BoxWidget):
         draw_text(p, QPointF(tr.x(), y), self.text())
         _, inner, ipx = self.icon_rects()
         size = round(ipx)
-        img = _icon.render("dropdown", size, _c("selectionTextColor"))
+        img = _icon.render("dropdown", size, s.icon_color or _c("selectionTextColor"))
         p.save()
         p.setOpacity(p.opacity() * self._icon.value)
         p.drawImage(QPointF(inner.x() + (inner.width() - size) / 2,
@@ -783,8 +999,8 @@ class Dropdown(BoxWidget):
     def root_box(self, s: RootStyle | None = None) -> Box:
         s = s or self._root_style()
         pad = root_padding()
-        return Box(background=_c("selectionBackground"), color=_c("selectionTextColor"),
-                   padding=pad, border_width=(ROOT_BORDER_WIDTH,) * 4,
+        return Box(background=s.background or _c("selectionBackground"),
+                   color=_c("selectionTextColor"), padding=pad, border_width=(ROOT_BORDER_WIDTH,) * 4,
                    border_color=s.border_color, radius=s.radius,
                    shadows=self.current_shadows(), font_px=_len("emSize"), font_weight=400)
 
@@ -837,12 +1053,12 @@ def measure(widget: Dropdown) -> dict:
     outer, _, _ = widget.icon_rects()
     pad = _len("selectionIconPadding", _len("dropdownIconSize"))
     parts["icon"] = {"rect": _rect(outer), "style": plain_part({
-        "color": css_colour(_c("selectionTextColor")),
+        "color": css_colour(s.icon_color or _c("selectionTextColor")),
         "opacity": f"{widget._icon.value:g}",
         **{f"padding{n}": fmt_px(pad) for n in names}})}
     panel = widget._panel
     if panel is not None and panel.isVisible():
-        m = resolve_menu(widget.is_open(), widget.hasFocus())
+        m = resolve_menu(widget.is_open(), widget.hasFocus(), widget.error)
         slide = widget._slide.value
         mstyle = {
             "color": css_colour(_c("selectionTextColor")),
@@ -860,9 +1076,10 @@ def measure(widget: Dropdown) -> dict:
             "transform": (f"matrix(1, 0, 0, {slide:g}, 0, 0)" if slide < 1 else "none"),
         }
         parts["menu"] = {"rect": _rect(widget.menu_box()), "style": mstyle}
-        for i in range(widget.count()):
-            st = resolve_item(widget.chosen_index() == i, panel.hover == i)
-            parts[f"i{i + 1}"] = {"rect": _rect(widget.item_rect(i)), "style": plain_part({
+        for row, i in enumerate(widget._rows()):
+            st = resolve_item(widget.chosen_index() == i, panel.hover == row, widget.error,
+                              widget._items[i].disabled, widget.scrolling)
+            parts[f"i{row + 1}"] = {"rect": _rect(widget.item_rect(i)), "style": plain_part({
                 "color": css_colour(st.color), "backgroundColor": css_colour(st.background),
                 "borderTopWidth": fmt_px(ITEM_BORDER_WIDTH),
                 "borderTopColor": css_colour(st.border_top), "fontWeight": str(st.weight),

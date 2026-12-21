@@ -155,9 +155,30 @@ class EndTest(Base):
         self.assertLess(a.geometry().x(), b.geometry().x())
         self.assertEqual(b.geometry().right() + 1, 368)
 
+    def test_a_toggle_at_the_end_is_at_the_top_of_the_row_as_chromium_floats_it(self):
+        # Chromium: the float is at y 0 with its right edge at 368; the row stays 20 px (the
+        # float is not counted) and the input is at y 24
+        t = Checkbox("No limit", "toggle")
+        f = self.field(end=[t])
+        self.assertEqual(t.geometry().y() + t.box_rect().y(), 0.0)
+        self.assertEqual((f.input_rect().y(), f.sizeHint().height()), (24.0, 62))
+        self.assertEqual(f.label_rect().getRect(), (0.0, 0.0, 368.0, 20.0))
+
+    def test_a_badge_and_a_toggle_share_the_row(self):
+        badge, t = Label("Needs restart", basic=True), Checkbox("No limit", "toggle")
+        f = self.field(after=[badge], end=[t])
+        self.assertEqual(t.geometry().y() + t.box_rect().y(), 0.0)         # the top of the row
+        self.assertEqual(badge.geometry().getRect(), (38, 0, 89, 26))
+        self.assertEqual(f.input_rect().y(), 30.0)                          # the badge's row
+
+    def test_an_end_widget_does_not_move_the_text(self):
+        plain = self.field()
+        f = self.field(end=[Box(40, 30, base=24)])
+        self.assertEqual(f.label_rect().top(), plain.label_rect().top())
+
     def test_the_text_line_and_a_widget_are_aligned_on_their_baselines(self):
         w = Box(40, 30, base=24)                        # its baseline is 24 px down
-        f = self.field(end=[w])
+        f = self.field(after=[w])
         lay = f._label_layout(f._width)
         row = lay.rows[0]
         text_base = row.top + row.base
@@ -166,17 +187,21 @@ class EndTest(Base):
 
     def test_a_widget_without_a_baseline_is_centred_on_the_line(self):
         w = Box(40, 40)
-        f = self.field(end=[w])
+        f = self.field(after=[w])
         lay = f._label_layout(f._width)
         centre_of_line = lay.text_top + 10.0
         self.assertAlmostEqual(w.geometry().y() + 20.0, centre_of_line, delta=1.0)
 
     def test_a_tall_widget_makes_the_row_taller(self):
-        f = self.field(end=[Box(40, 44, base=30)])
+        f = self.field(after=[Box(40, 44, base=30)])
         self.assertGreaterEqual(f.input_rect().y(), 44 + 4)
 
+    def test_a_float_taller_than_the_row_stops_short_of_the_input(self):
+        f = self.field(end=[Box(40, 44, base=30)])
+        self.assertEqual(f.input_rect().y(), 44.0)             # the row is 40 and the gap 4
+
     def test_a_short_widget_does_not_change_the_row(self):
-        f = self.field(end=[Box(40, 12, base=9)])
+        f = self.field(after=[Box(40, 12, base=9)])
         self.assertEqual((f.input_rect().y(), f.label_rect().top()), (24.0, 0.0))
 
 

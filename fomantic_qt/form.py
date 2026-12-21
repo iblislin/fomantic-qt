@@ -215,10 +215,12 @@ class FormField(BoxWidget):
 
     ``add_label_widget(widget, where)`` puts a widget in the label row: ``"after"`` follows the
     label's text on its last line (a badge), ``"end"`` sits at the right end of the first line (a
-    companion control). The text wraps in the width that the ``"end"`` widgets leave; the row is as
-    tall as the text line or the tallest widget, and a widget is aligned on the baseline of the
-    text, as inline content of a `<label>` is (``baseline()`` of a widget, else its centre on the
-    middle of the line). ``label_rect()`` stays the text.
+    companion control). The text wraps in the width that the ``"end"`` widgets leave. An ``"after"``
+    widget is aligned on the baseline of the text, as inline content of a `<label>` is
+    (``baseline()`` of a widget, else its centre on the middle of the line), and the row is as tall
+    as the text line or the tallest of them. An ``"end"`` widget floats right, at the top of the
+    row, and does not make the row taller unless it would reach the input.
+    ``label_rect()`` stays the text.
 
     ``control`` is any widget the field wraps instead of its own text input
     (`<div class="field"><label>..</label> <control> <prompt></div>`). A control whose height
@@ -573,7 +575,8 @@ class FormField(BoxWidget):
         # row metrics
         by_row: dict[int, list[_Item]] = {}
         for i, _, r in placed_x:
-            by_row.setdefault(r, []).append(i)
+            if i.where == "after":       # an "end" widget floats: it takes no part in the baselines
+                by_row.setdefault(r, []).append(i)
         rows: list[_Row] = []
         top = 0.0
         for r, entries in enumerate(rows_entries):
@@ -584,6 +587,11 @@ class FormField(BoxWidget):
                 ascent = max(ascent, i.base)
                 descent = max(descent, i.h - i.base)
             height = line_h if (has_text and not by_row.get(r)) else ascent + descent
+            if r == 0 and end:
+                # a float is not counted in the row's height, but it may not reach the input:
+                # the row is as tall as the float less the gap under the label
+                height = max(height, max(i.h for i in end) - (0.0 if not (has_text or by_row.get(r))
+                                                              else s.label_gap))
             rows.append(_Row(top, height, ascent))
             top += height
         text_top = (rows[line_rows[0]].base - base_t + rows[line_rows[0]].top) if line_rows else 0.0
@@ -596,8 +604,9 @@ class FormField(BoxWidget):
         lay = self._label_layout(self._width)
         for item, x, r in lay.placed:
             row = lay.rows[r]
-            item.widget.setGeometry(round(x - item.dx), round(row.top + row.base - item.base
-                                                              - item.dy),
+            # "after": on the text's baseline; "end": a float, at the top of the row
+            top = row.top if item.where == "end" else row.top + row.base - item.base
+            item.widget.setGeometry(round(x - item.dx), round(top - item.dy),
                                     item.widget.width(), item.widget.height())
 
     def _label_lines_in(self, width: float) -> list[str]:

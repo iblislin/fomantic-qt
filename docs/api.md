@@ -460,11 +460,13 @@ label row. `remove_label_widget(widget)` takes it out (hidden, no parent, not de
   left for "Name"). Several `"after"` widgets keep their order, one space apart. When the text
   wraps, they stay on its last line if they fit there, and else they take a row of their own at
   `x = 0`, as inline blocks do.
-- **`where="end"`** is at the right end of the first row: its box ends at the field's right edge.
-  Several `"end"` widgets keep their order, one space apart. The text wraps in the width that they
-  leave.
-- **The row** is as tall as the text line (20 px) or the tallest widget. Each item is aligned on
-  its baseline. A widget gives its baseline with a `baseline()` method (the distance from the top
+- **`where="end"`** is a float at the right end: at the top of the first row, with its box's right
+  edge at the field's right edge (Chromium: a toggle at y 0, the row stays 20 px, the input at
+  y 24). Several `"end"` widgets keep their order, one space apart. The text wraps in the width
+  that they leave. An end widget is not in the row's height, so it does not move the text. When it
+  is taller than the row and the 4 px gap, the row grows so that it stops short of the input.
+- **The row** is as tall as the text line (20 px) or the tallest `"after"` widget. Each of those
+  items is aligned on its baseline. A widget gives its baseline with a `baseline()` method (the distance from the top
   of its box to its text's baseline). `Label` and `Checkbox` have one. A widget without it is
   centred on the middle of the text's line. The basic label above makes the row 26 px high and the
   text 2 px lower than in a field without it, and the input starts at `y = 30`, as in Chromium.

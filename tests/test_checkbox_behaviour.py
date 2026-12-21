@@ -202,8 +202,12 @@ class TallLabelTest(unittest.TestCase):
         from fomantic_qt.checkbox import Checkbox
         QApplication.instance() or QApplication([])
         self.assertEqual(Checkbox("Beta gy", "checkbox").sizeHint().height(), 17)
-        self.assertEqual(Checkbox("Beta gy", "toggle").sizeHint().height(), 21)
-        self.assertEqual(Checkbox("", "toggle").sizeHint().height(), 21)
+        for text in ("Beta gy", ""):        # the ink margin of a toggle (#45) is not the CSS height
+            w = Checkbox(text, "toggle")
+            t, _, b, _ = w.margins()
+            self.assertEqual(w.sizeHint().height() - t - b, 21)
+            w.resize(w.sizeHint())
+            self.assertEqual(w.box_rect().height(), 21)
 
 
 class LabelWidthTest(unittest.TestCase):
@@ -231,7 +235,8 @@ class LabelWidthTest(unittest.TestCase):
                 # strong ink in the last device column = a glyph cut by the widget's edge
                 ink = any(bg - img.pixelColor(img.width() - 1, y).red() > 80
                           for y in range(img.height()))
-                res.append({"variant": variant, "text": text, "width": hint.width(),
+                m = w.margins()
+                res.append({"variant": variant, "text": text, "width": hint.width() - m[1] - m[3],
                             "label_x": w._label_x(), "hinted": hinted, "unhinted": unhinted,
                             "ink_on_edge": ink, "dpr": img.devicePixelRatio()})
         print(json.dumps(res))

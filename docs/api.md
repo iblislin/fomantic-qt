@@ -712,6 +712,26 @@ behaviour that the modal had before, and that Fomantic defines.
   same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
   `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
 
+## `Checkbox(variant="toggle")`: the ink margin
+
+Fomantic's toggle paints its knob 0.05rem to the left of the lane, with a `0 1px 2px` shadow, and
+a browser shows all of it (`overflow: visible`). A widget cannot paint outside its rectangle, so a
+toggle widget holds the room for that ink inside its geometry (issue #45).
+
+- **`margins()`** returns `(top, right, bottom, left)` in whole px: `(1, 0, 3, 3)` at em 14 and
+  `(1, 0, 4, 3)` at em 17. The numbers come from the shadow image (all ink with alpha 1/255 or
+  more) and the knob's two positions. The right side is 0, because the label starts further right
+  than the checked knob's shadow. A plain checkbox returns `(0, 0, 0, 0)`.
+- **The widget is that much larger.** `sizeHint()` counts the margin, and the label box starts at
+  `(left, top)` in the widget. `box_rect()` is the label box (Fomantic's `.ui.toggle.checkbox`),
+  and `part_rect()` and `measure()` report the parts in widget coordinates, moved by the margin.
+  The lane, the knob and the text have the same places relative to the label box as before. To put
+  the label box where a layout wants it, move the widget by `(-left, -top)`.
+- **A press in the margin does not toggle**: `hitButton()` is the label box.
+- `toggle_ink_margins(label_x=None)` gives the same numbers without a widget.
+- `paint_toggle` is not changed. It paints in the rectangle that the caller gives. Give it a
+  rectangle with room around the lane (at least the margins above), or the same cut shows.
+
 ## `Dropdown`: the caret
 
 The caret of the box (`.ui.selection.dropdown > .dropdown.icon`) is the solid down triangle of the

@@ -2,6 +2,14 @@
 
 ## 0.12.0
 
+- **`Checkbox(variant="toggle")` no longer cuts its knob and its shadow (#45).** Fomantic's knob
+  starts 0.05rem left of the lane and has a `0 1px 2px` shadow, and a browser shows all of it. A
+  widget cannot paint outside its rectangle, so the toggle now holds an ink margin inside its
+  geometry: `margins()` gives (top, right, bottom, left), 1, 0, 3 and 3 px at em 14 (1, 0, 4, 3 at
+  em 17). The label box, the lane, the knob and the text keep their places relative to each other.
+  The widget is that margin larger than before. `box_rect()` is the label box, and
+  `toggle_ink_margins()` gives the same numbers without a widget. A press in the margin does not
+  toggle. A plain checkbox has no margin.
 - **`Dropdown(label=..., label_icon=..., label_side=...)` joins a label to the box (#41).** This is
   Fomantic's `.ui.labeled.input` (and `.ui.right.labeled.input`) around a dropdown. The label has
   the look of the `Input` label. The box has square corners and no border on the label side, in

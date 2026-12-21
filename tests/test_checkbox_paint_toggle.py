@@ -51,11 +51,12 @@ def _widget_image(checked, interaction, size=(60, 30)):
     w._restyle()
     for t in w.tracks():
         t.jump(t.end)
-    w.resize(*size)
+    t, _, _, left = w.margins()     # the ink margin (#45): the lane starts at (left, t) in the widget
+    w.resize(size[0] + left, size[1] + t)
     img = QImage(*size, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(QColor(255, 255, 255, 255))
     # no window background: the image is already white
-    w.render(img, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
+    w.render(img, QPoint(-left, -t), QRegion(), QWidget.RenderFlag.DrawChildren)
     w.deleteLater()
     return img
 

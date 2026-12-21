@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.12.0
+
+- **`Dropdown(label=..., label_icon=..., label_side=...)` joins a label to the box (#41).** This is
+  Fomantic's `.ui.labeled.input` (and `.ui.right.labeled.input`) around a dropdown. The label has
+  the look of the `Input` label. The box has square corners and no border on the label side, in
+  every state. The menu is as wide as the box and starts at its edge.
+- **`Dropdown(clearable=True)` is `.ui.clearable.dropdown`.** A clear icon shows when the box has a
+  value. A click on it empties the box and the typed text, and emits `changed("")`. `clear()` does
+  the same from code. Fomantic has no key that clears a single selection, so the port has none.
+- **`Dropdown.set_label(text)` and `set_label_icon(name)` change the label in place.**
+- **The maximum height of a scrolling or search menu follows the screen's width, not the
+  window's.** Fomantic's media queries read the viewport, and a desktop program has none. A narrow
+  dialog on a 1920 px screen now gets 8 rows. `viewport_width=px` (and `set_viewport_width`) picks
+  the tier yourself.
+- **`Dropdown(search=True)` is `.ui.search.selection.dropdown` (#42).** A text editor in the box
+  filters the items while the user types, to the items whose text or value contain the text, in any
+  case. Typing opens the menu, and the first result is highlighted. Enter chooses it, Escape closes
+  the menu, and leaving the box clears the text (with `allow_additions` the text stays, as in
+  Fomantic). Up and Down move the highlight and choose the item.
+  A text that matches nothing shows `No results found.`. The menu has the maximum height of
+  Fomantic's search menu. `search_text()` and `is_typing()` read the editor, and the editor ignores an
+  application stylesheet (#44).
+- **`Dropdown(allow_additions=True)` offers the typed text as a new item (#42).** The first row is
+  `Add <b>text</b>`, highlighted. Enter or a click adds the text as an item and chooses it.
+  Leaving the box or pressing Escape keeps the typed text. `add_on_blur=True` is an extension that
+  Fomantic does not have: it makes the typed text the value when the box loses the focus.
+  `add_item(text, value)` adds an item.
+- **The caret of `Dropdown` is the solid down triangle of Fomantic's `Dropdown` font.** It has the
+  position and the size that Chromium gives it. `Button` with a menu already drew this triangle,
+  and both use the same code.
+- **`Dropdown` has a scrolling menu with a maximum height (#40).** `Dropdown(scrolling=True)` is
+  `.ui.scrolling.dropdown`: the menu is no taller than Fomantic's `max-height` for the width of the
+  window (8.01, 10.69, 16.03 or 21.37 rem), and the items scroll with the wheel, the arrow keys
+  and a 10 px scroll bar as site.css draws it. The items have no top border. Opening the menu
+  scrolls the chosen item to the top, as the module does. `max_menu_height=px` sets the height
+  itself. Without these arguments the menu is as tall as its items, as before.
+- **`Dropdown` opens upward when there is no room below (#40).** `direction="auto"` (the default)
+  puts the menu above the box when it does not fit below and fits above, or when there is more room
+  above. The radii, the borders and the shadows flip as in `.ui.upward.selection.dropdown`. The menu
+  is never taller than the room on its side, so it stays inside the window (and scrolls).
+  `direction="downward"` and `"upward"` choose the side.
+- **`Dropdown` items can be disabled, hidden and have a tooltip (#43).** `DropdownItem(text, value,
+  disabled, hidden, tooltip)` is an item. `set_item_disabled(value, disabled, tooltip)`,
+  `set_item_hidden(value, hidden)` and `set_item_tooltip(value, text)` change one. A disabled item is
+  `.disabled.item`: faded to 0.45, skipped by the arrow keys, no hover and no click. Its tooltip says
+  why. A hidden item is not in the menu.
+- **`Dropdown.set_items(items, value=None)` replaces the items of a dropdown that exists (#43).**
+  The widget, its focus, its menu and its place in a layout stay. The chosen value stays when an
+  item has it still.
+- **`Dropdown` has the `error` state (#43).** `Dropdown(error=True)` and `set_error(bool)`. The
+  fill, the border and the text are the colours of `.ui.selection.dropdown.error`, as Chromium
+  reads them.
+- **`Dropdown` has type-ahead (#43).** A letter key chooses the next item that starts with it,
+  open or closed, as the `selectedLetter` of the module does.
+- **`Input` ignores an application stylesheet (#44).** The editor of an `Input` (and of a
+  `NumberInput`) has a stylesheet of its own that sets its border, background, padding, margin,
+  minimum size, font and colours. A `QLineEdit` rule of the application no longer draws a second
+  box inside the input or moves the text. The colours are the editor's palette, so the states
+  look as before.
+
 ## 0.11.0
 
 - **`Button.set_icon(name)` changes the icon of a button that exists (#39).** The result is the

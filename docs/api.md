@@ -712,6 +712,236 @@ behaviour that the modal had before, and that Fomantic defines.
   same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
   `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
 
+## `Dropdown`: the caret
+
+The caret of the box (`.ui.selection.dropdown > .dropdown.icon`) is the solid down triangle of the
+Fomantic `Dropdown` icon font. `Button` with a menu draws the same triangle with the same code
+(`button.caret_polygon`). Chromium gives the icon element 29 x 36.6 px (11 px of padding round the
+glyph's 7 px advance). The ink of the glyph spans 6.9 px from the left edge of that content box, and
+5.1 to 9.0 px under its top. `Dropdown.caret_box()` is the 12 px box (1 em of the icon's font) that
+the triangle is drawn in: it is centred on the content box and 0.9 px under its top. The colour is
+the text colour at the opacity of the icon (0.5, and 1 when the box has the focus or is open), or
+the error colour of an `error` dropdown.
+
+## `Dropdown`: a clear icon
+
+```python
+model = Dropdown(models, "Model", search=True, clearable=True)
+model.clear()                       # the same as a click on the icon
+```
+
+`Dropdown(..., clearable=False)` is `.ui.clearable.dropdown`. The behaviour was read in headless
+Chromium on Fomantic-UI 2.9.4 and in the module's source.
+
+- **The icon** is a 22 px square, at 3em of its 12 px font from the right padding edge. It
+  overlaps the left 5 px of the caret's box. The glyph is the `remove` icon (a heavy x, drawn as
+  two bars) in an 8.25 px square, in the text colour (the error colour of an `error` dropdown).
+  Its opacity is 0.5, and 1 under the pointer (0.1 s). The text of a box with a value gets
+  `margin-right: 1.5em`, so a long text makes the box 21 px wider.
+- **It shows** when the box has a value and is not disabled. `has_clear()` says so, and
+  `clear_rect()` is its box.
+- **A click on the icon** empties the box: the placeholder shows again, the typed text of a search
+  box goes, and `changed("")` is emitted. The menu does not open or close. In a search box the
+  editor stops at the icon, so the icon gets the click.
+- **`clear()`** does the same from code, also when `clearable` is off. `set_clearable(bool)`
+  changes the class later.
+- **No key clears the box.** The module has no key for a single selection: Backspace and Delete
+  only act on the labels of a `multiple` dropdown, and in a search box they edit the typed text.
+  The port does the same. To empty a box from the keyboard, call `clear()` from your own shortcut.
+
+## `Dropdown`: a label next to the box
+
+```python
+url = Dropdown(["http", "https"], "Scheme", label="Protocol")
+size = Dropdown(units, "Unit", label_icon="search", label_side="right")
+```
+
+`Dropdown(..., label=None, label_icon=None, label_side="left")`. This is `.ui.labeled.input` (or
+`.ui.right.labeled.input`) around a `.ui.selection.dropdown`, read in headless Chromium.
+
+- **`label`** is the text of a `.ui.label`. **`label_icon`** is a Fomantic icon name for a label
+  that holds only that icon. Use one of them. A wrong icon name or a wrong ``label_side`` raises
+  `ValueError`. ``label_side`` is `"left"` or `"right"`.
+- The label has the box and the colours of the `Input` label: fill `rgb(232,232,232)`, text
+  `rgba(0,0,0,.6)`, a 4 px radius on its outer corners, as tall as the box. It is 64 px wide for
+  `http://` and 37 px for an icon. A click on the label does nothing.
+- The box keeps its width (196 px at least). The widget is wider than the box by the label:
+  `sizeHint()` counts it. When the widget is wider still, the box takes the extra room.
+- **The side at the label is square**: both corners on that side have radius 0 and the border on
+  that side is transparent in every state (focus, open, hover and `error`). An open box has the
+  radius `0 4px 0 0` (left label).
+- The open menu has the width of the box and starts at its edge, not at the label's.
+- A disabled dropdown dims the box and not the label.
+- Only the filled label is available. `.ui.basic.label` is not ported.
+- **`set_label(text)`** and **`set_label_icon(name)`** change the label of a dropdown that exists:
+  each one replaces the other kind, and `None` removes the label. `set_label_icon` raises
+  `ValueError` for a wrong name and changes nothing. The size hint, the editor and an open menu
+  follow the new width.
+- The label icon is a Phosphor glyph (the library's icon set), so it is thinner than the Font
+  Awesome glyph of Fomantic. The caret of the box is not an icon of that set: it is the solid triangle
+  of the Fomantic `Dropdown` font (see the next section).
+- `box_rect()` is the box without the label, `label_rect()` is the label (or `None`),
+  `label_width()` is its width, and `measure()` adds a `label` part.
+
+## `Dropdown`: a search box and `allow_additions`
+
+```python
+model = Dropdown(models, "Model", search=True, allow_additions=True, add_on_blur=True)
+model.changed.connect(on_model)            # also for a text that the user typed
+```
+
+`Dropdown(items, placeholder, value, parent, *, error=False, scrolling=False, max_menu_height=None,
+direction="auto", search=False, allow_additions=False, add_on_blur=False,
+no_results_text="No results found.", add_text="Add ")`. The behaviour was read in headless Chromium
+on Fomantic-UI 2.9.4.
+
+- **`search=True`** puts a text editor over the text of the box. The editor is the focus proxy of
+  the dropdown, so `hasFocus()`, `setFocus()` and the focus look work as before. It has a stylesheet
+  of its own (see `Input`), so an application stylesheet does not restyle it. The text of the box is
+  1 px to the right of a plain dropdown's (`.ui.search.dropdown > .text { left: 1px }`). The text of
+  the chosen item (or the placeholder) is hidden while the editor has text. The placeholder is
+  `rgba(115,115,115,.87)` while the editor has the focus. `search_text()` is the typed text.
+- **Filtering.** Typing opens the menu. The menu shows the items whose text or value contain the
+  typed text, in any case (`an` finds Banana and Orange), and the first row is highlighted. The
+  highlighted row is not the chosen item: it has the `.selected` fill and the chosen item is bold.
+  A search menu has the maximum height of `.ui.search.dropdown .menu` (the same four steps as
+  `scrolling`), and its items keep their top border. An open menu shows the chosen item as the
+  highlighted row.
+- **Keys.** Down opens a closed menu. When it is open, Down and Up move the highlight over the rows
+  that are not disabled, choose the item, and clear the text; the menu stays open. Enter chooses the
+  highlighted row, closes the menu, clears the text and takes the focus away, as an item click does.
+  Enter with no row does nothing. Escape closes the menu and clears the text, and keeps the focus
+  and the value (with `allow_additions` the text stays, see below). A letter is text: there is no type-ahead in a search box. A click on the box
+  opens the menu, and a second click on the text keeps it open.
+- **No result.** The menu is one line, `no_results_text` (36 px high, `rgba(0,0,0,.4)`).
+- **Leaving the box** (the focus, a press outside) clears the typed text and closes the menu. It
+  chooses nothing: the module's `forceSelection` did not choose anything in the pinned build.
+  With `allow_additions` the typed text stays in the box, as in Fomantic (measured in Chromium):
+  the value does not change, and the menu shows the same filter when it opens again. Escape keeps
+  the text in the same way. Enter, a click on a row and the arrow keys clear it.
+- **`allow_additions=True`** is `allowAdditions` with `hideAdditions: false`. When the typed text is
+  not the text of an item (any case), the first row is `Add <b>text</b>`: `add_text` and the
+  text in bold. It is highlighted. Enter or a click adds an item with the text for text and value,
+  and chooses it, so `changed(text)` is emitted. An item with that text is never added twice.
+  Up and Down only highlight the row (they do not add). `allow_additions` needs `search=True`.
+- **`add_on_blur=True`** is an extension that Fomantic does not have, for a field whose value is
+  free text with suggestions. When the box loses the focus, the typed text becomes the value: the
+  item with that text, or a new item, and the text is cleared. The default is `False`. It needs
+  `allow_additions=True`.
+- **`add_item(text, value=None)`** appends an item and returns its index (the index of the item with
+  that text, if there is one).
+- `ADDITION` is the row value of the addition row in `_rows()`, and `visible_count()` counts it.
+  `resolve_item` has the argument `selected`, and `resolve_root` the argument `search_focus`.
+
+## `Dropdown`: a scrolling menu and the upward direction
+
+```python
+languages = Dropdown(items, "Language", scrolling=True)       # 101 items
+device = Dropdown(items, "Device", direction="auto")           # the default
+```
+
+`Dropdown(items, placeholder, value, parent, *, error=False, scrolling=False, max_menu_height=None,
+direction="auto")`. The measured values are from headless Chromium on Fomantic-UI 2.9.4 at a 14 px
+root (a `.scrolling` dropdown of 101 items in a window 1280 px wide: menu 194 x 224.39, items
+182 x 36; an `upward` dropdown: menu 196 x 223 above a box at y = 320 in a window 420 px high).
+
+- **`scrolling=True`** is `.ui.scrolling.dropdown`. The menu is at most
+  `.ui.selection.dropdown .menu`'s `max-height` of the viewport's width: 8.01428571 rem below
+  768 px, 10.68571429 rem from 768 px, 16.02857143 rem from 992 px and 21.37142857 rem (299 px,
+  8 rows) from 1920 px. It is 2 px narrower than the box. The items have no top border (36 px high instead of 37 px). A menu
+  that fits has no scroll bar.
+- **`viewport_width`** picks the tier. Fomantic's media queries read the width of the viewport, and
+  a desktop program has none. The default is the width of the screen that the widget is on, so a
+  narrow dialog on a 1920 px screen still gets 8 rows. Give `viewport_width=px` (or call
+  `set_viewport_width(px)`; `None` goes back to the screen) to choose the tier yourself. The window
+  width is not used. The vendored CSS also has `.ui.scrolling.dropdown .menu` rules (10.29, 15.43,
+  20.57 and 20.57 rem), but in Chromium the more specific `.ui.selection.dropdown:not(.unlimited)
+  .menu` rule above wins for a selection dropdown (measured: 224.39 px at 1280 px), so the port
+  follows the second one.
+- **`max_menu_height=px`** is the maximum height in px, and it turns the scrolling on by itself.
+  Without `scrolling` and `max_menu_height` the menu is as tall as its items. Fomantic's plain
+  selection dropdown has the same maximum, and this port does not apply it, to keep the earlier
+  pixels.
+- **The scroll bar** is the one of site.css `body ::-webkit-scrollbar`: 10 px wide, the track
+  `rgba(0,0,0,.1)`, the thumb `rgba(0,0,0,.25)` with a radius of 5 px (`rgba(128,135,139,.8)` under
+  the pointer). It takes 10 px of the width of the items. Headless Chromium draws overlay scroll
+  bars by default, so the values are the CSS's and the 10 px is measured with
+  `--hide-scrollbars` off. The wheel scrolls 100 px a notch. The thumb is dragged, and a click
+  on the track scrolls one page. `scroll_offset()`, `max_scroll()`, `set_scroll(px)`,
+  `has_scrollbar()`, `viewport_height()` and `content_height()` read and set the scroll.
+- **The scroll follows the chosen item.** When the menu opens, the chosen item is scrolled to the top
+  (Chromium: `scrollTop` 1800 for item 50). The arrow keys and type-ahead scroll by the least
+  that shows the item.
+- **`direction`** is `"auto"`, `"downward"` or `"upward"` (`ValueError` otherwise). `auto` opens
+  the menu below the box if it fits there. Otherwise it opens above if it fits there, or if there
+  is more room above. The side is chosen at each open. `is_upward()` says which. An explicit side
+  with no room for even one item gives way to the other.
+- **The menu stays inside the window.** It is never taller than the room on its side. A menu that
+  is cut this way scrolls, also without `scrolling`.
+- **Upward looks** (`.ui.upward.selection.dropdown`): the menu has the top border and no bottom
+  border, the top corners round, and the shadow `0 -2px 3px rgba(0,0,0,.08)`. The box loses its top
+  corners instead of its bottom ones, and its raised shadow is `0 0 3px rgba(0,0,0,.08)`
+  (`.05` under the pointer). The slide animation grows from the bottom edge.
+  `resolve_root` and `resolve_menu` take the argument `upward`.
+- `menu_box()` and `item_rect(i)` are in the dropdown's coordinates and follow the side, the height
+  and the scroll position now.
+
+## `Dropdown`: disabled and hidden items, `set_items`, the error state and type-ahead
+
+```python
+from fomantic_qt.dropdown import Dropdown, DropdownItem
+
+d = Dropdown([DropdownItem("CPU", "cpu"),
+              DropdownItem("GPU", "gpu", disabled=True, tooltip="No GPU found")],
+             "Device", error=False)
+d.set_item_hidden("cpu")                   # out of the menu
+d.set_items([("CPU", "cpu"), ("GPU", "gpu")], value="cpu")     # the same widget, new items
+d.set_error(True)
+```
+
+`Dropdown(items, placeholder, value, parent, *, error=False)`. An item is a text,
+a `(text, value)` pair or a `DropdownItem`. The defaults are the behaviour of 0.11.0.
+
+- **`DropdownItem(text, value, disabled=False, hidden=False, tooltip="")`.**
+  `item(value)` returns a copy of the item with that value.
+- **A disabled item** is `.disabled.item`: opacity 0.45 and `pointer-events: none`. The arrow keys
+  and the type-ahead skip it. A click on it does nothing, and the menu stays open. It shows no hover.
+  Its `tooltip` is the tooltip of the menu while the pointer is over the item, also when the item
+  is disabled, so that it can say why. `set_item_disabled(value, disabled=True, tooltip=None)`
+  changes it. `tooltip=None` keeps the text.
+- **A hidden item** is not in the menu and not reached by the keys. A hidden item that is chosen
+  stays chosen and shows its text. `set_item_hidden(value, hidden=True)` changes it, and
+  `set_item_tooltip(value, text)` sets a tooltip. `count()` counts all items and `visible_count()`
+  the items in the menu. `item_rect(i)` is empty for a hidden item.
+- **`set_items(items, value=None)`** replaces the items in place. The widget, its focus, its menu
+  and its place in a layout stay, and an open menu is laid out again. The chosen value stays when
+  one of the new items has it. Otherwise nothing is chosen and `changed("")` is emitted. `value`
+  chooses an item of the new list (`ValueError` when there is none). The list may be empty.
+- **`set_error(bool)` and `error=True`** draw `.ui.selection.dropdown.error`, as Chromium reads it:
+  the fill `#fff6f6`, the border `#e0b4b4` and the text `#9f3a38` in every state. The icon and the
+  items have the text colour. The hover fill of an item is `#fbe7e7`, and the chosen item has
+  `#fdcfcf`. The menu border is `#e0b4b4` until the dropdown is open or has the focus, and then it
+  has the blue border of those states. An open box with a value keeps its visible text colour.
+  `resolve_root`, `resolve_menu` and `resolve_item` take the argument `error`.
+- **Type-ahead.** A printable letter key (no Ctrl, Alt or Meta) chooses an item that starts with
+  the letter, ignoring case. When the chosen item starts with the letter and the next item does too,
+  the next item is chosen. Otherwise the first item with the letter is chosen. A letter with no
+  item does nothing. It works when the menu is open and when it is closed, and it emits
+  `changed`.
+- `EXTRA_TOKENS` has the error colours.
+
+## `Input`: an application stylesheet does not restyle the editor
+
+`Input` paints its box, its label and its icon, and hosts a frameless editor (a `QLineEdit`, or a
+spin box in `NumberInput`) over the text. The editor has a stylesheet of its own. It sets the
+border, border radius, background, padding, margin, minimum size, font family, size, weight and
+style, and the colours. The colours are `palette(text)`, `palette(placeholder-text)`,
+`palette(highlight)` and `palette(highlighted-text)` of the editor, so the states of the input
+change them as before. A widget's own stylesheet wins over the application's for every property it
+sets, in every state. A `QLineEdit` rule in the application stylesheet therefore draws no second
+box and changes no size, font or colour in the editor. `tests/test_input_stylesheet.py` compares
+what the widget paints with and without a hostile application stylesheet.
+
 ## `Button`: `set_icon`, a red variant, active, circular and a menu
 
 ```python

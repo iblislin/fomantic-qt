@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QW
 from shiboken6 import isValid
 
 from fomantic_qt import form as _form
+from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt import icon as _icon
 from fomantic_qt import label as _label
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
@@ -393,6 +394,7 @@ class Input(BoxWidget):
                 pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
                 pal.setColor(group, QPalette.ColorRole.PlaceholderText, s.placeholder)
             editor.setPalette(pal)
+            _neutralise(editor)
         if s.root.opacity < 1.0:
             effect = QGraphicsOpacityEffect(self)
             effect.setOpacity(s.root.opacity)

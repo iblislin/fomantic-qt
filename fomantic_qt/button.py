@@ -63,7 +63,7 @@ EXTRA_TOKENS: dict[str, str] = {
     "circularIconWidth": "14px",          # 1em
     # The caret of a button with a menu (`.ui.dropdown > .dropdown.icon`: 0.85714286em of the
     # button's font, 1em of its own font away from the text)
-    "menuIconFontSize": "12px",
+    "menuIconFontSize": "12px",           # the icon's box is 1em of it: `Dropdown` font, 1em advance
     "menuIconMargin": "12px",
     "menuIconOpacity": "0.8",
 }
@@ -565,11 +565,11 @@ class Button(QAbstractButton):
         menu = None
         if self._menu is not None:
             right = self.padding()[1]
-            em = _ex("menuIconFontSize")
-            iw = _icon.ADVANCE_EM["dropdown"] * em
+            em = _ex("menuIconFontSize")                # the icon box is 1em of its own font: 12 px
             x = w - right + _ex("menuIconMargin")
-            menu = QRectF(x, self.padding()[0], iw, _px("lineHeight"))
-            w = x + iw + right
+            # centred on the line box (`vertical-align: baseline` puts it 1 px under its top)
+            menu = QRectF(x, self.padding()[0] + (_px("lineHeight") - em) / 2, em, em)
+            w = x + em + right
         if self._circular:
             w = max(w, _ex("circularMinWidth"))
         return _Layout(w, lay.height, lay.text_x, lay.icon, menu)
@@ -789,12 +789,11 @@ class Button(QAbstractButton):
             p.drawImage(QPointF(round(cx - size / 2), round(cy - size / 2)), img)
             p.restore()
         if lay.menu is not None:
-            size = round(_ex("menuIconFontSize"))
-            img = _icon.render("dropdown", size, self._fg.value)
-            cx, cy = lay.menu.center().x(), lay.menu.center().y()
             p.save()
             p.setOpacity(p.opacity() * float(EXTRA_TOKENS["menuIconOpacity"]))
-            p.drawImage(QPointF(round(cx - size / 2), round(cy - size / 2)), img)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(self._fg.value)
+            p.drawPolygon(caret_polygon(lay.menu))
             p.restore()
         p.end()
 
@@ -924,6 +923,18 @@ class LabeledButton(QWidget):
                 and obj.rect().contains(event.position().toPoint())):
             self.clicked.emit()
         return False
+
+
+# The solid down triangle of Fomantic's `Dropdown` icon font (U+F0D7, `.dropdown.icon`) in the
+# unit square of the icon's 1em box, measured in Chromium at 8x (the ink of the 12 px glyph
+# spans x 2.5 to 9.4 and y 4.1 to 8.0): a flat top and sides at about 45 degrees.
+CARET_TRIANGLE = ((0.2083, 0.35), (0.7917, 0.35), (0.5, 0.6625))
+
+
+def caret_polygon(box: QRectF) -> QPolygonF:
+    """The caret of a button with a menu, drawn in ``box`` (the icon's box)."""
+    return QPolygonF([QPointF(box.x() + fx * box.width(), box.y() + fy * box.height())
+                      for fx, fy in CARET_TRIANGLE])
 
 
 def rounded_path(r: QRectF, radii: list[float]) -> QPainterPath:

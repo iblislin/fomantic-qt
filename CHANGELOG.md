@@ -11,7 +11,8 @@
 - **`Button(circular=True)` is a circle or a pill (#39).** It is `.ui.circular.button`. An icon
   button is a 36 px circle at the default root em.
 - **`Button.set_menu(menu)` attaches a `QMenu` (#39).** A press opens the menu under the button,
-  and a caret follows the text.
+  and a caret follows the text. The caret is the solid triangle of Fomantic's `Dropdown` font in
+  a box of 1 em of its own size, as Chromium measures it for `.ui.dropdown.button`.
 
 ## 0.10.0
 

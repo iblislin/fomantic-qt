@@ -751,8 +751,10 @@ more.set_menu(menu)                        # a click opens `menu` under the butt
   group, a circular button keeps its radius on every corner.
 - **`set_menu(menu)`** attaches a `QMenu`. `None` detaches it. `menu()` returns it. The button
   does not own the menu. A press (the mouse, Space or Enter) opens the menu, and its top left
-  corner is at the bottom left corner of the button. A caret follows the text: the `dropdown`
-  icon at 0.85714286 em, 1 em of its own size from the text, as in `.ui.dropdown > .dropdown.icon`.
+  corner is at the bottom left corner of the button. A caret follows the text: the solid down
+  triangle of the `Dropdown` icon font, in a box of 1 em of its own size (12 px at a 14 px root)
+  that is 1 em from the text, as in `.ui.dropdown > .dropdown.icon`. A button with a menu is 24 px
+  wider than the same button without one, as in Chromium.
   The button is not held down while the menu is open. A press that closes the open menu does not
   open it again.
   As with `QPushButton`, the mouse release belongs to the menu, so a mouse click on a button with a

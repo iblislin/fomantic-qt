@@ -19,7 +19,6 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMenu, QWidget
 
 from fomantic_qt import button as button_module
-from fomantic_qt import icon as icon_module
 from fomantic_qt.button import Button, resolve_style
 from tests.qt_cleanup import QtCleanup
 
@@ -127,6 +126,26 @@ class ActiveTest(Base):
     def test_an_active_basic_button_is_still_not_implemented(self):
         with self.assertRaises(ValueError):
             resolve_style("basic", "default", True)
+
+    def test_a_focused_active_button_keeps_the_chosen_colour_as_in_chromium(self):
+        """Chromium, keyboard focus on `.ui.primary.active.button`: still rgb(18, 121, 198); on
+        `.ui.red.active.button`: still rgb(212, 21, 21). A plain primary button turns #0d71bb. The
+        active rule comes after the focus rule with the same specificity, so nothing new is
+        exposed for the focus look of an active button."""
+        from harness import qt_driver
+        for variant, chosen, focused in (("primary", "#1279c6", "#0d71bb"), ("red", "#d41515", "#ca1010")):
+            with self.subTest(variant):
+                b = self.button("Chosen", variant)
+                b.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+                b.activateWindow()
+                qt_driver.focus(b)
+                QApplication.processEvents()
+                self.assertEqual(b.state(), "focus")
+                self.assertEqual(self.bg(b), focused)                    # control: focus is seen
+                b.set_active(True)
+                self.assertEqual(b.state(), "focus")
+                self.assertEqual(self.bg(b), chosen)
+                self.assertEqual(resolve_style(variant, "focus", True).background.name(), chosen)
 
     def test_set_active_changes_the_painted_button_and_back(self):
         b = self.button("Chosen", "primary")
@@ -288,23 +307,52 @@ class MenuTest(Base):
         self.track(menu)
         return menu
 
-    def test_a_menu_adds_a_caret_after_the_text(self):
+    def test_the_caret_box_is_1_em_of_its_font_as_in_chromium(self):
+        """Chromium, `.ui.dropdown.button` at a 14 px root: 99 x 36 against 75 x 36 for the plain
+        button; the icon's box is 12 x 12 at (66, 12) (`Dropdown` font, 1em advance, margin-left
+        1em of 12 px); the text gap is 12 px and the right padding 21 px."""
         plain = self.button("More")
         b = self.button("More")
         b.set_menu(self.menu())
         b.resize(b.sizeHint())
-        gap = 12.0 + icon_module.ADVANCE_EM["dropdown"] * 12.0       # 1em of the caret's 12 px font + its width
-        self.assertAlmostEqual(b.box_size()[0] - plain.box_size()[0], gap, delta=0.01)
-        self.assertIsNotNone(b.icon_rect() or b._fitted().menu)
+        self.assertEqual(b.box_size(), (plain.box_size()[0] + 24.0, 36.0))
+        box = b._fitted().menu
+        self.assertEqual((box.x(), box.y(), box.width(), box.height()), (66.0, 12.0, 12.0, 12.0))
+        self.assertEqual(b.box_size()[0] - box.right(), 21.0)
+
+    def test_the_caret_is_a_solid_triangle_where_chromium_draws_it(self):
+        """The ink of the `Dropdown` glyph, measured in Chromium at 8x relative to its box: x 2.5
+        to 9.4, y 4.1 to 8.0, a flat top and sides at about 45 degrees, apex at the middle."""
+        b = self.button("More")
+        b.set_menu(self.menu())
+        b.resize(b.sizeHint())
         settle(b)
-        settle(plain)
-        self.assertNotEqual(picture(b), picture(plain))
-        # the caret is ink: some pixel right of the text is not the background
-        img, bg = picture(b), picture(b).pixelColor(b.width() - 1, b.height() // 2).name()
-        rect = b._fitted().menu
-        ink = [img.pixelColor(x, y).name() for x in range(int(rect.left()), int(rect.right()) + 1)
-               for y in range(int(rect.top()), int(rect.bottom()))]
-        self.assertTrue(any(c != bg for c in ink))
+        scale = 8
+        img = QImage(b.width() * scale, b.height() * scale, QImage.Format.Format_ARGB32)
+        img.setDevicePixelRatio(scale)
+        img.fill(0)
+        b.render(img, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
+        box = b._fitted().menu
+        bg = img.pixelColor(2 * scale, 2 * scale)
+
+        def ink(x, y):
+            c = img.pixelColor(round((box.x() + x) * scale), round((box.y() + y) * scale))
+            return abs(c.red() - bg.red()) + abs(c.green() - bg.green()) > 30
+
+        cols = [x / 8 for x in range(0, 96) if any(ink(x / 8, y / 8) for y in range(0, 96))]
+        rows = [y / 8 for y in range(0, 96) if any(ink(x / 8, y / 8) for x in range(0, 96))]
+        self.assertAlmostEqual(min(cols), 2.5, delta=0.3)
+        self.assertAlmostEqual(max(cols) + 1 / 8, 9.4, delta=0.3)
+        self.assertAlmostEqual(min(rows), 4.1, delta=0.3)
+        self.assertAlmostEqual(max(rows) + 1 / 8, 8.0, delta=0.3)
+        # a triangle: wide at the top and narrow at the bottom, centred under the middle
+        top = [x for x in range(0, 96) if ink(x / 8, 4.6)]
+        low = [x for x in range(0, 96) if ink(x / 8, 7.4)]
+        self.assertGreater(len(top), 2.5 * len(low))
+        self.assertAlmostEqual((min(low) + max(low)) / 16, 6.0, delta=0.3)
+        # the colour is `rgba(0,0,0,.6)` at .8 opacity over #e0e1e2: Chromium reads (117, 117, 118)
+        mid = img.pixelColor(round((box.x() + 6) * scale), round((box.y() + 5.5) * scale))
+        self.assertEqual((mid.red(), mid.green(), mid.blue()), (117, 117, 118))
 
     def test_the_menu_is_read_back_and_removed(self):
         menu = self.menu()

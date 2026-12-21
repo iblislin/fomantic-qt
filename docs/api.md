@@ -1098,9 +1098,12 @@ right_label_basic=False)`. The values are from headless Chromium on Fomantic-UI 
   the label, with the label's padding on both sides (37 px wide). `QIcon.pixmap(size, ratio)` gives
   the picture, and it is drawn 1:1 on physical pixels: an icon made at twice the size, with a pixmap
   ratio of 2, keeps the width of its strokes on a 2x screen. The icon keeps its own colours.
-- **Not matched.** In the `error` state Chromium gives the labels a border of the error colour
-  (`.ui.labeled.input.error > .ui.label`), which makes the first label 1 px wider. The port does not
-  draw it, for one label or for two. Phosphor's icons are thinner than Font Awesome's glyphs.
+- **The `error` state** gives the labels a border of the error colour (`#e0b4b4`, 1 px), for one
+  label or two (`.ui.labeled.input.error > .ui.label`): on top, at the bottom and on the outer side
+  of each, the left of the first label and the right of the last one. The border adds to a label's
+  width (a `http://` label is 65 px, not 64) and moves its text and icon 1 px right and down. A basic
+  last label has its own border already: its top, right and bottom turn to the error colour, and its
+  left stays grey. Phosphor's icons are thinner than Font Awesome's glyphs.
 
 ## `Input`: an application stylesheet does not restyle the editor
 

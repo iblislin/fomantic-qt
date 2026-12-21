@@ -135,6 +135,7 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
     hpad = px(_t("horizontalPadding"))
     bw = px(_t("borderWidth"))
     bg, fg, border = colour(_t("background")), QColor(text), colour(_t("borderColor"))
+    border_normal = QColor(border)
     if state == "focus":
         bg, fg, border = (colour(_t("focusBackground")),
                           colour(_form.TOKENS["inputFocusColor"] if in_form
@@ -188,6 +189,21 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
                   padding=(lvp, lhp, lvp, lhp), radius=label_radius, font_px=em,
                   font_weight={"bold": 700, "normal": 400}[L["fontWeight"]],
                   border_color=colour(L["color"]))
+    if error:
+        # `.ui.labeled.input.error > .ui.label`: a border of the error colour on top and bottom,
+        # and on the outer side (the left of the first label, the right of the last one, which
+        # a non-`right` input also gives its last label on the left). Each adds to the label's width.
+        err = colour(_t("negativeBorderColor"))
+        if lab is not None:
+            lab.border_width = (bw, 0.0, bw, bw) if label_side == "left" else (bw, bw, bw, 0.0)
+            lab.border_color = QColor(err)
+        if right_lab is not None:
+            if right_basic:            # its own border all round, in the error colour but the left
+                right_lab.side_colors = (QColor(err), QColor(err), QColor(err), QColor(border_normal))
+                right_lab.border_color = QColor(err)
+            else:
+                right_lab.border_width = (bw, bw, bw, 0.0)
+                right_lab.border_color = QColor(err)
     root = Box(background=QColor(0, 0, 0, 0), color=text, font_px=em, font_weight=400,
                opacity=float(_t("disabledOpacity")) if state == "disabled" else 1.0)
     icon_opacity = None
@@ -455,7 +471,8 @@ class Input(BoxWidget):
         if s.label is None:
             return 0.0
         b = s.label
-        return round(b.padding[3] + self.label_content_width() + b.padding[1])
+        bw = b.border_width
+        return round(bw[3] + b.padding[3] + self.label_content_width() + b.padding[1] + bw[1])
 
     def right_label_width(self) -> float:
         """The second label's border box width: its border, its padding and its text."""
@@ -520,7 +537,8 @@ class Input(BoxWidget):
             return None
         b = self.style_now().label
         w = self.label_content_width()
-        return QRectF(lr.left() + b.padding[3], lr.top() + b.padding[0], w, b.font_px)
+        return QRectF(lr.left() + b.border_width[3] + b.padding[3],
+                      lr.top() + b.border_width[0] + b.padding[0], w, b.font_px)
 
     def icon_rect(self) -> QRectF | None:
         if not self.icon:
@@ -588,11 +606,13 @@ class Input(BoxWidget):
                 p.drawImage(QPointF(round(ir.center().x() - size / 2),
                                     round(ir.center().y() - size / 2)), img)
             else:
-                y = baseline(lr.top() + b.padding[0], b.font_px, b.font_px, b.font_weight)
+                y = baseline(lr.top() + b.border_width[0] + b.padding[0], b.font_px, b.font_px,
+                             b.font_weight)
                 # a stretched flex item: the line box sits at the top padding edge
                 p.setFont(font(b.font_px, b.font_weight))
                 p.setPen(b.color)
-                draw_text(p, QPointF(lr.left() + b.padding[3], y), self.label_text)
+                draw_text(p, QPointF(lr.left() + b.border_width[3] + b.padding[3], y),
+                          self.label_text)
         rr = self.right_label_rect()
         if rr is not None:
             rb = s.right_label

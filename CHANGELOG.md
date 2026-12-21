@@ -18,6 +18,11 @@
   own icon is drawn 1:1 on the device's physical pixels in a 1 em square, so a coloured icon keeps
   the weight of its strokes. `right_label_rect()`, `right_label_width()` and `has_right_label()`
   are new.
+- **A labeled `Input` in the `error` state draws the labels' error border (#51).** For one label or
+  two, a label has a 1 px border of the error colour on top, at the bottom and on its outer side, as
+  `.ui.labeled.input.error > .ui.label` has in Chromium. It makes the label 1 px wider and moves its
+  text and icon 1 px right and down. A basic last label keeps its own grey left border. Before, the
+  labels had no border in the `error` state.
 
 ## 0.13.0
 

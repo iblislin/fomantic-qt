@@ -186,6 +186,108 @@ class PaintTest(Base):
         self.assertAlmostEqual(b.red(), 255 - (255 - 232) * 0.45, delta=2)
 
 
+class ErrorLabelsTest(Base):
+    """Chromium, `.ui.labeled.input.error` / `.ui.right.labeled.input.error`: the first label has
+    a 1 px border of #e0b4b4 on top, bottom and left (its width is 1 px more), the last one on
+    top, bottom and right; a basic last label keeps its own grey left border."""
+
+    ERR = (224, 180, 180)
+
+    def rgb(self, img, x, y):
+        c = img.pixelColor(x, y)
+        return (c.red(), c.green(), c.blue())
+
+    def test_the_first_label_has_a_border_on_top_bottom_and_left(self):
+        b = resolve(error=True, label=True).label
+        self.assertEqual(b.border_width, (1.0, 0.0, 1.0, 1.0))
+        self.assertEqual(b.border_color.name(), "#e0b4b4")
+
+    def test_a_right_label_has_it_on_top_bottom_and_right(self):
+        b = resolve(error=True, label=True, label_side="right").label
+        self.assertEqual(b.border_width, (1.0, 1.0, 1.0, 0.0))
+
+    def test_the_last_of_two_labels_has_it_on_top_bottom_and_right(self):
+        s = resolve(error=True, label=True, right_label=True)
+        self.assertEqual(s.label.border_width, (1.0, 0.0, 1.0, 1.0))
+        self.assertEqual(s.right_label.border_width, (1.0, 1.0, 1.0, 0.0))
+
+    def test_a_basic_last_label_keeps_its_grey_left_border(self):
+        b = resolve(error=True, label=True, right_label=True, right_basic=True).right_label
+        self.assertEqual(b.border_width, (1.0, 1.0, 1.0, 1.0))
+        top, right, bottom, left = b.border_colors
+        self.assertEqual((top.name(), right.name(), bottom.name()), ("#e0b4b4",) * 3)
+        self.assertEqual((left.red(), left.alpha()), (34, round(0.15 * 255)))
+
+    def test_without_the_error_the_labels_have_no_border(self):
+        self.assertEqual(resolve(label=True, right_label=True).label.border_width, (0.0,) * 4)
+        self.assertEqual(resolve(label=True, right_label=True).right_label.border_width, (0.0,) * 4)
+
+    def test_the_border_makes_the_label_wider_by_a_pixel_as_in_chromium(self):
+        # 65.31 / 54.31 / 38.31 px in Chromium against 64.31 / 53.31 / 37.31 without it
+        self.assertEqual(self.make(label="http://", error=True).label_width(), 65.0)
+        self.assertEqual(self.make(label="http://").label_width(), 64.0)
+        self.assertEqual(self.make(label="http://", right_label=".com",
+                                   error=True).right_label_width(), 54.0)
+        self.assertEqual(self.make(label_icon="search", error=True).label_width(), 38.0)
+        self.assertEqual(self.make(label=".com", label_side="right", error=True).label_width(), 54.0)
+        # a basic label has its border already
+        self.assertEqual(self.make(label_icon="search", right_label="kg", right_label_basic=True,
+                                   error=True).right_label_width(), 37.0)
+
+    def test_the_boxes_are_chromiums(self):
+        w = self.make(label="http://", right_label=".com", error=True)
+        self.assertEqual(w.label_rect().getRect(), (0.0, 0.0, 65.0, 38.0))
+        self.assertEqual(w.field_rect().getRect(), (65.0, 0.0, 201.0, 38.0))
+        self.assertEqual(w.right_label_rect().getRect(), (266.0, 0.0, 54.0, 38.0))
+
+    def test_the_picture_has_the_error_borders_of_chromium(self):
+        w = self.make(label="http://", right_label=".com", error=True)
+        img = self.picture(w)
+        err = self.ERR
+        self.assertEqual(self.rgb(img, 0, 19), err)          # the left border of the first label
+        self.assertEqual(self.rgb(img, 30, 0), err)          # its top border
+        self.assertEqual(self.rgb(img, 30, 37), err)         # its bottom border
+        self.assertEqual(self.rgb(img, 64, 19), (232, 232, 232))     # no border at the seam
+        self.assertEqual(self.rgb(img, 65, 19), (255, 246, 246))     # the error fill of the input
+        self.assertEqual(self.rgb(img, 266, 19), (232, 232, 232))
+        self.assertEqual(self.rgb(img, 300, 0), err)         # the last label's top border
+        self.assertEqual(self.rgb(img, 319, 19), err)        # and its right one
+
+    def test_a_label_on_the_right_alone(self):
+        w = self.make(label=".com", label_side="right", error=True)
+        img = self.picture(w)
+        self.assertEqual(self.rgb(img, 230, 0), self.ERR)
+        self.assertEqual(self.rgb(img, 253, 19), (232, 232, 232))
+        self.assertEqual(self.rgb(img, 254, 19), self.ERR)
+
+    def test_the_icon_label_and_the_basic_label(self):
+        w = self.make(label_icon="search", right_label="kg", right_label_basic=True, error=True)
+        img = self.picture(w)
+        self.assertEqual(self.rgb(img, 0, 19), self.ERR)
+        self.assertEqual(self.rgb(img, 37, 19), (232, 232, 232))
+        self.assertEqual(self.rgb(img, 38, 19), (255, 246, 246))
+        self.assertEqual(self.rgb(img, 239, 19), (222, 222, 223))     # the basic label's grey left border
+        self.assertEqual(self.rgb(img, 260, 0), self.ERR)
+
+    def test_the_text_moves_down_by_the_border(self):
+        # a label's content starts at its border + padding: 12 px under its top with the border
+        w = self.make(label="http://", error=True)
+        plain = self.make(label="http://")
+        self.assertEqual(w.style_now().label.border_width[0] + w.style_now().label.padding[0], 12.0)
+        self.assertEqual(plain.style_now().label.padding[0], 11.0)
+        a, b = self.picture(w), self.picture(plain)
+        top = lambda img: min(y for y in range(38) for x in range(5, 60)
+                              if img.pixelColor(x, y).lightness() < 150
+                              and not (y in (0, 37)) and x > 1 and img.pixelColor(x, y).red() < 150)
+        self.assertEqual(top(a) - top(b), 1)
+
+    def test_the_icon_moves_with_it(self):
+        w = self.make(label_icon="search", error=True)
+        plain = self.make(label_icon="search")
+        self.assertEqual(w.label_icon_rect().x() - plain.label_icon_rect().x(), 1.0)
+        self.assertEqual(w.label_icon_rect().y() - plain.label_icon_rect().y(), 1.0)
+
+
 class QIconTest(Base):
     def square(self, size, colour, dpr=1.0):
         pm = QPixmap(size, size)

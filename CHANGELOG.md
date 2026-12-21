@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+- **`FormField(label=None)` is a field without a label (#46).** This is `.field > .ui.checkbox`:
+  there is no label block and no gap above the control. `label_lines()` is `[]`, `label_rect()` is
+  empty, and `has_label()` is false. `label=""` still keeps its empty line, as before.
+
 ## 0.12.0
 
 - **`Checkbox(variant="toggle")` no longer cuts its knob and its shadow (#45).** Fomantic's knob

@@ -443,6 +443,23 @@ height and no part in the column widths. The table keeps its cells and hides its
 `(-1, -1)`. `cell_rect(row, column)` gives the shown rect of a cell. Use them for a tooltip on one
 cell.
 
+## `FormField`: a field without a label
+
+```python
+toggle = FormField(None, control=Checkbox("Use the API", "toggle"))
+```
+
+`FormField(label=None, ...)` is `<div class="field"><div class="ui checkbox">`: the field has no
+`<label>`, so no label block and no `margin-bottom` gap sit above the control.
+
+- `label_lines()` returns `[]` and `label_rect()` is empty (zero height). `has_label()` is `False`.
+  The control or the input starts at `y = 0`, and the prompt follows it as before.
+- The `required` mark belongs to the label. A field without a label has none, and `required=True`
+  changes nothing about its look.
+- `label=""` (the default) is a label that is empty: it keeps its 20 px line and its 4 px gap, so
+  the pixels of an earlier version do not change.
+- `InlineFormField` (the `Form` class's inline fields) always has a label.
+
 ## `Segment(variant="placeholder")`: the empty-state block
 
 ```python

@@ -175,6 +175,11 @@ class FormField(BoxWidget):
     """`.ui.form .field`: ``label`` text, ``required`` mark, ``error`` state
     and an optional ``prompt`` (shown only with ``error``).
 
+    ``label=None`` is a field without a label (`<div class="field"><div class="ui checkbox">`): no
+    label block and no gap above the input, ``label_lines()`` is ``[]`` and ``label_rect()`` is
+    empty. The `required` mark belongs to the label, so a field without one has none. ``""``
+    (the default) is a label that is empty: it keeps its line and its gap, as before.
+
     ``control`` is any widget the field wraps instead of its own text input
     (`<div class="field"><label>..</label> <control> <prompt></div>`). It is placed under
     the label at the field's width when it can stretch (an expanding size policy; an
@@ -198,7 +203,7 @@ class FormField(BoxWidget):
     clicked = Signal()
     prompt_gone = Signal()     # a prompt that scaled out has been removed (the field is shorter)
 
-    def __init__(self, label: str = "", required: bool = False, error: bool = False,
+    def __init__(self, label: str | None = "", required: bool = False, error: bool = False,
                  prompt: str | None = None, width: float | None = 300.0,
                  parent: QWidget | None = None, *, control: QWidget | None = None):
         super().__init__(parent)
@@ -387,10 +392,14 @@ class FormField(BoxWidget):
         super().mouseReleaseEvent(event)
 
     # -- geometry ---------------------------------------------------------
+    def has_label(self) -> bool:
+        """Whether the field has a label block (``label`` is not ``None``)."""
+        return self.label_text is not None
+
     def _required_extent(self) -> float:
         """What the `required` mark adds to the label's last line: its left margin and width."""
         s = self.style_now()
-        if s.required is None:
+        if s.required is None or not self.has_label():
             return 0.0
         return s.required.margin_left + text_width(s.required.text, s.label.font_px,
                                                    s.label.font_weight)
@@ -400,6 +409,8 @@ class FormField(BoxWidget):
         text) is not in them: when it does not fit after the last one, an empty line follows for
         it."""
         lb = self.style_now().label
+        if not self.has_label():
+            return []
         if not self._label_wraps:
             return [self.label_text]
         lines = fit_lines(self.label_text, width, lb.font_px, lb.font_weight)
@@ -420,9 +431,15 @@ class FormField(BoxWidget):
         """The label's block, all its lines (above the input; a subclass lays it out inline)."""
         return QRectF(0.0, 0.0, float(self.width()), self._label_height_in(self._width))
 
+    def _label_block(self, s: FieldStyle) -> float:
+        """The label's height and the gap under it: nothing without a label."""
+        if not self.has_label():
+            return 0.0
+        return self._label_height_in(self._width) + s.label_gap
+
     def input_rect(self) -> QRectF:
         s = self.style_now()
-        top = self._label_height_in(self._width) + s.label_gap
+        top = self._label_block(s)
         if self.control is not None:
             return QRectF(0.0, top, *self._control_size())
         i = s.input
@@ -472,13 +489,15 @@ class FormField(BoxWidget):
         """Shrink-to-fit: the wider of the label on one line (with its `required` mark) and the
         input's own width (`width: 100%` of a shrink-to-fit field contributes that)."""
         lb = self.style_now().label
+        if not self.has_label():
+            return self._input_width()
         return max(self._input_width(), text_width(self.label_text, lb.font_px, lb.font_weight)
                    + self._required_extent())
 
     def min_layout_width(self) -> float:
         """The input's own width, or the label's widest word. (The browser lets the input of a
         narrower container shrink with it; here the layout stops at a usable one.)"""
-        if not self._label_wraps:
+        if not self._label_wraps or not self.has_label():
             return self.natural_width()
         lb = self.style_now().label
         return max(self._input_width(), min_content(self.label_text, lb.font_px, lb.font_weight))
@@ -526,7 +545,7 @@ class FormField(BoxWidget):
         p.setPen(lb.color)
         for k, line in enumerate(lines):
             draw_text(p, QPointF(at.left(), y + k * line_h), line)
-        if s.required:
+        if s.required and lines:
             y += (len(lines) - 1) * line_h
             x = (at.left() + text_width(lines[-1], lb.font_px, lb.font_weight)
                  + s.required.margin_left)

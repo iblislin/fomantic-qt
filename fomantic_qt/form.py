@@ -181,7 +181,10 @@ class FormField(BoxWidget):
     (the default) is a label that is empty: it keeps its line and its gap, as before.
 
     ``control`` is any widget the field wraps instead of its own text input
-    (`<div class="field"><label>..</label> <control> <prompt></div>`). It is placed under
+    (`<div class="field"><label>..</label> <control> <prompt></div>`). A control whose height
+    depends on its width (``hasHeightForWidth()``, e.g. buttons that wrap under an input) is as
+    tall as its ``heightForWidth`` of the width it gets, in ``input_rect()``, ``sizeHint()`` and
+    ``heightForWidth()``, and the field then has height for width itself. It is placed under
     the label at the field's width when it can stretch (an expanding size policy; an
     ``Input`` is made ``fluid``, as form.css gives `.ui.form .field .ui.input` `width:
     100%`) and at its size hint otherwise (a toggle keeps its own width), and is as tall as
@@ -250,6 +253,8 @@ class FormField(BoxWidget):
             if not control.fluid:
                 control.set_fluid(True)
         self.setFocusProxy(control)
+        if control.hasHeightForWidth():
+            self.make_height_follow_width()      # a layout then asks for heightForWidth
         self._forward_error()
 
     def _forward_error(self) -> None:
@@ -262,11 +267,25 @@ class FormField(BoxWidget):
         return policy in (QSizePolicy.Policy.Expanding, QSizePolicy.Policy.MinimumExpanding,
                           QSizePolicy.Policy.Ignored)
 
-    def _control_size(self) -> tuple[float, float]:
+    def _control_has_hfw(self) -> bool:
+        return self.control is not None and self.control.hasHeightForWidth()
+
+    def _control_size_in(self, field_width: float) -> tuple[float, float]:
+        """The control's box in a field ``field_width`` px wide: its width (the field's when it
+        stretches, else its size hint, at most the field's) and its height (its size hint's, or
+        ``heightForWidth`` of that width for a control whose height depends on its width)."""
         hint = self.control.sizeHint()
-        width = round(self._width)
-        return (float(width) if self._control_stretches()
-                else float(min(hint.width(), width))), float(hint.height())
+        width = round(field_width)
+        w = float(width) if self._control_stretches() else float(min(hint.width(), width))
+        h = float(hint.height())
+        if self._control_has_hfw():
+            wanted = self.control.heightForWidth(int(w))
+            if wanted >= 0:
+                h = float(wanted)
+        return w, h
+
+    def _control_size(self) -> tuple[float, float]:
+        return self._control_size_in(self._width)
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:
@@ -497,10 +516,14 @@ class FormField(BoxWidget):
     def min_layout_width(self) -> float:
         """The input's own width, or the label's widest word. (The browser lets the input of a
         narrower container shrink with it; here the layout stops at a usable one.)"""
+        floor = self._input_width()
+        if self._control_has_hfw():
+            # a control that wraps can be narrower than its size hint: down to its minimum
+            floor = float(max(self.control.minimumSizeHint().width(), 0))
         if not self._label_wraps or not self.has_label():
-            return self.natural_width()
+            return floor if self._control_has_hfw() else self.natural_width()
         lb = self.style_now().label
-        return max(self._input_width(), min_content(self.label_text, lb.font_px, lb.font_weight))
+        return max(floor, min_content(self.label_text, lb.font_px, lb.font_weight))
 
     def relayout(self) -> None:
         self._place_field()
@@ -510,15 +533,20 @@ class FormField(BoxWidget):
         return pr.bottom() if pr is not None else self.input_rect().bottom()
 
     def hasHeightForWidth(self) -> bool:  # noqa: N802
-        return self.follows_layout()
+        return self.follows_layout() or self._control_has_hfw()
 
     def _height_in(self, width: float) -> int:
-        """The field's height ``width`` px wide: only the label's lines depend on the width."""
-        return round(self._height() + self._label_height_in(width)
-                     - self._label_height_in(self._width))
+        """The field's height ``width`` px wide: the label's lines depend on the width, and so
+        does the height of a control that wraps (``heightForWidth``)."""
+        height = self._height() + self._label_height_in(width) - self._label_height_in(self._width)
+        if self._control_has_hfw():
+            height += self._control_size_in(width)[1] - self._control_size_in(self._width)[1]
+        return round(height)
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802
-        """The height ``width`` px wide (a fixed-width field: its own height)."""
+        """The height ``width`` px wide (a fixed-width field: its own height). A control whose
+        height depends on its width (``hasHeightForWidth()``) is as tall as its
+        ``heightForWidth`` of the width it gets."""
         return self._height_in(self.box_width_in(float(width)) if self.follows_layout()
                                else self._width)
 

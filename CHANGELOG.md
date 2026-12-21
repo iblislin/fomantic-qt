@@ -2,6 +2,11 @@
 
 ## 0.13.0
 
+- **`FormField` uses `heightForWidth` of its control (#48).** A control whose height depends on its
+  width (buttons that wrap under the input in a narrow row) is as tall as `heightForWidth()` of the
+  width it gets, in `input_rect()`, `sizeHint()` and the field's own `heightForWidth()`. The field
+  reports `hasHeightForWidth()` for such a control, also with a fixed `width`, and a layout may
+  make it as narrow as the control's `minimumSizeHint()`.
 - **`FormField(label=None)` is a field without a label (#46).** This is `.field > .ui.checkbox`:
   there is no label block and no gap above the control. `label_lines()` is `[]`, `label_rect()` is
   empty, and `has_label()` is false. `label=""` still keeps its empty line, as before.

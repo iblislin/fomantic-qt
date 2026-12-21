@@ -443,6 +443,25 @@ height and no part in the column widths. The table keeps its cells and hides its
 `(-1, -1)`. `cell_rect(row, column)` gives the shown rect of a cell. Use them for a tooltip on one
 cell.
 
+## `FormField`: a control whose height depends on its width
+
+A control that wraps its content (a row of buttons that goes under the input when the row is
+narrow) has `hasHeightForWidth()` and a `heightForWidth(width)`. `FormField(control=...)` uses
+them:
+
+- The control's box is as tall as `control.heightForWidth(w)`, where `w` is the width it gets: the
+  field's width when the control stretches, else its size hint's width held to the field's. A
+  negative answer means "no opinion", and the size hint's height is used. `input_rect()`, the
+  control's geometry, the prompt under it and `sizeHint()` all follow.
+- `FormField.heightForWidth(width)` adds the control's height at that width to the label's lines at
+  that width. The field's `hasHeightForWidth()` is true for such a control, also with a fixed
+  `width` (the answer is then the same at every width).
+- A field that follows its layout (`width=None`) may be as narrow as the control's
+  `minimumSizeHint().width()`. For a control without height for width the minimum stays its size
+  hint's width, as before.
+- Give the control a size policy with height for width, or override `hasHeightForWidth()` and
+  `heightForWidth()` in its class. The field makes its own size policy follow the control's.
+
 ## `FormField`: a field without a label
 
 ```python

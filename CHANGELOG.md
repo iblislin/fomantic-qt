@@ -2,6 +2,11 @@
 
 ## 0.13.0
 
+- **`FormField` follows a later change of its control's or label widgets' size (#49).** A control
+  that changes its size hint or its height for width later (a child added, buttons that wrap, a
+  call of `updateGeometry()`) now reaches the layout above the field. Before, the field's own
+  `sizeHint()` was right and the parent layout kept the old height. The same holds for a widget in
+  the label row.
 - **`FormField.add_label_widget(widget, where="after" | "end")` puts widgets in the label row
   (#47).** `"after"` follows the label's text (a badge), `"end"` sits at the right end of the row (a
   companion control). The text wraps in the width that the end widgets leave. The `"after"` widgets

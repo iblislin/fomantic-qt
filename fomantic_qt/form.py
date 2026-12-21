@@ -193,6 +193,20 @@ class _LabelLayout:
     text_top: float                               # the top of the first text line box
 
 
+class _LayoutWatch(QObject):
+    """A control's (or a label widget's) own layout asks for a new layout: its size hint changed,
+    so the field's did."""
+
+    def __init__(self, owner: "FormField"):
+        super().__init__(owner)
+        self.owner = owner
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.LayoutRequest:
+            self.owner.updateGeometry()
+        return False
+
+
 class _FocusWatch(QObject):
     def __init__(self, owner: "FormField"):
         super().__init__(owner)
@@ -253,6 +267,7 @@ class FormField(BoxWidget):
                  parent: QWidget | None = None, *, control: QWidget | None = None):
         super().__init__(parent)
         self._label_widgets: list[tuple[QWidget, str]] = []
+        self._layout_watch = _LayoutWatch(self)
         self.label_text, self.required, self.error = label, required, error
         self.prompt_text = prompt if error else None
         self.control = control
@@ -290,6 +305,7 @@ class FormField(BoxWidget):
         `.ui.form .field .ui.input { width: 100% }`) and forward the field's error to it."""
         from fomantic_qt.input import Input
         control.setParent(self)
+        control.installEventFilter(self._layout_watch)
         self.field = control
         if isinstance(control, Input):
             control.set_in_form(True)
@@ -440,6 +456,15 @@ class FormField(BoxWidget):
         self._place_field()
         self.update()
 
+    def event(self, event) -> bool:  # noqa: N802
+        # A control or a label widget whose size hint (or height for width) changed calls
+        # updateGeometry(), which posts a LayoutRequest to its parent, this field: the field's own
+        # hint changed with it, so the layout above is told and the children are placed again.
+        if event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()
+            self._place_field()
+        return super().event(event)
+
     def mousePressEvent(self, event) -> None:
         # A press on the input's padding focuses it (the editor covers only
         # the text); the label has no `for`, so a press on it does not. A wrapped control
@@ -476,6 +501,7 @@ class FormField(BoxWidget):
         if any(w is widget for w, _ in self._label_widgets):
             raise ValueError("that widget is in the label row already")
         widget.setParent(self)
+        widget.installEventFilter(self._layout_watch)
         widget.show()
         self._label_widgets.append((widget, where))
         self.updateGeometry()
@@ -485,6 +511,7 @@ class FormField(BoxWidget):
     def remove_label_widget(self, widget: QWidget) -> None:
         """Take ``widget`` out of the label row (hidden, no parent, not deleted)."""
         self._label_widgets = [(w, where) for w, where in self._label_widgets if w is not widget]
+        widget.removeEventFilter(self._layout_watch)
         widget.hide()
         widget.setParent(None)
         self.updateGeometry()

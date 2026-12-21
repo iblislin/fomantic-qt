@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.0
+
+- **`Input` can have a label on each side, and the icon of a label can be a `QIcon` (#51).**
+  `Input(label=..., right_label="kg")` is Fomantic's `.ui.right.labeled.input` with a label as its
+  first and its last child. The input has square corners and a clear border on both sides, and the
+  focus colour on both when it has the focus. `right_label_basic=True` makes the last label a
+  `.basic` one. `label_icon` takes a Fomantic icon name, a `QIcon` or a `QPixmap`: the application's
+  own icon is drawn 1:1 on the device's physical pixels in a 1 em square, so a coloured icon keeps
+  the weight of its strokes. `right_label_rect()`, `right_label_width()` and `has_right_label()`
+  are new.
+
 ## 0.13.0
 
 - **A disabled `FormField` has Fomantic's disabled look (#50).** `.ui.form .disabled.field` fades

@@ -1043,6 +1043,38 @@ a `(text, value)` pair or a `DropdownItem`. The defaults are the behaviour of 0.
   `changed`.
 - `EXTRA_TOKENS` has the error colours.
 
+## `Input`: a label on each side, and an icon as a QIcon
+
+```python
+stat = Input(label_icon=QIcon(pixmap), right_label="kg", right_label_basic=True)
+url = Input(label="http://", right_label=".com")
+```
+
+`Input(..., label=None, label_icon=None, label_side="left", right_label=None,
+right_label_basic=False)`. The values are from headless Chromium on Fomantic-UI 2.9.4
+(`<div class="ui right labeled input">` with a label as first and last child).
+
+- **`right_label`** is the text of a second label, after the value. The `label` or `label_icon` is
+  then the first label, on the left. `right_label` with `label_side="right"` raises `ValueError`.
+  Without a left label `right_label` is the old right label.
+- **The input** has square corners on both sides and a clear border on both (the border is the
+  labels' seam). When it has the focus, both seams are the blue focus colour. The labels have the
+  outer corners: `4px 0 0 4px` and `0 4px 4px 0`.
+- **The widths** are those of Chromium: an icon label 37.31 px, a `http://` label 64.31 px, a
+  `.com` label 53.31 px, a basic `kg` label 37.31 px, the input 201 px. A fluid input takes what
+  both labels leave. A click on a label does not focus the input.
+- **`right_label_basic=True`** is `.ui.basic.label`: white, with the border of the input on all
+  four sides, and the padding less that border (so it is as wide as the grey one). The default is
+  the grey fill, as the left label has.
+- **`label_icon`** is a Fomantic icon name (checked), a `QIcon` or a `QPixmap`. A label holds text or
+  an icon, not both. An application icon is drawn in a 1 em square (14 px by default), centred in
+  the label, with the label's padding on both sides (37 px wide). `QIcon.pixmap(size, ratio)` gives
+  the picture, and it is drawn 1:1 on physical pixels: an icon made at twice the size, with a pixmap
+  ratio of 2, keeps the width of its strokes on a 2x screen. The icon keeps its own colours.
+- **Not matched.** In the `error` state Chromium gives the labels a border of the error colour
+  (`.ui.labeled.input.error > .ui.label`), which makes the first label 1 px wider. The port does not
+  draw it, for one label or for two. Phosphor's icons are thinner than Font Awesome's glyphs.
+
 ## `Input`: an application stylesheet does not restyle the editor
 
 `Input` paints its box, its label and its icon, and hosts a frameless editor (a `QLineEdit`, or a

@@ -21,7 +21,7 @@ import struct
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPalette, QRawFont
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QRawFont
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 from shiboken6 import isValid
 
@@ -98,6 +98,7 @@ class InputStyle:
     icon_opacity: float | None
     label: Box | None         # the labeled input's `.ui.label`
     placeholder: QColor       # the <input>'s `::placeholder` colour
+    right_label: Box | None = None   # a second `.ui.label`, last child of a `right labeled` input
 
 
 def _t(name: str) -> str:
@@ -105,7 +106,8 @@ def _t(name: str) -> str:
 
 
 def resolve(state: str = "default", error: bool = False, icon: str | None = None,
-            label: bool = False, label_side: str = "left", in_form: bool = False) -> InputStyle:
+            label: bool = False, label_side: str = "left", in_form: bool = False, *,
+            right_label: bool = False, right_basic: bool = False) -> InputStyle:
     """input.css's cascade for one variant x state, flattened.
 
     ``state``: default | focus | disabled. `.ui.input.error > input` comes
@@ -115,6 +117,10 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
     `.ui.right.labeled.input`). ``in_form``: the input sits in a `.ui.form .field`,
     whose `.ui.form input:focus` colours the focused text (form.css 0.95) instead of
     input.css's 0.8.
+
+    ``right_label``: a label as the last child of a `right labeled` input, after the <input>
+    (with a ``label`` on the left, both ends are labels); ``right_basic`` is a `.basic` one
+    (white, with the border of the input) instead of the grey fill.
     """
     if state not in ("default", "focus", "disabled"):
         raise ValueError(f"unknown input state {state!r}")
@@ -145,22 +151,37 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
                 border_width=(bw,) * 4, border_color=border, radius=px(_t("borderRadius")),
                 font_px=em, font_weight=400)
     lab = None
-    if label:
-        r = px(_t("borderRadius"))
-        # `.label:first-child + input` (0,6,1) / `... + input:focus` (0,7,1)
-        # outrank `.ui.input.error > input` (0,3,1) and so does the right
-        # labeled input's `!important`: the side next to the label is
-        # transparent, or the focus colour when focused, even in error.
-        seam = colour(_t("focusBorderColor")) if state == "focus" else QColor(0, 0, 0, 0)
-        if label_side == "left":
-            field.radius = (0.0, r, r, 0.0)
-            field.side_colors = (border, border, border, seam)
-            label_radius = (r, 0.0, 0.0, r)
+    right_lab = None
+    r = px(_t("borderRadius"))
+    # `.label:first-child + input` (0,6,1) / `... + input:focus` (0,7,1)
+    # outrank `.ui.input.error > input` (0,3,1) and so does the right
+    # labeled input's `!important`: the side next to a label is
+    # transparent, or the focus colour when focused, even in error.
+    seam = colour(_t("focusBorderColor")) if state == "focus" else QColor(0, 0, 0, 0)
+    left_seam = label and label_side == "left"
+    right_seam = (label and label_side == "right") or right_label
+    if left_seam or right_seam:
+        field.radius = (0.0 if left_seam else r, 0.0 if right_seam else r,
+                        0.0 if right_seam else r, 0.0 if left_seam else r)
+        field.side_colors = (border, seam if right_seam else border, border,
+                             seam if left_seam else border)
+    L = _label.TOKENS
+    if right_label:
+        lhp_r = px(L["horizontalPadding"]) * em / px(L["medium"])
+        lvp_r = px(_t("verticalPadding"))
+        weight = {"bold": 700, "normal": 400}[L["fontWeight"]]
+        if right_basic:
+            # `.ui.basic.label`: white, the input's border all round, its padding less the border
+            right_lab = Box(background=colour(_t("background")), color=QColor(text),
+                            padding=(lvp_r, lhp_r - bw, lvp_r, lhp_r - bw),
+                            border_width=(bw,) * 4, border_color=QColor(border),
+                            radius=(0.0, r, r, 0.0), font_px=em, font_weight=weight)
         else:
-            field.radius = (r, 0.0, 0.0, r)
-            field.side_colors = (border, seam, border, border)
-            label_radius = (0.0, r, r, 0.0)
-        L = _label.TOKENS
+            right_lab = Box(background=colour(L["backgroundColor"]), color=colour(L["color"]),
+                            padding=(lvp_r, lhp_r, lvp_r, lhp_r), radius=(0.0, r, r, 0.0),
+                            font_px=em, font_weight=weight, border_color=colour(L["color"]))
+    if label:
+        label_radius = (r, 0.0, 0.0, r) if label_side == "left" else (0.0, r, r, 0.0)
         lhp = px(L["horizontalPadding"]) * em / px(L["medium"])  # .833em at 1em = 14px
         lvp = px(_t("verticalPadding"))
         lab = Box(background=colour(L["backgroundColor"]), color=colour(L["color"]),
@@ -172,7 +193,7 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
     icon_opacity = None
     if icon:
         icon_opacity = float(_t("iconFocusOpacity" if state == "focus" else "iconOpacity"))
-    return InputStyle(root, field, line, icon_opacity, lab, placeholder)
+    return InputStyle(root, field, line, icon_opacity, lab, placeholder, right_lab)
 
 
 def intrinsic_width(font_px: float, size: int = SIZE_ATTRIBUTE) -> float:
@@ -215,9 +236,13 @@ class Input(BoxWidget):
     text for a labeled input.
 
     ``label_side`` is `left` (`.ui.labeled.input`) or `right`
-    (`.ui.right.labeled.input`, a unit after the value). ``label_icon`` (a
-    Fomantic icon name) gives a label holding only that icon
-    (`<div class="ui icon label">`) instead of text. ``fluid`` is
+    (`.ui.right.labeled.input`, a unit after the value). ``label_icon`` gives a label holding
+    only an icon (`<div class="ui icon label">`) instead of text: a Fomantic icon name, or a
+    ``QIcon`` or ``QPixmap`` of the application's own, drawn in a 1 em square (a ``QIcon`` is
+    painted at the device's pixel ratio, so a coloured icon keeps its physical-pixel weight).
+    ``right_label`` is a second label, text, after the value (`.ui.right.labeled.input` with a
+    label as its first and its last child): the first label is then on the left, whatever
+    ``label_side`` was left as, and ``right_label_basic`` makes the second one a `.basic` label. ``fluid`` is
     `.ui.fluid.input`: the `<input>` takes the width its layout gives, less the
     label's, instead of the `size=20` width. ``placeholder`` is the `<input
     placeholder>` text, drawn in Fomantic's placeholder colour for the state.
@@ -228,18 +253,25 @@ class Input(BoxWidget):
     def __init__(self, icon: str | None = None, label: str | None = None,
                  error: bool = False, disabled: bool = False,
                  parent: QWidget | None = None, *, label_side: str = "left",
-                 label_icon: str | None = None, fluid: bool = False,
-                 placeholder: str | None = None):
+                 label_icon: str | QIcon | QPixmap | None = None, fluid: bool = False,
+                 placeholder: str | None = None, right_label: str | None = None,
+                 right_label_basic: bool = False):
         super().__init__(parent)
-        if label and label_icon:
+        if label and label_icon is not None:
             raise ValueError("a label holds text or an icon, not both")
-        if label_icon is not None:
+        if right_label and label_side == "right":
+            raise ValueError("right_label goes with a label on the left")
+        if isinstance(label_icon, QPixmap):
+            label_icon = QIcon(label_icon)
+        if isinstance(label_icon, str):
             _icon.require(label_icon)
         self.icon, self.label_text, self.error = icon, label, error
         self.label_icon, self.label_side = label_icon, label_side
+        self.right_label_text, self.right_label_basic = right_label or None, bool(right_label_basic)
         self.fluid = fluid
         self.in_form = False
-        resolve(icon=icon, label=self.has_label(), label_side=label_side)  # validate early
+        resolve(icon=icon, label=self.has_label(), label_side=label_side,
+                right_label=self.has_right_label())  # validate early
         if fluid:
             self.set_fluid(True)
         self.field = self._make_editor()
@@ -286,6 +318,9 @@ class Input(BoxWidget):
     def has_label(self) -> bool:
         return bool(self.label_text) or self.label_icon is not None
 
+    def has_right_label(self) -> bool:
+        return bool(self.right_label_text)
+
     def state(self) -> str:
         if not self.isEnabled():
             return "disabled"
@@ -293,7 +328,8 @@ class Input(BoxWidget):
 
     def style_now(self) -> InputStyle:
         return resolve(self.state(), self.error, self.icon, self.has_label(), self.label_side,
-                       self.in_form)
+                       self.in_form, right_label=self.has_right_label(),
+                       right_basic=self.right_label_basic)
 
     def set_error(self, error: bool) -> None:
         """Toggle the `error` class (the colours and the border colour transition)."""
@@ -408,6 +444,8 @@ class Input(BoxWidget):
     def label_content_width(self) -> float:
         """The label's content: the text's advance, or the icon glyph's (`width: auto`)."""
         b = self.style_now().label
+        if isinstance(self.label_icon, QIcon):
+            return b.font_px                      # the application's icon: a 1 em square
         if self.label_icon is not None:
             return _icon.advance_em(self.label_icon, 1.0) * b.font_px
         return text_width(self.label_text, b.font_px, b.font_weight)
@@ -418,6 +456,15 @@ class Input(BoxWidget):
             return 0.0
         b = s.label
         return round(b.padding[3] + self.label_content_width() + b.padding[1])
+
+    def right_label_width(self) -> float:
+        """The second label's border box width: its border, its padding and its text."""
+        b = self.style_now().right_label
+        if b is None:
+            return 0.0
+        bw = b.border_width
+        return round(bw[3] + b.padding[3] + text_width(self.right_label_text, b.font_px,
+                                                       b.font_weight) + b.padding[1] + bw[1])
 
     def _size_chars(self) -> int:
         """The `<input size>` the intrinsic width counts: the default 20."""
@@ -445,7 +492,7 @@ class Input(BoxWidget):
             # `.ui.fluid.input > input { width: 0 !important; flex: 1 0 auto }`: it takes
             # what the label leaves over (never less than its own padding and borders).
             floor = 2 * f.border_width[1] + left + self._decoration_width() + r
-            w = max(float(self.width()) - self.label_width(), floor)
+            w = max(float(self.width()) - self.label_width() - self.right_label_width(), floor)
         return w, h
 
     def field_rect(self) -> QRectF:
@@ -458,6 +505,12 @@ class Input(BoxWidget):
             return None
         x = 0.0 if self.label_side == "left" else self.field_rect().right()
         return QRectF(x, 0.0, self.label_width(), self.field_rect().height())
+
+    def right_label_rect(self) -> QRectF | None:
+        if not self.has_right_label():
+            return None
+        return QRectF(self.field_rect().right(), 0.0, self.right_label_width(),
+                      self.field_rect().height())
 
     def label_icon_rect(self) -> QRectF | None:
         """The icon glyph's box inside an icon-only label (`.ui.icon.label > .icon`: `width:
@@ -501,7 +554,7 @@ class Input(BoxWidget):
 
     def sizeHint(self) -> QSize:
         w, h = self.field_size(natural=True)
-        return QSize(round(round(w) + self.label_width()), round(h))
+        return QSize(round(round(w) + self.label_width() + self.right_label_width()), round(h))
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
@@ -520,7 +573,15 @@ class Input(BoxWidget):
         if lr is not None:
             b = s.label
             paint_box(p, lr, b)
-            if self.label_icon is not None:
+            if isinstance(self.label_icon, QIcon):
+                ir = self.label_icon_rect()
+                size = round(b.font_px)
+                x, y = round(ir.center().x() - size / 2), round(ir.center().y() - size / 2)
+                # the pixmap of the device's pixel ratio, drawn 1:1 on physical pixels (an icon
+                # drawn for that ratio keeps the weight of its strokes)
+                dpr = abs(p.deviceTransform().m11())     # physical pixels per logical one
+                p.drawPixmap(QPointF(x, y), self.label_icon.pixmap(QSize(size, size), dpr))
+            elif self.label_icon is not None:
                 ir = self.label_icon_rect()
                 size = round(b.font_px)
                 img = _icon.render(self.label_icon, size, b.color)
@@ -532,6 +593,16 @@ class Input(BoxWidget):
                 p.setFont(font(b.font_px, b.font_weight))
                 p.setPen(b.color)
                 draw_text(p, QPointF(lr.left() + b.padding[3], y), self.label_text)
+        rr = self.right_label_rect()
+        if rr is not None:
+            rb = s.right_label
+            paint_box(p, rr, rb)
+            top = rr.top() + rb.border_width[0] + rb.padding[0]
+            p.setFont(font(rb.font_px, rb.font_weight))
+            p.setPen(rb.color)
+            draw_text(p, QPointF(rr.left() + rb.border_width[3] + rb.padding[3],
+                                 baseline(top, rb.font_px, rb.font_px, rb.font_weight)),
+                      self.right_label_text)
         paint_box(p, self.field_rect(), s.field, border=self._track("border-color").value)
         self._paint_decoration(p, s)
         ir = self.icon_rect()

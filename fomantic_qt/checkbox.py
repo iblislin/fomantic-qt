@@ -541,13 +541,36 @@ class Checkbox(QAbstractButton):
         text = self.text()
         advance = max(QFontMetricsF(self._layout_font()).horizontalAdvance(text),
                       QFontMetricsF(self.font()).horizontalAdvance(text))
+        t, r, b, left = self.margins()
         w = self._label_x() + advance
         # Both sizes round up: a lane of 25.5 px in a widget of 25 px, or a label 0.4 px wider
         # than the widget, loses its edge.
-        return QSize(math.ceil(w - 1e-6), math.ceil(self._height() + 2 * self._pad_y() - 1e-6))
+        return QSize(math.ceil(w - 1e-6) + left + r,
+                     math.ceil(self._height() + 2 * self._pad_y() - 1e-6) + t + b)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()
+
+    def margins(self) -> tuple[int, int, int, int]:
+        """The ink margin (top, right, bottom, left), in whole px: the room inside the widget's
+        rectangle for what a toggle paints outside its label box. Fomantic's knob starts 0.05rem
+        left of the lane and has a `0 1px 2px` shadow, and a browser shows all of it
+        (`overflow: visible`) while a widget cannot paint outside its rectangle (issue #45).
+        A checkbox has none. The label box starts at ``(margins()[3], margins()[0])`` in the
+        widget: move the widget by that much to put the box where a layout wants it."""
+        if self.variant != "toggle":
+            return (0, 0, 0, 0)
+        return toggle_ink_margins(self._label_x())
+
+    def box_rect(self) -> QRectF:
+        """The label's border box (Fomantic's `.ui.toggle.checkbox`) in widget coordinates:
+        the widget without its ink margin."""
+        t, r, b, left = self.margins()
+        return QRectF(left, t, self.width() - left - r, self.height() - t - b)
+
+    def hitButton(self, pos) -> bool:  # noqa: N802
+        """A press toggles inside the label box, not in the ink margin (the shadow)."""
+        return self.box_rect().contains(QPointF(pos))
 
     def knob_rest_left(self) -> float:
         return _px("toggleOffOffset")
@@ -557,17 +580,18 @@ class Checkbox(QAbstractButton):
 
     def part_rect(self, part: str) -> QRectF:
         """A part's box in widget coordinates (label, box, mark)."""
-        h, y = self._height(), self._pad_y()
+        t, r, _, x0 = self.margins()
+        h, y = self._height(), self._pad_y() + t
         if part == "label":
-            return QRectF(0, y, self.width(), h)
+            return QRectF(x0, y, self.width() - x0 - r, h)
         if part in ("box", "input"):  # the native input sits under the box / lane
-            return QRectF(0, y, _px("toggleLaneWidth") if self.variant == "toggle"
+            return QRectF(x0, y, _px("toggleLaneWidth") if self.variant == "toggle"
                           else _px("checkboxSize"), h)
         if part == "mark":
             if self.variant == "toggle":
                 size = _px("toggleHandleSize")
-                return QRectF(self._paint_knob_left(), y, size, size)
-            return QRectF(0, y, _px("checkboxSize"), _px("checkboxSize"))
+                return QRectF(x0 + self._paint_knob_left(), y, size, size)
+            return QRectF(x0, y, _px("checkboxSize"), _px("checkboxSize"))
         raise KeyError(part)
 
     # -- what the harness reads -------------------------------------------------
@@ -584,7 +608,7 @@ class Checkbox(QAbstractButton):
         def rect(part):
             r = self.part_rect(part)
             if part == "mark" and s.lane:
-                r = QRectF(s.mark_left, r.y(), r.width(), r.height())
+                r = QRectF(self.margins()[3] + s.mark_left, r.y(), r.width(), r.height())
             return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}
 
         label = _css(s.label_color)
@@ -621,7 +645,9 @@ class Checkbox(QAbstractButton):
             parts["mark"] = {"rect": rect("mark"), "style": style}
         for part in parts.values():  # every corner of every part is the same
             part["style"]["borderTopRightRadius"] = part["style"]["borderTopLeftRadius"]
-        return {"style": root, "parts": parts}
+        b = self.box_rect()
+        return {"style": root, "parts": parts,
+                "box": {"x": b.x(), "y": b.y(), "width": b.width(), "height": b.height()}}
 
     def frame_values(self) -> dict:
         out = {"label-color": self._label.value.name(QColor.NameFormat.HexArgb)}
@@ -655,7 +681,8 @@ class Checkbox(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.save()
-        p.translate(0.0, self._pad_y())     # the space of a label taller than the box
+        t, _, _, left = self.margins()
+        p.translate(float(left), t + self._pad_y())     # the ink margin; the space of a taller label
         if s.lane:
             self._paint_toggle(p, s)
         else:
@@ -825,6 +852,40 @@ def _outer_shadow(size: float, c: QColor) -> QImage:
     return img
 
 
+_REACH_CACHE: dict[float, tuple[float, float, float, float]] = {}
+
+
+def _shadow_reach(size: float) -> tuple[float, float, float, float]:
+    """How far the knob's shadow image has ink (alpha 1/255 or more) beyond the knob's circle:
+    (left, top, right, bottom) in px, before the shadow's 1 px offset down."""
+    if size not in _REACH_CACHE:
+        img = _outer_shadow(size, colour(KNOB_SHADOWS[0].split(" 0px")[0]))
+        pad, n = _SHADOW_PAD, img.width()
+        cols = [x for x in range(n) if any(img.pixelColor(x, y).alpha() >= 1 for y in range(n))]
+        rows = [y for y in range(n) if any(img.pixelColor(x, y).alpha() >= 1 for x in range(n))]
+        end = pad + size
+        _REACH_CACHE[size] = (pad - min(cols), pad - min(rows), max(cols) + 1 - end,
+                              max(rows) + 1 - end)
+    return _REACH_CACHE[size]
+
+
+def toggle_ink_margins(label_x: float | None = None) -> tuple[int, int, int, int]:
+    """The room (top, right, bottom, left), in whole px, that a toggle's knob and its shadow need
+    outside the label box, at the current root em: the knob is ``toggleOffOffset`` from the lane
+    at rest (left of it) and ``toggleOnOffset`` when checked, and its shadow is `0 1px 2px`. The
+    right side is what reaches past ``label_x`` (the label's start)."""
+    size, lane = _px("toggleHandleSize"), _px("toggleLaneWidth")
+    reach_l, reach_t, reach_r, reach_b = _shadow_reach(size)
+    knob_min = min(_px("toggleOffOffset"), _px("toggleOnOffset"))
+    knob_max = max(_px("toggleOffOffset"), _px("toggleOnOffset"))
+    edge = lane if label_x is None else max(lane, label_x)
+    left = math.ceil(max(0.0, reach_l - knob_min) - 1e-6)
+    top = math.ceil(max(0.0, reach_t - 1.0) - 1e-6)
+    bottom = math.ceil(max(0.0, 1.0 + reach_b) - 1e-6)
+    right = math.ceil(max(0.0, knob_max + size + reach_r - edge) - 1e-6)
+    return (top, right, bottom, left)
+
+
 def declared_transitions(widget: Checkbox) -> list[dict]:
     """The timing the widget declares, read back from live animations where
     one exists (so a mutated table reaches both the declaration and the
@@ -853,4 +914,5 @@ def declared_transitions(widget: Checkbox) -> list[dict]:
 
 
 __all__ = ["CheckState", "Checkbox", "INTERACTIONS", "TOKENS", "TRANSITIONS",
-           "declared_transitions", "paint_toggle", "resolve_style", "toggle_size"]
+           "declared_transitions", "paint_toggle", "resolve_style", "toggle_ink_margins",
+           "toggle_size"]

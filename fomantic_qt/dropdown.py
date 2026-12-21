@@ -59,6 +59,7 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
+from fomantic_qt.button import caret_polygon
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._css import (px_unit, mark_px, Track, bezier_of, colour, css_colour,
                               easing_curve, fmt_px, ms)
@@ -164,6 +165,7 @@ EXTRA_TOKENS: dict[str, str] = {
     # `.ui.search.dropdown`: the box text moves 1 px (`.text { left: 1px }`), and the message of a
     # menu with no results (`.ui.dropdown .menu > .message`)
     "searchTextOffset": "1px",
+    "caretTop": "0.9px",            # the caret's 1em box under the top of the icon's content box
     "messageColor": "rgba(0, 0, 0, 0.4)",
     "searchEditorColor": "rgb(0, 0, 0)",
     # `.ui.dropdown:not(.button) > input:focus ~ .default.text`: the placeholder of a search box
@@ -172,7 +174,7 @@ EXTRA_TOKENS: dict[str, str] = {
     "editorLineHeight": "17px",
 }
 mark_px(EXTRA_TOKENS, "scrollingMenuInset", "upwardMenuShadow", "upwardRootShadow",
-        "upwardRootHoverShadow", "searchTextOffset")
+        "upwardRootHoverShadow", "searchTextOffset", "caretTop")
 
 # Literals in dropdown.variables / dropdown.css / the Icons font that are not
 # LESS variables of this scope.
@@ -1023,7 +1025,7 @@ class Dropdown(BoxWidget):
                     self._item_clicked(rows[self._hl])
                 return True
             if key == Qt.Key.Key_Escape and self._open:
-                self.close_menu()
+                self.close_menu(keep_text=self.allow_additions)
                 return True
         elif kind == QEvent.Type.MouseButtonPress and not self._open \
                 and event.button() == Qt.MouseButton.LeftButton:
@@ -1038,12 +1040,17 @@ class Dropdown(BoxWidget):
         return False
 
     def _leave_search(self) -> None:
-        """The box lost the focus: with ``add_on_blur`` the typed text that no item has is added
-        and chosen (an item with that text is chosen); then the text is cleared and the menu closes."""
+        """The box lost the focus and the menu closes. A search dropdown clears the typed text,
+        as Fomantic does; one with ``allow_additions`` keeps it in the box (measured in Chromium:
+        the text stays, the value does not change). With ``add_on_blur`` (not in Fomantic) the
+        typed text is the value instead: the item that has it, or a new item."""
         typed = self.search_text().strip()
         if typed and self.add_on_blur and self.allow_additions:
             self._choose(self.add_item(typed))
-        self.close_menu()
+            self._clear_search()
+        elif not self.allow_additions:
+            self._clear_search()
+        self.close_menu(keep_text=True)
 
     # -- state --------------------------------------------------------------------
     def is_open(self) -> bool:
@@ -1107,12 +1114,14 @@ class Dropdown(BoxWidget):
         self._restyle()
         QApplication.instance().installEventFilter(self)
 
-    def close_menu(self) -> None:
+    def close_menu(self, keep_text: bool = False) -> None:
+        """Close the menu. A search dropdown clears the typed text, unless ``keep_text``."""
         if not self._open:
             return
         self._open = False
         QApplication.instance().removeEventFilter(self)
-        self._clear_search()
+        if not keep_text:
+            self._clear_search()
         self._slide.retarget(0.0)
         if self._panel is not None:
             self._panel.hover = -1
@@ -1485,6 +1494,16 @@ class Dropdown(BoxWidget):
     def icon_rects(self) -> tuple[QRectF, QRectF, float]:
         return icon_geometry(self.box_rect())
 
+    def caret_box(self) -> QRectF:
+        """The 1 em box of the caret glyph (`.dropdown.icon`, Fomantic's Dropdown font), the
+        box ``button.caret_polygon`` draws the solid triangle in. The icon element's content box
+        is the glyph's 7 px advance: the 12 px em box is centred on it across, and its top is
+        0.9 px under the content box's top (measured in Chromium at 8x: the ink spans 6.9 px
+        from the content box's left edge, and 5.1 to 9.0 px under its top)."""
+        _, inner, ipx = self.icon_rects()
+        return QRectF(inner.center().x() - ipx / 2, inner.y() + length(EXTRA_TOKENS["caretTop"]),
+                      ipx, ipx)
+
     def part_rect(self, part: str) -> QRectF:
         if part == "root":
             return self.box_rect()
@@ -1546,13 +1565,11 @@ class Dropdown(BoxWidget):
         p.setPen(s.text_color)
         if not self.is_typing():                    # `.text.filtered` is hidden while the user types
             draw_text(p, QPointF(tr.x(), y), self.text())
-        _, inner, ipx = self.icon_rects()
-        size = round(ipx)
-        img = _icon.render("dropdown", size, s.icon_color or _c("selectionTextColor"))
         p.save()
         p.setOpacity(p.opacity() * self._icon.value)
-        p.drawImage(QPointF(inner.x() + (inner.width() - size) / 2,
-                            inner.y() + (inner.height() - size) / 2), img)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(s.icon_color or _c("selectionTextColor"))
+        p.drawPolygon(caret_polygon(self.caret_box()))
         p.restore()
 
     def root_box(self, s: RootStyle | None = None) -> Box:

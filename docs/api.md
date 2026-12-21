@@ -712,6 +712,17 @@ behaviour that the modal had before, and that Fomantic defines.
   same extensions. `layout` has the new keyword arguments `width`, `hard_breaks`, `overflow_wrap`,
   `body_height` and `max_content_height`, and `Layout` has the new field `scrolls`.
 
+## `Dropdown`: the caret
+
+The caret of the box (`.ui.selection.dropdown > .dropdown.icon`) is the solid down triangle of the
+Fomantic `Dropdown` icon font. `Button` with a menu draws the same triangle with the same code
+(`button.caret_polygon`). Chromium gives the icon element 29 x 36.6 px (11 px of padding round the
+glyph's 7 px advance). The ink of the glyph spans 6.9 px from the left edge of that content box, and
+5.1 to 9.0 px under its top. `Dropdown.caret_box()` is the 12 px box (1 em of the icon's font) that
+the triangle is drawn in: it is centred on the content box and 0.9 px under its top. The colour is
+the text colour at the opacity of the icon (0.5, and 1 when the box has the focus or is open), or
+the error colour of an `error` dropdown.
+
 ## `Dropdown`: a label next to the box
 
 ```python
@@ -736,6 +747,9 @@ size = Dropdown(units, "Unit", label_icon="search", label_side="right")
 - The open menu has the width of the box and starts at its edge, not at the label's.
 - A disabled dropdown dims the box and not the label.
 - Only the filled label is available. `.ui.basic.label` is not ported.
+- The label icon is a Phosphor glyph (the library's icon set), so it is thinner than the Font
+  Awesome glyph of Fomantic. The caret of the box is not an icon of that set: it is the solid triangle
+  of the Fomantic `Dropdown` font (see the next section).
 - `box_rect()` is the box without the label, `label_rect()` is the label (or `None`),
   `label_width()` is its width, and `measure()` adds a `label` part.
 
@@ -767,19 +781,23 @@ on Fomantic-UI 2.9.4.
   that are not disabled, choose the item, and clear the text; the menu stays open. Enter chooses the
   highlighted row, closes the menu, clears the text and takes the focus away, as an item click does.
   Enter with no row does nothing. Escape closes the menu and clears the text, and keeps the focus
-  and the value. A letter is text: there is no type-ahead in a search box. A click on the box
+  and the value (with `allow_additions` the text stays, see below). A letter is text: there is no type-ahead in a search box. A click on the box
   opens the menu, and a second click on the text keeps it open.
 - **No result.** The menu is one line, `no_results_text` (36 px high, `rgba(0,0,0,.4)`).
 - **Leaving the box** (the focus, a press outside) clears the typed text and closes the menu. It
   chooses nothing: the module's `forceSelection` did not choose anything in the pinned build.
+  With `allow_additions` the typed text stays in the box, as in Fomantic (measured in Chromium):
+  the value does not change, and the menu shows the same filter when it opens again. Escape keeps
+  the text in the same way. Enter, a click on a row and the arrow keys clear it.
 - **`allow_additions=True`** is `allowAdditions` with `hideAdditions: false`. When the typed text is
   not the text of an item (any case), the first row is `Add <b>text</b>`: `add_text` and the
   text in bold. It is highlighted. Enter or a click adds an item with the text for text and value,
   and chooses it, so `changed(text)` is emitted. An item with that text is never added twice.
   Up and Down only highlight the row (they do not add). `allow_additions` needs `search=True`.
-- **`add_on_blur=True`** is an extension for a field whose value is free text with suggestions.
-  When the box loses the focus, the typed text becomes the value: the item with that text, or a new
-  item. Fomantic clears the text and chooses nothing, and so does the default.
+- **`add_on_blur=True`** is an extension that Fomantic does not have, for a field whose value is
+  free text with suggestions. When the box loses the focus, the typed text becomes the value: the
+  item with that text, or a new item, and the text is cleared. The default is `False`. It needs
+  `allow_additions=True`.
 - **`add_item(text, value=None)`** appends an item and returns its index (the index of the item with
   that text, if there is one).
 - `ADDITION` is the row value of the addition row in `_rows()`, and `visible_count()` counts it.

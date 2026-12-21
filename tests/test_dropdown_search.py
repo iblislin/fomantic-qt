@@ -304,12 +304,35 @@ class AdditionsTest(Base):
         self.key(d, "Up")
         self.assertEqual((d._hl, d.value(), d.count()), (0, "Banana", 5))   # only highlighted
 
-    def test_leaving_the_box_adds_nothing_as_in_chromium(self):
+    def test_leaving_the_box_adds_nothing_and_keeps_the_text_as_in_chromium(self):
         d = self.make(allow_additions=True)
         self.type(d, "yyy")
         d.clearFocus()
         QApplication.processEvents()
-        self.assertEqual((d.value(), d.count(), d.search_text()), ("", 5, ""))
+        self.assertEqual((d.value(), d.count(), d.search_text(), d.is_open()), ("", 5, "yyy", False))
+        self.assertTrue(d.is_typing())              # the text hides the placeholder
+        self.assertEqual(self.changes, [])
+
+    def test_the_kept_text_filters_the_menu_when_it_opens_again(self):
+        d = self.make(allow_additions=True)
+        self.type(d, "an")
+        d.clearFocus()
+        QApplication.processEvents()
+        d.setFocus(Qt.FocusReason.TabFocusReason)
+        d.open()
+        self.assertEqual(self.texts(d), ["Add an", "Banana", "Orange"])      # as Chromium shows it
+
+    def test_escape_keeps_the_text_too_when_text_can_be_added(self):
+        d = self.make(allow_additions=True)
+        self.type(d, "yy")
+        self.key(d, "Escape")
+        self.assertEqual((d.is_open(), d.search_text()), (False, "yy"))
+
+    def test_enter_still_clears_the_text(self):
+        d = self.make(allow_additions=True)
+        self.type(d, "ban")
+        self.key(d, "Return")                       # the first row is "Add ban"
+        self.assertEqual((d.search_text(), d.value()), ("", "ban"))
 
     def test_add_on_blur_makes_the_typed_text_the_value(self):
         d = self.make(allow_additions=True, add_on_blur=True)

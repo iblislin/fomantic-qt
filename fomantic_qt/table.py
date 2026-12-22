@@ -47,6 +47,13 @@ height the cell's content is centred (`vertical-align: middle`, which table.css 
 has n * 1.5em more left padding, for a row nested under the one above (the HTML equivalent is a
 `padding-left` on that `td`). The pointer over a widget cell is over its row, as over a text one.
 
+The table lays itself out again when a widget cell asks for another size (its ``updateGeometry()``),
+once for all the cells that changed in one turn of the event loop, and not at all when no size
+hint is another one than at the last layout. A change in a hidden table, or in a closed group, is
+seen when it is shown. A widget cell that the application hides is `display: none`: its `td` stays,
+empty, so the column and the row keep only their paddings and what their other cells need. With
+``QSizePolicy.setRetainSizeWhenHidden(True)`` it is `visibility: hidden`: it keeps its room.
+
 Column widths an application controls: ``Table(..., collapsing=(0, 1))`` is Fomantic's
 `collapsing` on those columns (`th.collapsing, td.collapsing { width: 1px; white-space: nowrap }`):
 each is its text on one line wide, header included, and takes no share of the excess while another
@@ -191,16 +198,29 @@ def content_of(cell) -> str | QWidget:
     return cell.widget if isinstance(cell, Block) else cell
 
 
+def _display_none(w: QWidget) -> bool:
+    """Whether the application hid the widget (a widget that was only never shown yet is not
+    hidden) and its size policy does not keep its room (`visibility: hidden`)."""
+    return (w.isHidden() and w.testAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide)
+            and not w.sizePolicy().retainSizeWhenHidden())
+
+
 def block_widths(w: QWidget) -> tuple[float, float]:
     """A block's (min-content, max-content) widths: what its layout lets it shrink to, and its
-    size hint (read from the widget itself, so a block not shown yet is measured too)."""
+    size hint (read from the widget itself, so a block not shown yet is measured too); none for
+    a hidden block."""
+    if _display_none(w):
+        return 0.0, 0.0
     least = max(w.minimumSizeHint().width(), w.minimumWidth(), 0)
     most = max(w.sizeHint().width(), least)
     return float(least), float(most)
 
 
 def block_height(w: QWidget, width: float) -> float:
-    """A block's height at ``width``: its height for that width, else its size hint's."""
+    """A block's height at ``width``: its height for that width, else its size hint's; none for
+    a hidden block."""
+    if _display_none(w):
+        return 0.0
     if w.hasHeightForWidth():
         return float(max(w.heightForWidth(max(0, round(width))), w.minimumHeight(), 0))
     return float(max(w.sizeHint().height(), w.minimumHeight(), 0))
@@ -381,7 +401,8 @@ def fixed_columns(ncols: int, collapsing=(), widths=None) -> list[bool]:
 
 
 def widget_size(w: QWidget) -> tuple[float, float]:
-    """A widget cell's size: what a layout would give it (its size hint, or its fixed size)."""
+    """A widget cell's size: what a layout would give it (its size hint, or its fixed size; none
+    for a hidden widget, unless its size policy retains its size)."""
     hint = QWidgetItem(w).sizeHint()
     return float(max(hint.width(), 0)), float(max(hint.height(), 0))
 
@@ -393,6 +414,18 @@ class TextMeasures:
         self._max: dict[tuple[str, int], float] = {}
         self._min: dict[tuple[str, int], float] = {}
         self.overflow_wrap = overflow_wrap   # the cells' CSS `overflow-wrap`
+        # what the widget cells answered, only while one layout is made (Table._lay_out): a widget
+        # may change at any time, so its answer is not kept longer
+        self.widgets: dict[tuple, tuple[float, float]] | None = None
+
+    def widget(self, ask, w: QWidget) -> tuple[float, float]:
+        """``ask(w)`` (``widget_size`` or ``block_widths``), once in one layout."""
+        if self.widgets is None:
+            return ask(w)
+        key = (ask, id(w))
+        if key not in self.widgets:
+            self.widgets[key] = ask(w)
+        return self.widgets[key]
 
     def max_content(self, text: str, weight: int) -> float:
         key = (text, weight)
@@ -491,10 +524,10 @@ def column_widths(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: b
                                     r.collapsible))
             content = content_of(cell)
             if isinstance(cell, Block):
-                least, most = block_widths(content)
+                least, most = ms_.widget(block_widths, content)
                 least = least if wraps else most
             elif isinstance(content, QWidget):
-                least = most = widget_size(content)[0]
+                least = most = ms_.widget(widget_size, content)[0]
             else:
                 least = least_of(content, _weight_of(cell))
                 most = ms_.max_content(content, _weight_of(cell))
@@ -578,7 +611,7 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
                 room = sum(col_w[f:f + c]) - _extra(bboxes[i][k])
                 size = (room, block_height(content, room))
             elif isinstance(content, QWidget):
-                size = widget_size(content)
+                size = ms_.widget(widget_size, content)
             else:
                 lines, size = text_block(content, _weight_of(r.cells[k]),
                                          sum(col_w[f:f + c]) - _extra(bboxes[i][k]))
@@ -695,6 +728,18 @@ class _GroupClip(QWidget):
         self.setGraphicsEffect(self.effect)
         self.hide()
 
+    def event(self, event) -> bool:  # noqa: N802
+        # a cell of the group: see Table.event. (A clip that new rows replaced has no parent any
+        # more, but may still have a request that was posted before.)
+        if event.type() == QEvent.Type.LayoutRequest and self.parentWidget() is not None:
+            self.parentWidget()._check_cells()
+        return super().event(event)
+
+
+# How many layouts one change of a cell may cause: one for the new size, and one for a cell whose
+# hint follows from the width that the first gave it.
+_MAX_LAYOUTS = 2
+
 
 class Table(BoxWidget):
     """`.ui.table`; see the module docstring.
@@ -743,6 +788,7 @@ class Table(BoxWidget):
         self._row_tracks: list[dict[str, Track]] = []
         self._measures, self._hints = TextMeasures(self.overflow_wrap), {}
         self._natural: Layout | None = None
+        self._sizes: list[tuple[float, ...]] = []   # see _cell_sizes
         self._rebuild_groups()
         self._adopt_widgets(())     # first: a widget with no parent has no size in a layout
         self._layout = self._lay_out()
@@ -1089,9 +1135,14 @@ class Table(BoxWidget):
 
     def _lay_out(self) -> Layout:
         """The layout as shown; the natural one (every group open) is kept in ``_natural``."""
-        self._natural = layout(self.headers, self.rows, self.celled, self.compact,
-                               self.very_basic, self._width, measures=self._measures,
-                               collapsing=self.collapsing, widths=self._widths)
+        self._measures.widgets = {}         # each widget cell is asked once in all of this
+        try:
+            self._natural = layout(self.headers, self.rows, self.celled, self.compact,
+                                   self.very_basic, self._width, measures=self._measures,
+                                   collapsing=self.collapsing, widths=self._widths)
+            self._sizes = self._cell_sizes()
+        finally:
+            self._measures.widgets = None
         return fold(self._natural, self.rows, {t: self._open_part(t) for t in self._phase})
 
     def _reflow(self) -> None:
@@ -1102,6 +1153,48 @@ class Table(BoxWidget):
         self._place_widgets()
         self.updateGeometry()
         self.update()
+
+    # -- a widget cell that changes its size ---------------------------------------------
+    def _cell_sizes(self) -> list[tuple[float, ...]]:
+        """What the widget cells ask of the layout now, each asked once: a plain cell's size, a
+        block's widths and its height at the width it has. (A hidden row asks nothing.)"""
+        out: list[tuple[float, ...]] = []
+        for r, contents in zip(self.rows, self._natural.contents, strict=True):
+            if r.hidden:
+                continue
+            for c, rect in zip(r.cells, contents, strict=True):
+                w = content_of(c)
+                if isinstance(c, Block):
+                    out.append((*self._measures.widget(block_widths, w),
+                                block_height(w, rect.width())))
+                elif isinstance(w, QWidget):
+                    out.append(self._measures.widget(widget_size, w))
+        return out
+
+    def _check_cells(self) -> None:
+        """Lay the table out again if a widget cell asks for another size than the last layout
+        gave it. A cell whose hint depends on its width may answer each layout with another hint:
+        what it asks for after the last one is taken as seen, so it starts no endless loop."""
+        for _ in range(_MAX_LAYOUTS):
+            if self._cell_sizes() == self._sizes:
+                return
+            self.relayout()
+            self.updateGeometry()
+            self.update()
+        self._sizes = self._cell_sizes()
+
+    def event(self, event) -> bool:  # noqa: N802
+        # A cell that is shown, hidden or calls updateGeometry() makes Qt post a LayoutRequest to
+        # its parent (this table, or its group's clip): one for all that happens in one turn of
+        # the event loop. It does not say that a size changed: a cell with a layout of its own
+        # sends one for each new text.
+        if event.type() == QEvent.Type.LayoutRequest:
+            self._check_cells()
+        return super().event(event)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._check_cells()         # Qt posts no LayoutRequest to a parent that is not visible
+        super().showEvent(event)
 
     def _place_widgets(self) -> None:
         lay = self._layout
@@ -1143,8 +1236,9 @@ class Table(BoxWidget):
 
     def _content_width(self, wraps: bool) -> float:
         """The table's min-content width (``wraps``) or its max-content width; asked for at
-        every resize, so kept until the content changes (a widget cell's size may change
-        without the table being told)."""
+        every resize, so kept until the content changes. With a widget cell it is computed each
+        time: a layout may ask before the table has seen that the cell changed (its
+        LayoutRequest is still posted, or the table is hidden and gets none)."""
         if wraps not in self._hints or self._widgets():
             widths = column_widths(self.headers, self.rows, self.celled, self.compact,
                                    self.very_basic, self._measures, wraps)

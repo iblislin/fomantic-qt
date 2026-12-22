@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **A `Table` makes a new layout when a widget cell changes its size (#58).** Before, a button that
+  lost its text kept its old width, and its column did too, until the window changed its size. Now
+  the table compares the size hints of its widget cells when one of them calls `updateGeometry()`.
+  A new size makes one layout for all the changes in one turn of the event loop. The same sizes make
+  none, so a download that reports its progress causes no layout. The table sees a change in a hidden
+  table, or in a closed group, when it is shown again.
+- **A hidden widget cell takes no place in a `Table` (#58).** This is CSS `display: none`: the cell
+  stays, but it is empty, and its column can become narrower. This is now also true for a `Block`.
+  Use `QSizePolicy.setRetainSizeWhenHidden(True)` to keep the place.
+- **The layout of a `Table` with widget cells is cheaper.** One layout asks each widget cell for its
+  size one time. Before, it asked three times or more. For 24 rows with a button and a state, one
+  layout takes 18 ms and not 33 ms.
+
 ## 0.14.1
 
 This release makes animated widgets and the layout of forms cheaper. The sizes and the full picture of

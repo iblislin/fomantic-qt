@@ -436,6 +436,19 @@ under it. These rows are its group. Fomantic has no such row. The behaviour is t
 - Its height is its `heightForWidth()` at the width it gets. A wrapping label in it wraps with the
   column.
 
+**A widget cell that changes its size.** Call the widget's `updateGeometry()` when its size hint
+changes. The widgets of Qt and of this library do this. The table then makes a new layout.
+
+- Many changes in one turn of the event loop make one layout.
+- A call without a new size makes no layout.
+- The table sees a change in a hidden table, or in a closed group, when it is shown again.
+- A hidden widget cell is CSS `display: none`. The cell stays, but it is empty. It keeps its
+  paddings, and the column can become narrower.
+- To keep the place of a hidden widget cell, use `QSizePolicy.setRetainSizeWhenHidden(True)`. This
+  is CSS `visibility: hidden`.
+- A cell can have a size hint that depends on its own width. For one change, the table makes two
+  layouts at most for such a cell.
+
 **Hidden row.** `set_row_hidden(row, True)` is CSS `display: none` on the row. The row has no
 height and no part in the column widths. The table keeps its cells and hides its widgets.
 

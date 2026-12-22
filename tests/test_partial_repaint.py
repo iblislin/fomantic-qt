@@ -105,6 +105,13 @@ def scenes() -> dict:
             track.anim.setCurrentTime(track.anim.duration())
         return t
 
+    def indeterminate(name, **kw):
+        w = placed(Progress(43, "A label gjpqy", width=300, indeterminate=name, text="Installing",
+                            **kw))
+        w.loop_animation().pause()
+        w.loop_animation().setCurrentTime(900)
+        return w
+
     return {
         "table celled": lambda: placed(Table(HEADERS, rows(), celled=True, striped=True,
                                              compact=True, width=560)),
@@ -131,6 +138,8 @@ def scenes() -> dict:
         "dimmer": dimmer,
         "progress": lambda: placed(Progress(43, "A label gjpqy", width=300)),
         "centered progress": lambda: placed(CenteredProgress(43, "A label", width=300)),
+        "progress sliding": lambda: indeterminate("sliding"),
+        "progress pulsating": lambda: indeterminate("pulsating", color="blue", active=True),
     }
 
 
@@ -327,6 +336,7 @@ class OffScreenTest(Base):
             b.set_loading(True)
             return b
         return {"progress": lambda: Progress(40, active=True),
+                "progress indeterminate": lambda: Progress(40, indeterminate="sliding"),
                 "loader": lambda: self.loader_host(),
                 "placeholder": lambda: Placeholder([line(), line()]),
                 "search": lambda: Search([], loading=True),

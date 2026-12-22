@@ -1,7 +1,27 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
 
+This release adds the indeterminate state of `Progress`. It makes a `Table` follow the size of its
+widget cells, and it lines up the controls of a `FormField`.
+
+**To upgrade from 0.14.1:** a `FormField` with a `Dropdown`, a `Slider`, an `Accordion`, a `Menu`, a
+`Tab` or a toggle as its control moves this control 3 to 8 px to the left. The field is 4 to 16 px
+less tall. Remove a correction that your application makes for this.
+
+- **`Progress` has the indeterminate state, for a task that gives no percentage (#56).**
+  `Progress(indeterminate=True)` starts it with `pulsating`, the default animation of Fomantic. The
+  names `sliding`, `swinging` and `filling` select the other three. `set_indeterminate(name)` starts
+  it on a bar that exists. `set_indeterminate(None)` goes back to the last percentage. `speed` is
+  `"default"` (2 s), `"slow"` (4 s) or `"fast"` (1 s). `text` is the text in the middle of the bar.
+  The keyframes are those of progress.css, and the harness compares 10 frames of each variant with
+  Chromium.
+- **An indeterminate bar claims no percentage.** `percent_text()` is empty, and `CenteredProgress`
+  draws no percentage.
+- **An indeterminate bar obeys the reduced motion setting of the system.** It then shows a still block
+  in the middle of the track. It follows a change of the setting immediately.
+- **One difference from Fomantic:** a `sliding`, `swinging` or `filling` bar without a colour has a
+  grey block. In Fomantic 2.9.4 this block has no background, so the browser shows an empty track.
 - **A `Table` makes a new layout when a widget cell changes its size (#58).** Before, a button that
   lost its text kept its old width, and its column did too, until the window changed its size. Now
   the table compares the size hints of its widget cells when one of them calls `updateGeometry()`.

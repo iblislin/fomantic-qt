@@ -704,7 +704,50 @@ only the bar's background. The `success` and `error` states win over it (`.ui.ui
 .bar` outweighs it), so a primary bar that reaches 100 % turns green, and the active sheen, the
 width transition, the label and the percentage text are the plain bar's. `color()` reads it back.
 The colour values are the text module's table (`text.TOKENS`), not a second copy. Not ported:
-`inverted` and `indeterminate`, and the colour class on the bar itself (`.ui.progress .primary.bar`).
+`inverted`, and the colour class on the bar itself (`.ui.progress .primary.bar`).
+
+## `Progress(indeterminate=...)`: a task that gives no percentage
+
+```python
+bar = Progress(label="Please wait", color="primary", indeterminate=True, text="Installing")
+bar.set_indeterminate("sliding", speed="fast")    # another animation, one round in 1 s
+bar.set_percent(40)                               # the bar keeps the value and does not show it
+bar.set_indeterminate(None)                       # the bar moves to 40 % in 100 ms
+```
+
+`indeterminate=True` gives `pulsating`, the default animation of Fomantic. A name from
+`progress.INDETERMINATE` selects one of the four animations. `None` (the default) or `False` gives
+the bar with a percentage. This is `.ui.indeterminate.progress`:
+
+| Name | Picture |
+|---|---|
+| `pulsating` | The bar has its colour on the full track. A white pulse grows from the middle and fades. |
+| `sliding` | A block moves from left to right. It is widest in the middle of the round. |
+| `swinging` | A block moves to the right and back. |
+| `filling` | A block grows from the middle to the full width, and then fades. |
+
+- **Speed:** `speed` is `"default"` (2 s for one round), `"slow"` (4 s) or `"fast"` (1 s).
+  `set_indeterminate(name)` keeps the speed. A new name or a new speed starts at the first frame.
+- **Text:** `text` and `set_text()` give the text in the middle of the bar. The bar shows it only in
+  this state. `text()`, `indeterminate()` and `speed()` read the values.
+- **Colour:** `color` is the colour of the block, or of the bar for `pulsating`. A block without a
+  colour is grey, as the plain bar. This is different from Fomantic 2.9.4: its CSS gives such a block
+  no background, so a browser shows an empty track.
+- **States:** `success` and `error` do not stop the animation, as in the CSS. They change the colour of
+  a `pulsating` bar and of the label. They do not change the colour of a block.
+- **Percentage:** `percent()` keeps the last value. `percent_text()` is empty. The widget gives no
+  value to a screen reader, in this state or in any other. Give the state in the label or with
+  `setAccessibleName()`.
+- **Reduced motion:** the four animations become one still picture when the system asks for reduced
+  motion (`QAccessibilityHints.motionPreference`). It is `filling` at half of its width: a block from
+  25 % to 75 % of the track. A bar with a percentage always starts at the left end, and this block
+  touches no end. Thus a user cannot read it as a percentage. The bar follows a change of the setting.
+  The sheen of an `active` bar with a percentage does not obey this setting.
+- **Cost:** the animation has at most 30 frames each second. A frame repaints only the pixels that
+  change. The animation stops when the widget is not on the screen. The sheen of an `active` bar uses
+  the same clock.
+- **`CenteredProgress`** has `set_indeterminate()` and `set_text()` too. It draws no percentage in this
+  state.
 
 ## `contrib.download.DownloadRow`: a download row
 

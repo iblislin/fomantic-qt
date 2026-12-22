@@ -3,12 +3,13 @@
 """Harness plug-in for `.ui.progress`: a 40 % bar (plain and active, with the
 sheen animation) and the success / error states at 100 %, each with its
 percentage text and label; the 15 colours (`ui <colour> progress`) and the cascade of a colour
-with the sheen, success, error and the tiny size (#25).
+with the sheen, success, error and the tiny size (#25); the indeterminate bar with its four
+animations, the speeds, and the cascade of its colours (#56).
 
 Own markup (harness.component's markup policy) from progress.css class
 names. Without the progress JS module in the gallery, the markup carries what
 the module would have written: `data-percent` on the root (progress.css
-selects on it) and the bar's inline `width`.
+selects on it) and the bar's inline `width`. An indeterminate bar has neither.
 """
 
 from __future__ import annotations
@@ -53,9 +54,43 @@ VARIANTS = {  # variant -> (class list, percent, label, Progress kwargs)
 }
 
 
-def _markup(cls: str, pct: int, label: str) -> str:
+def _indeterminate(cls: str, name: str, **kwargs) -> tuple:
+    return (f"ui {cls} indeterminate progress", None, "Please wait",
+            {"indeterminate": name, "text": "Installing", **kwargs})
+
+
+# A sliding, swinging or filling bar with no colour class has no variant: progress.css gives its
+# `::before` no background, so the browser paints an empty track. The widget paints the runner in
+# the plain bar's grey there (tests/test_progress_indeterminate.py).
+VARIANTS |= {
+    "pulsating": ("ui indeterminate progress", None, "Please wait",
+                  {"indeterminate": "pulsating", "text": "Installing"}),
+    "pulsating-slow-primary": _indeterminate("slow primary", "pulsating", speed="slow",
+                                             color="primary"),
+    "pulsating-success": _indeterminate("success", "pulsating", state="success"),
+    "sliding": _indeterminate("primary sliding", "sliding", color="primary"),
+    "sliding-fast": _indeterminate("fast teal sliding", "sliding", speed="fast", color="teal"),
+    # the pale bar and the runner's colour win over the state, which colours the label alone
+    "sliding-error": _indeterminate("error primary sliding", "sliding", color="primary",
+                                    state="error"),
+    "sliding-active": _indeterminate("active blue sliding", "sliding", color="blue", active=True),
+    "sliding-tiny": ("ui tiny green sliding indeterminate progress", None, "",
+                     {"indeterminate": "sliding", "color": "green", "size": "tiny"}),
+    "swinging": _indeterminate("red swinging", "swinging", color="red"),
+    "swinging-slow": _indeterminate("slow orange swinging", "swinging", speed="slow",
+                                    color="orange"),
+    "filling": _indeterminate("green filling", "filling", color="green"),
+    "filling-fast": _indeterminate("fast violet filling", "filling", speed="fast",
+                                   color="violet"),
+}
+
+
+def _markup(cls: str, pct: int | None, label: str) -> str:
     text = f'<div class="progress">{pct}%</div>' if label else ""
     tail = f'<div class="label">{label}</div>' if label else ""
+    if pct is None:
+        text = '<div class="progress">Installing</div>' if label else ""
+        return f'<div class="{cls}"><div class="bar">{text}</div>{tail}</div>'
     return (f'<div class="{cls}" data-percent="{pct}"><div class="bar" style="width: {pct}%">'
             f'{text}</div>{tail}</div>')
 
@@ -90,6 +125,11 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("errorHeaderColor", "colour"),
     TokenSpec("tiny", "length"),
     TokenSpec("tinyBarHeight", "length"),
+    TokenSpec("indeterminatePulseColor", "colour"),
+    TokenSpec("indeterminatePulseDuration", "duration"),
+    TokenSpec("indeterminatePulseDurationSlow", "duration"),
+    TokenSpec("indeterminatePulseDurationFast", "duration"),
+    TokenSpec("invertedProgressColor", "colour"),
     *(TokenSpec(name, "colour") for name in COLOUR_TOKENS),
 )
 
@@ -109,8 +149,8 @@ def _error_label_uses_bar_colour() -> str:
     from fomantic_qt import progress
     original = progress.resolve
 
-    def resolve(state="default", active=False, size="default"):
-        s = original(state, active, size)
+    def resolve(state="default", *args, **kwargs):
+        s = original(state, *args, **kwargs)
         if state == "error":
             s.label.color = progress.colour(progress.TOKENS["errorColor"])
         return s
@@ -122,8 +162,8 @@ def _colour_beats_success() -> str:
     from fomantic_qt import progress
     original = progress.resolve
 
-    def resolve(state="default", active=False, size="default", color=None):
-        s = original(state, active, size, color)
+    def resolve(state="default", active=False, size="default", color=None, *args):
+        s = original(state, active, size, color, *args)
         if color is not None and state == "success":
             s.bar.background = progress.colour(progress.TOKENS[progress.colour_token(color)])
         return s
@@ -150,6 +190,44 @@ def _empty_bar_min_width() -> str:
     return "Progress._target_width: an empty bar gets the percentage text's min-width"
 
 
+def _keyframe(name: str, prop: str, frames: tuple):
+    def apply() -> str:
+        from fomantic_qt import progress
+        old = progress.KEYFRAMES[name][prop]
+        progress.KEYFRAMES[name][prop] = frames
+        return f"progress.KEYFRAMES[{name!r}][{prop!r}]: {old} -> {frames}"
+    return apply
+
+
+def _runner_eases_over_the_round() -> str:
+    from fomantic_qt import progress
+    original = progress.runner_values
+    linear = progress.QEasingCurve(progress.QEasingCurve.Type.Linear)
+
+    def runner_values(name, at):
+        ease, progress._EASE = progress._EASE, linear
+        try:
+            return original(name, ease.valueForProgress(at))
+        finally:
+            progress._EASE = ease
+    progress.runner_values = runner_values
+    return "runner_values: one easing over the whole round, not one between each two keyframes"
+
+
+def _state_colours_the_pale_bar() -> str:
+    from fomantic_qt import progress
+    original = progress.resolve
+
+    def resolve(state="default", active=False, size="default", color=None, indeterminate=None,
+                speed="default"):
+        s = original(state, active, size, color, indeterminate, speed)
+        if indeterminate not in (None, "pulsating") and state == "error":
+            s.bar.background = progress.colour(progress.TOKENS["errorColor"])
+        return s
+    progress.resolve = resolve
+    return "resolve: the error state colours the bar of a sliding progress"
+
+
 MUTATIONS = (
     Mutation("token-colour", 1, _token("successColor", "#21ba46")),
     Mutation("bar-height", 2, _token("barHeight", "26px")),
@@ -161,7 +239,24 @@ MUTATIONS = (
     Mutation("sheen-keyframes", 3, _sheen_keyframes, "only the sampled frames can see it"),
     Mutation("sheen-duration", 3, _token("activePulseDuration", "1500ms")),
     Mutation("bar-duration", 3, _token("barTransitionDuration", "150ms")),
+    Mutation("indeterminate-cascade", 2, _state_colours_the_pale_bar),
+    Mutation("indeterminate-text", 2, _token("invertedProgressColor", "#ffffff")),
+    Mutation("sliding-keyframes", 3,
+             _keyframe("sliding", "width", ((0.0, 0.1), (0.5, 0.5), (1.0, 0.1)))),
+    Mutation("swinging-keyframes", 3, _keyframe("swinging", "width", (
+        (0.0, 0.1), (0.25, 0.7), (0.5, 0.1), (0.75, 0.7), (1.0, 0.1)))),
+    Mutation("filling-keyframes", 3,
+             _keyframe("filling", "scale", ((0.0, 0.0), (1.0, 1.0)))),
+    Mutation("pulsating-keyframes", 3,
+             _keyframe("pulsating", "opacity", ((0.0, 0.3), (1.0, 0.0)))),
+    Mutation("runner-easing", 3, _runner_eases_over_the_round),
+    Mutation("runner-duration", 3, _token("indeterminatePulseDurationFast", "1500ms")),
 )
+
+
+def _keyframes(widget) -> dict:
+    from fomantic_qt.progress import KEYFRAMES
+    return KEYFRAMES[widget.indeterminate()]
 
 
 class ProgressComponent(Component):
@@ -190,6 +285,17 @@ class ProgressComponent(Component):
         return {"track": (o + w - 6, o + 3), "bar-start": (o + 3, o + 3),
                 "bar-mid": (o + int(w * 0.3), o + 3)}
 
+    def frame_probe_points_for(self, specimen_id, img, style):
+        """A runner crosses the whole bar: points all along it, above the text. The scaled runner
+        of a pulsating or filling bar has anti-aliased edges, which the two sides draw a few
+        percent apart: no point is on one at a sampled time."""
+        points = self.probe_points_for(specimen_id, img, style)
+        if "indeterminate" in VARIANTS[specimen_id.removeprefix("progress-")][3]:
+            w = img.size[0] - 2 * OUTSET
+            points |= {f"run-{pc}": (OUTSET + round(w * pc / 100), points["bar-start"][1])
+                       for pc in range(6, 100, 9)}
+        return points
+
     def qt_tokens(self):
         from fomantic_qt.progress import TOKENS
         return TOKENS
@@ -198,7 +304,7 @@ class ProgressComponent(Component):
     def qt_build(self, specimen, parent):
         from fomantic_qt.progress import Progress
         _, pct, label, kwargs = VARIANTS[specimen.variant]
-        w = Progress(pct, label, width=VIEWPORT_W - 2 * PAGE_PAD, parent=parent, **kwargs)
+        w = Progress(pct or 0, label, width=VIEWPORT_W - 2 * PAGE_PAD, parent=parent, **kwargs)
         w.resize(w.sizeHint())
         return w
 
@@ -224,8 +330,10 @@ class ProgressComponent(Component):
                                          "borderTopLeftRadius": fmt_px(s.bar.radius),
                                          "borderTopRightRadius": fmt_px(s.bar.radius)})},
         }
-        if widget.show_percent:
-            parts["percent"] = {"rect": rect(widget.percent_rect()),
+        running = widget.indeterminate() is not None
+        if widget.text() if running else widget.show_percent:
+            parts["percent"] = {"rect": rect(widget.text_rect() if running
+                                             else widget.percent_rect()),
                                 "style": plain_part({"color": css_colour(s.percent_color),
                                                      "fontSize": fmt_px(s.percent_font_px),
                                                      "fontWeight": str(s.percent_weight)})}
@@ -242,7 +350,21 @@ class ProgressComponent(Component):
                 "opacity": f"{sv[0]:g}", "transform": f"matrix({sv[1]:g}, 0, 0, 1, 0, 0)",
                 "borderTopLeftRadius": fmt_px(s.bar.radius),
                 "borderTopRightRadius": fmt_px(s.bar.radius)})}
+        rv = widget.runner_values()
+        if rv is not None:
+            parts["runner"] = {"style": plain_part({
+                "color": css_colour(s.bar.color), "backgroundColor": css_colour(s.runner.colour),
+                "borderTopLeftRadius": fmt_px(s.bar.radius),
+                "borderTopRightRadius": fmt_px(s.bar.radius), **self._runner(widget, rv)})}
         return {"style": root, "parts": parts, "box": widget.box_dict()}
+
+    @staticmethod
+    def _runner(widget, rv) -> dict:
+        w = widget.bar_rect().width()
+        return {"opacity": f"{rv['opacity']:.4f}", "left": f"{rv['left'] * w:.3f}px",
+                "width": f"{rv['width'] * w:.3f}px",
+                "transform": f"matrix({rv['scale']:g}, 0, 0, 1, 0, 0)"
+                             if "scale" in _keyframes(widget) else "none"}
 
     def qt_animations(self, widget):
         return widget.animations()
@@ -256,12 +378,19 @@ class ProgressComponent(Component):
         return {"color": widget.style_now().track.color.name(QColor.NameFormat.HexArgb)}
 
     def qt_frame_parts(self, widget):
+        out = {}
         sv = widget.sheen_values()
-        if sv is None:
-            return {}
-        return {"sheen": {"opacity": f"{sv[0]:.4f}",
-                          "transform": f"matrix({sv[1]:.4f}, 0, 0, 1, 0, 0)"}}
+        if sv is not None:
+            out["sheen"] = {"opacity": f"{sv[0]:.4f}",
+                            "transform": f"matrix({sv[1]:.4f}, 0, 0, 1, 0, 0)"}
+        rv = widget.runner_values()
+        if rv is not None:
+            out["runner"] = self._runner(widget, rv)
+        return out
 
+
+# between the keyframes (0, 25, 50, 65, 80, 100 %) and on them
+RUNNER_FRACTIONS = (0.0, 0.1, 0.25, 0.4, 0.5, 0.57, 0.65, 0.8, 0.9, 1.0)
 
 COMPONENT = ProgressComponent(
     name="progress",
@@ -278,10 +407,15 @@ COMPONENT = ProgressComponent(
            Part("percent", ".bar > .progress", declared=("fontSize", "fontWeight")),
            Part("label", ".label", declared=("fontSize", "fontWeight", "marginTop")),
            Part("sheen", ".bar", pseudo="::after",
-                declared=("opacity", "transform", "borderTopLeftRadius"))),
+                declared=("opacity", "transform", "borderTopLeftRadius")),
+           Part("runner", ".bar", pseudo="::before",
+                declared=("opacity", "transform", "borderTopLeftRadius"),
+                measured=("left", "width"))),
     capture_outset=OUTSET,
     transitions=(TransitionSample("progress-active", "default"),
-                 TransitionSample("progress-color-primary-active", "default")),
+                 TransitionSample("progress-color-primary-active", "default"),
+                 *(TransitionSample(f"progress-{v}", "default", RUNNER_FRACTIONS)
+                   for v, (*_, kwargs) in VARIANTS.items() if "indeterminate" in kwargs)),
     timing_specimen="progress-default",
     timing_parts=("bar",),
     frame_values=(FrameValue("color", None, "color", "alpha"),),

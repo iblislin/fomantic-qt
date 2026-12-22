@@ -94,6 +94,15 @@ class ProgressWidgetTest(unittest.TestCase):
         from harness import qt_driver
         qt_driver.app()
 
+    def test_an_application_starts_and_stops_the_sheen_by_the_old_name(self):
+        """The way of 0.14.1: set ``active``, then ``_sync_sheen()`` (there is no public call)."""
+        w = progress.Progress(40, active=False)
+        running = QAbstractAnimation.State.Running
+        for active in (True, False):
+            w.active = active
+            w._sync_sheen()
+            self.assertEqual(w.sheen_animation().state() == running, active)
+
     def test_percent_text_and_auto_success(self):
         w = progress.Progress(40, "Uploading files", width=368)
         self.assertEqual(w.percent_text(), "40%")

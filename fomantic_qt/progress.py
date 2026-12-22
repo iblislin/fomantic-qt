@@ -521,6 +521,10 @@ class Progress(BoxWidget):
         if self._loop.state() == QVariantAnimation.State.Stopped:
             self._loop.start()
 
+    # The name up to 0.14.1. An application that sets ``active`` later has no public call for it and
+    # uses this one; without it a showEvent raises, and PySide can crash on that (issue #60).
+    _sync_sheen = _sync_loop
+
     def _loop_frame(self) -> None:
         """A frame is due: ask for what moved. The sheen is inside the bar, so nothing else is
         painted again."""

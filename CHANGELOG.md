@@ -7,6 +7,8 @@
   `indeterminate=True`, without one. Fomantic has no such bar, so the widget is in `contrib`. The
   stripes stand still with the reduced motion setting. A bar without a percentage then shows a still
   block in the middle of the track. The success and error states have no stripes.
+- **`Progress.set_active()` starts and stops the sheen.** Before, an application had to set `active`
+  and to call the private `_sync_sheen()`. This name stays, but use `set_active()`.
 
 ## 0.15.0
 

@@ -62,8 +62,8 @@ class StripedProgress(Progress):
 
     Takes the core's arguments with two differences. ``indeterminate`` is True or False: the bar
     then covers the whole track and shows no percentage; the names of the core's four animations
-    are an error, because the stripes are the animation. ``active`` (True here) says whether the
-    stripes move; the core's sheen is never drawn.
+    are an error, because the stripes are the animation. ``active`` (True here) and ``set_active()``
+    say whether the stripes move or stand where they are; the core's sheen is never drawn.
 
     The success and error states have no stripes, since nothing goes on any more. With the
     system's reduced motion setting the stripes stand still; a bar with no percentage is then the
@@ -84,12 +84,6 @@ class StripedProgress(Progress):
         percentage. ``speed`` None keeps the speed. The stripes go on where they are."""
         _check(on)
         super().set_indeterminate(on, speed)
-
-    def set_active(self, active: bool) -> None:
-        """Let the stripes move, or stop them where they are."""
-        if active != self.active:
-            self.active = active
-            self._sync_loop()
 
     # -- the stripes ------------------------------------------------------------------
     def has_stripes(self) -> bool:

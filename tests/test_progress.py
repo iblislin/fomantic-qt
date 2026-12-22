@@ -5,6 +5,7 @@ module's default text and autoSuccess)."""
 
 import re
 import unittest
+from unittest import mock
 
 from PySide6.QtCore import QAbstractAnimation
 
@@ -102,6 +103,27 @@ class ProgressWidgetTest(unittest.TestCase):
             w.active = active
             w._sync_sheen()
             self.assertEqual(w.sheen_animation().state() == running, active)
+
+    def test_set_active_starts_and_stops_the_sheen(self):
+        running = QAbstractAnimation.State.Running
+        w = progress.Progress(40)
+        self.assertIsNone(w.sheen_values())
+        w.set_active(True)
+        self.assertEqual((w.active, w.sheen_animation().state()), (True, running))
+        self.assertIsNotNone(w.sheen_values())
+        w.sheen_animation().pause()
+        w.sheen_animation().setCurrentTime(500)
+        w.set_active(True)                              # the same again: it goes on
+        self.assertEqual(w.sheen_animation().currentTime(), 500)
+        w.set_state("error")
+        self.assertNotEqual(w.sheen_animation().state(), running)
+        w.set_state("default")
+        self.assertEqual(w.sheen_animation().state(), running)
+        with mock.patch.object(progress.Progress, "update") as update:
+            w.set_active(False)
+            self.assertEqual(update.call_count, 1)      # (the last frame of the sheen goes)
+        self.assertNotEqual(w.sheen_animation().state(), running)
+        self.assertIsNone(w.sheen_values())
 
     def test_percent_text_and_auto_success(self):
         w = progress.Progress(40, "Uploading files", width=368)

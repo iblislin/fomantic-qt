@@ -718,6 +718,9 @@ width transition, the label and the percentage text are the plain bar's. `color(
 The colour values are the text module's table (`text.TOKENS`), not a second copy. Not ported:
 `inverted`, and the colour class on the bar itself (`.ui.progress .primary.bar`).
 
+`Progress(active=True)` shows the sheen of a task that goes on (`.ui.active.progress`).
+`set_active(True)` and `set_active(False)` start and stop it later.
+
 ## `Progress(indeterminate=...)`: a task that gives no percentage
 
 ```python

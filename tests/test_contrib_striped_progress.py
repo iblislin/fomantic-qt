@@ -175,6 +175,12 @@ class MoveTest(Base):
         self.assertEqual(w.loop_animation().state(), Running)
         self.assertAlmostEqual(w.stripe_offset(), before, delta=1)
 
+    def test_the_old_private_name_reaches_the_stripes_too(self):
+        w = self.held(50)
+        w.active = False
+        w._sync_sheen()
+        self.assertEqual(w.loop_animation().state(), Stopped)
+
     def test_with_reduced_motion_they_stand_still_and_follow_the_setting(self):
         w = self.track(StripedProgress(50))
         signal = QGuiApplication.styleHints()

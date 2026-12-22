@@ -449,6 +449,14 @@ class Progress(BoxWidget):
         self._tracks["background-color"].retarget(self.style_now().bar.background)
         self.update()
 
+    def set_active(self, active: bool) -> None:
+        """Start or stop the sheen (`.ui.active.progress`): the bar of a task that goes on. The
+        success and error states show none; it comes back with the default state."""
+        if bool(active) != self.active:
+            self.active = bool(active)
+            self._sync_loop()
+            self._update_if_changed()
+
     def set_percent(self, value: float) -> None:
         """Move the bar (animated, as the width transition) and apply autoSuccess."""
         self._percent = min(max(float(value), 0.0), 100.0)
@@ -521,9 +529,11 @@ class Progress(BoxWidget):
         if self._loop.state() == QVariantAnimation.State.Stopped:
             self._loop.start()
 
-    # The name up to 0.14.1. An application that sets ``active`` later has no public call for it and
-    # uses this one; without it a showEvent raises, and PySide can crash on that (issue #60).
-    _sync_sheen = _sync_loop
+    def _sync_sheen(self) -> None:
+        """The name up to 0.14.1, for an application that set ``active`` itself and had no public
+        call for it; without it a showEvent raises, and PySide can crash on that (issue #60). Use
+        ``set_active``."""
+        self._sync_loop()
 
     def _loop_frame(self) -> None:
         """A frame is due: ask for what moved. The sheen is inside the bar, so nothing else is

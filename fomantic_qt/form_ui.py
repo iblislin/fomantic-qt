@@ -55,6 +55,7 @@ from fomantic_qt import form as _form
 from fomantic_qt import loader as _loader
 from fomantic_qt._box import Box, paint_box, text_width
 from fomantic_qt._css import colour, easing_curve, ms, px
+from fomantic_qt._endless import Endless
 from fomantic_qt.button import Button
 from fomantic_qt.form_rules import Settings, Validator
 from fomantic_qt.message import Message
@@ -331,13 +332,8 @@ class Form(QWidget):
         self._timer.timeout.connect(self._revalidate_pending)
         for i, it in enumerate(self.items):
             self._build(i, it)
-        self._spin = QVariantAnimation(self)
-        self._spin.setStartValue(0.0)
-        self._spin.setEndValue(1.0)
-        self._spin.setDuration(round(ms(TOKENS["loaderSpeed"])))
-        self._spin.setLoopCount(-1)
-        self._spin.setEasingCurve(easing_curve(SPIN_EASING))
-        self._spin.valueChanged.connect(lambda *_: self._overlay.update())
+        self._spin = Endless(self, ms(TOKENS["loaderSpeed"]), lambda: self._overlay.update(),
+                             easing_curve(SPIN_EASING))
         self._overlay = _Overlay(self)
         self._overlay.hide()
         self._apply_states()
@@ -427,6 +423,14 @@ class Form(QWidget):
             self._spin.stop()
         self._overlay.setVisible(loading)
         self.relayout()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._spin.off_screen(False)
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self._spin.off_screen(True)
+        super().hideEvent(event)
 
     def rotation(self) -> float:
         return rotation(float(self._spin.currentValue() or 0.0))

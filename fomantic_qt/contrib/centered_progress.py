@@ -82,6 +82,9 @@ class CenteredProgress(Progress):
                          auto_success=auto_success, size="default", color=color, parent=parent)
         self.show_text = show_text
 
+    def _look(self) -> tuple:
+        return (*super()._look(), self.show_text)
+
     # -- where the text is ------------------------------------------------------------
     def digit_cell(self) -> float:
         """The width every digit gets: the widest digit's advance."""

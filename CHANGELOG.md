@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.14.1
+
+This release makes animated widgets cheaper. The full picture of each component is the same as before.
+
+- **A widget paints only the part that Qt asks for.** An active progress bar repaints many times a
+  second, and Qt then repaints each widget under it. Before, a `Table` drew all its rows each time.
+  Now it draws only the header, the rows and the cells that the part shows. For a table of 40 rows,
+  one such repaint takes 0.08 ms and not 4.8 ms. `Segment`, `FormField`, `Message`, `Accordion` and
+  the box of a `Modal` also skip the text and the borders outside the part.
+- **`Progress` asks for fewer repaints.** The sheen has at most 30 frames each second, and it
+  repaints only the bar. A new value causes a repaint only when it changes the picture. Before, the
+  width transition of a slow download repainted the widget about 60 times each second, but the bar
+  did not move. `CenteredProgress` and `DownloadRow` have the same behaviour.
+- **An endless animation stops when its widget is not on the screen.** This applies to a hidden
+  widget, to a page behind another tab and to a minimised window. The animation continues from the
+  same position when the widget is visible again. The components are `Progress`, `Loader`,
+  `Placeholder`, `Search`, `Form` and a loading `Button`. `Icon` had this behaviour before.
+
 ## 0.14.0
 
 - **`Segment(flush=True)`: the widget is the border box (#52).** A segment has room for its shadow

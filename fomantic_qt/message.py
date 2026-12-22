@@ -61,8 +61,8 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
-                              rounded, text_width)
+from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text,
+                              flat_rect, font, rounded, text_width)
 from fomantic_qt._css import CssPx, Track, bezier_of, colour, easing_curve, ms, px, mark_px
 from fomantic_qt._richtext import (LINK_COLOUR, check_text_format, label_html, make_label,
                                    plain_text, set_label_colour)
@@ -978,7 +978,7 @@ class Message(BoxWidget):
         super().mouseReleaseEvent(event)
 
     # -- painting --------------------------------------------------------------------
-    def _paint_message(self, p: QPainter) -> None:
+    def _paint_message(self, p: QPainter, exposed: Exposed) -> None:
         lay, s = self._layout, self.style_now()
         T = TOKENS
         bg = self._tracks["background"].value
@@ -990,12 +990,19 @@ class Message(BoxWidget):
         r = s.radius
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-        p.fillPath(rounded(rect, r), bg)
         bwid = px(T["borderWidth"])
-        p.fillPath(rounded(rect, r).subtracted(
-            rounded(rect.adjusted(bwid, bwid, -bwid, -bwid), max(r - bwid, 0.0))), ring)
+        flat = flat_rect(rect, r, bwid)
+        if exposed.within(flat):
+            p.fillRect(flat, bg)
+        else:
+            p.fillPath(rounded(rect, r), bg)
+            p.fillPath(rounded(rect, r).subtracted(
+                rounded(rect.adjusted(bwid, bwid, -bwid, -bwid), max(r - bwid, 0.0))), ring)
         f = lay.f
         for b in lay.blocks:
+            # (as wide as the message: a list item's bullet is left of its block)
+            if not exposed.meets(QRectF(0.0, b.y, self.width(), b.h), b.font_px):
+                continue
             is_header = b.name == "header"
             col = QColor(s.header_color if is_header else fg)
             if is_header and self.kind == "default":
@@ -1033,14 +1040,14 @@ class Message(BoxWidget):
         opacity = self._tracks["opacity"].value
         if self._phase == "visible" and opacity >= 1.0:
             p = QPainter(self)
-            self._paint_message(p)
+            self._paint_message(p, Exposed(event.region()))
             p.end()
             return
         # a fading or translucent message is one layer composited at its opacity
         layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(Qt.GlobalColor.transparent)
         lp = QPainter(layer)
-        self._paint_message(lp)
+        self._paint_message(lp, Exposed(event.region()))
         lp.end()
         p = QPainter(self)
         p.setOpacity(opacity * (1.0 if self._phase == "visible" else self._fade_value))

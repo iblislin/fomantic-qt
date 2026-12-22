@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
 from fomantic_qt import label as _label
-from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
+from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text, font,
                               paint_box, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 from fomantic_qt._textflow import fit_lines, min_content
@@ -869,9 +869,10 @@ class FormField(BoxWidget):
 
     # -- painting ---------------------------------------------------------
     def paintEvent(self, event) -> None:
+        exposed = Exposed(event.region())
         if self.isEnabled():
             p = QPainter(self)
-            self._paint(p)
+            self._paint(p, exposed)
             p.end()
             return
         # `.disabled.field { opacity: .45 }` composites the field's own painting as one group
@@ -880,17 +881,25 @@ class FormField(BoxWidget):
         layer.setDevicePixelRatio(self.devicePixelRatioF())
         layer.fill(Qt.GlobalColor.transparent)
         lp = QPainter(layer)
-        self._paint(lp)
+        self._paint(lp, exposed)
         lp.end()
         p = QPainter(self)
         p.setOpacity(DISABLED_OPACITY)
         p.drawImage(0, 0, layer)
         p.end()
 
-    def _paint(self, p: QPainter) -> None:
+    def _paint(self, p: QPainter, exposed: Exposed) -> None:
         s = self.style_now()
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        at = self.label_rect()      # (as wide as the field: the mark is right of the text)
+        if exposed.meets(QRectF(0.0, at.top(), self.width(), at.height()), s.label.font_px):
+            self._paint_label(p, s)
+        if self.control is None:
+            paint_box(p, self.input_rect(), s.input, border=self._border.value)
+        self._paint_prompt(p, s)
+
+    def _paint_label(self, p: QPainter, s: FieldStyle) -> None:
         lb = s.label
         if not self.isEnabled():
             p.save()                       # `.field.disabled > label`: the label and its mark, again
@@ -919,8 +928,8 @@ class FormField(BoxWidget):
                 draw_text(p, QPointF(x, y + s.required.margin_top), s.required.text)
         if not self.isEnabled():
             p.restore()
-        if self.control is None:
-            paint_box(p, self.input_rect(), s.input, border=self._border.value)
+
+    def _paint_prompt(self, p: QPainter, s: FieldStyle) -> None:
         pr = self.prompt_rect()
         if pr is not None:
             b = s.prompt.box

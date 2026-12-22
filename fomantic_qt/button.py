@@ -24,6 +24,7 @@ from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
 from fomantic_qt._box import draw_centred, font_text_width, inset_shadow
 from fomantic_qt._css import px_unit
+from fomantic_qt._endless import Endless
 from fomantic_qt._snap import snap_edge
 from fomantic_qt.config import text_font
 
@@ -354,7 +355,8 @@ class Button(QAbstractButton):
         self._menu: QMenu | None = None
         self._menu_hidden_at = float("-inf")
         self._loading = False
-        self._spinner: QVariantAnimation | None = None
+        self._spinner: Endless | None = None
+        self._shown: bool | None = None     # on screen or not; None: never shown yet
         self.setText(text)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
@@ -664,19 +666,30 @@ class Button(QAbstractButton):
         self._loading = loading
         if loading:
             if self._spinner is None:
-                self._spinner = QVariantAnimation(self)
-                self._spinner.setStartValue(0.0)
-                self._spinner.setEndValue(1.0)
-                self._spinner.setLoopCount(-1)
-                self._spinner.setDuration(self.spinner_duration_ms())
                 # `animation: loader ... linear`
-                self._spinner.setEasingCurve(QEasingCurve(QEasingCurve.Type.Linear))
-                self._spinner.valueChanged.connect(lambda _v: self.update())
+                self._spinner = Endless(self, self.spinner_duration_ms(), self.update,
+                                        QEasingCurve(QEasingCurve.Type.Linear))
+                if self._shown is not None:     # tell it what the events so far said
+                    self._spinner.off_screen(False)
+                    self._spinner.off_screen(not self._shown)
             self._spinner.start()
         elif self._spinner is not None:
             self._spinner.stop()
         self._restyle()
         self.update()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._shown = True
+        if self._spinner is not None:
+            self._spinner.off_screen(False)
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        if self._shown is not None:
+            self._shown = False
+        if self._spinner is not None:
+            self._spinner.off_screen(True)
+        super().hideEvent(event)
 
     def spinner_duration_ms(self) -> int:
         return round(float(EXTRA_TOKENS["loaderSpeed"][:-2]))

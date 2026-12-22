@@ -40,7 +40,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QLayout, QVBoxLayout, QWidget, QWidgetItem
 
 from fomantic_qt import header as _header
-from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
+from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text, font,
                               inset_shadow as _inset_shadow, paint_box, radii, rounded,
                               text_width)
 from fomantic_qt._css import colour, px, mark_px
@@ -773,14 +773,16 @@ class Segment(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         rect = self.box_rect()
-        paint_box(p, rect, b)
+        exposed = Exposed(event.region())
+        paint_box(p, rect, b, exposed=exposed)
         t, _, _, left = b.padding
         bw = b.border_width
         for sh in b.shadows:
             if sh.inset:
                 self._paint_inset(p, rect, b, sh)
-        if self._text:
-            line = round(px(TOKENS["lineHeight"]))
+        line = round(px(TOKENS["lineHeight"]))
+        row = QRectF(rect.x(), rect.y() + bw[0] + t, rect.width(), line)
+        if self._text and exposed.meets(row, line):
             y = baseline(rect.y() + bw[0] + t, line, b.font_px, b.font_weight)
             p.setFont(font(b.font_px, b.font_weight))
             p.setPen(b.color)

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath,
-                           QPolygonF)
+                           QPolygonF, QRegion)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt import _synth_bold
@@ -273,13 +273,51 @@ def _side_region(rect: QRectF, widths, side: int, radius: Radius = 0.0) -> QPain
     return path
 
 
+class Exposed:
+    """The part of a widget that one paint event asks for.
+
+    A child widget with a transparent background that repaints (a progress bar's sheen, a turning
+    ring) makes Qt repaint every widget under it, in the child's rectangle only. The painter clips
+    the ink to that part by itself, but the work of laying out text and filling paths outside it is
+    still done, so a paintEvent asks here first what it can leave out. Leaving a piece out must
+    never change a pixel: ask with the bounds of everything the piece paints."""
+
+    def __init__(self, region: QRegion):
+        self.region = region
+        self.bounds = QRectF(region.boundingRect())
+
+    def meets(self, rect: QRectF, grow: float = 1.0) -> bool:
+        """Whether ink in ``rect``, let out by ``grow`` px (anti-aliased edges, a glyph that
+        leaves its line box), can be in the exposed part."""
+        return self.region.intersects(rect.adjusted(-grow, -grow, grow, grow).toAlignedRect())
+
+    def within(self, rect: QRectF) -> bool:
+        """Whether the exposed part lies inside ``rect``, with a pixel to spare on each side."""
+        return rect.contains(self.bounds.adjusted(-1.0, -1.0, 1.0, 1.0))
+
+
+def flat_rect(rect: QRectF, radius: Radius, border: float) -> QRectF:
+    """The part of a border box where nothing but its flat background shows: clear of the rounded
+    corners and of the borders."""
+    k = max(*radii(radius), border)
+    return rect.adjusted(k, k, -k, -k)
+
+
 def paint_box(p: QPainter, rect: QRectF, box: Box, background: QColor | None = None,
-              border: QColor | None = None) -> None:
+              border: QColor | None = None, exposed: Exposed | None = None) -> None:
     """Outer shadows, background, then borders of one border box.
 
     ``background`` / ``border`` override the declared colours (a transition
-    in flight; ``border`` replaces every non-transparent side).
+    in flight; ``border`` replaces every non-transparent side). With ``exposed``, a repaint of a
+    part inside the box fills the background there and builds no path.
     """
+    if exposed is not None:
+        flat = flat_rect(rect, box.radius, max(box.border_width))
+        if exposed.within(flat):
+            fill = background if background is not None else box.background
+            if fill.alpha():
+                p.fillRect(flat, fill)
+            return
     outer = rounded(rect, box.radius)
     for sh in reversed(box.shadows):  # CSS paints the first shadow on top
         if not sh.inset:

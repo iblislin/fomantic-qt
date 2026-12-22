@@ -38,6 +38,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._css import colour, ms, px, mark_px
+from fomantic_qt._endless import Endless
 from fomantic_qt.config import root_px
 
 __all__ = ["Placeholder", "Node", "line", "paragraph", "header", "image", "TOKENS", "layout",
@@ -423,13 +424,8 @@ class Placeholder(QWidget):
         self.nodes, self.fluid, self.inverted = nodes, fluid, inverted
         self.available_width, self.max_width, self.delay_ms = available_width, max_width, delay_ms
         self._layout = layout(nodes, available_width, fluid, max_width)
-        self._shimmer = QVariantAnimation(self)
-        self._shimmer.setStartValue(0.0)
-        self._shimmer.setEndValue(1.0)
-        self._shimmer.setLoopCount(-1)
-        self._shimmer.setDuration(round(ms(TOKENS["placeholderLoadingAnimationDuration"])))
-        self._shimmer.setEasingCurve(shimmer_curve())
-        self._shimmer.valueChanged.connect(lambda _: self.update())
+        self._shimmer = Endless(self, ms(TOKENS["placeholderLoadingAnimationDuration"]),
+                                self.update, shimmer_curve())
         self._waiting = delay_ms > 0
         if self._waiting:
             QTimer.singleShot(round(delay_ms), self._begin)
@@ -441,6 +437,14 @@ class Placeholder(QWidget):
         self._waiting = False
         if self._shimmer.state() == QVariantAnimation.State.Stopped:
             self._shimmer.start()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._shimmer.off_screen(False)
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self._shimmer.off_screen(True)
+        super().hideEvent(event)
 
     # -- state ---------------------------------------------------------------------------
     def state(self) -> str:

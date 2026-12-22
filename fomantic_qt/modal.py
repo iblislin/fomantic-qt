@@ -48,7 +48,7 @@ from PySide6.QtCore import (QEvent, QPoint, QPointF, QRectF, QSize, QSizeF, Qt, 
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QRegion
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
-from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
+from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css, mark_px
 from fomantic_qt._css import easing_curve, px
 from fomantic_qt._richtext import LINK_COLOUR, check_text_format, label_html, make_label
@@ -321,16 +321,17 @@ class _Box(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         rect = self.box_rect()
         r = s.box.radius
-        paint_box(p, rect, s.box)
+        exposed = Exposed(event.region())
+        paint_box(p, rect, s.box, exposed=exposed)
         x0, y0, w = rect.x(), rect.y(), rect.width()
         header_b = snap(lay.header_h)
         content_b = snap(lay.header_h + lay.content_h)
         total_b = round(rect.height())
-        if lay.header_h:
+        if lay.header_h and exposed.meets(QRectF(x0, y0, w, header_b)):
             white = css(TOKENS["headerBackground"])
             p.fillPath(_top_rounded(QRectF(x0, y0, w, header_b), r), white)
             p.fillRect(QRectF(x0, y0 + header_b - 1, w, 1), s.border)
-        if lay.actions_h:
+        if lay.actions_h and exposed.meets(QRectF(x0, y0 + content_b, w, total_b - content_b)):
             p.fillPath(_bottom_rounded(QRectF(x0, y0 + content_b, w, total_b - content_b), r),
                        s.action_background)
             p.fillRect(QRectF(x0, y0 + content_b, w, 1), s.border)
@@ -339,15 +340,17 @@ class _Box(BoxWidget):
         p.setFont(font(s.header_px, 700))
         y = vp
         for line in lay.header_lines:
-            draw_text(p, QPointF(x0 + hp, y0 + baseline(y, lu_round(s.header_line_height),
-                                                        s.header_px, 700)), line)
+            if exposed.meets(QRectF(x0, y0 + y, w, s.header_line_height), s.header_px):
+                draw_text(p, QPointF(x0 + hp, y0 + baseline(y, lu_round(s.header_line_height),
+                                                            s.header_px, 700)), line)
             y += lu_round(s.header_line_height)
         p.setPen(s.box.color)
         p.setFont(font(s.content_px, 400))
         y = lay.header_h + s.content_pad
         for line in lay.content_lines:
-            draw_text(p, QPointF(x0 + s.content_pad, y0 + baseline(
-                  y, lu_floor(s.content_line_height), s.content_px, 400)), line)
+            if exposed.meets(QRectF(x0, y0 + y, w, s.content_line_height), s.content_px):
+                draw_text(p, QPointF(x0 + s.content_pad, y0 + baseline(
+                      y, lu_floor(s.content_line_height), s.content_px, 400)), line)
             y += lu_floor(s.content_line_height)
         p.end()
 

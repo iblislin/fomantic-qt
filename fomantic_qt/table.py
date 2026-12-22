@@ -93,8 +93,8 @@ from PySide6.QtCore import (QEasingCurve, QEvent, QObject, QPointF, QRectF, QSiz
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget, QWidgetItem
 
-from fomantic_qt._box import (BoxWidget, LayoutWidth, baseline, draw_text, font, rounded,
-                              text_width)
+from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, baseline, draw_text, flat_rect,
+                              font, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._len import length
 from fomantic_qt._snap import snap_edge
@@ -1307,7 +1307,10 @@ class Table(BoxWidget):
 
     # -- painting --------------------------------------------------------------------
     def paintEvent(self, event) -> None:  # noqa: N802
+        """Paints the header, the rows and the cells that the exposed part shows, and no others: a
+        child that animates in one cell repaints the table under it many times a second."""
         T, lay = TOKENS, self._layout
+        exposed = Exposed(event.region())
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
@@ -1315,11 +1318,41 @@ class Table(BoxWidget):
         rect = QRectF(0, 0, self.width(), self.height())
         r = px(T["borderRadius"])
         if not self.very_basic:
-            p.fillPath(rounded(rect, r), colour(T["background"]))
             bw = lay.border
-            p.fillPath(rounded(rect, r).subtracted(
-                rounded(rect.adjusted(bw, bw, -bw, -bw), max(r - bw, 0.0))), colour(T["borderColor"]))
+            flat = flat_rect(rect, r, bw)
+            if exposed.within(flat):
+                p.fillRect(flat, colour(T["background"]))
+            else:
+                p.fillPath(rounded(rect, r), colour(T["background"]))
+                p.fillPath(rounded(rect, r).subtracted(
+                    rounded(rect.adjusted(bw, bw, -bw, -bw), max(r - bw, 0.0))),
+                    colour(T["borderColor"]))
         inner = colour(T["internalBorderColor"])
+        line = lu_round(px(T["lineHeight"]))
+
+        def draw_lines(lines: list[str], at: QRectF, weight: int) -> None:
+            for k, text in enumerate(lines):
+                draw_text(p, QPointF(at.left(), baseline(at.top() + k * line, line, em, weight)),
+                          text)
+        # a row or a cell is left out only with an em to spare round it, for a glyph's overhang
+        if lay.head_cells and exposed.meets(lay.head, em):
+            self._paint_header(p, exposed, r, inner, draw_lines)
+        # body rows: the row background, the cells' own background, borders, text
+        owner = None
+        for i, row in enumerate(lay.rows):
+            if lay.shown[i] and exposed.meets(row, em):
+                if owner is None:
+                    owner = {m: t for t, members in
+                             group_members(self.rows, len(self.headers)).items() for m in members}
+                self._paint_row(p, i, exposed, inner, draw_lines, owner)
+        if self.focused_group() >= 0:
+            self._paint_focus_ring(p, self._focus)
+        p.end()
+
+    def _paint_header(self, p: QPainter, exposed: Exposed, r: float, inner: QColor,
+                      draw_lines) -> None:
+        T, lay = TOKENS, self._layout
+        em = px(T["emSize"])
         # header cells: background (the first and last have the table's top radii), borders, text
         head_bg = self._head_tracks["background"].value
         n = len(self.headers)
@@ -1339,51 +1372,47 @@ class Table(BoxWidget):
         hfg = self._head_tracks["color"].value
         p.setFont(font(em, _WEIGHTS[T["headerFontWeight"]]))
         p.setPen(hfg)
-        line = lu_round(px(T["lineHeight"]))
+        for cell, lines, at in zip(lay.head_cells, lay.head_lines, lay.head_contents, strict=True):
+            if exposed.meets(cell, em):
+                draw_lines(lines, at, _WEIGHTS[T["headerFontWeight"]])
 
-        def draw_lines(lines: list[str], at: QRectF, weight: int) -> None:
-            for k, text in enumerate(lines):
-                draw_text(p, QPointF(at.left(), baseline(at.top() + k * line, line, em, weight)),
-                          text)
-        for lines, at in zip(lay.head_lines, lay.head_contents, strict=True):
-            draw_lines(lines, at, _WEIGHTS[T["headerFontWeight"]])
-        # body rows: the row background, the cells' own background, borders, text
-        owner = {m: t for t, members in group_members(self.rows, n).items() for m in members}
-        for i, row in enumerate(lay.rows):
-            if not lay.shown[i]:
+    def _paint_row(self, p: QPainter, i: int, exposed: Exposed, inner: QColor, draw_lines,
+                   owner: dict[int, int]) -> None:
+        lay = self._layout
+        em = px(TOKENS["emSize"])
+        clipped = lay.clips[i] is not None
+        if clipped:     # a row of a group: clipped to what the group shows, faded with it
+            p.save()
+            p.setClipRect(snapped(lay.clips[i]))
+            p.setOpacity(min(max(self._fade[owner[i]].value, 0.0), 1.0))
+        st = self._row_style(i)
+        if st.background.alpha():
+            p.fillRect(snapped(lay.rows[i]), st.background)
+        tracks = self._row_tracks[i]
+        cbg = tracks["background"].value
+        exposed_cells = [exposed.meets(cell, em) for cell in lay.cells[i]]
+        for j, cell in enumerate(lay.cells[i]):
+            if not exposed_cells[j]:
                 continue
-            clipped = lay.clips[i] is not None
-            if clipped:     # a row of a group: clipped to what the group shows, faded with it
-                p.save()
-                p.setClipRect(snapped(lay.clips[i]))
-                p.setOpacity(min(max(self._fade[owner[i]].value, 0.0), 1.0))
-            st = self._row_style(i)
-            if st.background.alpha():
-                p.fillRect(snapped(row), st.background)
-            tracks = self._row_tracks[i]
-            for j, cell in enumerate(lay.cells[i]):
-                box = lay.boxes[i][j]
-                c = snapped(cell)
-                cbg = tracks["background"].value
-                if cbg.alpha():
-                    p.fillRect(c, cbg)
-                if box.border[0]:
-                    p.fillRect(QRectF(c.left(), c.top(), c.width(), box.border[0]), inner)
-                if box.border[3]:   # the corner pixel belongs to the top border once
-                    p.fillRect(QRectF(c.left(), c.top() + box.border[0], box.border[3],
-                                      c.height() - box.border[0]), inner)
-            p.setPen(tracks["color"].value)
-            for k, content in enumerate(lay.contents[i]):
-                # (a widget cell has no lines: the child widget paints itself)
+            box = lay.boxes[i][j]
+            c = snapped(cell)
+            if cbg.alpha():
+                p.fillRect(c, cbg)
+            if box.border[0]:
+                p.fillRect(QRectF(c.left(), c.top(), c.width(), box.border[0]), inner)
+            if box.border[3]:   # the corner pixel belongs to the top border once
+                p.fillRect(QRectF(c.left(), c.top() + box.border[0], box.border[3],
+                                  c.height() - box.border[0]), inner)
+        p.setPen(tracks["color"].value)
+        for k, content in enumerate(lay.contents[i]):
+            # (a widget cell has no lines: the child widget paints itself)
+            if exposed_cells[k] and lay.lines[i][k]:
                 p.setFont(font(em, _weight_of(self.rows[i].cells[k])))
                 draw_lines(lay.lines[i][k], content, 400)
-            if i in self._phase:
-                self._paint_fold(p, i, line, em, tracks["color"].value)
-            if clipped:
-                p.restore()
-        if self.focused_group() >= 0:
-            self._paint_focus_ring(p, self._focus)
-        p.end()
+        if i in self._phase:
+            self._paint_fold(p, i, lu_round(px(TOKENS["lineHeight"])), em, tracks["color"].value)
+        if clipped:
+            p.restore()
 
     def _paint_fold(self, p: QPainter, i: int, line: float, em: float, fg: QColor) -> None:
         """A collapsible row's chevron (turned 90 degrees while open, as the accordion's) before

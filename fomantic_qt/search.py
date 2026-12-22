@@ -55,6 +55,7 @@ from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font,
                               plain_part, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               mark_px, px_unit)
+from fomantic_qt._endless import Endless
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
@@ -577,13 +578,7 @@ class Search(BoxWidget):
                              T["defaultEasing"], self.update)
         self._icon = Track(self, "opacity", s.icon_opacity, ms(TRANSITIONS["icon"][0]["duration"]),
                            T["defaultEasing"], self.update)
-        self._spin = QVariantAnimation(self)
-        self._spin.setStartValue(0.0)
-        self._spin.setEndValue(1.0)
-        self._spin.setDuration(round(SPIN["duration_ms"]))
-        self._spin.setEasingCurve(easing_curve(SPIN["easing"]))
-        self._spin.setLoopCount(-1)
-        self._spin.valueChanged.connect(lambda _v: self.update())
+        self._spin = Endless(self, SPIN["duration_ms"], self.update, easing_curve(SPIN["easing"]))
         if loading:
             self._spin.start()
         self._apply()
@@ -608,6 +603,14 @@ class Search(BoxWidget):
         else:
             self._spin.stop()
         self.update()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._spin.off_screen(False)
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self._spin.off_screen(True)
+        super().hideEvent(event)
 
     def is_loading(self) -> bool:
         return self._loading

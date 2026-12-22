@@ -58,7 +58,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
+from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               px, mark_px)
@@ -874,9 +874,14 @@ class Accordion(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         g = self.layout()
         fpx = _px("titleFontSize")
-        paint_box(p, g.box, root_box(self.variant))
-        ibox = _px("iconWidth"), _px("iconHeight")
+        exposed = Exposed(event.region())
+        paint_box(p, g.box, root_box(self.variant), exposed=exposed)
         for i, it in enumerate(g.items):
+            text_h = 0.0 if it.content is None or self._widgets[i] is not None \
+                else it.content.height()
+            if not exposed.meets(QRectF(0.0, it.title.y(), self.width(),
+                                        it.title.height() + text_h), fpx):
+                continue        # neither its title row nor its paragraph (a widget paints itself)
             s = self._title_style(i)
             fg = self._tcolor[i].value
             if s.border_top > 0:

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
                               rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
+from fomantic_qt._endless import Endless
 from fomantic_qt.text import COLOURS, TOKENS as _TEXT_TOKENS, colour_token
 
 __all__ = ["Progress", "TOKENS", "TRANSITIONS", "COLOURS", "resolve", "bar_width",
@@ -79,6 +80,9 @@ TRANSITIONS: list[dict] = [
 # `@keyframes progress-active`, run `2s ease infinite` (@activePulseDuration,
 # @defaultEasing): opacity max -> 0 and scale(0, 1) -> scale(1).
 SHEEN_EASING = "defaultEasing"
+# The sheen takes 2 s to cross the bar: 30 frames a second show it as well as 60 do, and each frame
+# also repaints every widget under the bar.
+SHEEN_FRAME_MS = 33
 STATES = ("default", "success", "error")
 SIZES = ("default", "tiny")
 
@@ -212,16 +216,14 @@ class Progress(BoxWidget):
         self.margins = (0.0, 0.0, float(math.ceil(below)), 0.0)
         self._tracks = {
             "width": Track(self, "width", self._target_width(), ms(TOKENS[TRANSITIONS[0]["duration"]]),
-                           TOKENS[TRANSITIONS[0]["easing"]], self.update),
+                           TOKENS[TRANSITIONS[0]["easing"]], self._update_if_changed),
             "background-color": Track(self, "background-color", s.bar.background,
                                       ms(TOKENS[TRANSITIONS[1]["duration"]]),
                                       TOKENS[TRANSITIONS[1]["easing"]], self.update),
         }
-        self._sheen = QVariantAnimation(self)
-        self._sheen.setStartValue(0.0)
-        self._sheen.setEndValue(1.0)
-        self._sheen.setLoopCount(-1)
-        self._sheen.valueChanged.connect(lambda _: self.update())
+        self._shown_look: tuple | None = None
+        self._sheen = Endless(self, ms(TOKENS["activePulseDuration"]), self._sheen_frame,
+                              interval_ms=SHEEN_FRAME_MS)
         self._sync_sheen()
 
     # -- state / API --------------------------------------------------------
@@ -258,7 +260,7 @@ class Progress(BoxWidget):
         self._tracks["width"].retarget(self._target_width())
         self._tracks["background-color"].retarget(s.bar.background)
         self._sync_sheen()
-        self.update()
+        self._update_if_changed()
 
     def set_state(self, state: str) -> None:
         if state not in STATES:
@@ -266,7 +268,22 @@ class Progress(BoxWidget):
         self._state = state
         self._tracks["background-color"].retarget(self.style_now().bar.background)
         self._sync_sheen()
-        self.update()
+        self._update_if_changed()
+
+    def _look(self) -> tuple:
+        """What the picture depends on, but for the sheen's position and the background's fade
+        (both ask for their own repaints)."""
+        return (self.bar_rect().width(), self.percent_text(), self.show_percent, self._state,
+                self.active, self.color_name, self.size_name, self.label_text)
+
+    def _update_if_changed(self) -> None:
+        """Repaint if the picture is another one than at the last call. The bar's edge is on whole
+        pixels, so most reports of a slow download, and most frames of the width transition each of
+        them starts, change nothing."""
+        look = self._look()
+        if look != self._shown_look:
+            self._shown_look = look
+            self.update()
 
     def track(self, prop: str) -> Track:
         return self._tracks[prop]
@@ -286,6 +303,18 @@ class Progress(BoxWidget):
         self._sheen.setEasingCurve(easing_curve(sh.easing))
         if self._sheen.state() == QVariantAnimation.State.Stopped:
             self._sheen.start()
+
+    def _sheen_frame(self) -> None:
+        """The sheen moved: it is inside the bar, so nothing else is painted again."""
+        self.update(self.bar_rect().toAlignedRect())
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._sheen.off_screen(False)
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self._sheen.off_screen(True)
+        super().hideEvent(event)
 
     def sheen_values(self) -> tuple[float, float] | None:
         """(opacity, horizontal scale) of the sheen now, or None."""
@@ -332,6 +361,7 @@ class Progress(BoxWidget):
         t = self._tracks["width"]
         t.anim.stop()
         t.start = t.end = t.value = self._target_width()
+        self._shown_look = None         # (the resize repaints it at a width of its own)
 
     def sizeHint(self) -> QSize:
         s = self.style_now()

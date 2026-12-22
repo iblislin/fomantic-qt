@@ -790,6 +790,7 @@ class Table(BoxWidget):
         self._row_tracks: list[dict[str, Track]] = []
         self._measures, self._hints = TextMeasures(self.overflow_wrap), {}
         self._natural: Layout | None = None
+        self._asked: list[tuple[QWidget, float | None]] = []    # see _cells_to_ask
         self._sizes: list[tuple[float, ...]] = []   # see _cell_sizes
         self._rebuild_groups()
         self._adopt_widgets(())     # first: a widget with no parent has no size in a layout
@@ -1142,6 +1143,7 @@ class Table(BoxWidget):
             self._natural = layout(self.headers, self.rows, self.celled, self.compact,
                                    self.very_basic, self._width, measures=self._measures,
                                    collapsing=self.collapsing, widths=self._widths)
+            self._asked = self._cells_to_ask()
             self._sizes = self._cell_sizes()
         finally:
             self._measures.widgets = None
@@ -1160,17 +1162,22 @@ class Table(BoxWidget):
     def _cell_sizes(self) -> list[tuple[float, ...]]:
         """What the widget cells ask of the layout now, each asked once: a plain cell's size, a
         block's widths and its height at the width it has. (A hidden row asks nothing.)"""
-        out: list[tuple[float, ...]] = []
+        ask = self._measures.widget
+        return [ask(widget_size, w) if width is None else
+                (*ask(block_widths, w), block_height(w, width)) for w, width in self._asked]
+
+    def _cells_to_ask(self) -> list[tuple[QWidget, float | None]]:
+        """The widget cells of the rows that are not hidden, a block with the width it has. Only
+        a new layout changes them, and a check of the sizes must be cheap."""
+        out: list[tuple[QWidget, float | None]] = []
         for r, contents in zip(self.rows, self._natural.contents, strict=True):
             if r.hidden:
                 continue
             for c, rect in zip(r.cells, contents, strict=True):
-                w = content_of(c)
                 if isinstance(c, Block):
-                    out.append((*self._measures.widget(block_widths, w),
-                                block_height(w, rect.width())))
-                elif isinstance(w, QWidget):
-                    out.append(self._measures.widget(widget_size, w))
+                    out.append((c.widget, rect.width()))
+                elif isinstance(w := content_of(c), QWidget):
+                    out.append((w, None))
         return out
 
     def _check_cells(self) -> None:
@@ -1180,10 +1187,10 @@ class Table(BoxWidget):
 
         Qt also asks while a cell, or the table itself, is destroyed: then there is nothing to do
         (and an exception must not go back to Qt, see ``_alive``)."""
-        if not alive(self) or not all(map(isValid, self._widgets())):
+        if not alive(self) or not all(isValid(w) for w, _ in self._asked):
             return
         for _ in range(_MAX_LAYOUTS):
-            if self._cell_sizes() == self._sizes:
+            if self._cell_sizes() == self._sizes or not all(map(isValid, self._widgets())):
                 return
             self.relayout()
             self.updateGeometry()

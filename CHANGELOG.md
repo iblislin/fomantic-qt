@@ -17,7 +17,8 @@
 - **`contrib.striped_progress.StripedProgress` is a progress bar with moving diagonal stripes (#57).**
   It is the core `Progress` with stripes on its bar. It works with a percentage and, with
   `indeterminate=True`, without one. Fomantic has no such bar, so the widget is in `contrib`. The
-  stripes stand still with the reduced motion setting. The success and error states have no stripes.
+  stripes stand still with the reduced motion setting. A bar without a percentage then shows a still
+  block in the middle of the track. The success and error states have no stripes.
 - **A window with a focused field can be destroyed without an exception or a crash (#60).** Qt sends
   events to a widget while it destroys the widget. The event filters of `Input`, `Search`,
   `FormField` and `Form` then used objects that did not exist, and raised an exception. They ignore

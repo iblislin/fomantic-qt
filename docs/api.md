@@ -746,8 +746,9 @@ right. Fomantic has no striped bar, so the harness does not compare this widget 
 - **Speed:** the stripes move 4 em in one round. `speed` is `"default"` (2 s), `"slow"` (4 s) or
   `"fast"` (1 s). A new speed does not make the stripes jump.
 - **States:** a bar in the `success` or `error` state has no stripes and no animation.
-- **Reduced motion:** the stripes stand still, with and without a percentage. An indeterminate bar
-  then covers the full track. Give it a text or a label, so that a user does not read it as 100 %.
+- **Reduced motion:** the stripes stand still. A bar without a percentage then shows the still block of
+  the core `Progress`, with stripes: from 25 % to 75 % of the track. Still stripes on the full track
+  would look like 100 %.
 - **Cost:** each step of the stripes changes the full bar. The stripes move in whole device pixels, and
   a frame that moves them by less than one pixel paints nothing. There are at most 30 frames each
   second, and none when the bar is not on the screen.

@@ -24,7 +24,7 @@ import functools
 import math
 
 from PySide6.QtCore import QPointF
-from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPolygonF, QTransform
+from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._box import rounded
@@ -66,7 +66,9 @@ class StripedProgress(Progress):
     stripes move; the core's sheen is never drawn.
 
     The success and error states have no stripes, since nothing goes on any more. With the
-    system's reduced motion setting the stripes stand still."""
+    system's reduced motion setting the stripes stand still; a bar with no percentage is then the
+    core's still picture, a block in the middle of the track, with stripes: still stripes on the
+    whole track would look like 100 %."""
 
     def __init__(self, percent: float = 0.0, label: str = "", active: bool = True,
                  state: str = "default", width: float | None = 300.0, show_percent: bool = True,
@@ -109,13 +111,15 @@ class StripedProgress(Progress):
 
     # -- the core's hooks -------------------------------------------------------------
     def _variant(self) -> str | None:
-        return self._indeterminate          # (reduced motion has no picture of its own here)
+        # (a bar that has succeeded or failed is whole: its colour says that it is over)
+        return super()._variant() if self.has_stripes() else self._indeterminate
 
     def sheen_values(self) -> None:
         return None
 
     def _motion_changed(self, *_args) -> None:
-        self._sync_loop()
+        super()._motion_changed()           # the still block of a bar with no percentage
+        self._sync_loop()                   # the stripes of one with a percentage
 
     def _sync_loop(self) -> None:
         if not self._watches_motion:
@@ -141,18 +145,22 @@ class StripedProgress(Progress):
             self.update(self.bar_rect().toAlignedRect())
 
     def _paint_runner(self, p, s, exposed) -> None:
-        self._paint_stripes(p, s, exposed)
+        if self.has_stripes():
+            bar = rounded(self.bar_rect(), s.bar.radius)
+            if self._still:                 # the core's block: the bar scaled from its middle
+                x = self.bar_rect().center().x()
+                bar = QTransform.fromTranslate(x, 0).scale(self.runner_pose().scale, 1).translate(
+                    -x, 0).map(bar)
+                p.fillPath(bar, s.runner.colour)
+            self._paint_stripes(p, bar)
         self._paint_text(p, s, exposed)
 
     def _paint_sheen(self, p, s, bar) -> None:
-        if self._indeterminate is None:     # (else they are under the text already)
-            self._paint_stripes(p, s, None)
+        if self._indeterminate is None and self.has_stripes():  # (else they are under the text)
+            self._paint_stripes(p, rounded(bar, s.bar.radius))
 
-    def _paint_stripes(self, p: QPainter, s, exposed) -> None:
+    def _paint_stripes(self, p: QPainter, area: QPainterPath) -> None:
         bar = self.bar_rect()
-        if not self.has_stripes() or bar.width() <= 0 or (
-                exposed is not None and not exposed.meets(bar)):
-            return
         paint = colour(TOKENS["activePulseColor"])
         paint.setAlphaF(float(TOKENS["activePulseMaxOpacity"]))
         to_device = p.deviceTransform()
@@ -165,7 +173,7 @@ class StripedProgress(Progress):
         brush = QBrush(tile)
         brush.setTransform(QTransform.fromTranslate(bar.left() + shift.x(), bar.top() + shift.y())
                            .scale(1 / dpr, 1 / dpr))
-        p.fillPath(rounded(bar, s.bar.radius), brush)
+        p.fillPath(area, brush)
 
 
 def _check(indeterminate) -> None:

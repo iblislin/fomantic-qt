@@ -181,18 +181,45 @@ class MoveTest(Base):
         changed = signal.accessibility().motionPreferenceChanged
         with mock.patch.object(sp, "reduced_motion", return_value=True), \
                 mock.patch.object(progress, "reduced_motion", return_value=True):
-            for kw in ({}, {"indeterminate": True}):
-                still = self.track(StripedProgress(50, **kw))
-                self.assertEqual(still.loop_animation().state(), Stopped)
-                with mock.patch.object(StripedProgress, "has_stripes", return_value=False):
-                    plain = render(still)
-                self.assertNotEqual(render(still), plain)       # (the stripes are there)
-                self.assertEqual(still.style_now().bar.background.getRgb(), (136, 136, 136, 255))
+            still = self.track(StripedProgress(50))
+            self.assertEqual(still.loop_animation().state(), Stopped)
+            self.assertNotEqual(render(still), render(self.track(Progress(50))))    # (stripes)
             changed.emit(Qt.MotionPreference.ReducedMotion)
             self.assertEqual(w.loop_animation().state(), Stopped)
         changed.emit(Qt.MotionPreference.NoPreference)
         self.assertEqual(w.loop_animation().state(), Running)
 
+    def test_a_still_bar_with_no_percentage_is_the_cores_block_and_not_a_full_track(self):
+        changed = QGuiApplication.styleHints()
+        signal = changed.accessibility().motionPreferenceChanged
+        w = self.track(StripedProgress(50, indeterminate=True, color="blue"))
+        moving = w.style_now().bar.background.getRgb()
+        with mock.patch.object(sp, "reduced_motion", return_value=True), \
+                mock.patch.object(progress, "reduced_motion", return_value=True):
+            signal.emit(Qt.MotionPreference.ReducedMotion)
+            finish(w)
+            made = self.track(StripedProgress(50, indeterminate=True, color="blue"))
+            core = render(self.track(Progress(50, indeterminate=True, color="blue")))
+            for still in (made, w):
+                self.assertEqual(still.loop_animation().state(), Stopped)
+                img, y = render(still), 12
+                for x in (*range(0, 73), *range(227, 300)):     # the ends are the core's: empty
+                    self.assertEqual(img.pixel(x, y), core.pixel(x, y), x)
+                self.assertEqual(img.pixel(20, y), img.pixel(280, y))
+                block = [img.pixel(x, y) for x in range(78, 222)]
+                blue = core.pixel(150, y)
+                self.assertGreater(block.count(blue), 50)       # the block, and its stripes
+                self.assertGreater(sum(c != blue for c in block), 50)
+            for state in ("success", "error"):                  # it is over: the whole bar
+                made.set_state(state)
+                finish(made)
+                img = render(made)
+                done = render(self.track(Progress(100, state=state))).pixel(50, 12)
+                self.assertEqual({img.pixel(x, 12) for x in range(5, 295)}, {done})
+        signal.emit(Qt.MotionPreference.NoPreference)
+        finish(w)
+        self.assertEqual(w.loop_animation().state(), Running)
+        self.assertEqual(w.track("background-color").value.getRgb(), moving)
 
     def test_a_repaint_between_two_frames_draws_the_frame_that_was_asked_for(self):
         w = self.track(StripedProgress(50))

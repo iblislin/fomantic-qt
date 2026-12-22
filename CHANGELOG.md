@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
+
+This release repairs the colours of an `Input` and the sizes of a `Table`. It makes the size hints of
+all components cheaper, and adds a progress bar with moving stripes.
+
+**To upgrade from 0.15.0:** a `Table` with `width=None` and a `collapsing` column, or a column with a
+width of its own, reports a larger minimum width. This is the width that it needs. Remove a
+correction that your application makes for the height or for the minimum width of a `Table`.
 
 - **`contrib.striped_progress.StripedProgress` is a progress bar with moving diagonal stripes (#57).**
   It is the core `Progress` with stripes on its bar. It works with a percentage and, with

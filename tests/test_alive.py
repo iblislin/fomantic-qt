@@ -35,6 +35,8 @@ from fomantic_qt.placeholder import Placeholder, line
 from fomantic_qt.progress import Progress
 from fomantic_qt.search import Search
 from fomantic_qt.slider import Slider
+from fomantic_qt.button import Button, LabeledButton
+from fomantic_qt.table import Block, RowSpec, Span, Table
 
 def loader():
     host = QWidget()
@@ -49,6 +51,11 @@ MAKERS = {
     "checkbox": lambda: Checkbox("x"), "slider": Slider, "loader": loader,
     "progress": lambda: Progress(40, active=True), "placeholder": lambda: Placeholder([line()]),
     "accordion": lambda: Accordion([("a", "b")], focusable_titles=True),
+    "button": lambda: Button("x"), "labeled button": lambda: LabeledButton("x", "1"),
+    "toggle field": lambda: FormField(None, width=None, control=Checkbox("x", "toggle")),
+    "table": lambda: Table(("a", "b"), ((Button("x"), Block(Input())),), width=None),
+    "table group": lambda: Table(("a", "b"), (
+        RowSpec((Span("t", 2),), collapsible=True, expanded=True), RowSpec((Button("x"), "y")))),
 }
 
 def flush():
@@ -165,7 +172,7 @@ class DestroyedTest(unittest.TestCase):
                 for name in ("input", "number", "search", "field", "wrapped", "search dropdown"):
                     self.assertIn(f"focus {name} True", done.stdout)
                 if how == "collected":
-                    self.assertEqual(done.stdout.count("collected"), 13)
+                    self.assertEqual(done.stdout.count("collected"), 18)
                     self.assertNotIn("False", done.stdout.replace("focus loader False", "")
                                      .replace("focus progress False", "")
                                      .replace("focus placeholder False", ""))

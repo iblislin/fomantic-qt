@@ -14,6 +14,7 @@ from unittest import mock
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QSize
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QStackedWidget, QVBoxLayout, QWidget
+from shiboken6 import isValid
 
 from fomantic_qt import table
 from fomantic_qt.button import Button
@@ -194,6 +195,20 @@ class CellSizeTest(QtCleanup):
         # nothing changed: to show it again costs no layout
         self.assertEqual(self.count(lambda: (pages.setCurrentIndex(1), self.spin(),
                                              pages.setCurrentIndex(0))), 0)
+
+    def test_a_cell_that_the_application_destroys_raises_nothing(self):
+        """Qt tells the table while the cell goes, and an exception must not go back to Qt."""
+        a, b = Cell(65), Cell(30)
+        t = self.table(a, b)
+        self.assertEqual(self.count(lambda: a.ask(39)), 1)
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            a.deleteLater()
+            self.spin()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.assertEqual(self.count(lambda: b.ask(50)), 0)
+        self.assertEqual(errors.getvalue(), "")
+        self.assertFalse(isValid(a))
 
     def test_the_layout_around_the_table_follows(self):
         page = QWidget()

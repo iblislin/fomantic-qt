@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QAbstractButton, QMenu, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
+from fomantic_qt._alive import while_alive
 from fomantic_qt._box import Memo, _logical_dpi, draw_centred, font_text_width, inset_shadow
 from fomantic_qt._css import px_unit
 from fomantic_qt._endless import Endless
@@ -524,6 +525,7 @@ class Button(QAbstractButton):
         super().focusInEvent(event)
         self._restyle()
 
+    @while_alive
     def focusOutEvent(self, event) -> None:
         super().focusOutEvent(event)
         self._restyle()
@@ -717,6 +719,7 @@ class Button(QAbstractButton):
             self._spinner.off_screen(False)
         super().showEvent(event)
 
+    @while_alive
     def hideEvent(self, event) -> None:  # noqa: N802
         if self._shown is not None:
             self._shown = False
@@ -963,6 +966,7 @@ class LabeledButton(QWidget):
         return self._rects()[1]
 
     # -- events -----------------------------------------------------------
+    @while_alive
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if (obj is self.label_widget and event.type() == event.Type.MouseButtonRelease
                 and event.button() == Qt.MouseButton.LeftButton

@@ -99,7 +99,9 @@ from PySide6.QtCore import (QEasingCurve, QEvent, QObject, QPointF, QRectF, QSiz
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget, QWidgetItem
+from shiboken6 import isValid
 
+from fomantic_qt._alive import alive
 from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, baseline, draw_text, flat_rect,
                               font, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
@@ -1174,7 +1176,12 @@ class Table(BoxWidget):
     def _check_cells(self) -> None:
         """Lay the table out again if a widget cell asks for another size than the last layout
         gave it. A cell whose hint depends on its width may answer each layout with another hint:
-        what it asks for after the last one is taken as seen, so it starts no endless loop."""
+        what it asks for after the last one is taken as seen, so it starts no endless loop.
+
+        Qt also asks while a cell, or the table itself, is destroyed: then there is nothing to do
+        (and an exception must not go back to Qt, see ``_alive``)."""
+        if not alive(self) or not all(map(isValid, self._widgets())):
+            return
         for _ in range(_MAX_LAYOUTS):
             if self._cell_sizes() == self._sizes:
                 return

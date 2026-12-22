@@ -773,6 +773,7 @@ class Table(BoxWidget):
         self.collapsing = tuple(collapsing)
         self._widths: dict[int, float] = {}
         self._width = width
+        self._fixing = False        # in _resize_to_layout
         self._hover = -1
         self._filter = _CellFilter(self)
         self.setMouseTracking(True)
@@ -1246,10 +1247,26 @@ class Table(BoxWidget):
         self._set_hover(self.row_at(QPointF(local)))
 
     def _resize_to_layout(self) -> None:
-        if self.follows_layout():
-            self.setFixedHeight(snap(self._layout.height))      # the width is the layout's
-        else:
-            self.setFixedSize(snap(self._layout.width), snap(self._layout.height))
+        """Fix the height (and the width, unless it is the container's) to the layout's.
+
+        Qt sets the minimum before the maximum, and the minimum can resize a visible table at once.
+        ``resizeEvent`` then makes a new layout inside this call. That one must not fix a size
+        itself, or the maximum of this call lands under its minimum (#64): it only leaves
+        its layout here, and the size is fixed again when it is another one."""
+        if self._fixing:
+            return
+        self._fixing = True
+        try:
+            for _ in range(_MAX_LAYOUTS + 1):
+                height = snap(self._layout.height)
+                if self.follows_layout():
+                    self.setFixedHeight(height)
+                else:
+                    self.setFixedSize(snap(self._layout.width), height)
+                if snap(self._layout.height) == height:
+                    break
+        finally:
+            self._fixing = False
 
     def _content_width(self, wraps: bool) -> float:
         """The table's min-content width (``wraps``) or its max-content width; asked for at
@@ -1258,7 +1275,8 @@ class Table(BoxWidget):
         LayoutRequest is still posted, or the table is hidden and gets none)."""
         if wraps not in self._hints or self._widgets():
             widths = column_widths(self.headers, self.rows, self.celled, self.compact,
-                                   self.very_basic, self._measures, wraps)
+                                   self.very_basic, self._measures, wraps,
+                                   collapsing=self.collapsing, widths=self._widths)
             borders = 0.0 if self.very_basic else 2 * px(TOKENS["borderWidth"])
             self._hints[wraps] = sum(widths[0]) + borders
         return self._hints[wraps]

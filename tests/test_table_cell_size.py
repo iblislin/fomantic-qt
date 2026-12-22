@@ -365,3 +365,119 @@ class CellSizeTest(QtCleanup):
                 self.assertEqual(t.layout().col_w, before)
                 self.assertEqual(self.count(lambda: a.ask(120, 50)), 1)
                 self.assertGreater(t.layout().col_w[2], before[2])
+
+
+class Scripted(QWidget):
+    """A block that answers each question for its height with the next number of a script."""
+
+    def __init__(self):
+        super().__init__()
+        self.answers = [0]
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+
+
+class FixedHeightTest(QtCleanup):
+    """A layout inside a layout: Qt sets the minimum height first, and that resizes the table (#64)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    def grown(self, answers, cls=Table):
+        cell = Scripted()
+        t = cls(("Name", "Cell"), [], celled=True, width=None)
+        t.set_rows([("a row", Block(cell))])
+        t.resize(300, 10)
+        self.shown(t)
+        QCoreApplication.processEvents()
+        before = t.minimumHeight()
+        cell.answers = answers
+        t.relayout()
+        return t, t.minimumHeight() - before
+
+    def assertOneHeight(self, t: Table) -> None:  # noqa: N802
+        self.assertEqual(t.minimumHeight(), t.maximumHeight())
+        self.assertEqual(t.height(), t.minimumHeight())
+
+    def test_the_minimum_and_the_maximum_are_the_height_of_the_last_layout(self):
+        for answers in ([100, 200], [200, 100], [100, 200, 150], [150, 100, 200]):
+            with self.subTest(answers=answers):
+                t, grown = self.grown(list(answers))
+                self.assertOneHeight(t)
+                self.assertEqual(t.height(), table.snap(t.layout().height))
+                self.assertGreater(grown, 50)           # control: the cell did ask
+
+    def test_a_cell_that_never_settles_starts_no_endless_loop(self):
+        t, _ = self.grown([100 + 10 * i for i in range(400)])
+        self.assertOneHeight(t)
+
+    def test_a_subclass_that_corrects_the_height_itself_does_no_harm(self):
+        class Corrects(Table):
+            """The workaround of an application for the versions up to 0.15.0."""
+
+            def setFixedHeight(self, height):  # noqa: N802
+                self.asked = height
+                super().setFixedHeight(height)
+                if self.asked != height:
+                    super().setFixedHeight(self.asked)
+        t, _ = self.grown([100, 200], Corrects)
+        self.assertOneHeight(t)
+        self.assertEqual(t.height(), table.snap(t.layout().height))
+
+    def test_a_layout_that_raises_does_not_keep_the_table_from_the_next_size(self):
+        t, _ = self.grown([100])
+        with mock.patch.object(QWidget, "setFixedHeight", side_effect=RuntimeError("stop")), \
+                self.assertRaises(RuntimeError):
+            t.relayout()
+        t.set_rows([("a row", "text")])
+        self.assertOneHeight(t)
+
+
+class MinWidthTest(QtCleanup):
+    """The widths that a table reports count what its layout counts (#65)."""
+
+    ROWS = [("a name", "one long line of words that could wrap")]
+
+    @classmethod
+    def setUpClass(cls):
+        from harness import qt_driver
+        qt_driver.app()
+
+    def make(self, **kw) -> Table:
+        return self.shown(Table(("Name", "Text"), self.ROWS, celled=True, width=None, **kw))
+
+    def assertFits(self, t: Table) -> None:  # noqa: N802
+        """At its least width the table is as wide as its columns, and at its natural width too."""
+        for hint in (t.min_layout_width(), t.natural_width(), t.minimumSizeHint().width()):
+            t.resize(table.math.ceil(hint), 100)
+            self.assertLessEqual(sum(t.layout().col_w), t.width())
+            self.assertLessEqual(t.cell_rect(0, 1).right(), t.width())
+
+    def test_a_collapsing_column(self):
+        plain, t = self.make(), self.make(collapsing=(1,))
+        self.assertFits(plain)
+        self.assertFits(t)
+        self.assertGreater(t.min_layout_width(), plain.min_layout_width() + 100)
+        self.assertEqual(t.natural_width(), plain.natural_width())
+
+    def test_a_column_with_a_width(self):
+        t = self.make()
+        plain = t.min_layout_width(), t.natural_width()
+        t.set_column_width(0, 400)
+        self.assertFits(t)
+        self.assertGreater(t.min_layout_width(), 400)
+        t.set_column_width(0, None)
+        self.assertEqual((t.min_layout_width(), t.natural_width()), plain)
+
+    def test_collapsing_that_is_set_later(self):
+        t = self.make()
+        before = t.min_layout_width()
+        t.set_collapsing((1,))
+        self.assertFits(t)
+        self.assertGreater(t.min_layout_width(), before)

@@ -22,6 +22,12 @@
   `NumberInput` was painted black from the first show, also in an error field, and the placeholder
   was too dark until the first focus. Now the text and the placeholder have the colours of Fomantic
   at once: normal, error, focus and disabled.
+- **A `Table` that follows its container has one fixed height (#64).** Before, a layout inside a layout
+  could make its minimum height larger than its maximum height. A layout then put the next widget over
+  the last rows of the table.
+- **`Table.min_layout_width()` counts the `collapsing` columns and the column widths (#65).**
+  `natural_width()` and `minimumSizeHint()` do too. Before, a table reported a minimum width that was
+  too small, and its last column was cut.
 - **A `Container` with a text of one or two words works.** Before, its size hint raised an
   `IndexError`. A `Table` without a column, `Steps` without a step and `Items` without an item raise a
   clear `ValueError`.

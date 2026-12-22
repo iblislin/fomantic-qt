@@ -50,6 +50,7 @@ FOMANTIC_EM_PX = 14.0   # Fomantic's `@emSize`: the root every token table is re
 _em_px = FOMANTIC_EM_PX
 _families: tuple[str, ...] | None = None     # None: the bundled Lato
 _frozen = False
+_version = 0           # counts the changes that configure() made; see state_key()
 _variables: dict[str, str] = {}                 # "component.variable" -> the value in force
 _defaults: dict[str, str] = {}                  # "component.variable" -> Fomantic's value
 
@@ -140,7 +141,7 @@ def configure(em_px: float = FOMANTIC_EM_PX, family: str | None = None,
     ``RuntimeError`` unless the values are the ones already in force. Pixel comparisons
     against Fomantic (the acceptance harness) hold only at the defaults.
     """
-    global _em_px, _families
+    global _em_px, _families, _version
     em_px = float(em_px)
     if not em_px > 0:
         raise ValueError(f"em_px must be positive, got {em_px!r}")
@@ -163,7 +164,14 @@ def configure(em_px: float = FOMANTIC_EM_PX, family: str | None = None,
             "fomantic_qt.configure() must be called before the first widget is created "
             f"(in force: em_px={_em_px!r}, families={_families!r}, variables={_variables!r})")
     _em_px, _families = em_px, wanted
+    _version += 1
     _apply_variables(new_variables)
+
+
+def state_key() -> tuple:
+    """What a remembered geometry answer depends on besides its own arguments: a memo that has
+    this in its key is never read again after the configuration changed."""
+    return (_version, _em_px, _families)
 
 
 def css_px(design_px: float) -> float:

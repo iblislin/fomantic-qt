@@ -56,3 +56,55 @@ The measurement (0.14.0):
 3. Count the paint events for each class, with their `event.rect()`. A small area that comes many
    times each second is an animation. The widget with the most samples is usually a parent of the
    animation, not the animation.
+
+# Layout cost (maintainer, 2026-12-22)
+
+The settings pages of an application use `FormField`. On an older computer, a page change took 0.5 s
+and the first view of a page took 2 s. The pages were correct, so no test failed.
+
+The measurement (0.14.0), for one page with 16 fields:
+
+- When the page was shown again, the layout called `FormField.heightForWidth` 188 times. The first
+  view called it 569 times.
+- Each call resolved the full style about 35 times, with all the colours and shadows, and measured
+  the label about 12 times. One page change made 7110 styles, 38,617 colours and 2351 text
+  measurements.
+- With a field in a field, each level multiplied the questions to the inner control by about 15.
+- A child of the page changed its text every 20 ms. `QLabel.setText` always calls
+  `updateGeometry()`, so each character started a new layout of the full page.
+
+## The facts
+
+- One layout pass asks the same widget for `sizeHint()`, `minimumSizeHint()` and
+  `heightForWidth()` many times, with some different widths.
+- `updateGeometry()` in one widget starts a new layout of all its parents. Qt does nothing only when
+  the minimum size of the widget is equal to its maximum size.
+- `self._width` of a widget with `width=None` is a calculation, not a stored value.
+
+## Rules
+
+1. **A question about the geometry never resolves colours or shadows.** It reads lengths and fonts:
+   `metrics()` in `form.py`, or `_box.shared_style()` for the other components. Only painting and
+   transitions call `resolve()`.
+2. **A question about the geometry never measures a text that did not change.** Use `text_width`,
+   `fit_lines`, `min_content` and `baseline`. They keep their results.
+3. **The key of a kept result holds all the values that the result depends on:** the text, the
+   width, the font (`_box.font_key`), the tokens and `config.state_key()`. Then no widget must
+   clear it. Use `_box.Memo`: it has a size limit, and it becomes empty when the fonts of the
+   application change.
+4. **Do not keep the answer of a child widget.** A child that is not visible does not tell its
+   parent about a change. Ask the child again, but only one time for each question.
+5. **Do not change an object that a kept result returns.** Return a copy if the caller can change
+   it.
+6. **Read `self._width` one time in a method** and give the value to the other methods.
+7. **A widget that changes its text many times each second has a fixed size** (`setFixedSize`).
+
+## Tests
+
+- Ask the same question two times. The second time makes 0 styles, 0 colours and 0 text
+  measurements (`tests/test_layout_cost.py`).
+- Put the widget in itself 1, 2, 3 and 4 times, and count the questions to the inner control.
+- For each value in a key, change that value and make sure that the answer changes. The test must
+  fail when you remove the value from the key.
+- Count the `LayoutRequest` events of the parents while the application does nothing. The number
+  must be 0.

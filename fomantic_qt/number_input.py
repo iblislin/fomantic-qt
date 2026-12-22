@@ -117,7 +117,7 @@ class NumberInput(Input):
     def spin_rect(self) -> QRectF:
         """The spin button's box: the text area's right 15 px, 16 px tall from its top."""
         fr = self.field_rect()
-        s = self.style_now()
+        s = self._geometry_style()
         f = s.field
         right = fr.right() - f.border_width[1] - f.padding[1]
         top = fr.top() + f.border_width[0] + f.padding[0]

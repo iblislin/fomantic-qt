@@ -29,10 +29,11 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
 from fomantic_qt import label as _label
-from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
-                              paint_box, text_width)
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Memo, Shadow, baseline, draw_text,
+                              font, paint_box, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 from fomantic_qt._textflow import fit_lines, min_content
+from fomantic_qt.config import state_key
 
 __all__ = ["FormField", "TOKENS", "TRANSITIONS", "resolve"]
 
@@ -115,6 +116,80 @@ def _shadow(value: str) -> Shadow:
     return Shadow(*(px(v) for v in lengths), colour(col), inset=True)
 
 
+@dataclass(frozen=True)
+class PromptMetrics:
+    """The lengths and the font of the prompt label."""
+    font_px: float
+    font_weight: int
+    padding: tuple[float, float, float, float]
+    border_width: tuple[float, float, float, float]
+    margin_top: float
+
+
+@dataclass(frozen=True)
+class FieldMetrics:
+    """What of form.css's cascade decides a size or a place: the lengths and the fonts, and no
+    colour. The state and the error change none of it."""
+    label_px: float
+    label_weight: int
+    line_height: float          # the label's declared line-height (its line box: rounded)
+    label_gap: float
+    input_px: float
+    input_padding: tuple[float, float, float, float]
+    input_border: float
+    input_line: float
+    required_top: float         # the `required` mark's margins (0 without one)
+    required_left: float
+    prompt: PromptMetrics | None
+
+    @property
+    def label_line(self) -> int:
+        """The height of one line box of the label."""
+        return round(self.line_height)
+
+    @property
+    def input_height(self) -> int:
+        """The border box of the field's own input."""
+        return round(2 * self.input_border + self.input_padding[0] + self.input_line
+                     + self.input_padding[2])
+
+
+_field_metrics = Memo(64)
+
+
+def metrics(required: bool = False, prompt: bool = False) -> FieldMetrics:
+    """The geometry part of ``resolve``, remembered for as long as the tokens and the
+    configuration are the same: a layout asks for it many times in one pass."""
+    return _field_metrics.get((required, prompt, state_key(), tuple(TOKENS.values()),
+                               tuple(_label.TOKENS.values()) if prompt else None),
+                              lambda: _resolve_metrics(required, prompt))
+
+
+def _resolve_metrics(required: bool, prompt: bool) -> FieldMetrics:
+    T = TOKENS
+    em = px(T["emSize"])
+    lab_px = px(T["labelFontSize"])
+    line = px(T["inputLineHeight"])
+    vpad = px(T["inputVerticalPadding"]) + (em - line) / 2
+    hpad = px(T["inputHorizontalPadding"])
+    top = left = 0.0
+    if required:
+        scale = lab_px / em  # the variables are em of the label's font
+        top, left = px(T["requiredVerticalOffset"]) * scale, px(T["requiredDistance"]) * scale
+    pr = None
+    if prompt:
+        s = _prompt_label()
+        b = s.box
+        pr = PromptMetrics(b.font_px, b.font_weight, b.padding, b.border_width, s.margins[0])
+    return FieldMetrics(lab_px, {"bold": 700, "normal": 400}[T["labelFontWeight"]],
+                        px(T["lineHeight"]), px(T["labelDistance"]), em,
+                        (vpad, hpad, vpad, hpad), INPUT_BORDER_WIDTH, line, top, left, pr)
+
+
+def _prompt_label() -> _label.LabelStyle:
+    return _label.resolve(colour="red", basic=True, pointing="above")
+
+
 def resolve(state: str = "default", error: bool = False, required: bool = False,
             prompt: bool = False) -> FieldStyle:
     """form.css's cascade for one field x state, flattened.
@@ -125,14 +200,10 @@ def resolve(state: str = "default", error: bool = False, required: bool = False,
     T = TOKENS
     if state not in ("default", "focus"):
         raise ValueError(f"unknown field state {state!r}")
-    em = px(T["emSize"])
-    lab_px = px(T["labelFontSize"])
+    m = metrics(bool(required), bool(prompt))
     lab = Box(background=QColor(0, 0, 0, 0),
               color=colour(T["formErrorColor"] if error else T["labelColor"]),
-              font_px=lab_px, font_weight={"bold": 700, "normal": 400}[T["labelFontWeight"]])
-    line = px(T["inputLineHeight"])
-    vpad = px(T["inputVerticalPadding"]) + (em - line) / 2
-    hpad = px(T["inputHorizontalPadding"])
+              font_px=m.label_px, font_weight=m.label_weight)
     bg, fg, border = colour(T["inputBackground"]), colour(T["inputColor"]), colour(T["borderColor"])
     shadows = [_shadow(T["inputBoxShadow"])]
     if state == "focus":
@@ -143,26 +214,23 @@ def resolve(state: str = "default", error: bool = False, required: bool = False,
         bg, fg, border = (colour(T["formErrorBackground"]), colour(T["formErrorColor"]),
                           colour(T["formErrorBorder"]))
         shadows = []
-    bw = INPUT_BORDER_WIDTH
-    inp = Box(background=bg, color=fg, padding=(vpad, hpad, vpad, hpad),
-              border_width=(bw,) * 4, border_color=border,
-              radius=px(T["inputBorderRadius"]), shadows=shadows, font_px=em, font_weight=400)
+    inp = Box(background=bg, color=fg, padding=m.input_padding,
+              border_width=(m.input_border,) * 4, border_color=border,
+              radius=px(T["inputBorderRadius"]), shadows=shadows, font_px=m.input_px,
+              font_weight=400)
     req = None
     if required:
-        scale = lab_px / em  # the variables are em of the label's font
-        req = Required(REQUIRED_CONTENT, colour(T["requiredColor"]),
-                       px(T["requiredVerticalOffset"]) * scale,
-                       px(T["requiredDistance"]) * scale)
+        req = Required(REQUIRED_CONTENT, colour(T["requiredColor"]), m.required_top,
+                       m.required_left)
     pr = None
     if prompt:
-        pr = _label.resolve(colour="red", basic=True, pointing="above")
+        pr = _prompt_label()
         pr.box.background = colour(T["promptBackground"])
         pr.box.border_color = colour(T["promptBorderColor"])
         pr.box.color = colour(T["promptTextColor"])
         pr.arrow.background = QColor(pr.box.background)      # background: inherit
         pr.arrow.border_color = QColor(pr.box.border_color)  # border-color: inherit
-    return FieldStyle(lab, px(T["lineHeight"]), px(T["labelDistance"]), inp, line,
-                      req, pr)
+    return FieldStyle(lab, m.line_height, m.label_gap, inp, m.input_line, req, pr)
 
 
 @dataclass
@@ -345,18 +413,14 @@ class FormField(BoxWidget):
         """The control's box in a field ``field_width`` px wide: its width (the field's when it
         stretches, else its size hint, at most the field's) and its height (its size hint's, or
         ``heightForWidth`` of that width for a control whose height depends on its width)."""
-        hint = self.control.sizeHint()
         width = round(field_width)
-        w = float(width) if self._control_stretches() else float(min(hint.width(), width))
-        h = float(hint.height())
+        w = (float(width) if self._control_stretches()
+             else float(min(self.control.sizeHint().width(), width)))
         if self._control_has_hfw():
             wanted = self.control.heightForWidth(int(w))
             if wanted >= 0:
-                h = float(wanted)
-        return w, h
-
-    def _control_size(self) -> tuple[float, float]:
-        return self._control_size_in(self._width)
+                return w, float(wanted)
+        return w, float(self.control.sizeHint().height())
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:
@@ -364,6 +428,11 @@ class FormField(BoxWidget):
 
     def style_now(self) -> FieldStyle:
         return resolve(self.state(), self.error, self.required, bool(self.prompt_text))
+
+    def metrics_now(self) -> FieldMetrics:
+        """The lengths and the fonts of ``style_now()``: all that a question about the geometry
+        needs. The colours are for painting."""
+        return metrics(bool(self.required), bool(self.prompt_text))
 
     def value(self):
         """The input's value: a control's own ``value()`` (else its ``text()``), the text of the
@@ -536,11 +605,10 @@ class FormField(BoxWidget):
 
     def _required_extent(self) -> float:
         """What the `required` mark adds to the label's last line: its left margin and width."""
-        s = self.style_now()
-        if s.required is None or not self.has_label():
+        if not self.required or not self.has_label():
             return 0.0
-        return s.required.margin_left + text_width(s.required.text, s.label.font_px,
-                                                   s.label.font_weight)
+        m = self.metrics_now()
+        return m.required_left + text_width(REQUIRED_CONTENT, m.label_px, m.label_weight)
 
     # -- widgets in the label row ----------------------------------------------
     def add_label_widget(self, widget: QWidget, where: str = "after") -> None:
@@ -589,18 +657,18 @@ class FormField(BoxWidget):
         return _Item(widget, where, box.width(), box.height(), base, box.x(), box.y())
 
     def _measured_items(self) -> list[_Item]:
-        s = self.style_now()
-        line_h = float(round(s.line_height))
-        base_t = baseline(0.0, line_h, s.label.font_px, s.label.font_weight)
+        m = self.metrics_now()
+        line_h = float(m.label_line)
+        base_t = baseline(0.0, line_h, m.label_px, m.label_weight)
         return [self._measure_item(w, where, line_h, base_t) for w, where in self._label_widgets]
 
     def _label_layout(self, width: float) -> _LabelLayout:
         """The label row(s) in a field ``width`` px wide (see ``add_label_widget``)."""
-        s = self.style_now()
-        lb = s.label
-        line_h = float(round(s.line_height))
-        base_t = baseline(0.0, line_h, lb.font_px, lb.font_weight)
-        gap = text_width(" ", lb.font_px, lb.font_weight)
+        m = self.metrics_now()
+        label_font = (m.label_px, m.label_weight)
+        line_h = float(m.label_line)
+        base_t = baseline(0.0, line_h, *label_font)
+        gap = text_width(" ", *label_font)
         items = self._measured_items()
         after = [i for i in items if i.where == "after"]
         end = [i for i in items if i.where == "end"]
@@ -609,7 +677,7 @@ class FormField(BoxWidget):
         if not self.has_label():
             lines = []
         elif self._label_wraps:
-            lines = fit_lines(self.label_text, avail, lb.font_px, lb.font_weight)
+            lines = fit_lines(self.label_text, avail, *label_font)
         else:
             lines = [self.label_text]
         # entries: (item or None for the text, x, height, base), per row
@@ -629,7 +697,7 @@ class FormField(BoxWidget):
         mark_row = None
         end_of_text = 0.0
         if lines:
-            end_of_text = text_width(lines[-1], lb.font_px, lb.font_weight)
+            end_of_text = text_width(lines[-1], *label_font)
         row_of_last = len(lines) - 1 if lines else 0
         if after:
             after_total = sum(i.w for i in after) + gap * (len(after) - 1)
@@ -644,14 +712,14 @@ class FormField(BoxWidget):
                 placed_x.append((i, x, row_of_last))
                 x += i.w + gap
             end_of_text = x - gap
-        if self.required and self.has_label() and s.required is not None:
-            mark_w = text_width(s.required.text, lb.font_px, lb.font_weight)
-            mx = end_of_text + s.required.margin_left
+        if self.required and self.has_label():
+            mark_w = text_width(REQUIRED_CONTENT, *label_font)
+            mx = end_of_text + m.required_left
             if lines and mx + mark_w > avail + 1e-6 and (after or lines[-1]):
                 lines.append("")                 # no room after the last item: a line for it
                 rows_entries.append([(None, 0.0)])
                 line_rows.append(len(rows_entries) - 1)
-                mx, row_of_last = s.required.margin_left, len(rows_entries) - 1
+                mx, row_of_last = m.required_left, len(rows_entries) - 1
             mark_x, mark_row = mx, row_of_last
         # row metrics
         by_row: dict[int, list[_Item]] = {}
@@ -672,7 +740,7 @@ class FormField(BoxWidget):
                 # a float is not counted in the row's height, but it may not reach the input:
                 # the row is as tall as the float less the gap under the label
                 height = max(height, max(i.h for i in end) - (0.0 if not (has_text or by_row.get(r))
-                                                              else s.label_gap))
+                                                              else m.label_gap))
             rows.append(_Row(top, height, ascent))
             top += height
         text_top = (rows[line_rows[0]].base - base_t + rows[line_rows[0]].top) if line_rows else 0.0
@@ -696,14 +764,14 @@ class FormField(BoxWidget):
         it."""
         if self._label_widgets:
             return self._label_layout(width).lines
-        lb = self.style_now().label
         if not self.has_label():
             return []
         if not self._label_wraps:
             return [self.label_text]
-        lines = fit_lines(self.label_text, width, lb.font_px, lb.font_weight)
+        m = self.metrics_now()
+        lines = fit_lines(self.label_text, width, m.label_px, m.label_weight)
         mark = self._required_extent()
-        if mark and lines[-1] and (text_width(lines[-1], lb.font_px, lb.font_weight) + mark
+        if mark and lines[-1] and (text_width(lines[-1], m.label_px, m.label_weight) + mark
                                    > width + 1e-6):
             lines.append("")
         return lines
@@ -715,50 +783,51 @@ class FormField(BoxWidget):
     def _label_height_in(self, width: float) -> float:
         if self._label_widgets:
             return self._label_layout(width).height
-        return float(len(self._label_lines_in(width)) * round(self.style_now().line_height))
+        return float(len(self._label_lines_in(width)) * self.metrics_now().label_line)
 
     def label_rect(self) -> QRectF:
         """The label's block, all its lines (above the input; a subclass lays it out inline)."""
         if self._label_widgets:
             lay = self._label_layout(self._width)
             return QRectF(0.0, lay.text_top, float(self.width()),
-                          len(lay.lines) * float(round(self.style_now().line_height)))
+                          len(lay.lines) * float(self.metrics_now().label_line))
         return QRectF(0.0, 0.0, float(self.width()), self._label_height_in(self._width))
 
-    def _label_block(self, s: FieldStyle) -> float:
-        """The label's height and the gap under it: nothing without a label."""
+    def _label_block(self, width: float) -> float:
+        """The label's height in a field ``width`` px wide and the gap under it: nothing without a
+        label."""
         if not self.has_label() and not self._label_widgets:
             return 0.0
-        return self._label_height_in(self._width) + s.label_gap
+        return self._label_height_in(width) + self.metrics_now().label_gap
 
     def input_rect(self) -> QRectF:
-        s = self.style_now()
-        top = self._label_block(s)
+        width = self._width         # (a question of its own when the width follows the layout)
+        top = self._label_block(width)
         if self.control is not None:
-            return QRectF(0.0, top, *self._control_size())
-        i = s.input
-        h = 2 * i.border_width[0] + i.padding[0] + s.input_line + i.padding[2]
-        return QRectF(0.0, top, round(self._width), round(h))
+            return QRectF(0.0, top, *self._control_size_in(width))
+        return QRectF(0.0, top, round(width), self.metrics_now().input_height)
 
     def prompt_rect(self) -> QRectF | None:
-        s = self.style_now()
-        if s.prompt is None:
+        b = self.metrics_now().prompt
+        if b is None:
             return None
-        b = s.prompt.box
         w = (b.border_width[3] + b.padding[3]
              + text_width(self.prompt_text, b.font_px, b.font_weight)
              + b.padding[1] + b.border_width[1])
-        h = b.border_width[0] + b.padding[0] + b.font_px + b.padding[2] + b.border_width[2]
-        top = self.input_rect().bottom() + round(s.prompt.margins[0])
-        return QRectF(round(PROMPT_MARGIN_LEFT_EM * b.font_px), top, round(w), round(h))
+        top = self.input_rect().bottom() + round(b.margin_top)
+        return QRectF(round(PROMPT_MARGIN_LEFT_EM * b.font_px), top, round(w),
+                      self._prompt_height(b))
+
+    @staticmethod
+    def _prompt_height(b: PromptMetrics) -> int:
+        return round(b.border_width[0] + b.padding[0] + b.font_px + b.padding[2]
+                     + b.border_width[2])
 
     def text_rect(self) -> QRectF:
-        s = self.style_now()
-        i, r = s.input, self.input_rect()
-        return QRectF(r.left() + i.border_width[3] + i.padding[3],
-                      r.top() + i.border_width[0] + i.padding[0],
-                      r.width() - 2 * i.border_width[1] - i.padding[1] - i.padding[3],
-                      s.input_line)
+        m, r = self.metrics_now(), self.input_rect()
+        bw, pad = m.input_border, m.input_padding
+        return QRectF(r.left() + bw + pad[3], r.top() + bw + pad[0],
+                      r.width() - 2 * bw - pad[1] - pad[3], m.input_line)
 
     def _place_field(self) -> None:
         self._place_label_widgets()
@@ -773,33 +842,33 @@ class FormField(BoxWidget):
 
     def _input_width(self) -> float:
         """The input's intrinsic `size=20` box, or the control's size hint."""
-        from fomantic_qt.input import intrinsic_width
-        i = self.style_now().input
         if self.control is not None:
             return float(self.control.sizeHint().width())
-        return (i.border_width[3] + i.padding[3] + intrinsic_width(i.font_px)
-                + i.padding[1] + i.border_width[1])
+        from fomantic_qt.input import intrinsic_width
+        m = self.metrics_now()
+        return (m.input_border + m.input_padding[3] + intrinsic_width(m.input_px)
+                + m.input_padding[1] + m.input_border)
 
     def natural_width(self) -> float:
         """Shrink-to-fit: the wider of the label on one line (with its `required` mark) and the
         input's own width (`width: 100%` of a shrink-to-fit field contributes that)."""
-        lb = self.style_now().label
         if not self.has_label() and not self._label_widgets:
             return self._input_width()
         if self._label_widgets:
             return max(self._input_width(), self._label_row_width())
-        return max(self._input_width(), text_width(self.label_text, lb.font_px, lb.font_weight)
+        m = self.metrics_now()
+        return max(self._input_width(), text_width(self.label_text, m.label_px, m.label_weight)
                    + self._required_extent())
 
     def _label_row_width(self) -> float:
         """The label row on one line: the text, the ``"after"`` widgets and the `required` mark,
         then the ``"end"`` widgets after a space."""
-        lb = self.style_now().label
-        gap = text_width(" ", lb.font_px, lb.font_weight)
+        m = self.metrics_now()
+        gap = text_width(" ", m.label_px, m.label_weight)
         items = self._measured_items()
         after = [i.w for i in items if i.where == "after"]
         end = [i.w for i in items if i.where == "end"]
-        text = text_width(self.label_text, lb.font_px, lb.font_weight) if self.has_label() else 0.0
+        text = text_width(self.label_text, m.label_px, m.label_weight) if self.has_label() else 0.0
         width = text
         if after:
             width += (gap if text > 0 else 0.0) + sum(after) + gap * (len(after) - 1)
@@ -811,26 +880,22 @@ class FormField(BoxWidget):
     def min_layout_width(self) -> float:
         """The input's own width, or the label's widest word. (The browser lets the input of a
         narrower container shrink with it; here the layout stops at a usable one.)"""
-        floor = self._input_width()
+        # a control that wraps can be narrower than its size hint: down to its minimum
+        floor = (float(max(self.control.minimumSizeHint().width(), 0)) if self._control_has_hfw()
+                 else self._input_width())
         if self._label_widgets:             # the widest widget, or the widest word beside "end"
-            lb = self.style_now().label
-            gap = text_width(" ", lb.font_px, lb.font_weight)
+            m = self.metrics_now()
+            gap = text_width(" ", m.label_px, m.label_weight)
             items = self._measured_items()
             end = [i.w for i in items if i.where == "end"]
-            word = min_content(self.label_text, lb.font_px, lb.font_weight) \
+            word = min_content(self.label_text, m.label_px, m.label_weight) \
                 if self.has_label() and self._label_wraps else 0.0
             beside = gap + sum(end) + gap * (len(end) - 1) if end else 0.0
-            need = max([word + beside] + [i.w for i in items])
-            floor = max(floor if not self._control_has_hfw() else
-                        float(max(self.control.minimumSizeHint().width(), 0)), need)
-            return floor
-        if self._control_has_hfw():
-            # a control that wraps can be narrower than its size hint: down to its minimum
-            floor = float(max(self.control.minimumSizeHint().width(), 0))
+            return max([floor, word + beside] + [i.w for i in items])
         if not self._label_wraps or not self.has_label():
             return floor if self._control_has_hfw() else self.natural_width()
-        lb = self.style_now().label
-        return max(floor, min_content(self.label_text, lb.font_px, lb.font_weight))
+        m = self.metrics_now()
+        return max(floor, min_content(self.label_text, m.label_px, m.label_weight))
 
     def relayout(self) -> None:
         self._place_field()
@@ -844,10 +909,20 @@ class FormField(BoxWidget):
 
     def _height_in(self, width: float) -> int:
         """The field's height ``width`` px wide: the label's lines depend on the width, and so
-        does the height of a control that wraps (``heightForWidth``)."""
-        height = self._height() + self._label_height_in(width) - self._label_height_in(self._width)
-        if self._control_has_hfw():
-            height += self._control_size_in(width)[1] - self._control_size_in(self._width)[1]
+        does the height of a control that wraps (``heightForWidth``). The answer comes from
+        ``width`` alone, and the control is asked for its height once: a field in a field in a
+        field must not multiply the questions."""
+        if not self._label_wraps:           # a subclass with the label beside the input
+            height = self._height()
+            if self._control_has_hfw():
+                height += (self._control_size_in(width)[1]
+                           - self._control_size_in(self._width)[1])
+            return round(height)
+        m = self.metrics_now()
+        height = self._label_block(width) + (m.input_height if self.control is None
+                                             else self._control_size_in(width)[1])
+        if m.prompt is not None:
+            height += round(m.prompt.margin_top) + self._prompt_height(m.prompt)
         return round(height)
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802

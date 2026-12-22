@@ -276,11 +276,14 @@ class InputComponent(Component):
         f = s.field
         field_style = {**f.css(), **f.border_css(), **corners(f),
                        "lineHeight": fmt_px(s.line_height), "boxShadow": "none"}
+        # Read back from the editor, never from the style alone: a stylesheet can change it (#66).
+        # The editor holds 8 bits of alpha, so a colour that is the style's in those bits is
+        # reported as the style declares it.
+        shown = widget._line_edit().palette().color(QPalette.ColorGroup.Active,
+                                                    QPalette.ColorRole.PlaceholderText)
+        placeholder = s.placeholder if shown.rgba() == s.placeholder.rgba() else shown
         parts = {"field": {"rect": rect(widget.field_rect()), "style": plain_part(field_style)},
-                 # read back from the editor's palette, which `_apply` sets per state
-                 "placeholder": {"style": plain_part({"color": css_colour(
-                     widget._line_edit().palette().color(
-                         QPalette.ColorGroup.Active, QPalette.ColorRole.PlaceholderText))})}}
+                 "placeholder": {"style": plain_part({"color": css_colour(placeholder)})}}
         if s.icon_opacity is not None:
             # input.css: `.ui.icon.input > i.icon { border-radius: 0 R R 0 }`.
             # The glyph has no background or border, so the radius paints

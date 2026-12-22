@@ -385,6 +385,13 @@ class Input(BoxWidget):
                        self.in_form, right_label=self.has_right_label(),
                        right_basic=self.right_label_basic)
 
+    def _editor_colours(self, state: str) -> tuple[QColor, QColor]:
+        """The text and the placeholder in ``state``. (In a form the text fades to its new colour
+        with the border. The editor takes it at once: each step would be a new stylesheet.)"""
+        s = shared_style(resolve, (TOKENS, _label.TOKENS, _form.TOKENS), state, self.error,
+                         in_form=self.in_form)
+        return s.field.color, s.placeholder
+
     def _geometry_style(self) -> InputStyle:
         """``style_now()`` to read lengths and fonts from (``_box.shared_style``)."""
         return shared_style(resolve, (TOKENS, _label.TOKENS, _form.TOKENS), self.state(),
@@ -482,7 +489,10 @@ class Input(BoxWidget):
 
     def _apply(self) -> None:
         s = self.style_now()
+        rest = self._editor_colours("default" if self.isEnabled() else "disabled")
+        focus = self._editor_colours("focus")
         for editor in self._focus_sources():
+            _neutralise(editor, rest, focus)        # (a new sheet sets the palette: so before it)
             pal = editor.palette()
             for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
                           QPalette.ColorGroup.Disabled):
@@ -491,7 +501,6 @@ class Input(BoxWidget):
                 pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
                 pal.setColor(group, QPalette.ColorRole.PlaceholderText, s.placeholder)
             editor.setPalette(pal)
-            _neutralise(editor)
         if s.root.opacity < 1.0:
             effect = QGraphicsOpacityEffect(self)
             effect.setOpacity(s.root.opacity)

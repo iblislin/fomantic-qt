@@ -18,6 +18,10 @@
   `Icon` and `Text` keep the answer, and parse no colour and measure no text for it. One question to a
   `Progress` with a label takes 17 µs and not 77 µs, and one to a `Checkbox` 21 µs and not 53 µs. The
   other components are faster too, because the name of the font is no import at each question.
+- **An `Input` has its colours before its first focus (#66).** Since 0.12.0, the text of an `Input` or a
+  `NumberInput` was painted black from the first show, also in an error field, and the placeholder
+  was too dark until the first focus. Now the text and the placeholder have the colours of Fomantic
+  at once: normal, error, focus and disabled.
 - **A `Container` with a text of one or two words works.** Before, its size hint raised an
   `IndexError`. A `Table` without a column, `Steps` without a step and `Items` without an item raise a
   clear `ValueError`.

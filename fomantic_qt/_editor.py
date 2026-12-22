@@ -8,19 +8,29 @@ background, a padding, a font size) then draws a second box inside the first. A 
 stylesheet wins over the application's for every property it sets, in every state (Qt's rule:
 "the widget's own style sheet is always preferred to any inherited style sheet"). So the editor
 gets a stylesheet that sets every property that moves or paints its box and its text.
+
+The colours in it are written out. ``palette(text)`` is not the editor's own palette: Qt reads it from
+the application's when it polishes the editor, so from the first show on the text was painted black
+and the placeholder lost its colour (#66). The sheet holds the colours with and without the focus:
+a new sheet polishes the editor and lays out its window again, and a focus change must do neither.
 """
 
 from __future__ import annotations
 
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QWidget
 
+Colours = tuple[QColor, QColor]     # the text and the placeholder
 
 
-def editor_sheet(font: QFont) -> str:
-    """The stylesheet that makes an editor a bare line of text in ``font``. The colours are the
-    editor's own palette (the ``palette()`` function of a stylesheet), so a change of the palette
-    reaches the text at once and keeps its alpha."""
+def _colours(colours: Colours) -> str:
+    text, placeholder = (c.name(QColor.NameFormat.HexArgb) for c in colours)    # (with the alpha)
+    return f" color: {text}; placeholder-text-color: {placeholder};"
+
+
+def editor_sheet(font: QFont, rest: Colours, focus: Colours) -> str:
+    """The stylesheet that makes an editor a bare line of text in ``font``, in the colours
+    ``rest``, or ``focus`` while it has the focus."""
     families = ", ".join(f'"{name}"' for name in (font.families() or [font.family()]) if name)
     size = font.pixelSize() if font.pixelSize() > 0 else round(font.pointSizeF() * 96 / 72)
     return (
@@ -29,14 +39,15 @@ def editor_sheet(font: QFont) -> str:
         " padding: 0; margin: 0; min-width: 0; min-height: 0;"
         f" font-family: {families}; font-size: {size}px;"
         f" font-weight: {int(font.weight())}; font-style: normal;"
-        " color: palette(text); placeholder-text-color: palette(placeholder-text);"
+        f"{_colours(rest)}"
         " selection-background-color: palette(highlight);"
-        " selection-color: palette(highlighted-text); }")
+        " selection-color: palette(highlighted-text); }"
+        f" QLineEdit:focus, QAbstractSpinBox:focus {{{_colours(focus)} }}")
 
 
-def neutralise(editor: QWidget) -> None:
+def neutralise(editor: QWidget, rest: Colours, focus: Colours) -> None:
     """Give ``editor`` its own stylesheet (see the module docstring). The sheet is set again
     only when it changes, so a restyle does not repolish the editor."""
-    sheet = editor_sheet(editor.font())
+    sheet = editor_sheet(editor.font(), rest, focus)
     if editor.styleSheet() != sheet:
         editor.setStyleSheet(sheet)

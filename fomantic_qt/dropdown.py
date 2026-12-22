@@ -963,15 +963,16 @@ class Dropdown(BoxWidget):
         edit = QLineEdit(self)
         edit.setFrame(False)
         edit.setFont(font(_len("emSize"), 400))
+        text = colour(EXTRA_TOKENS["searchEditorColor"])
+        _neutralise(edit, (text, text), (text, text))   # (the box paints the placeholder)
         pal = edit.palette()
         for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
                       QPalette.ColorGroup.Disabled):
-            pal.setColor(group, QPalette.ColorRole.Text, colour(EXTRA_TOKENS["searchEditorColor"]))
+            pal.setColor(group, QPalette.ColorRole.Text, text)
             pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
             pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
         edit.setPalette(pal)
         edit.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
-        _neutralise(edit)
         self.setFocusProxy(edit)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         edit.setFocusPolicy(Qt.FocusPolicy.StrongFocus)

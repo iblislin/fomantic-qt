@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **`Progress` has the indeterminate state, for a task that gives no percentage (#56).**
+  `Progress(indeterminate="sliding")` starts it, and `set_indeterminate(name)` starts it on a bar that
+  exists. `set_indeterminate(None)` goes back to the last percentage. The names are `pulsating`,
+  `sliding`, `swinging` and `filling`, as in Fomantic. `speed` is `"default"` (2 s), `"slow"` (4 s) or
+  `"fast"` (1 s). `text` is the text in the middle of the bar. The keyframes are those of
+  progress.css, and the harness compares 10 frames of each variant with Chromium.
+- **An indeterminate bar claims no percentage.** `percent_text()` is empty, and `CenteredProgress`
+  draws no percentage.
+- **An indeterminate bar obeys the reduced motion setting of the system.** It then shows a still block
+  in the middle of the track. It follows a change of the setting immediately.
+- **One difference from Fomantic:** a `sliding`, `swinging` or `filling` bar without a colour has a
+  grey block. In Fomantic 2.9.4 this block has no background, so the browser shows an empty track.
+
 ## 0.14.1
 
 This release makes animated widgets and the layout of forms cheaper. The sizes and the full picture of

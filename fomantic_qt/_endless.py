@@ -14,7 +14,20 @@ screen: what draws it without a window (``QWidget.render``, the harness) sees it
 
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QObject, QVariantAnimation
+from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QObject, Qt, QVariantAnimation
+from PySide6.QtGui import QGuiApplication
+
+
+def reduced_motion() -> bool:
+    """Whether the user asked the system for less motion (the browser's `prefers-reduced-motion`)."""
+    hints = QGuiApplication.styleHints()    # (kept: PySide drops accessibility() with its parent)
+    return hints.accessibility().motionPreference() == Qt.MotionPreference.ReducedMotion
+
+
+def on_motion_change(slot) -> None:
+    """Call ``slot``, a method of a QObject, each time the user changes that preference."""
+    hints = QGuiApplication.styleHints()
+    hints.accessibility().motionPreferenceChanged.connect(slot)
 
 
 class Endless(QVariantAnimation):

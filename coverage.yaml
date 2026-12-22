@@ -385,8 +385,17 @@ components:
       sheen (tier 3 frames too), with success and with a blue error bar (the
       state wins: `.ui.ui.progress.success .bar`) and a tiny primary bar. The
       colour values are the text module's table (one site colour table),
-      checked by tier 1 in progress's own LESS scope. Pending: indicating,
-      warning, disabled, indeterminate, multiple bars, attached, inverted, the
+      checked by tier 1 in progress's own LESS scope. The indeterminate bar
+      (#56): `indeterminate=` pulsating, sliding, swinging and filling, with
+      `slow` and `fast`, a text, colours, success, error, active and tiny; tier 3
+      compares ten frames of one round of each (the runner's left, width, scale
+      and opacity, and 11 more pixels along the bar). A sliding, swinging or filling bar
+      with no colour is not compared: progress.css gives its `::before` no
+      background, so the browser shows an empty track, and the widget draws a
+      runner in the plain bar's grey (pinned to the CSS by
+      tests/test_progress_indeterminate.py). The still picture of reduced motion
+      is the widget's own. Pending: indicating,
+      warning, disabled, multiple bars, attached, inverted, the
       other sizes, right aligned, and a tier 4 that drives Fomantic's progress
       JS.
 

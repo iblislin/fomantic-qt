@@ -24,10 +24,11 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
+from fomantic_qt._alive import FOCUS, Watch
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, font, paint_box, text_width)
@@ -266,29 +267,21 @@ class _LabelLayout:
     text_top: float                               # the top of the first text line box
 
 
-class _LayoutWatch(QObject):
+class _LayoutWatch(Watch):
     """A control's (or a label widget's) own layout asks for a new layout: its size hint changed,
     so the field's did."""
 
-    def __init__(self, owner: "FormField"):
-        super().__init__(owner)
-        self.owner = owner
+    TYPES = frozenset({QEvent.Type.LayoutRequest})
 
-    def eventFilter(self, obj, event) -> bool:  # noqa: N802
-        if event.type() == QEvent.Type.LayoutRequest:
-            self.owner.updateGeometry()
-        return False
+    def act(self, owner, obj, event) -> None:
+        owner.updateGeometry()
 
 
-class _FocusWatch(QObject):
-    def __init__(self, owner: "FormField"):
-        super().__init__(owner)
-        self.owner = owner
+class _FocusWatch(Watch):
+    TYPES = FOCUS
 
-    def eventFilter(self, obj, event) -> bool:
-        if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
-            self.owner._restyle()
-        return False
+    def act(self, owner, obj, event) -> None:
+        owner._restyle()
 
 
 class FormField(BoxWidget):

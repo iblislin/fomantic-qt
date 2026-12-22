@@ -58,6 +58,18 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
 - **Pixel comparisons against Fomantic hold only at the defaults.** The acceptance harness
   never calls `configure()`.
 
+## Keep a reference to each window that you show
+
+Python must refer to each top-level widget of this library as long as it is on the screen. Keep it in
+an attribute or in a list. This rule applies to all PySide applications.
+
+- Widgets of this library are parts of reference cycles. A window that has no other reference stays
+  on the screen until the garbage collector of Python runs.
+- The collector can run inside an event handler of a child of that window. Qt then continues with
+  deleted objects, and the application can crash. The focus handlers of `Input`, `Search` and
+  `FormField` prevent this. The other handlers do not.
+- To remove a window, call `close()` and `deleteLater()`. Then remove your reference.
+
 ## `width=None`: a widget that follows its layout
 
 `Progress`, `Message`, `Table`, `Header`, `Slider`, `FormField`, `Segment` and `Accordion` take

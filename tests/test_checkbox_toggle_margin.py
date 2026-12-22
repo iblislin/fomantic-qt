@@ -198,7 +198,8 @@ class ApiTest(unittest.TestCase):
         w = Checkbox("Use api", "toggle")
         w.resize(w.sizeHint())
         w.show()
-        self.addCleanup(w.deleteLater)
+        from harness import qt_driver
+        self.addCleanup(qt_driver.dispose, w)
         QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(1, 1))
         self.assertFalse(w.isChecked())
         c = w.box_rect().center().toPoint()

@@ -43,11 +43,12 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import (QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer,
+from PySide6.QtCore import (QEvent, QPointF, QRectF, QSize, Qt, QTimer,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QLineEdit, QWidget
 
+from fomantic_qt._alive import FOCUS, Watch, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt import transition as _transition
@@ -506,24 +507,21 @@ class _Results(QWidget):
 
 # -- the widget ----------------------------------------------------------------------------------
 
-class _FocusWatch(QObject):
+class _FocusWatch(Watch):
     """Focus, key and text events of the prompt's editor."""
 
-    def __init__(self, owner: "Search"):
-        super().__init__(owner)
-        self.owner = owner
+    TYPES = FOCUS | {QEvent.Type.KeyPress, QEvent.Type.MouseButtonRelease}
 
-    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+    def act(self, owner, obj, event) -> bool | None:
         t = event.type()
         if t == QEvent.Type.FocusIn:
-            self.owner._prompt_focus()
+            owner._prompt_focus()
         elif t == QEvent.Type.FocusOut:
-            self.owner._prompt_blur(event.reason())
+            owner._prompt_blur(event.reason())
         elif t == QEvent.Type.KeyPress:
-            return self.owner._key(event)
-        elif t == QEvent.Type.MouseButtonRelease:
-            self.owner.clicked.emit()
-        return False
+            return owner._key(event)
+        else:
+            owner.clicked.emit()
 
 
 class Search(BoxWidget):
@@ -608,6 +606,7 @@ class Search(BoxWidget):
         self._spin.off_screen(False)
         super().showEvent(event)
 
+    @while_alive
     def hideEvent(self, event) -> None:  # noqa: N802
         self._spin.off_screen(True)
         super().hideEvent(event)

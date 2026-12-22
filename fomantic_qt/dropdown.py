@@ -61,6 +61,7 @@ from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt.button import caret_polygon
@@ -1346,6 +1347,7 @@ class Dropdown(BoxWidget):
                       m.width() - mb[1] - mb[3] - self.scrollbar_width(), h)
 
     # -- events -------------------------------------------------------------------
+    @while_alive
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
         """A press outside the dropdown closes it and blurs, as the module's
         document click handler does. The editor of a search dropdown is filtered too."""
@@ -1381,6 +1383,7 @@ class Dropdown(BoxWidget):
         super().focusInEvent(event)
         self._restyle()
 
+    @while_alive
     def focusOutEvent(self, event) -> None:  # noqa: N802
         super().focusOutEvent(event)
         # The module ignores a blur caused by the page losing focus.
@@ -1407,6 +1410,7 @@ class Dropdown(BoxWidget):
         if self._open:
             self._place_panel()
 
+    @while_alive
     def hideEvent(self, event) -> None:  # noqa: N802
         super().hideEvent(event)
         self.close_menu()

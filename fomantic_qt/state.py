@@ -45,6 +45,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QTimer, Signal
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt import tokens as _tokens
 from fomantic_qt.button import Button, Style, colour
 
@@ -109,6 +110,7 @@ class State(QObject):
         button.installEventFilter(self)
 
     # -- events (initialize(): mouseenter / mouseleave / click) ---------------
+    @while_alive
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if obj is self.button:
             if event.type() == QEvent.Type.Enter:

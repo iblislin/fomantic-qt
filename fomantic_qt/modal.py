@@ -48,6 +48,7 @@ from PySide6.QtCore import (QEvent, QPoint, QPointF, QRectF, QSize, QSizeF, Qt, 
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QRegion
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css, mark_px
 from fomantic_qt._css import easing_curve, px
@@ -667,6 +668,7 @@ class Modal(QWidget):
         self._scroll.setGeometry(OUTSET, OUTSET + top, round(g.width()), bottom - top)
         self._scroll.show()
 
+    @while_alive
     def eventFilter(self, obj, event) -> bool:
         if obj is self.parentWidget() and event.type() == QEvent.Type.Resize \
                 and self._phase != "hidden":

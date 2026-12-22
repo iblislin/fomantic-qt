@@ -30,6 +30,7 @@ from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, QSize, QVariant
 from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
                               paint_box, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
@@ -547,6 +548,7 @@ class Progress(BoxWidget):
         self._loop.off_screen(False)
         super().showEvent(event)
 
+    @while_alive
     def hideEvent(self, event) -> None:  # noqa: N802
         self._loop.off_screen(True)
         super().hideEvent(event)

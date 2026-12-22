@@ -20,11 +20,11 @@ import math
 import struct
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QRawFont
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
-from shiboken6 import isValid
 
+from fomantic_qt._alive import FOCUS, Watch
 from fomantic_qt import form as _form
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt import icon as _icon
@@ -237,23 +237,14 @@ def _read_char_widths(font_px: float) -> tuple[int, int]:
             round((x_max - x_min) * font_px / upem))
 
 
-class _FocusWatch(QObject):
-    def __init__(self, owner: "Input"):
-        super().__init__(owner)
-        self.owner = owner
+class _FocusWatch(Watch):
+    TYPES = FOCUS | {QEvent.Type.MouseButtonRelease}
 
-    def eventFilter(self, obj, event) -> bool:
-        # A collected (cyclic-GC) Input clears this wrapper's attributes before Qt deletes the
-        # focused editor, whose FocusOut arrives here once more; so does an Input whose C++
-        # object is already gone (the editor is destroyed by the Input's own destructor).
-        owner = self.__dict__.get("owner")
-        if owner is None or not isValid(owner):
-            return False
-        if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
+    def act(self, owner, obj, event) -> None:
+        if event.type() in FOCUS:
             owner._restyle()
-        elif event.type() == QEvent.Type.MouseButtonRelease:
+        else:
             owner.clicked.emit()
-        return False
 
 
 class Input(BoxWidget):

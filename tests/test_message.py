@@ -8,12 +8,12 @@ from PySide6.QtCore import QPointF
 
 from fomantic_qt import message
 from fomantic_qt._css import css_colour as rgba
+from harness import qt_driver
 
 
 class QtCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from harness import qt_driver
         qt_driver.app()
 
 
@@ -127,7 +127,9 @@ class WidgetTest(QtCase):
         kw.setdefault("header", "Heading")
         kw.setdefault("text", "Text")
         kw.setdefault("width", 368)
-        return message.Message(**kw)
+        m = message.Message(**kw)
+        self.addCleanup(qt_driver.dispose, m)
+        return m
 
     def test_size_is_the_snapped_layout(self):
         m = self.make(closable=True)

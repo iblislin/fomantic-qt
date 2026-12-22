@@ -39,6 +39,7 @@ from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPat
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox,
                                QWidget)
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
                               paint_box, plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
@@ -327,6 +328,7 @@ class Slider(BoxWidget):
             self._restyle()
         super().leaveEvent(event)
 
+    @while_alive
     def hideEvent(self, event) -> None:  # noqa: N802
         QApplication.instance().removeEventFilter(self)
         super().hideEvent(event)
@@ -366,6 +368,7 @@ class Slider(BoxWidget):
         self._restyle()
         super().focusInEvent(event)
 
+    @while_alive
     def focusOutEvent(self, event) -> None:  # noqa: N802
         self._restyle()
         super().focusOutEvent(event)
@@ -391,6 +394,7 @@ class Slider(BoxWidget):
         self._jump(steps)
         event.accept()
 
+    @while_alive
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         """`activateFocus`: over the slider, without focus, a movement key focuses it and
         takes its first step (unless the focused widget uses that key itself). A hidden

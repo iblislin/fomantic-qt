@@ -16,6 +16,7 @@ from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QApplication, QSizePolicy, QVBoxLayout, QWidget
 
 from fomantic_qt import form
+from harness import qt_driver
 
 
 class Wrapping(QWidget):
@@ -48,7 +49,6 @@ class Plain(QWidget):
 class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from harness import qt_driver
         qt_driver.app()
 
 
@@ -134,7 +134,7 @@ class InLayoutTest(Base):
         lay.addWidget(field)
         lay.setContentsMargins(0, 0, 0, 0)
         host.show()
-        self.addCleanup(host.deleteLater)
+        self.addCleanup(qt_driver.dispose, host)
         # the layout asks the field: its height at 250 and at 400 px
         self.assertTrue(lay.hasHeightForWidth())
         self.assertEqual((lay.heightForWidth(250), lay.heightForWidth(400)), (24 + 80, 24 + 38))

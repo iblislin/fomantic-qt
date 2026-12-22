@@ -22,17 +22,17 @@ from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt.input import Input, resolve
+from harness import qt_driver
 
 
 class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from harness import qt_driver
         qt_driver.app()
 
     def make(self, **kw):
         host = QWidget()
-        self.addCleanup(host.deleteLater)
+        self.addCleanup(qt_driver.dispose, host)
         w = Input(parent=host, **kw)
         w.resize(w.sizeHint())
         host.resize(w.size())
@@ -68,7 +68,7 @@ class GeometryTest(Base):
 
     def test_a_fluid_input_takes_what_both_labels_leave(self):
         host = QWidget()
-        self.addCleanup(host.deleteLater)
+        self.addCleanup(qt_driver.dispose, host)
         w = Input(label="http://", right_label=".com", fluid=True, parent=host)
         w.resize(500, 38)
         self.assertEqual(w.field_rect().width(), 500 - 64 - 53)
@@ -424,7 +424,7 @@ class SetterTest(Base):
 
     def test_a_fluid_input_keeps_its_width_and_gives_the_field_the_rest(self):
         host = QWidget()
-        self.addCleanup(host.deleteLater)
+        self.addCleanup(qt_driver.dispose, host)
         w = Input(label="http://", fluid=True, parent=host)
         w.resize(400, 38)
         w.set_right_label(".com")
@@ -441,7 +441,7 @@ class SetterTest(Base):
     def test_the_size_hint_change_reaches_the_layout(self):
         from PySide6.QtWidgets import QVBoxLayout
         host = QWidget()
-        self.addCleanup(host.deleteLater)
+        self.addCleanup(qt_driver.dispose, host)
         lay = QVBoxLayout(host)
         w = Input(parent=host)
         lay.addWidget(w)

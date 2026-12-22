@@ -40,6 +40,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt._box import baseline, draw_text, font, text_width
 from fomantic_qt._css import colour, easing_curve, ms, px
 from fomantic_qt._endless import Endless
@@ -235,6 +236,7 @@ class Loader(QWidget):
         self._turn.off_screen(False)
         super().showEvent(event)
 
+    @while_alive
     def hideEvent(self, event) -> None:  # noqa: N802
         self._turn.off_screen(True)
         super().hideEvent(event)
@@ -292,6 +294,7 @@ class Loader(QWidget):
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(math.ceil(self._layout.width), math.ceil(self._layout.height))
 
+    @while_alive
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if obj is self.parentWidget() and event.type() == QEvent.Type.Resize:
             self.reposition()

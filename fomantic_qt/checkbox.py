@@ -40,6 +40,7 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
                            QLinearGradient, QPainter, QPainterPath)
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt.button import EASINGS, _mix, colour
 from fomantic_qt.config import text_font
@@ -437,6 +438,7 @@ class Checkbox(QAbstractButton):
         super().focusInEvent(event)
         self._restyle()
 
+    @while_alive
     def focusOutEvent(self, event) -> None:  # noqa: N802
         super().focusOutEvent(event)
         self._restyle()

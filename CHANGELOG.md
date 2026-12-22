@@ -14,6 +14,13 @@
   in the middle of the track. It follows a change of the setting immediately.
 - **One difference from Fomantic:** a `sliding`, `swinging` or `filling` bar without a colour has a
   grey block. In Fomantic 2.9.4 this block has no background, so the browser shows an empty track.
+- **A window with a focused field can be destroyed without an exception or a crash (#60).** Qt sends
+  events to a widget while it destroys the widget. The event filters of `Input`, `Search`,
+  `FormField` and `Form` then used objects that did not exist, and raised an exception. They ignore
+  such events now, and so do the event handlers of 12 more components.
+- **Python can collect a window that the application shows but does not refer to.** If this occurred
+  in the focus handler of a field, the application crashed. The field now holds its window for that
+  time. An application must refer to each window that it shows; see `docs/api.md`.
 
 ## 0.14.1
 

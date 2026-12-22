@@ -14,6 +14,10 @@
 - **The layout of a `Table` with widget cells is cheaper.** One layout asks each widget cell for its
   size one time. Before, it asked three times or more. For 24 rows with a button and a state, one
   layout takes 18 ms and not 33 ms.
+- **A `Button` keeps its size hint (#59).** Before, each call resolved the colours two times and
+  measured the text two times. Now a call without a change does neither. A new text, icon, font,
+  variant or menu gives a new size hint. The check of a table with 24 buttons takes 3.5 ms and not
+  8.7 ms.
 
 ## 0.14.1
 

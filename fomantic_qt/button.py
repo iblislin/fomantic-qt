@@ -22,11 +22,11 @@ from PySide6.QtWidgets import QAbstractButton, QMenu, QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
-from fomantic_qt._box import draw_centred, font_text_width, inset_shadow
+from fomantic_qt._box import Memo, _logical_dpi, draw_centred, font_text_width, inset_shadow
 from fomantic_qt._css import px_unit
 from fomantic_qt._endless import Endless
 from fomantic_qt._snap import snap_edge
-from fomantic_qt.config import text_font
+from fomantic_qt.config import state_key, text_font
 
 T = _tokens.TOKENS
 
@@ -155,8 +155,13 @@ class Style:
 
     @property
     def padding(self) -> tuple[float, float, float, float]:
-        v, h = _px("verticalPadding"), _px("horizontalPadding")
-        return (v, h, v, h)
+        return _declared_padding()
+
+
+def _declared_padding() -> tuple[float, float, float, float]:
+    """A plain button's padding (top, right, bottom, left): the same in each variant and state."""
+    v, h = _px("verticalPadding"), _px("horizontalPadding")
+    return (v, h, v, h)
 
 
 VARIANTS = ("default", "primary", "red", "basic")
@@ -241,6 +246,12 @@ def _weight(name: str) -> int:
     return {"bold": 700, "normal": 400}[T[name]]
 
 
+def font_weight(variant: str) -> int:
+    """The weight of a variant's text, which no state changes (``resolve_style`` without the
+    colours)."""
+    return _weight("basicFontWeight" if variant == "basic" else "fontWeight")
+
+
 def _mix(a: QColor, b: QColor, t: float) -> QColor:
     """Interpolate in premultiplied sRGB, as CSS transitions do."""
     aa, ba = a.alphaF(), b.alphaF()
@@ -312,6 +323,10 @@ class _Layout:
     menu: QRectF | None = None   # the caret of a button with a menu
 
 
+_layouts = Memo(1024)
+_text_widths = Memo(1024)
+
+
 class Button(QAbstractButton):
     """`.ui.button` with variant 'default', 'primary' or 'basic'.
 
@@ -367,6 +382,7 @@ class Button(QAbstractButton):
         self.corners: tuple[bool, bool, bool, bool] = (True, True, True, True)
         font = text_font()
         font.setPixelSize(round(_px("medium")))
+        font.setWeight(QFont.Weight(font_weight(variant)))      # as _restyle() keeps it
         # Painting uses unhinted outlines (closest to Chromium's glyph
         # rasterisation); layout uses full-hinted metrics, see _layout_font().
         font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
@@ -529,7 +545,7 @@ class Button(QAbstractButton):
     # -- geometry ---------------------------------------------------------
     def _text_font(self) -> QFont:
         f = QFont(self.font())
-        f.setWeight(QFont.Weight(self.style_now().font_weight))
+        f.setWeight(QFont.Weight(font_weight(self.variant)))
         return f
 
     def _layout_font(self) -> QFont:
@@ -541,14 +557,21 @@ class Button(QAbstractButton):
         f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
         return f
 
+    def _text_key(self) -> tuple:
+        """What the width of the text depends on (a size in points also on the screen's DPI)."""
+        f = self.font()
+        return (self.text(), f.key(), f.kerning(), font_weight(self.variant),
+                _logical_dpi() if f.pixelSize() <= 0 else 0.0)
+
     def _text_width(self) -> float:
-        return font_text_width(self._layout_font(), self.text())
+        return _text_widths.get(self._text_key(),
+                                lambda: font_text_width(self._layout_font(), self.text()))
 
     def padding(self) -> tuple[float, float, float, float]:
         """The padding (top, right, bottom, left): an icon-only button takes .78571429em all
         round (`.ui.icon.button`), a labeled icon button 4.07142857em on the icon's side
         (`!important`)."""
-        top, right, bottom, left = self.style_now().padding
+        top, right, bottom, left = _declared_padding()
         if self._icon_name is not None and not self.text():
             return (top, top, top, top)
         if self._labeled:
@@ -558,8 +581,17 @@ class Button(QAbstractButton):
         return (top, right, bottom, left)
 
     def _layout(self) -> _Layout:
-        """The border box and the content's places at the button's natural width: the content,
-        then the caret of a menu, and at least 2.5em for a circular button."""
+        """The border box and the content's places at the button's natural width, remembered: a
+        layout or a table asks for it many times. The key holds all that it depends on, so no
+        setter has to forget anything (the state, `.active` and `.loading` move nothing). The
+        object is shared: read it only."""
+        key = (self._text_key(), self._icon_name is not None, self._labeled,
+               self._icon_side, self._circular, self._menu is not None, state_key(),
+               tuple(T.values()), tuple(EXTRA_TOKENS.values()), _icon.TOKENS["width"])
+        return _layouts.get(key, self._make_layout)
+
+    def _make_layout(self) -> _Layout:
+        """The content, then the caret of a menu, and at least 2.5em for a circular button."""
         lay = self._base_layout()
         if self._menu is None and not self._circular:
             return lay
@@ -635,7 +667,8 @@ class Button(QAbstractButton):
     # -- icon -------------------------------------------------------------
     def icon_rect(self) -> QRectF | None:
         """The `.icon` element's box in widget coordinates, or None without an icon."""
-        return self._fitted().icon
+        box = self._fitted().icon
+        return None if box is None else QRectF(box)     # a copy: the layout is shared
 
     def text_x(self) -> float:
         return self._fitted().text_x

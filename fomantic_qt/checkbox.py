@@ -42,10 +42,10 @@ from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
-from fomantic_qt._box import ComputedMargins, take_margins_method
+from fomantic_qt._box import ComputedMargins, Memo, _logical_dpi, take_margins_method
 from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt.button import EASINGS, _mix, colour
-from fomantic_qt.config import text_font
+from fomantic_qt.config import state_key, text_font
 
 CheckState = Qt.CheckState
 
@@ -110,6 +110,8 @@ TOKENS: dict[str, str] = {
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
 mark_px(TOKENS, "checkboxCheckFontSize", "checkboxLineHeight", "checkboxSize")
 T = TOKENS
+_hints = Memo(1024)         # Checkbox.sizeHint
+_ink_margins = Memo(8)      # Checkbox.margins of a toggle
 
 # The toggle knob's compound values (@handleBackground = @white
 # @subtleGradient, @handleBoxShadow = @subtleShadow, 0 0 0 1px @borderColor
@@ -542,6 +544,14 @@ class Checkbox(QAbstractButton):
         return max(0.0, half - centre, centre + half - self._height())
 
     def sizeHint(self) -> QSize:  # noqa: N802
+        """Remembered: a layout asks for it many times. The key holds all that it depends on, so no
+        setter has to forget anything (no state and no check mark changes the size)."""
+        f = self.font()
+        key = (type(self), self.text(), f.key(), f.kerning(), self.variant, self.margins,
+               _logical_dpi(), state_key(), tuple(T.values()))
+        return QSize(_hints.get(key, self._make_size_hint))     # a copy: the caller's own
+
+    def _make_size_hint(self) -> QSize:
         # The label is laid out with full-hinting (integer) advances, as Chromium does, but it is
         # PAINTED with no hinting, whose advances can be wider (up to 3 px at a root em that is not
         # 14 px): the widget holds whichever is wider, or the last glyph is cut (issue #36). At the
@@ -569,7 +579,8 @@ class Checkbox(QAbstractButton):
         widget: move the widget by that much to put the box where a layout wants it."""
         if self.variant != "toggle":
             return (0, 0, 0, 0)
-        return toggle_ink_margins(self._label_x())
+        return _ink_margins.get((type(self), state_key(), tuple(T.values())),
+                                lambda: toggle_ink_margins(self._label_x()))
 
     def ink_margins(self) -> tuple[int, int, int, int]:
         """``margins``, by the name that ``FormField`` asks a control for."""

@@ -42,8 +42,8 @@ from PySide6.QtWidgets import QLayout, QVBoxLayout, QWidget, QWidgetItem
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import header as _header
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text, font,
-                              inset_shadow as _inset_shadow, paint_box, radii, rounded,
-                              text_width)
+                              inset_shadow as _inset_shadow, lengths_of, paint_box, radii,
+                              rounded, text_width)
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt.config import root_px
 
@@ -700,8 +700,13 @@ class Segment(BoxWidget):
             self._auto_name = name
             self.setAccessibleName(name)
 
+    def _lengths(self) -> Box:
+        """The box to read lengths and fonts from (``_box.lengths_of``): read it only."""
+        return lengths_of(self, Segment, resolve, (TOKENS,), self.variant, self.first,
+                          self.attached, self.follows_attached, self.placeholder).box
+
     def box_height(self) -> float:
-        b = self.style_now().box
+        b = self._lengths()
         t, _, bo, _ = b.padding
         return (b.border_width[0] + t + round(px(TOKENS["lineHeight"])) + bo
                 + b.border_width[2])
@@ -711,9 +716,9 @@ class Segment(BoxWidget):
 
     def natural_width(self) -> float:
         """Shrink-to-fit: the text's line, or the child layout, inside the padding and borders."""
-        b = self.style_now().box
         if self.has_content():
             return float(self.content_layout.sizeHint().width()) - self._margin_w()
+        b = self._lengths()
         text = text_width(self._text, b.font_px, b.font_weight)
         return b.border_width[3] + b.padding[3] + text + b.padding[1] + b.border_width[1]
 

@@ -33,7 +33,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
-                              paint_box, rounded, text_width)
+                              lengths_of, paint_box, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 from fomantic_qt._endless import Endless, on_motion_change, reduced_motion
 from fomantic_qt.text import COLOURS, TOKENS as _TEXT_TOKENS, colour_token
@@ -386,6 +386,11 @@ class Progress(BoxWidget):
         return resolve(self._state, self.active, self.size_name, self.color_name,
                        self._variant(), self._speed)
 
+    def _lengths(self) -> ProgressStyle:
+        """The style to read lengths and fonts from: they depend on the size alone, and a layout
+        asks for them many times (``_box.lengths_of``). Read it only, and no colour."""
+        return lengths_of(self, Progress, resolve, (TOKENS,), size=self.size_name)
+
     def _variant(self) -> str | None:
         """The animation whose look the bar has now."""
         return STILL_VARIANT if self._still else self._indeterminate
@@ -610,7 +615,7 @@ class Progress(BoxWidget):
     def _target_width(self) -> float:
         if self._indeterminate is not None:
             return self._width                      # `.ui.indeterminate.progress .bar`: 100 %
-        s = self.style_now()
+        s = self._lengths()
         # `.bar:not(:empty) { min-width }`: a bar without its percentage text has none
         return bar_width(self._width, self._percent, s.min_bar_width if self.show_percent else 0.0)
 
@@ -619,7 +624,7 @@ class Progress(BoxWidget):
         return QRectF(b.left(), b.top(), _snap(self._tracks["width"].value), b.height())
 
     def percent_rect(self) -> QRectF:
-        s = self.style_now()
+        s = self._lengths()
         bar = self.bar_rect()
         w = text_width(self.percent_text(), s.percent_font_px, s.percent_weight)
         h = s.percent_font_px  # `.bar { line-height: 1 }`
@@ -628,7 +633,7 @@ class Progress(BoxWidget):
 
     def text_rect(self, style: ProgressStyle | None = None) -> QRectF:
         """The line of ``text``: as wide as the bar, on the percentage text's line."""
-        s = style or self.style_now()
+        s = style or self._lengths()
         bar = self.bar_rect()
         return QRectF(bar.left(), bar.top() + s.bar_height / 2 - s.percent_font_px / 2,
                       bar.width(), s.percent_font_px)
@@ -636,13 +641,13 @@ class Progress(BoxWidget):
     def label_rect(self) -> QRectF | None:
         if not self.label_text:
             return None
-        s = self.style_now()
+        s = self._lengths()
         return QRectF(0.0, s.bar_height + s.label_offset, self._width, round(s.line_height))
 
     def natural_width(self) -> float:
         """A block's shrink-to-fit width: the bar's `min-width`, or the label's line, or the text
         of an indeterminate bar."""
-        s = self.style_now()
+        s = self._lengths()
         lb = s.label
         label_w = (text_width(self.label_text, lb.font_px, lb.font_weight)
                    if self.label_text else 0.0)
@@ -658,7 +663,7 @@ class Progress(BoxWidget):
         self._shown_look = None         # (the resize repaints it at a width of its own)
 
     def sizeHint(self) -> QSize:
-        s = self.style_now()
+        s = self._lengths()
         return QSize(round(self.width_hint()), round(_snap(s.bar_height) + self.margins[2]))
 
     def minimumSizeHint(self) -> QSize:

@@ -14,6 +14,13 @@
   has `margins` as a method continues to work too, now also in front of a `BoxWidget`.
 - **A `paintEvent` that raises ends its `QPainter` (#61).** Before, the painter stayed open. Qt then
   printed errors, and the process could crash later. The exception is reported as before.
+- **The question for a size is cheaper (#62).** `Progress`, `CenteredProgress`, `Checkbox`, `Segment`,
+  `Icon` and `Text` keep the answer, and parse no colour and measure no text for it. One question to a
+  `Progress` with a label takes 17 µs and not 77 µs, and one to a `Checkbox` 21 µs and not 53 µs. The
+  other components are faster too, because the name of the font is no import at each question.
+- **A `Container` with a text of one or two words works.** Before, its size hint raised an
+  `IndexError`. A `Table` without a column, `Steps` without a step and `Items` without an item raise a
+  clear `ValueError`.
 
 ## 0.15.0
 

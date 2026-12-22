@@ -24,7 +24,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import Box, BoxWidget, Shadow, rounded
+from fomantic_qt._box import Box, BoxWidget, Shadow, lengths_of, rounded
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._textflow import lu_floor
 
@@ -466,7 +466,8 @@ class Icon(BoxWidget):
 
     # -- geometry ---------------------------------------------------------
     def sizeHint(self) -> QSize:
-        s = self.style_now()
+        # (no state changes the size)
+        s = lengths_of(self, Icon, resolve, (TOKENS,), **self.variant)
         t, r, b, left = self.margins
         return QSize(round(left + s.width + r), round(t + s.height + b))
 

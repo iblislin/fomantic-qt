@@ -244,9 +244,13 @@ def length(value: str, font_px: float | None = None) -> float:
     base = root_px()
     fpx = base if font_px is None else font_px
     v = value.strip()
-    for unit, factor in (("rem", base), ("em", fpx), ("px", px_unit(value))):
-        if v.endswith(unit):  # LESS writes 0.28571429rem for 4 px: round the 8th digit away
-            return round(float(v[:-len(unit)]) * factor, 4)
+    # LESS writes 0.28571429rem for 4 px: round the 8th digit away
+    if v.endswith("rem"):
+        return round(float(v[:-3]) * base, 4)
+    if v.endswith("em"):
+        return round(float(v[:-2]) * fpx, 4)
+    if v.endswith("px"):
+        return round(float(v[:-2]) * px_unit(value), 4)
     raise ValueError(f"not a length: {value!r}")
 
 

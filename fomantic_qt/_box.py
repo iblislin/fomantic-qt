@@ -165,6 +165,14 @@ def shared_style(resolve, tables, *args, **kwargs):
     return _styles.get(key, lambda: resolve(*args, **kwargs))
 
 
+def lengths_of(widget, cls, resolve, tables, *args, **kwargs):
+    """The style of ``widget``, a ``cls``, to read lengths and fonts from: the shared one, unless a
+    subclass has a ``style_now()`` of its own, which then decides here too."""
+    if type(widget).style_now is not cls.style_now:
+        return widget.style_now()
+    return shared_style(resolve, tables, *args, **kwargs)
+
+
 _fonts = Memo(256)
 _widths = Memo(4096)
 _metrics = Memo(256)

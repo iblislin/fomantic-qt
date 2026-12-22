@@ -28,7 +28,7 @@ from PySide6.QtGui import QColor, QPainter, QRawFont
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import BoxWidget, draw_text, font, text_width
+from fomantic_qt._box import BoxWidget, draw_text, font, lengths_of, text_width
 from fomantic_qt._css import colour
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
@@ -162,7 +162,8 @@ class Text(BoxWidget):
         return resolve(**self.variant)
 
     def layout_now(self) -> Layout:
-        return layout(self.style_now(), self._text)
+        # (lengths only: a layout asks for it many times and needs no colour)
+        return layout(lengths_of(self, Text, resolve, (TOKENS,), **self.variant), self._text)
 
     def box_dict(self) -> dict:
         lay = self.layout_now()

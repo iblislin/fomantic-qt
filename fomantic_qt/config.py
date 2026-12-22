@@ -50,6 +50,7 @@ FOMANTIC_EM_PX = 14.0   # Fomantic's `@emSize`: the root every token table is re
 _em_px = FOMANTIC_EM_PX
 _families: tuple[str, ...] | None = None     # None: the bundled Lato
 _frozen = False
+_load_fonts = None     # fonts.load_fonts, imported at the first question
 _version = 0           # counts the changes that configure() made; see state_key()
 _variables: dict[str, str] = {}                 # "component.variable" -> the value in force
 _defaults: dict[str, str] = {}                  # "component.variable" -> Fomantic's value
@@ -189,6 +190,16 @@ def root_px() -> float:
     return css_px(FOMANTIC_EM_PX)
 
 
+def _bundled_family() -> str:
+    # (``fonts`` keeps the name; an import statement here costs more than all the rest of a
+    # question about a font, and a layout asks thousands)
+    global _load_fonts
+    if _load_fonts is None:
+        from fomantic_qt.fonts import load_fonts
+        _load_fonts = load_fonts
+    return _load_fonts()
+
+
 def families() -> list[str]:
     """The text font families in priority order: the configured ones, else the bundled Lato
     (loaded on demand)."""
@@ -196,8 +207,7 @@ def families() -> list[str]:
     _frozen = True
     if _families is not None:
         return list(_families)
-    from fomantic_qt.fonts import load_fonts
-    return [load_fonts()]
+    return [_bundled_family()]
 
 
 def family() -> str:

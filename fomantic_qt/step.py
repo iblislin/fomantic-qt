@@ -564,6 +564,8 @@ class Steps(BoxWidget):
         if attached not in (None, "top", "bottom"):
             raise ValueError(f"unknown attached side {attached!r}")
         self.specs = list(specs)
+        if not self.specs:
+            raise ValueError("steps need at least one step")
         self.opts = dict(size=size, ordered=ordered, vertical=vertical, fluid=fluid,
                          attached=attached, available_width=available_width,
                          viewport_width=viewport_width, unstackable=unstackable)

@@ -446,6 +446,8 @@ class Items(QWidget):
                  link: bool = False, width: float = 500.0, parent: QWidget | None = None):
         super().__init__(parent)
         resolve_item(0, 1, divided, relaxed)   # validate early
+        if not specs:
+            raise ValueError("items need at least one item")
         self.specs, self.divided, self.relaxed, self.link = specs, divided, relaxed, link
         self._width = width
         self._layouts, self._height, self._lead = layout_items(specs, width, divided, relaxed)

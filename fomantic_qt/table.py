@@ -766,6 +766,8 @@ class Table(BoxWidget):
         check_overflow_wrap(overflow_wrap)
         self.overflow_wrap = overflow_wrap
         self.headers = tuple(headers)
+        if not self.headers:
+            raise ValueError("a table needs at least one column")
         self.celled, self.striped, self.selectable = celled, striped, selectable
         self.compact, self.very_basic = compact, very_basic
         self.collapsing = tuple(collapsing)

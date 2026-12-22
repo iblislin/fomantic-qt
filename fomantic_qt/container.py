@@ -152,7 +152,7 @@ class Layout:
     line_x: list[float]                  # the left of every line's text
     line_gap: list[float]                # extra width added to each space (justified)
     line_height: float
-    word: QRectF                         # the marker word's inline box (first line)
+    word: QRectF                         # the marker word's inline box (first line), or empty
 
 
 def _line_layout(style: ContainerStyle, text: str, align: str | None):
@@ -181,7 +181,9 @@ def layout(style: ContainerStyle, text: str, align: str | None = None) -> Layout
     height = lh * len(lines)
     box = QRectF(style.margin_left, 0.0, style.width, height)
     asc, desc = inline_box(style.font_px)
-    first = lines[0].split(" ")
+    first = lines[0].split(" ") if lines else []
+    if len(first) <= MARKER_WORD:           # a text this short has no marker word
+        return Layout(box, QRectF(box), lines, xs, gaps, lh, QRectF())
     prefix = " ".join(first[:MARKER_WORD]) + " "
     word = first[MARKER_WORD]
     wx = xs[0] + text_width(prefix, style.font_px, 400) + gaps[0] * prefix.count(" ")

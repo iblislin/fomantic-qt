@@ -101,7 +101,9 @@ class CostTest(Base):
 
     def test_the_check_of_a_table_measures_nothing(self):
         buttons = [Button("Use"), Button("", icon="heart"), Button("Get", "primary")]
-        t = self.keep(Table(("a", "b"), tuple((str(i), b) for i, b in enumerate(buttons))))
+        from harness import qt_driver
+        t = Table(("a", "b"), tuple((str(i), b) for i, b in enumerate(buttons)))
+        self.addCleanup(qt_driver.dispose, t)
         t.show()
         with counted() as n:
             t._check_cells()

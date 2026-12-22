@@ -323,6 +323,33 @@ class PointerLeftOverAnotherPage(unittest.TestCase):
             page.close()
 
 
+class WindowLeftOpen(unittest.TestCase):
+    """A window that an earlier test left open lies over the page and takes its pointer: a hover
+    step then reads null in Qt. The page must say that, not look like a fault of the component."""
+
+    def test_a_page_names_the_window_that_is_in_its_way(self):
+        from PySide6.QtWidgets import QTableView
+
+        from harness import qt_driver
+        from tests import fake_component
+        qt_driver.app()
+        left = QTableView()
+        left.setObjectName("of an earlier test")
+        left.show()
+        fixture = {"c": {"specimen": "fake-check"}}
+        try:
+            with self.assertRaisesRegex(RuntimeError, "QTableView 'of an earlier test'"):
+                qt_driver.ScenarioPage(fake_component.make(), fixture)
+        finally:
+            qt_driver.dispose(left)
+        page = qt_driver.ScenarioPage(fake_component.make(), fixture)
+        try:
+            page.hover("c")
+            self.assertEqual(page.observe({"hovered": None}), {"hovered": "c"})
+        finally:
+            page.close()
+
+
 class WaitStepOnTheRealDrivers(unittest.TestCase):
     """`wait: <ms>` lets real time pass on each side, so a timer set by the
     previous step fires (a module's setTimeout delay, a QTimer)."""

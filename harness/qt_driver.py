@@ -300,6 +300,14 @@ class ScenarioPage:
         specs = {s.id: s for s in component.specimens()}
         chosen = [specs[v["specimen"]] for v in fixture.values()]
         self.component = component
+        # Every window is at the same place on the offscreen screen, so one that somebody left
+        # open lies over the page and takes its pointer: a `hover` step then reads null in Qt,
+        # which looks like a fault of the component (it was a "known failure" for weeks).
+        left = [f"{type(w).__name__} {w.objectName()!r}" for w in QApplication.topLevelWidgets()
+                if w.isVisible()]
+        if left:
+            raise RuntimeError(f"windows that are still shown would take the pointer: {left}; "
+                               f"end them with qt_driver.dispose()")
         # The previous page left the pointer where its last step put it; a page
         # large enough to cover that spot (a 900 px scene) would be shown under it
         # and take an Enter that no later move undoes (measured: "start hovered"

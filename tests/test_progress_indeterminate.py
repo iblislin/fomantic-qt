@@ -18,7 +18,7 @@ from fomantic_qt import progress
 from fomantic_qt._css import css_colour as rgba, ms
 from fomantic_qt.contrib.centered_progress import CenteredProgress
 from fomantic_qt.progress import INDETERMINATE, KEYFRAMES, SHEEN_FRAME_MS, SPEEDS, Progress
-from harness import paths
+from harness import paths, qt_driver
 
 Running, Stopped = QAbstractAnimation.State.Running, QAbstractAnimation.State.Stopped
 
@@ -52,11 +52,10 @@ class Counting(Progress):
 class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from harness import qt_driver
         qt_driver.app()
 
     def track(self, w):
-        self.addCleanup(w.deleteLater)
+        self.addCleanup(qt_driver.dispose, w)
         w.resize(w.sizeHint())
         return w
 

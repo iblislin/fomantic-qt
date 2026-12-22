@@ -37,6 +37,7 @@ from PySide6.QtCore import QEasingCurve, QRectF, QSize, QTimer, QVariantAnimatio
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt._css import colour, ms, px, mark_px
 from fomantic_qt._endless import Endless
 from fomantic_qt.config import root_px
@@ -442,6 +443,7 @@ class Placeholder(QWidget):
         self._shimmer.off_screen(False)
         super().showEvent(event)
 
+    @while_alive
     def hideEvent(self, event) -> None:  # noqa: N802
         self._shimmer.off_screen(True)
         super().hideEvent(event)

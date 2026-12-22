@@ -12,12 +12,12 @@ from PySide6.QtWidgets import QApplication, QLabel, QSizePolicy, QVBoxLayout, QW
 
 from fomantic_qt import form
 from fomantic_qt.label import Label
+from harness import qt_driver
 
 
 class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from harness import qt_driver
         qt_driver.app()
 
     def host_with(self, field):
@@ -28,7 +28,7 @@ class Base(unittest.TestCase):
         lay.addStretch(1)
         host.resize(400, 600)
         host.show()
-        self.addCleanup(host.deleteLater)
+        self.addCleanup(qt_driver.dispose, host)
         QApplication.processEvents()
         return host, lay
 

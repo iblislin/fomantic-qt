@@ -57,6 +57,7 @@ from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QVa
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
@@ -345,6 +346,7 @@ class _Clip(QWidget):
             self._owner._content_changed()
         return super().event(event)
 
+    @while_alive
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         # the widget's own layout was invalidated (a row was added, a text changed): its hint
         # is final when this arrives, which is not so of the request its resize sends here
@@ -844,6 +846,7 @@ class Accordion(BoxWidget):
             self.update()
         super().focusInEvent(event)
 
+    @while_alive
     def focusOutEvent(self, event) -> None:  # noqa: N802
         self.update()
         super().focusOutEvent(event)

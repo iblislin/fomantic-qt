@@ -33,6 +33,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt._box import baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import colour, easing_curve, ms, px
 from fomantic_qt.segment import TOKENS as SEGMENT_TOKENS
@@ -202,6 +203,7 @@ class Dimmer(QWidget):
         r = box() if box else QRectF(self._host.rect())
         return r.contains(QPointF(pos))
 
+    @while_alive
     def eventFilter(self, obj, event) -> bool:
         if obj is self._host and self.on == "hover":
             t = event.type()

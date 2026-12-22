@@ -51,6 +51,7 @@ from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, QVariantA
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import alive, while_alive
 from fomantic_qt import form as _form
 from fomantic_qt import loader as _loader
 from fomantic_qt._box import Box, paint_box, text_width
@@ -188,10 +189,12 @@ class _FieldWatch(QObject):
         edit.installEventFilter(self)
         edit.textChanged.connect(lambda *_: form._on_change(name))
 
+    @while_alive
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         t = event.type()
         if t == QEvent.Type.FocusOut:
-            if event.reason() != Qt.FocusReason.ActiveWindowFocusReason:
+            if (event.reason() != Qt.FocusReason.ActiveWindowFocusReason
+                    and self.form._whole()):
                 self.form._on_blur(self.name)
         elif t == QEvent.Type.KeyPress and not event.isAutoRepeat():
             if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not (
@@ -428,6 +431,7 @@ class Form(QWidget):
         self._spin.off_screen(False)
         super().showEvent(event)
 
+    @while_alive
     def hideEvent(self, event) -> None:  # noqa: N802
         self._spin.off_screen(True)
         super().hideEvent(event)
@@ -726,6 +730,11 @@ class Form(QWidget):
 
     def _checks_on_input(self) -> bool:
         return self.validator.settings.on == "change" or self._revalidates()
+
+    def _whole(self) -> bool:
+        """Whether the form and its fields are alive. A form that is destroyed deletes its fields
+        one by one, and the focused one still reports its blur."""
+        return alive(self) and all(alive(f) for f in self._fields.values())
 
     def _on_blur(self, name: str) -> None:
         s = self.validator.settings

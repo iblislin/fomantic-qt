@@ -36,6 +36,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import popup as _popup
 from fomantic_qt import table as _table
@@ -966,6 +967,7 @@ class CalendarField(QWidget):
             self.changed.emit()
         _ = old_mode
 
+    @while_alive
     def eventFilter(self, obj, event) -> bool:
         t = event.type()
         if obj is self.input.field:

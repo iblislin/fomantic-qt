@@ -60,6 +60,7 @@ from PySide6.QtCore import (QEvent, QPoint, QPointF, QRect, QRectF, QSizeF, Qt, 
 from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._alive import while_alive
 from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
 from fomantic_qt._css import easing_curve, fmt_px, px, mark_px
 from fomantic_qt._css import colour as css
@@ -672,6 +673,7 @@ class Popup(BoxWidget):
                 "transform": f"matrix({self._scale:.6g}, 0, 0, {self._scale:.6g}, 0, 0)"}
 
     # -- show / hide ----------------------------------------------------------------
+    @while_alive
     def eventFilter(self, obj, event) -> bool:
         kind = event.type()
         if obj is self._target and self._hover:

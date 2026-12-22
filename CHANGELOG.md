@@ -3,9 +3,9 @@
 ## Unreleased
 
 - **`Progress` has the indeterminate state, for a task that gives no percentage (#56).**
-  `Progress(indeterminate="sliding")` starts it, and `set_indeterminate(name)` starts it on a bar that
-  exists. `set_indeterminate(None)` goes back to the last percentage. The names are `pulsating`,
-  `sliding`, `swinging` and `filling`, as in Fomantic. `speed` is `"default"` (2 s), `"slow"` (4 s) or
+  `Progress(indeterminate=True)` starts it with `pulsating`, the default animation of Fomantic. The
+  names `sliding`, `swinging` and `filling` select the other three. `set_indeterminate(name)` starts
+  it on a bar that exists. `set_indeterminate(None)` goes back to the last percentage. `speed` is `"default"` (2 s), `"slow"` (4 s) or
   `"fast"` (1 s). `text` is the text in the middle of the bar. The keyframes are those of
   progress.css, and the harness compares 10 frames of each variant with Chromium.
 - **An indeterminate bar claims no percentage.** `percent_text()` is empty, and `CenteredProgress`

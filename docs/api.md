@@ -669,14 +669,15 @@ The colour values are the text module's table (`text.TOKENS`), not a second copy
 ## `Progress(indeterminate=...)`: a task that gives no percentage
 
 ```python
-bar = Progress(label="Please wait", color="primary", indeterminate="sliding", text="Installing")
-bar.set_indeterminate("swinging", speed="fast")   # another animation, one round in 1 s
+bar = Progress(label="Please wait", color="primary", indeterminate=True, text="Installing")
+bar.set_indeterminate("sliding", speed="fast")    # another animation, one round in 1 s
 bar.set_percent(40)                               # the bar keeps the value and does not show it
 bar.set_indeterminate(None)                       # the bar moves to 40 % in 100 ms
 ```
 
-`indeterminate` is one of `progress.INDETERMINATE`, or `None` (the default), the bar with a
-percentage. This is `.ui.indeterminate.progress`:
+`indeterminate=True` gives `pulsating`, the default animation of Fomantic. A name from
+`progress.INDETERMINATE` selects one of the four animations. `None` (the default) or `False` gives
+the bar with a percentage. This is `.ui.indeterminate.progress`:
 
 | Name | Picture |
 |---|---|

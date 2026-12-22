@@ -262,6 +262,14 @@ def resolve(state: str = "default", active: bool = False, size: str = "default",
                          px(T["labelOffset"]) * k, px(T["lineHeight"]), sheen, runner)
 
 
+def _animation(value: str | bool | None) -> str | None:
+    """The name for an ``indeterminate`` argument: True is Fomantic's default, `ui indeterminate
+    progress` with no further class; False is None."""
+    if isinstance(value, bool):
+        return INDETERMINATE[0] if value else None
+    return value
+
+
 def _check_indeterminate(name: str | None, speed: str) -> None:
     if name is not None and name not in INDETERMINATE:
         raise ValueError(f"unknown indeterminate animation {name!r}, expected one of "
@@ -313,8 +321,9 @@ class Progress(BoxWidget):
 
     ``width=None``: the track takes the width its layout gives (see ``_box.LayoutWidth``).
 
-    ``indeterminate`` is one of ``INDETERMINATE`` for a task that reports no percentage, or None;
-    ``speed`` is one of ``SPEEDS``; ``set_indeterminate`` changes both later. The bar then shows
+    ``indeterminate`` is for a task that reports no percentage: True (`pulsating`, Fomantic's
+    default), one of ``INDETERMINATE``, or None. ``speed`` is one of ``SPEEDS``;
+    ``set_indeterminate`` changes both later. The bar then shows
     ``text`` in its middle and no percentage. ``percent()`` keeps the last value, and the bar goes
     back to it when the state ends."""
 
@@ -323,7 +332,7 @@ class Progress(BoxWidget):
     def __init__(self, percent: float = 0.0, label: str = "", active: bool = False,
                  state: str = "default", width: float | None = 300.0, show_percent: bool = True,
                  auto_success: bool = True, size: str = "default", color: str | None = None,
-                 parent: QWidget | None = None, *, indeterminate: str | None = None,
+                 parent: QWidget | None = None, *, indeterminate: str | bool | None = None,
                  speed: str = "default", text: str = ""):
         super().__init__(parent)
         if state not in STATES:
@@ -332,8 +341,9 @@ class Progress(BoxWidget):
             raise ValueError(f"unknown progress size {size!r}")
         if color is not None and color not in COLOURS:
             raise ValueError(f"unknown progress colour {color!r}, expected one of {COLOURS}")
+        indeterminate = _animation(indeterminate)
         _check_indeterminate(indeterminate, speed)
-        self._indeterminate, self._speed, self._text = indeterminate, speed, text
+        self._indeterminate,self._speed, self._text = indeterminate, speed, text
         self._still = indeterminate is not None and reduced_motion()
         self._watches_motion = False
         self.size_name = size
@@ -384,10 +394,11 @@ class Progress(BoxWidget):
     def speed(self) -> str:
         return self._speed
 
-    def set_indeterminate(self, name: str | None, speed: str | None = None) -> None:
-        """Start the animation ``name`` (one of ``INDETERMINATE``), or with None go back to the
-        last percentage. ``speed`` None keeps the speed. The bar's width and background transition
-        over 100 ms, as after a class change in a browser."""
+    def set_indeterminate(self, name: str | bool | None, speed: str | None = None) -> None:
+        """Start the animation ``name`` (one of ``INDETERMINATE``, or True for `pulsating`), or
+        with None or False go back to the last percentage. ``speed`` None keeps the speed. The
+        bar's width and background transition over 100 ms, as after a class change in a browser."""
+        name = _animation(name)
         speed = self._speed if speed is None else speed
         _check_indeterminate(name, speed)
         if (name, speed) == (self._indeterminate, self._speed):

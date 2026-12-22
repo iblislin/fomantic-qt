@@ -185,6 +185,16 @@ class StateTest(Base):
                              (40.0, "40%", 120.0))
             self.assertEqual(render(w), plain, name)
 
+    def test_true_is_fomantics_default_and_false_is_a_percentage(self):
+        w = self.track(Progress(40, indeterminate=True))
+        self.assertEqual((w.indeterminate(), w.loop_animation().state()), ("pulsating", Running))
+        w.set_indeterminate(False)
+        self.assertEqual((w.indeterminate(), w.percent_text()), (None, "40%"))
+        w.set_indeterminate("sliding")
+        w.set_indeterminate(True)
+        self.assertEqual(w.indeterminate(), "pulsating")
+        self.assertIsNone(self.track(Progress(40, indeterminate=False)).indeterminate())
+
     def test_a_percentage_given_meanwhile_shows_when_it_ends(self):
         w = self.track(Progress(40, indeterminate="sliding"))
         w.set_percent(70)

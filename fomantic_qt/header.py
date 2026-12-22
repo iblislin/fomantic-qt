@@ -32,6 +32,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
                               shared_style, text_width)
@@ -328,11 +329,12 @@ class Header(BoxWidget):
         lay = self.layout_now()
         return {"x": 0.0, "y": 0.0, "width": lay.width, "height": lay.height}
 
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
         b = s.box
         lay = self.layout_now()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setOpacity(b.opacity)
@@ -557,11 +559,12 @@ class IconHeader(BoxWidget):
                 out[name] = rect
         return out
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         s = resolve()
         lay = self.layout_now()
         sub_fs = _icon_header_fonts()[2]
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setOpacity(float(TOKENS["iconHeaderOpacity"]))

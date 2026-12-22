@@ -23,6 +23,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, BoxWidget, Shadow, rounded
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._textflow import lu_floor
@@ -225,7 +226,7 @@ def render(name: str, size_px: int, colour: QColor, device_pixel_ratio: float = 
     renderer = _renderer(name, weight_for(size_px, device_pixel_ratio))
     img = QImage(phys, phys, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(QColor(0, 0, 0, 0))
-    p = QPainter(img)
+    p = open_painter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     renderer.render(p, QRectF(0, 0, phys, phys))
     p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
@@ -473,10 +474,11 @@ class Icon(BoxWidget):
         return self.sizeHint()
 
     # -- painting ---------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
         b = s.box
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         p.setOpacity(self._opacity.value)

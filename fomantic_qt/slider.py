@@ -39,6 +39,7 @@ from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPat
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QComboBox,
                                QWidget)
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
                               paint_box, plain_part, text_width)
@@ -415,19 +416,20 @@ class Slider(BoxWidget):
         return Box(background=self._thumb.value, color=_c("white"), radius=_px("thumbHeight") / 2,
                    shadows=[outer, ring], font_px=_em())
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         if self.isEnabled():
-            p = QPainter(self)
+            p = open_painter(self)
             self._paint(p)
             p.end()
             return
         # `.ui.disabled.slider { opacity: 0.5 }` composites the whole slider as one group.
         layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         self._paint(lp)
         lp.end()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setOpacity(float(T["disabledOpactiy"]))
         p.drawImage(0, 0, layer)
         p.end()

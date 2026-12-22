@@ -35,6 +35,7 @@ from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QPauseAnimation, Q
 from PySide6.QtGui import QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget
 from fomantic_qt._css import easing_curve, ms
 
@@ -325,8 +326,9 @@ class Reveal(BoxWidget):
         return self.size()
 
     # -- painting ------------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         o = self.margins[3]
         if self._style.clip:

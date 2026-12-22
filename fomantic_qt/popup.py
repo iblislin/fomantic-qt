@@ -60,6 +60,7 @@ from PySide6.QtCore import (QEvent, QPoint, QPointF, QRect, QRectF, QSizeF, Qt, 
 from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
 from fomantic_qt._css import easing_curve, fmt_px, px, mark_px
@@ -893,10 +894,11 @@ class Popup(BoxWidget):
         self.phaseChanged.emit(self._phase)
 
     # -- painting ---------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         if self._phase == "hidden":
             return
-        p = QPainter(self)
+        p = open_painter(self)
         if self._scale == 1.0 and self._opacity == 1.0:
             self._paint_popup(p)
             p.end()
@@ -907,7 +909,7 @@ class Popup(BoxWidget):
         # opacity (per-shape opacity would show the arrow through the box).
         layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         self._paint_popup(lp)
         if self._content is not None:   # hidden while animating: drawn here instead
             self._content.render(lp, self._content.pos(), QRegion(),

@@ -32,6 +32,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
@@ -571,9 +572,10 @@ class Feed(QWidget):
         return self.sizeHint()
 
     # -- painting ------------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         T = TOKENS
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)

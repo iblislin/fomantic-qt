@@ -30,6 +30,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import draw_text, font, text_width
 from fomantic_qt._css import colour
@@ -317,8 +318,9 @@ class Breadcrumb(QWidget):
         return self.sizeHint()
 
     # -- painting ------------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         paint_breadcrumb(p, self._style, self._layout, self.items, self._hover, self.background)
         p.end()
 

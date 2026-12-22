@@ -28,6 +28,7 @@ from __future__ import annotations
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Shadow
 from fomantic_qt._css import colour, css_colour, fmt_px, px, mark_px
 from fomantic_qt.config import root_px
@@ -99,8 +100,9 @@ class Sidebar(Panel):
     def shadow(self) -> Shadow:
         return parse_shadow(TOKENS["boxShadow"])
 
+    @paints
     def paintEvent(self, event) -> None:
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         paint_panel(p, self.box_rect(), self.background,
                     self.shadow() if self.visible_class() else None)

@@ -33,6 +33,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import colour, easing_curve, ms, px
@@ -220,6 +221,7 @@ class Dimmer(QWidget):
         return False
 
     # -- painting -----------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         if self._phase == "hidden" or self._opacity <= 0.0:
             return
@@ -228,7 +230,7 @@ class Dimmer(QWidget):
         # pixels where the text is.
         layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         lp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         lp.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         lp.fillPath(rounded(QRectF(self.rect()), self._radius), self.background())
@@ -239,7 +241,7 @@ class Dimmer(QWidget):
             lp.setPen(self.content_colour())
             draw_text(lp, QPointF(c.left(), baseline(c.top(), c.height(), f, 400)), self._text)
         lp.end()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setOpacity(self._opacity)
         p.drawImage(0, 0, layer)
         p.end()

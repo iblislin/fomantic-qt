@@ -61,6 +61,7 @@ from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
@@ -678,11 +679,12 @@ class _Panel(QWidget):
         p.drawRoundedRect(thumb, r, r)
         p.restore()
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         s = self.owner._slide.value
         if s <= 0.0:
             return
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         if s >= 1.0:
@@ -691,7 +693,7 @@ class _Panel(QWidget):
             return
         layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         lp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         lp.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         self.render_menu(lp)
@@ -1662,24 +1664,25 @@ class Dropdown(BoxWidget):
         c.setAlphaF(full.colour.alphaF() * t)
         return [Shadow(full.x * t, full.y * t, full.blur * t, full.spread * t, c)]
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         s = self._root_style()
         if self.has_label():        # `.ui.disabled.dropdown` dims the box, not the label next to it
-            lp = QPainter(self)
+            lp = open_painter(self)
             self._paint_label(lp)
             lp.end()
         if s.opacity >= 1.0:
-            p = QPainter(self)
+            p = open_painter(self)
             self._paint(p, s)
             p.end()
             return
         # CSS opacity composites the whole box (and its text and icon) as one group.
         layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         self._paint(lp, s)
         lp.end()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setOpacity(s.opacity)
         p.drawImage(0, 0, layer)
         p.end()

@@ -30,6 +30,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import BoxWidget, draw_text, font, text_width
 from fomantic_qt._css import colour, px
@@ -505,8 +506,9 @@ class Statistic(BoxWidget):
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         paint_statistic(p, self.style_now(), self.layout_now(), self.value,
                         QPointF(self.margins[3], 0.0), self.background)
         p.end()

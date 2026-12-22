@@ -32,6 +32,7 @@ from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import baseline, draw_text, font, rounded, text_width
 from fomantic_qt.progress import Progress
 
@@ -114,11 +115,12 @@ class CenteredProgress(Progress):
         return text_colour_on_bar(s.bar.background, s.track.color), s.track.color
 
     # -- painting ---------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         super().paintEvent(event)               # the core's track, bar, sheen and label
         if not self.show_text:
             return
-        p = QPainter(self)
+        p = open_painter(self)
         self.paint_text(p)
         p.end()
 

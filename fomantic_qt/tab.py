@@ -27,6 +27,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import menu as _menu
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part
 from fomantic_qt._css import colour, fmt_px, px, mark_px
@@ -181,8 +182,9 @@ class Tab(BoxWidget):
         super().mousePressEvent(event)
 
     # -- painting ---------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         box = pane_box()

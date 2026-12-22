@@ -57,6 +57,7 @@ from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QVa
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font, paint_box,
@@ -872,8 +873,9 @@ class Accordion(BoxWidget):
         super().keyPressEvent(event)
 
     # -- painting ------------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         g = self.layout()

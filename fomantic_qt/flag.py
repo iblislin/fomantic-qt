@@ -18,6 +18,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter
 from fomantic_qt._inline_glyph import GlyphBox, GlyphStyle, fit_square, resolve as _resolve
 from fomantic_qt._noto_names import FLAG_CLASSES
 
@@ -60,7 +61,7 @@ def render(code: str, width: int, height: int, device_pixel_ratio: float = 1.0) 
                         Qt.TransformationMode.SmoothTransformation)
     out = QImage(pw, ph, QImage.Format.Format_ARGB32_Premultiplied)
     out.fill(QColor(0, 0, 0, 0))
-    p = QPainter(out)
+    p = open_painter(out)
     p.drawImage((pw - scaled.width()) // 2, (ph - scaled.height()) // 2, scaled)
     p.end()
     out.setDevicePixelRatio(device_pixel_ratio)

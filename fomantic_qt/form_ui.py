@@ -51,6 +51,7 @@ from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, QVariantA
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import alive, while_alive
 from fomantic_qt import form as _form
 from fomantic_qt import loader as _loader
@@ -224,8 +225,9 @@ class _Overlay(QWidget):
         d = px(TOKENS["loaderSize"])
         return QRectF(self.width() / 2 - d / 2, self.form.box_height() / 2 - d / 2, d, d)
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.fillRect(QRectF(0, 0, self.width(), self.form.box_height()),
                    colour(TOKENS["loaderDimmerColor"]))

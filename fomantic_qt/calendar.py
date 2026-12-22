@@ -36,6 +36,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import popup as _popup
@@ -745,8 +746,9 @@ class Calendar(QWidget):
     def _hit(self, pos):
         return self.view.hit(pos, float(self.width()))
 
+    @paints
     def paintEvent(self, event) -> None:
-        p = QPainter(self)
+        p = open_painter(self)
         self.view.paint(p, QPointF(0, 0), float(self.width()))
         p.end()
 

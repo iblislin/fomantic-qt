@@ -60,6 +60,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text,
                               flat_rect, font, in_a_layout, rounded, text_width)
@@ -1027,20 +1028,21 @@ class Message(BoxWidget):
                                 round(lay.close.center().y() - size / 2)), img)
             p.setOpacity(1.0)
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         opacity = self._tracks["opacity"].value
         if self._phase == "visible" and opacity >= 1.0:
-            p = QPainter(self)
+            p = open_painter(self)
             self._paint_message(p, Exposed(event.region()))
             p.end()
             return
         # a fading or translucent message is one layer composited at its opacity
         layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         self._paint_message(lp, Exposed(event.region()))
         lp.end()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setOpacity(opacity * (1.0 if self._phase == "visible" else self._fade_value))
         p.drawImage(0, 0, layer)
         p.end()

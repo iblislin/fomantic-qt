@@ -26,6 +26,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
@@ -436,12 +437,13 @@ class List(BoxWidget):
         super().mouseReleaseEvent(event)
 
     # -- painting ------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         root = resolve_root(self.variant)
         lay = self.layout_now()
         ml = self.margins[3]
         fs = root.font_px
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         for i, (it, spec) in enumerate(zip(lay.items, self._specs)):

@@ -40,6 +40,7 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
                            QLinearGradient, QPainter, QPainterPath)
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import ComputedMargins, take_margins_method
 from fomantic_qt._css import mark_px, px_unit
@@ -678,9 +679,10 @@ class Checkbox(QAbstractButton):
         return out
 
     # -- painting -------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         s = self.style_now()
-        p = QPainter(self)
+        p = open_painter(self)
         if s.label_opacity >= 1.0:
             self._paint_label(p, s)
         else:
@@ -690,7 +692,7 @@ class Checkbox(QAbstractButton):
             # through the knob).
             layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
             layer.fill(Qt.GlobalColor.transparent)
-            lp = QPainter(layer)
+            lp = open_painter(layer)
             self._paint_label(lp, s)
             lp.end()
             p.setOpacity(s.label_opacity)
@@ -822,7 +824,7 @@ def paint_toggle(p: QPainter, rect: QRectF, checked: bool, state: str = "default
                        QImage.Format.Format_ARGB32_Premultiplied)
         layer.setDevicePixelRatio(dpr)
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         lp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         _draw_toggle(lp, pad, pad, s, s.mark_left)
         lp.end()
@@ -845,7 +847,7 @@ def _outer_shadow(size: float, c: QColor) -> QImage:
     n = int(math.ceil(size)) + 2 * pad
     mask = QImage(n, n, QImage.Format.Format_ARGB32_Premultiplied)
     mask.fill(QColor(0, 0, 0, 0))
-    mp = QPainter(mask)
+    mp = open_painter(mask)
     mp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     path = QPainterPath()
     path.addEllipse(QRectF(pad, pad, size, size))

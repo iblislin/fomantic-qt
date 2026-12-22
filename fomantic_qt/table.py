@@ -101,6 +101,7 @@ from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget, QWidgetItem
 from shiboken6 import isValid
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import alive
 from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, baseline, draw_text, flat_rect,
                               font, rounded, text_width)
@@ -1414,12 +1415,13 @@ class Table(BoxWidget):
         super().keyPressEvent(event)
 
     # -- painting --------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         """Paints the header, the rows and the cells that the exposed part shows, and no others: a
         child that animates in one cell repaints the table under it many times a second."""
         T, lay = TOKENS, self._layout
         exposed = Exposed(event.region())
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         em = px(T["emSize"])

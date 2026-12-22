@@ -30,6 +30,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import draw_text, font, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt.config import root_px
@@ -538,9 +539,10 @@ class Items(QWidget):
         return self.sizeHint()
 
     # -- painting ------------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         T = TOKENS
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rule = colour(T["dividedBorder"].split(None, 2)[2])

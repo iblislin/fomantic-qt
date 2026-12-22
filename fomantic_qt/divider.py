@@ -30,6 +30,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QFont, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import lu_round
@@ -207,10 +208,11 @@ class Divider(BoxWidget):
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
 
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
         lay = self.layout_now()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         if self.variant in ("plain", "hidden", "section"):

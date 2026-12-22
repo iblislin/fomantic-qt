@@ -55,6 +55,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import container as _container
 from fomantic_qt._box import BoxWidget, Shadow, draw_text, font, text_width
 from fomantic_qt._css import colour, mark_px, px_unit
@@ -931,9 +932,10 @@ class Grid(BoxWidget):
             if line:
                 draw_text(p, QPointF(rect.x() + c.text_x[i], top + i * c.line_h + base), line)
 
+    @paints
     def paintEvent(self, event) -> None:
         gs, (gx, gy, gw, gh), placed, _ = self.layout_now()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         if gs.hidden:                       # `display: none`: nothing is painted
             p.end()

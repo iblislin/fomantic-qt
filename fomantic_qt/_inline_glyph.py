@@ -20,6 +20,7 @@ from PySide6.QtCore import QRectF, QSize, QVariantAnimation
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, BoxWidget, font
 from fomantic_qt._css import colour, px
 from fomantic_qt._len import computed, length
@@ -172,9 +173,10 @@ class GlyphBox(BoxWidget):
         return self.sizeHint()
 
     # -- painting ---------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         p.setOpacity(s.box.opacity)

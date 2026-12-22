@@ -24,6 +24,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QRawFont
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import FOCUS, Watch
 from fomantic_qt import form as _form
 from fomantic_qt._editor import neutralise as _neutralise
@@ -626,9 +627,10 @@ class Input(BoxWidget):
                 "height": float(self.height())}
 
     # -- painting ---------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         lr = self.label_rect()

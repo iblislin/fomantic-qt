@@ -40,6 +40,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import baseline, draw_text, font, text_width
 from fomantic_qt._css import colour, easing_curve, ms, px
@@ -301,13 +302,14 @@ class Loader(QWidget):
         return False
 
     # -- painting --------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         lay = self._layout
         arc_colour, ring_colour = self.colours()
         bw = border_width(self.size_name)
         origin_pt = self.geometry().topLeft()
         ring = self.ring_rect().translated(-origin_pt.x(), -origin_pt.y())
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         outer = QPainterPath()

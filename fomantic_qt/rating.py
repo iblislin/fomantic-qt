@@ -42,6 +42,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget
 from fomantic_qt._css import (bezier_of, colour, css_colour, easing_curve, fmt_px, mix, ms,
                               mark_px, px_unit)
@@ -543,7 +544,7 @@ class Rating(BoxWidget):
         if key not in self._glyphs:
             img = QImage(side, side, QImage.Format.Format_ARGB32_Premultiplied)
             img.fill(Qt.GlobalColor.transparent)
-            p = QPainter(img)
+            p = open_painter(img)
             p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
             QSvgRenderer(str(ICON_DIR / f"{GLYPHS[self._icon]}.svg")).render(
                 p, QRectF(0, 0, side, side))
@@ -554,14 +555,15 @@ class Rating(BoxWidget):
     @staticmethod
     def _tinted(mask: QImage, c: QColor) -> QImage:
         img = QImage(mask)
-        p = QPainter(img)
+        p = open_painter(img)
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
         p.fillRect(img.rect(), c)
         p.end()
         return img
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         side = max(1, round(self.font_px()))
@@ -597,7 +599,7 @@ class Rating(BoxWidget):
         grown = QImage(mask.size(), QImage.Format.Format_ARGB32_Premultiplied)
         grown.fill(Qt.GlobalColor.transparent)
         shrunk = QImage(mask)
-        gp, sp = QPainter(grown), QPainter(shrunk)
+        gp, sp = open_painter(grown), open_painter(shrunk)
         sp.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
         for dx, dy in offsets:
             gp.drawImage(QPointF(dx, dy), mask)
@@ -615,7 +617,7 @@ class Rating(BoxWidget):
         left, right, full = s.gradient
         img = QImage(mask.size(), QImage.Format.Format_ARGB32_Premultiplied)
         img.fill(Qt.GlobalColor.transparent)
-        q = QPainter(img)
+        q = open_painter(img)
         edge = box.x() + full * box.width() - g.x()
         q.fillRect(QRectF(0, 0, max(edge, 0), img.height()), left)
         q.fillRect(QRectF(max(edge, 0), 0, img.width(), img.height()), right)

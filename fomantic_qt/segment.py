@@ -39,6 +39,7 @@ from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QLayout, QVBoxLayout, QWidget, QWidgetItem
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import header as _header
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text, font,
                               inset_shadow as _inset_shadow, paint_box, radii, rounded,
@@ -474,7 +475,7 @@ def shadow_reach(shadows: list[Shadow]) -> tuple[int, int, int, int]:
         pad, size = 40, 40
         img = QImage(size + 2 * pad, size + 2 * pad, QImage.Format.Format_ARGB32_Premultiplied)
         img.fill(0)
-        p = QPainter(img)
+        p = open_painter(img)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         paint_box(p, QRectF(pad, pad, size, size),
                   Box(background=QColor(0, 0, 0, 0), color=QColor(0, 0, 0), shadows=list(outer)))
@@ -766,10 +767,11 @@ class Segment(BoxWidget):
                     _inset_shadow(round(inner.width()), round(inner.height()), corners[0], sh))
         p.restore()
 
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
         b = s.box
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         rect = self.box_rect()

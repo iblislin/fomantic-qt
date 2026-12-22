@@ -37,6 +37,7 @@ from PySide6.QtCore import QEasingCurve, QRectF, QSize, QTimer, QVariantAnimatio
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._css import colour, ms, px, mark_px
 from fomantic_qt._endless import Endless
@@ -474,9 +475,10 @@ class Placeholder(QWidget):
         return self.sizeHint()
 
     # -- painting ------------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         lay = self._layout
-        p = QPainter(self)
+        p = open_painter(self)
         paint_background(p, lay.width, lay.height, self.inverted, self.position_x() or 0.0)
         for pr in lay.rects:
             p.fillRect(pr.rect, surface(self.inverted))

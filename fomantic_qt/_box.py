@@ -21,6 +21,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QGuiApplication, QImage
                            QPainterPath, QPolygonF, QRegion)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from fomantic_qt._painting import open_painter
 from fomantic_qt import _synth_bold
 from fomantic_qt._css import css_colour, fmt_px
 from fomantic_qt.config import families, root_px, state_key, text_font
@@ -467,7 +468,7 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
     W, H = w + 2 * pad, h + 2 * pad
     mask = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
     mask.fill(QColor(0, 0, 0, 0))
-    mp = QPainter(mask)
+    mp = open_painter(mask)
     mp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     shape = QRectF(pad + sh.x - sh.spread, pad + sh.y - sh.spread,
                    w + 2 * sh.spread, h + 2 * sh.spread)
@@ -534,7 +535,7 @@ def inset_shadow_full(w: int, h: int, radius: float, sh) -> QImage:
     W, H = w + 2 * pad, h + 2 * pad
     mask = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
     mask.fill(QColor(255, 255, 255, 255))
-    mp = QPainter(mask)
+    mp = open_painter(mask)
     mp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     mp.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
     hole = QRectF(pad + sh.x + sh.spread, pad + sh.y + sh.spread,

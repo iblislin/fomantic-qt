@@ -27,6 +27,7 @@ from PySide6.QtCore import QPointF, QSize
 from PySide6.QtGui import QColor, QPainter, QRawFont
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget, draw_text, font, text_width
 from fomantic_qt._css import colour
 from fomantic_qt.config import root_px
@@ -174,10 +175,11 @@ class Text(BoxWidget):
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
 
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
         lay = self.layout_now()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setOpacity(s.opacity)
         p.setFont(font(s.font_px, s.font_weight))

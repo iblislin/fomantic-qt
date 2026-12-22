@@ -33,6 +33,7 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, Shadow, paint_box
 from fomantic_qt._css import EASINGS
 from fomantic_qt.transition import CubicBezier
@@ -187,8 +188,9 @@ class _Pusher(QWidget):
         self._bg = ctx.background
         self.setAutoFillBackground(False)
 
+    @paints
     def paintEvent(self, event) -> None:
-        p = QPainter(self)
+        p = open_painter(self)
         p.fillRect(self.rect(), self._bg)
         p.end()
 
@@ -203,10 +205,11 @@ class _Dimmer(QWidget):
         self.opacity = 0.0
         self.hide()
 
+    @paints
     def paintEvent(self, event) -> None:
         if self.opacity <= 0.0:
             return
-        p = QPainter(self)
+        p = open_painter(self)
         p.setOpacity(self.opacity)
         p.fillRect(self.rect(), self._ctx.dim_colour)
         p.end()
@@ -424,8 +427,9 @@ class Context(QWidget):
             self.panel.stackUnder(self.pusher)
         self.update()
 
+    @paints
     def paintEvent(self, event) -> None:
-        p = QPainter(self)
+        p = open_painter(self)
         p.fillRect(self.rect(), self.background)
         if self.scaled() and not self.pusher.isVisible():
             img = QImage(self.pusher.size(), QImage.Format.Format_ARGB32_Premultiplied)

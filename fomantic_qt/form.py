@@ -28,6 +28,7 @@ from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, QVariantAn
 from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import FOCUS, Watch
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
@@ -1034,10 +1035,11 @@ class FormField(BoxWidget):
         return self._outer(hint)
 
     # -- painting ---------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         exposed = Exposed(event.region())
         if self.isEnabled():
-            p = QPainter(self)
+            p = open_painter(self)
             self._paint(p, exposed)
             p.end()
             return
@@ -1046,10 +1048,10 @@ class FormField(BoxWidget):
                        QImage.Format.Format_ARGB32_Premultiplied)
         layer.setDevicePixelRatio(self.devicePixelRatioF())
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         self._paint(lp, exposed)
         lp.end()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setOpacity(DISABLED_OPACITY)
         p.drawImage(0, 0, layer)
         p.end()

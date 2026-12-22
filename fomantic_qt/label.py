@@ -18,6 +18,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, shared_style,
                               text_width)
@@ -374,10 +375,11 @@ class Label(BoxWidget):
         return top + d.above
 
     # -- painting ---------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
         b = s.box
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         rect = self.box_rect()

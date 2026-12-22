@@ -30,6 +30,7 @@ from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, QSize, QVariant
 from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
                               paint_box, rounded, text_width)
@@ -664,10 +665,11 @@ class Progress(BoxWidget):
         return self.sizeHint()
 
     # -- painting ---------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
         exposed = Exposed(event.region())
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         paint_box(p, self.box_rect(), s.track)

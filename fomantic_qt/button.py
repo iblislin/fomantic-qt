@@ -20,6 +20,7 @@ from PySide6.QtGui import (QColor, QFont, QPainter, QPainterPath,
                            QPolygonF, QTransform)
 from PySide6.QtWidgets import QAbstractButton, QMenu, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
 from fomantic_qt._alive import while_alive
@@ -779,9 +780,10 @@ class Button(QAbstractButton):
         return float(max(math.floor(_ex("loaderLineWidth") + 1e-9), 1))
 
     # -- painting ---------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         s = self.style_now()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setOpacity(self._opacity.value)

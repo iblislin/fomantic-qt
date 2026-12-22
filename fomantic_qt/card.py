@@ -37,6 +37,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, Shadow, draw_text, font, paint_box, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, mix, ms, px, mark_px, px_unit
 from fomantic_qt.config import root_px
@@ -994,8 +995,9 @@ class Cards(QWidget):
             return self.header_colour(i)
         return {"meta": st.meta, "description": st.description, "extra": st.extra_link}[role]
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         o = float(PAINT_OUTSET)

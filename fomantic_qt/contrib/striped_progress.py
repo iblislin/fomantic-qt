@@ -27,6 +27,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter
 from fomantic_qt._box import rounded
 from fomantic_qt._css import colour, ms, px
 from fomantic_qt._endless import on_motion_change, reduced_motion
@@ -44,7 +45,7 @@ def _tile(period: int, height: int, rgba: int) -> QImage:
     right edges fit together. ``rgba`` is the paint of a stripe."""
     img = QImage(period, height, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(0)
-    p = QPainter(img)
+    p = open_painter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     p.setBrush(QColor.fromRgba(rgba))
     p.setPen(QColor(0, 0, 0, 0))

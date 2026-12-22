@@ -48,6 +48,7 @@ from PySide6.QtCore import (QEvent, QPoint, QPointF, QRectF, QSize, QSizeF, Qt, 
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QRegion
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css, mark_px
@@ -314,10 +315,11 @@ class _Box(BoxWidget):
     def mouseReleaseEvent(self, event) -> None:
         event.accept()
 
+    @paints
     def paintEvent(self, event) -> None:
         o = self.owner
         s, lay = resolve(o._size), o._layout
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         rect = self.box_rect()
@@ -849,10 +851,11 @@ class Modal(QWidget):
         p.translate(-origin)
         p.drawImage(self._box.geometry().topLeft(), self._snapshot)
 
+    @paints
     def paintEvent(self, event) -> None:
         if self._phase == "hidden":
             return
-        p = QPainter(self)
+        p = open_painter(self)
         if not self._dimmer:
             # no page to dim: only the box, while it scales (at rest it paints itself)
             if self._snapshot is not None:
@@ -870,7 +873,7 @@ class Modal(QWidget):
         # the same pixels.
         layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         lp.fillRect(layer.rect(), bg)
         if self._snapshot is not None:
             self._draw_box_layer(lp, self._opacity)

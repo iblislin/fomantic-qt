@@ -33,6 +33,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, baseline, draw_text, font, plain_part
 from fomantic_qt._css import bezier_of, colour, css_colour, easing_curve, fmt_px, px, mark_px
@@ -280,11 +281,12 @@ class Flyout(Panel):
         super().mouseReleaseEvent(event)
 
     # -- painting -------------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:
         if self._layout is None:
             return
         lay = self._layout
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         rect = self.box_rect()

@@ -61,6 +61,7 @@ from PySide6.QtCore import QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QHBoxLayout, QSizePolicy, QStackedLayout, QVBoxLayout, QWidget)
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import progress
 from fomantic_qt._box import draw_text, font
 from fomantic_qt.button import Button
@@ -177,6 +178,7 @@ class _Line(Text):
             style = replace(style, font_weight=progress.label_font_weight())
         return style
 
+    @paints
     def paintEvent(self, event) -> None:
         if not self._centered:
             super().paintEvent(event)
@@ -184,7 +186,7 @@ class _Line(Text):
         s = self.style_now()
         lay = self.layout_now()
         x = max(0.0, (self.width() - lay.width) / 2.0)
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setOpacity(s.opacity)
         p.setFont(font(s.font_px, s.font_weight))

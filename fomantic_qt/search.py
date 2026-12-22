@@ -48,6 +48,7 @@ from PySide6.QtCore import (QEvent, QPointF, QRectF, QSize, Qt, QTimer,
 from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QLineEdit, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import FOCUS, Watch, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
@@ -495,10 +496,11 @@ class _Results(QWidget):
             return
         super().mouseReleaseEvent(event)
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         if self.layout_ is None:
             return
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         self.owner._paint_results(p, self)
@@ -933,9 +935,10 @@ class Search(BoxWidget):
         raise KeyError(part)
 
     # -- painting -----------------------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         s = self.style_now()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         pr = self.prompt_rect()

@@ -58,6 +58,7 @@ from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part,
                               rounded)
@@ -827,14 +828,15 @@ class Toast(BoxWidget):
                    radius=_px("toastBorderRadius"), shadows=parse_shadows(BOX_SHADOW),
                    font_px=_px("emSize"))
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         for item, g in zip(self._items, self.geometries()):
             if item.phase == "collapse":
                 continue
             layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
             layer.fill(Qt.GlobalColor.transparent)
-            lp = QPainter(layer)
+            lp = open_painter(layer)
             self._paint(lp, item, g)
             lp.end()
             p.save()

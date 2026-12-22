@@ -28,6 +28,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import segment as _segment
 from fomantic_qt._box import baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour, mark_px
@@ -219,8 +220,9 @@ class RailScene(QWidget):
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.size()
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         paint_segment(p, self.segment_rect, self._text)

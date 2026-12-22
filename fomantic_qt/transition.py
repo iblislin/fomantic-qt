@@ -48,6 +48,7 @@ from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, QVariantAnimati
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGraphicsEffect, QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._css import EASINGS, ms
 
 __all__ = ["Transition", "TransitionBox", "TOKENS", "PRESETS", "Xform", "Keyframe", "Variant",
@@ -635,7 +636,8 @@ class TransitionBox(QWidget):
         self.setFixedSize(width, height)
         self.transition = Transition(self, classes)
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        painter = QPainter(self)
+        painter = open_painter(self)
         painter.fillRect(self.rect(), self._colour)
         painter.end()

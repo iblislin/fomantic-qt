@@ -12,6 +12,8 @@
 - **`margins` is an attribute in all components (#63).** Before, it was a method in `Checkbox` and a
   tuple in the other components. `toggle.margins()` continues to work. A class of an application that
   has `margins` as a method continues to work too, now also in front of a `BoxWidget`.
+- **A `paintEvent` that raises ends its `QPainter` (#61).** Before, the painter stayed open. Qt then
+  printed errors, and the process could crash later. The exception is reported as before.
 
 ## 0.15.0
 

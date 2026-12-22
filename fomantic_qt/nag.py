@@ -46,6 +46,7 @@ from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QV
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
@@ -504,16 +505,17 @@ class Nag(BoxWidget):
         super().mouseReleaseEvent(event)
 
     # -- painting -------------------------------------------------------------------------------------
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         if not self._displayed:
             return
         s = self.style_now()
         layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         layer.fill(Qt.GlobalColor.transparent)
-        lp = QPainter(layer)
+        lp = open_painter(layer)
         self._paint(lp, s)
         lp.end()
-        p = QPainter(self)
+        p = open_painter(self)
         p.setOpacity(s.opacity * (self._f if self._animation == "fade" else 1.0))
         p.drawImage(0, 0, layer)
         p.end()

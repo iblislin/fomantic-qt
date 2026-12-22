@@ -43,6 +43,7 @@ from PySide6.QtCore import (QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimatio
 from PySide6.QtGui import QColor, QImage, QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
 from fomantic_qt._css import bezier_of, colour, easing_curve, fmt_px, ms, mark_px, px_unit
@@ -392,7 +393,7 @@ class Shape(BoxWidget):
         img = QImage(round(w) + 2 * room, round(h) + 2 * room,
                      QImage.Format.Format_ARGB32_Premultiplied)
         img.fill(Qt.GlobalColor.transparent)
-        p = QPainter(img)
+        p = open_painter(img)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         self._paint_side(p, index, QPointF(room, room), w, h)
@@ -424,8 +425,9 @@ class Shape(BoxWidget):
             draw_text(p, QPointF(origin.x(), baseline(origin.y(), css_px(LINE_HEIGHT), f, 400)),
                          self._sides[index])
 
+    @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        p = QPainter(self)
+        p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)

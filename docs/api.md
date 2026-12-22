@@ -941,10 +941,11 @@ Fomantic's toggle paints its knob 0.05rem to the left of the lane, with a `0 1px
 a browser shows all of it (`overflow: visible`). A widget cannot paint outside its rectangle, so a
 toggle widget holds the room for that ink inside its geometry (issue #45).
 
-- **`margins()`** returns `(top, right, bottom, left)` in whole px: `(1, 0, 3, 3)` at em 14 and
+- **`margins`** is `(top, right, bottom, left)` in whole px: `(1, 0, 3, 3)` at em 14 and
   `(1, 0, 4, 3)` at em 17. The numbers come from the shadow image (all ink with alpha 1/255 or
   more) and the knob's two positions. The right side is 0, because the label starts further right
-  than the checked knob's shadow. A plain checkbox returns `(0, 0, 0, 0)`.
+  than the checked knob's shadow. A plain checkbox has `(0, 0, 0, 0)`. All components have this
+  attribute. Up to 0.15.0 it was a method here; `toggle.margins()` continues to work.
 - **The widget is that much larger.** `sizeHint()` counts the margin, and the label box starts at
   `(left, top)` in the widget. `box_rect()` is the label box (Fomantic's `.ui.toggle.checkbox`),
   and `part_rect()` and `measure()` report the parts in widget coordinates, moved by the margin.

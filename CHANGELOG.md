@@ -9,6 +9,9 @@
   block in the middle of the track. The success and error states have no stripes.
 - **`Progress.set_active()` starts and stops the sheen.** Before, an application had to set `active`
   and to call the private `_sync_sheen()`. This name stays, but use `set_active()`.
+- **`margins` is an attribute in all components (#63).** Before, it was a method in `Checkbox` and a
+  tuple in the other components. `toggle.margins()` continues to work. A class of an application that
+  has `margins` as a method continues to work too, now also in front of a `BoxWidget`.
 
 ## 0.15.0
 

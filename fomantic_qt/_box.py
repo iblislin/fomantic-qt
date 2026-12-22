@@ -10,7 +10,9 @@ so a pointing label can paint its arrow or a segment its outer shadow):
 
 from __future__ import annotations
 
+import functools
 import math
+import types
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
@@ -668,6 +670,36 @@ def in_a_layout(widget: QWidget) -> bool:
     return holds(parent.layout())
 
 
+class Margins(tuple):
+    """The margins of a widget (top, right, bottom, left): a tuple, and the attribute ``margins`` of
+    every component. It can also be called, and answers with itself: up to 0.15.0 ``margins`` was a
+    method in ``Checkbox``, and applications write ``toggle.margins()`` (#63)."""
+
+    def __call__(self) -> Margins:
+        return self
+
+
+class ComputedMargins:
+    """The attribute ``margins`` of a class that computes it: ``compute(widget)`` gives the tuple.
+    A tuple that somebody sets on the widget wins, as over a plain class attribute."""
+
+    def __init__(self, compute):
+        self.compute = compute
+        functools.update_wrapper(self, compute)
+
+    def __get__(self, obj, owner=None):
+        return self if obj is None else Margins(self.compute(obj))
+
+
+def take_margins_method(cls: type) -> None:
+    """For ``__init_subclass__``: a class of an application may have ``margins`` as a method, its own
+    or that of a mixin in front of ours. This library reads the attribute, so the method becomes
+    one. Without that, the first size hint raises in the middle of Qt's layout pass."""
+    found = next((c.__dict__["margins"] for c in cls.__mro__ if "margins" in c.__dict__), None)
+    if isinstance(found, types.FunctionType):
+        cls.margins = ComputedMargins(found)
+
+
 class BoxWidget(QWidget):
     """A widget whose CSS border box sits inside its own rect at ``margins``.
 
@@ -676,10 +708,14 @@ class BoxWidget(QWidget):
     stays inside the widget.
     """
 
-    margins: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    margins: tuple[float, float, float, float] = Margins((0.0, 0.0, 0.0, 0.0))
     _margins_are_ink = False            # see ink_margins
     _fixed_width: float | None = 0.0    # see LayoutWidth; None: the width follows the layout
     _one_line_at_hint = False           # see box_width_in
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        take_margins_method(cls)
 
     # -- layout-driven width (``width=None``, see LayoutWidth) -------------------------------
     def follows_layout(self) -> bool:

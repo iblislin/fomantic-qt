@@ -41,6 +41,7 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt._alive import while_alive
+from fomantic_qt._box import ComputedMargins, take_margins_method
 from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt.button import EASINGS, _mix, colour
 from fomantic_qt.config import text_font
@@ -323,6 +324,10 @@ class Checkbox(QAbstractButton):
 
     stateChanged = Signal(int)
 
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        take_margins_method(cls)
+
     def __init__(self, text: str = "", variant: str = "checkbox",
                  parent: QWidget | None = None):
         super().__init__(parent)
@@ -543,7 +548,7 @@ class Checkbox(QAbstractButton):
         text = self.text()
         advance = max(QFontMetricsF(self._layout_font()).horizontalAdvance(text),
                       QFontMetricsF(self.font()).horizontalAdvance(text))
-        t, r, b, left = self.margins()
+        t, r, b, left = self.margins
         w = self._label_x() + advance
         # Both sizes round up: a lane of 25.5 px in a widget of 25 px, or a label 0.4 px wider
         # than the widget, loses its edge.
@@ -553,25 +558,26 @@ class Checkbox(QAbstractButton):
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()
 
+    @ComputedMargins
     def margins(self) -> tuple[int, int, int, int]:
         """The ink margin (top, right, bottom, left), in whole px: the room inside the widget's
         rectangle for what a toggle paints outside its label box. Fomantic's knob starts 0.05rem
         left of the lane and has a `0 1px 2px` shadow, and a browser shows all of it
         (`overflow: visible`) while a widget cannot paint outside its rectangle (issue #45).
-        A checkbox has none. The label box starts at ``(margins()[3], margins()[0])`` in the
+        A checkbox has none. The label box starts at ``(margins[3], margins[0])`` in the
         widget: move the widget by that much to put the box where a layout wants it."""
         if self.variant != "toggle":
             return (0, 0, 0, 0)
         return toggle_ink_margins(self._label_x())
 
     def ink_margins(self) -> tuple[int, int, int, int]:
-        """``margins()``, by the name that ``FormField`` asks a control for."""
-        return self.margins()
+        """``margins``, by the name that ``FormField`` asks a control for."""
+        return self.margins
 
     def box_rect(self) -> QRectF:
         """The label's border box (Fomantic's `.ui.toggle.checkbox`) in widget coordinates:
         the widget without its ink margin."""
-        t, r, b, left = self.margins()
+        t, r, b, left = self.margins
         return QRectF(left, t, self.width() - left - r, self.height() - t - b)
 
     def baseline(self) -> float:
@@ -594,7 +600,7 @@ class Checkbox(QAbstractButton):
 
     def part_rect(self, part: str) -> QRectF:
         """A part's box in widget coordinates (label, box, mark)."""
-        t, r, _, x0 = self.margins()
+        t, r, _, x0 = self.margins
         h, y = self._height(), self._pad_y() + t
         if part == "label":
             return QRectF(x0, y, self.width() - x0 - r, h)
@@ -622,7 +628,7 @@ class Checkbox(QAbstractButton):
         def rect(part):
             r = self.part_rect(part)
             if part == "mark" and s.lane:
-                r = QRectF(self.margins()[3] + s.mark_left, r.y(), r.width(), r.height())
+                r = QRectF(self.margins[3] + s.mark_left, r.y(), r.width(), r.height())
             return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}
 
         label = _css(s.label_color)
@@ -695,7 +701,7 @@ class Checkbox(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.save()
-        t, _, _, left = self.margins()
+        t, _, _, left = self.margins
         p.translate(float(left), t + self._pad_y())     # the ink margin; the space of a taller label
         if s.lane:
             self._paint_toggle(p, s)

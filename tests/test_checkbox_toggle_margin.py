@@ -42,7 +42,7 @@ CODE = """
     def widget_image(text, checked, margins=True):
         w = Checkbox(text, "toggle")
         if not margins:
-            w.margins = lambda: (0, 0, 0, 0)
+            w.margins = (0, 0, 0, 0)
         w.setChecked(checked)
         for t in w.tracks():
             t.jump(t.end)

@@ -66,11 +66,12 @@ def _normalise_less(value: str, kind: str, font_px: float, root_px: float):
 
 
 def compare_tokens(specs, resolved: dict[str, str], tokens: dict[str, str],
-                   font_px: float = 14.0, root_px: float = 14.0) -> dict:
+                   font_px: float = 14.0, root_px: float = 14.0, own=()) -> dict:
     """Compare resolved LESS values with a Qt token table.
 
     A token missing from either side is a failure: the Qt table must hold
-    exactly the variables the component declares in ``token_specs``.
+    exactly the variables the component declares in ``token_specs``, and the library's ``own``
+    ones (``OwnToken``) at exactly the value of their entry.
     """
     names = [t.name for t in specs]
     rows, ok = [], True
@@ -87,7 +88,15 @@ def compare_tokens(specs, resolved: dict[str, str], tokens: dict[str, str],
         ok &= passed
         rows.append({"name": spec.name, "kind": spec.kind, "less": ref_raw,
                      "reference": repr(ref), "qt": repr(qt), "pass": passed})
-    for name in sorted(set(tokens) - set(names)):
+    for t in own:
+        if t.name in names:
+            raise ValueError(f"{t.name!r} is a Fomantic variable and an own token")
+        passed = tokens.get(t.name) == t.value
+        ok &= passed
+        rows.append({"name": t.name, "kind": "own", "less": f"(our own, #{t.issue}: {t.why})",
+                     "reference": repr(t.value), "qt": repr(tokens.get(t.name, "MISSING")),
+                     "pass": passed})
+    for name in sorted(set(tokens) - set(names) - {t.name for t in own}):
         rows.append({"name": name, "kind": "?", "less": "(not in token_specs)",
                      "reference": "-", "qt": tokens[name], "pass": False})
         ok = False
@@ -101,4 +110,4 @@ def run(component) -> dict:
     resolved = resolve_less([t.name for t in specs], component.fomantic_type,
                             component.fomantic_name)
     return compare_tokens(specs, resolved, component.qt_tokens(),
-                          component.font_px, component.root_px)
+                          component.font_px, component.root_px, component.own_tokens)

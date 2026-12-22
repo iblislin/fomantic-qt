@@ -265,6 +265,29 @@ def compare_static(b: dict, q: dict, probe_fn, parts: tuple[Part, ...] = (),
     return rows
 
 
+def apply_known(rows: list[dict], specimen: str, known) -> list[dict]:
+    """``rows`` with each ``KnownDifference`` of ``specimen`` in force: its row passes when both
+    sides have exactly the values of the entry, and fails otherwise (also when they have become
+    equal: then the entry must go). An entry whose row does not exist adds a failing one."""
+    out = [dict(r) for r in rows]
+    for k in known:
+        if specimen not in k.specimens:
+            continue
+        found = [r for r in out if r["metric"] == k.metric]
+        if not found:
+            out.append(_row(k.metric, k.browser, k.qt, False,
+                            f"known difference #{k.issue}: no such row"))
+        for r in found:
+            try:
+                same = [float(r[side].removesuffix("px")) for side in ("browser", "qt")] == [k.browser, k.qt]
+            except ValueError:
+                same = False
+            r["pass"] = same
+            r["detail"] = (f"known difference #{k.issue}: {k.why}" if same else
+                           f"the known difference #{k.issue} is {k.browser} against {k.qt}")
+    return out
+
+
 # Declared part styles tier 2 compares exactly, whenever either side reports
 # them (the browser driver reports every one, so the Qt side must too).
 PART_DECLARED = ("color", "backgroundColor", "backgroundImage", "borderTopWidth",

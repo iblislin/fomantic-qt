@@ -216,6 +216,19 @@ apply to tier 4 only (the loader rejects any other tier). A scenario checkpoint 
 keys in it, and every untagged checkpoint, are still compared. A tag that is unknown or outside
 the deviation's `components` / `applies_when` is an error, not a skip.
 
+## Deliberate differences in tiers 1 and 2
+
+No component may be red without a reason. A fault is repaired. A difference that we want has an entry
+in the module of the component, with the number of its issue and with its exact value:
+
+- `own_tokens` (tier 1): an `OwnToken` is a token that Fomantic does not have. Its value must be the
+  value of the entry.
+- `known` (tier 2): a `KnownDifference` names a row of the report, and the value of Chromium and of
+  Qt. The row passes only while both sides have exactly these values.
+
+An entry skips no check. When a value changes, the tier fails, also when the two sides become equal.
+An entry for a row or a specimen that does not exist fails too.
+
 ## Adding a component
 
 1. Add `harness/components/<name>.py` (`-` becomes `_`) exposing `COMPONENT`, an instance of a

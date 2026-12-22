@@ -90,6 +90,10 @@ indeterminate` — whichever apply to the component.
     activatable (Fomantic's class-only disabled stays Tab-focusable and Enter-activatable in the
     browser). Appearance stays one-to-one.
 
+- **Known differences in Tiers 1 and 2** (added in 0.16.0) are not deviations and skip no check. A
+  component declares each one with its issue number and its exact value (`own_tokens`, `known`; see
+  `docs/harness.md`). The tier fails when the value changes on either side.
+
 ## 7. Coverage matrix
 
 - `coverage.yaml` lists every Fomantic component and variant of the pinned version, each marked

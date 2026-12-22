@@ -4,7 +4,7 @@
 
 import unittest
 
-from harness.component import TokenSpec
+from harness.component import OwnToken, TokenSpec
 from harness.tier1_tokens import compare_tokens
 
 SPECS = (TokenSpec("primaryColor", "colour"), TokenSpec("verticalPadding", "length"),
@@ -28,6 +28,19 @@ class CompareTokensTest(unittest.TestCase):
     def test_off_by_one_colour_fails(self):
         r = compare_tokens(SPECS, RESOLVED, {**QT, "primaryColor": "#2185d1"})
         self.assertEqual(_failed(r), ["primaryColor"])
+
+    def test_an_own_token_is_held_to_its_value(self):
+        own = (OwnToken("ringColor", "#96c8da", 29, "ours"),)
+        self.assertTrue(compare_tokens(SPECS, RESOLVED, {**QT, "ringColor": "#96c8da"},
+                                       own=own)["pass"])
+        for tokens in ({**QT, "ringColor": "#96c8db"}, QT):         # another value, none
+            r = compare_tokens(SPECS, RESOLVED, tokens, own=own)
+            self.assertFalse(r["pass"])
+            self.assertEqual(_failed(r), ["ringColor"])
+        undeclared = {**QT, "ringColor": "#96c8da", "other": "1px"}
+        self.assertEqual(_failed(compare_tokens(SPECS, RESOLVED, undeclared, own=own)), ["other"])
+        with self.assertRaises(ValueError):
+            compare_tokens(SPECS, RESOLVED, QT, own=(OwnToken("primaryColor", "x", 29, "ours"),))
 
     def test_em_resolves_against_the_component_font(self):
         self.assertEqual(_failed(compare_tokens(SPECS, RESOLVED, QT, font_px=16.0)),

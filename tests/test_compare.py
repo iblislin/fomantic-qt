@@ -8,6 +8,7 @@ import unittest
 from PIL import Image
 
 from harness import compare
+from harness.component import KnownDifference
 
 
 def _probes(img, style):
@@ -109,6 +110,26 @@ def _icon_side(x=10, y=10, w=14, h=14, color="rgba(0, 0, 0, 0.6)"):
     s["parts"] = {"icon": {"rect": {"x": 16 + x, "y": 16 + y, "width": w, "height": h},
                            "style": {"color": color}}}
     return s
+
+
+class KnownDifferenceTest(unittest.TestCase):
+    KNOWN = (KnownDifference(("a",), "outer width", 80, 82, 36, "wanted"),)
+
+    def failed(self, qt_width, browser_width=80, specimen="a", known=KNOWN):
+        rows = compare.compare_static(_side(browser_width), _side(qt_width), lambda img, s: {})
+        return _failed(compare.apply_known(rows, specimen, known))
+
+    def test_only_the_exact_values_pass(self):
+        self.assertEqual(self.failed(82), [])
+        self.assertEqual(self.failed(83), ["outer width"])
+        self.assertEqual(self.failed(81), ["outer width"], "within 1 px, but another value")
+        self.assertEqual(self.failed(80), ["outer width"], "equal now: the entry must go")
+        self.assertEqual(self.failed(83, 81), ["outer width"], "the same 2 px, other values")
+
+    def test_it_is_for_its_specimen_and_its_row_only(self):
+        self.assertEqual(self.failed(82, specimen="b"), ["outer width"])
+        gone = (KnownDifference(("a",), "no such row", 80, 82, 36, "wanted"),)
+        self.assertEqual(self.failed(80, known=gone), ["no such row"])
 
 
 class PartTest(unittest.TestCase):

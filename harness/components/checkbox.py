@@ -21,8 +21,8 @@ and the input's ``checked`` / ``indeterminate`` properties.
 
 from __future__ import annotations
 
-from harness.component import (BrowserState, Component, FrameValue, Mutation, Observable,
-                               Part, Specimen, TokenSpec, TransitionSample)
+from harness.component import (BrowserState, Component, FrameValue, KnownDifference, Mutation,
+                               Observable, Part, Specimen, TokenSpec, TransitionSample)
 
 MARKUP = """
 <div class="ui checkbox"><input type="checkbox"><label>Checkbox</label></div>
@@ -98,6 +98,13 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("toggleOnLaneColor", "colour"),
     TokenSpec("toggleOnFocusLaneColor", "colour"),
 )
+
+
+# The label is painted with unhinted advances and Chromium lays it out with hinted ones: 39.66 px
+# against 38 for "Toggle". The widget holds the wider, or the last letter is cut (#36).
+KNOWN = tuple(KnownDifference(("cb-toggle", "cb-toggle-disabled"), metric, 101, 103, 36,
+                              "as wide as the label we paint, or its last letter is cut")
+              for metric in ("outer width", "label width"))
 
 
 # -- mutations: each edits the live library before any widget is built -----
@@ -298,6 +305,7 @@ COMPONENT = CheckboxComponent(
     viewport=(300, 300),
     cell_px=50,
     token_specs=TOKEN_SPECS,
+    known=KNOWN,
     parts=(Part("label", "label"), Part("box", "label::before"),
            Part("mark", "label::after")),
     # `input` is the (invisible) native input under the box / lane: a click

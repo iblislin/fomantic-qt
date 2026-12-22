@@ -263,6 +263,29 @@ class BrowserState:
 
 
 @dataclass(frozen=True)
+class OwnToken:
+    """A token of the library that Fomantic does not have (tier 1). Its value is held to ``value``,
+    so a change of it fails until this entry says so too."""
+    name: str
+    value: str
+    issue: int
+    why: str
+
+
+@dataclass(frozen=True)
+class KnownDifference:
+    """A measured value that differs from Chromium on purpose (tier 2). The row ``metric`` passes
+    only while BOTH sides have exactly these values (px): a change on either side fails, and so
+    does an entry for a row that does not exist. Never for a fault: that is repaired."""
+    specimens: tuple[str, ...]
+    metric: str                  # the name of the row in the report, e.g. "outer width"
+    browser: float
+    qt: float
+    issue: int
+    why: str
+
+
+@dataclass(frozen=True)
 class Mutation:
     """A deliberate bug that tier ``tier`` must catch (FAIL)."""
     name: str
@@ -286,6 +309,8 @@ class Component:
     font_px: float = 14.0        # em base for tier 1 lengths
     root_px: float = 14.0        # rem base (@emSize)
     token_specs: tuple[TokenSpec, ...] = ()
+    own_tokens: tuple[OwnToken, ...] = ()
+    known: tuple[KnownDifference, ...] = ()
     parts: tuple[Part, ...] = ()
     transitions: tuple[TransitionSample, ...] = ()
     timing_specimen: str | None = None

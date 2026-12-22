@@ -28,7 +28,7 @@ element still has a (zero) rect in the browser.
 from __future__ import annotations
 
 from harness.component import (BrowserState, Component, FrameValue, Mutation, Observable,
-                               Part, Specimen, TokenSpec, TransitionSample)
+                               OwnToken, Part, Specimen, TokenSpec, TransitionSample)
 
 ITEMS = (("What is a dog?", "A dog is a type of domesticated animal."),
          ("What kinds are there?", "There are many breeds of dogs around."))
@@ -117,6 +117,15 @@ _CLOSE_ALL = ("window.__fqtClock.thaw(); "
 
 def _open(i: int) -> str:
     return f"$(el).accordion('open', {i}); {_FINISH}"
+
+
+# The slots of `Accordion` that Fomantic's does not have (#29).
+OWN_TOKENS = (
+    OwnToken("summaryFontSize", "0.875em", 29, "the summary, as a comment's metadata"),
+    OwnToken("summaryColor", "rgba(0, 0, 0, 0.4)", 29, "the summary, as a comment's metadata"),
+    OwnToken("summarySpacing", "0.5em", 29, "the summary, after the title"),
+    OwnToken("focusRingColor", "#96c8da", 29, "a focusable title, as the checkbox's focus"),
+)
 
 
 # -- mutations: each edits the live library before any widget is built -----
@@ -406,6 +415,7 @@ COMPONENT = AccordionComponent(
     page_pad_px=PAD,
     capture_outset=OUTSET,
     token_specs=TOKEN_SPECS,
+    own_tokens=OWN_TOKENS,
     parts=PARTS,
     scenario_parts={"title1": TITLE[1], "title2": TITLE[2]},
     transitions=(TransitionSample("ac-accordion", "opening"),

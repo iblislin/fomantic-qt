@@ -555,7 +555,8 @@ class Checkbox(QAbstractButton):
         # The label is laid out with full-hinting (integer) advances, as Chromium does, but it is
         # PAINTED with no hinting, whose advances can be wider (up to 3 px at a root em that is not
         # 14 px): the widget holds whichever is wider, or the last glyph is cut (issue #36). At the
-        # default root em the hinted advance is the wider or the same, so the width is Chromium's.
+        # default root em the hinted advance is the wider for most labels, and the width is then
+        # Chromium's; "Toggle" is 2 px wider (see ``known`` in harness/components/checkbox.py).
         text = self.text()
         advance = max(QFontMetricsF(self._layout_font()).horizontalAdvance(text),
                       QFontMetricsF(self.font()).horizontalAdvance(text))

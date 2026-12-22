@@ -217,6 +217,9 @@ def _save(img_dir: Path, stem: str, b_img, q_img, compare, b, q, comp) -> None:
 
 def _tier2(comp, compare, b_states, q_states, img_dir: Path) -> dict:
     cases, ok = [], True
+    unknown = {s for k in comp.known for s in k.specimens} - {sid for sid, _ in comp.plan()}
+    if unknown:
+        raise ValueError(f"known differences of specimens that do not exist: {sorted(unknown)}")
     for key in comp.plan():
         b, q = b_states[key], q_states[key]
         rows = compare.compare_static(
@@ -231,6 +234,7 @@ def _tier2(comp, compare, b_states, q_states, img_dir: Path) -> dict:
                                                                                 style),
                 ring_fn=lambda s, img, style, sid=key[0], st=key[1]: comp.ring_probes_for(
                     sid, s, img, style, st))
+        rows = compare.apply_known(rows, key[0], comp.known)
         passed = all(r["pass"] for r in rows)
         ok &= passed
         stem = f"{key[0]}-{key[1]}"

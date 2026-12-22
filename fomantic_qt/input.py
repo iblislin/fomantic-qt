@@ -29,7 +29,8 @@ from fomantic_qt import form as _form
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt import icon as _icon
 from fomantic_qt import label as _label
-from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
+from fomantic_qt._box import (Box, BoxWidget, Memo, baseline, draw_text, font, font_key, paint_box,
+                              shared_style, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 
 __all__ = ["Input", "TOKENS", "TRANSITIONS", "resolve", "intrinsic_width"]
@@ -219,13 +220,21 @@ def intrinsic_width(font_px: float, size: int = SIZE_ATTRIBUTE) -> float:
     avgCharWidth, where avgCharWidth is the OS/2 xAvgCharWidth and
     maxCharWidth the head-table bbox width, both rounded to whole pixels.
     """
+    avg, max_w = _char_widths.get(font_key(font_px, 400), lambda: _read_char_widths(font_px))
+    return float(avg * size + max_w - avg)  # avg is whole, so the ceil is exact
+
+
+_char_widths = Memo(64)
+
+
+def _read_char_widths(font_px: float) -> tuple[int, int]:
+    """(avgCharWidth, maxCharWidth) of the text font at ``font_px``, from its tables."""
     raw = QRawFont.fromFont(font(font_px, 400))
     head, os2 = bytes(raw.fontTable("head")), bytes(raw.fontTable("OS/2"))
     upem = struct.unpack(">H", head[18:20])[0]
     x_min, _, x_max, _ = struct.unpack(">hhhh", head[36:44])
-    avg = round(struct.unpack(">h", os2[2:4])[0] * font_px / upem)
-    max_w = round((x_max - x_min) * font_px / upem)
-    return float(avg * size + max_w - avg)  # avg is whole, so the ceil is exact
+    return (round(struct.unpack(">h", os2[2:4])[0] * font_px / upem),
+            round((x_max - x_min) * font_px / upem))
 
 
 class _FocusWatch(QObject):
@@ -384,6 +393,13 @@ class Input(BoxWidget):
                        self.in_form, right_label=self.has_right_label(),
                        right_basic=self.right_label_basic)
 
+    def _geometry_style(self) -> InputStyle:
+        """``style_now()`` to read lengths and fonts from (``_box.shared_style``)."""
+        return shared_style(resolve, (TOKENS, _label.TOKENS, _form.TOKENS), self.state(),
+                            self.error, self.icon, self.has_label(), self.label_side,
+                            self.in_form, right_label=self.has_right_label(),
+                            right_basic=self.right_label_basic)
+
     def set_error(self, error: bool) -> None:
         """Toggle the `error` class (the colours and the border colour transition)."""
         self.error = bool(error)
@@ -496,7 +512,7 @@ class Input(BoxWidget):
     # -- geometry ---------------------------------------------------------
     def label_content_width(self) -> float:
         """The label's content: the text's advance, or the icon glyph's (`width: auto`)."""
-        b = self.style_now().label
+        b = self._geometry_style().label
         if isinstance(self.label_icon, QIcon):
             return b.font_px                      # the application's icon: a 1 em square
         if self.label_icon is not None:
@@ -504,7 +520,7 @@ class Input(BoxWidget):
         return text_width(self.label_text, b.font_px, b.font_weight)
 
     def label_width(self) -> float:
-        s = self.style_now()
+        s = self._geometry_style()
         if s.label is None:
             return 0.0
         b = s.label
@@ -513,7 +529,7 @@ class Input(BoxWidget):
 
     def right_label_width(self) -> float:
         """The second label's border box width: its border, its padding and its text."""
-        b = self.style_now().right_label
+        b = self._geometry_style().right_label
         if b is None:
             return 0.0
         bw = b.border_width
@@ -536,7 +552,7 @@ class Input(BoxWidget):
     def field_size(self, natural: bool = False) -> tuple[float, float]:
         """The `<input>` box: its `size=20` width, or (fluid, once placed) what the layout gives.
         ``natural`` asks for the former (sizeHint must not feed the geometry back)."""
-        s = self.style_now()
+        s = self._geometry_style()
         f = s.field
         t, r, b, left = f.padding
         w = (2 * f.border_width[1] + left
@@ -572,7 +588,7 @@ class Input(BoxWidget):
         lr = self.label_rect()
         if lr is None or self.label_icon is None:
             return None
-        b = self.style_now().label
+        b = self._geometry_style().label
         w = self.label_content_width()
         return QRectF(lr.left() + b.border_width[3] + b.padding[3],
                       lr.top() + b.border_width[0] + b.padding[0], w, b.font_px)
@@ -584,7 +600,7 @@ class Input(BoxWidget):
         return QRectF(fr.right() - iw, fr.top(), iw, fr.height())
 
     def text_rect(self) -> QRectF:
-        s = self.style_now()
+        s = self._geometry_style()
         f, fr = s.field, self.field_rect()
         t, r, b, left = f.padding
         bw = f.border_width

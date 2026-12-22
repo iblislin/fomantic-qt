@@ -2,7 +2,14 @@
 
 ## 0.14.1
 
-This release makes animated widgets cheaper. The full picture of each component is the same as before.
+This release makes animated widgets and the layout of forms cheaper. The sizes and the full picture of
+each component are the same as before.
+
+- **A page with many `FormField` widgets is laid out much faster.** A layout asks each widget for its
+  size many times. Before, each question to a field resolved all its colours and measured its label
+  again. Now a question about the size of a `FormField`, a `Header`, a `Label` or an `Input` reads
+  only lengths, and the library keeps the measurement of a text. To show a page of 16 fields again
+  makes 8 styles and not 7110.
 
 - **A widget paints only the part that Qt asks for.** An active progress bar repaints many times a
   second, and Qt then repaints each widget under it. Before, a `Table` drew all its rows each time.

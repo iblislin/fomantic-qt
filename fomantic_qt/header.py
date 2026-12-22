@@ -34,7 +34,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
-                              text_width)
+                              shared_style, text_width)
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import fit_lines, lu_round, max_content, min_content, wrap
 
@@ -285,14 +285,18 @@ class Header(BoxWidget):
     def style_now(self) -> HeaderStyle:
         return resolve(**self.variant)
 
+    def _geometry_style(self) -> HeaderStyle:
+        """``style_now()`` to read lengths and fonts from (``_box.shared_style``)."""
+        return shared_style(resolve, (TOKENS,), **self.variant)
+
     def _layout_in(self, width: float) -> Layout:
-        return layout(self.style_now(), width, self._text, self.icon_name, self.sub_text)
+        return layout(self._geometry_style(), width, self._text, self.icon_name, self.sub_text)
 
     def layout_now(self) -> Layout:
         return self._layout_in(self._width)
 
     def _widths(self) -> tuple[float, float]:
-        return content_widths(self.style_now(), self._text, self.icon_name, self.sub_text)
+        return content_widths(self._geometry_style(), self._text, self.icon_name, self.sub_text)
 
     def natural_width(self) -> float:
         """Shrink-to-fit: the text (or the icon and content cells) on one line, inside the

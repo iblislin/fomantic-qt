@@ -25,7 +25,10 @@ from __future__ import annotations
 
 from PySide6.QtCore import QTextBoundaryFinder
 
-from fomantic_qt._box import text_width
+from fomantic_qt._box import Memo, font_key, text_width
+
+_lines = Memo(1024)         # (text, width, font): the lines of fit_lines
+_words = Memo(1024)         # (text, font, options): min_content
 
 # Characters whose script breaks between any two of them (UAX 14 class ID: Han, kana, Hangul
 # syllables, the CJK symbols and the fullwidth forms).
@@ -167,6 +170,12 @@ def min_content(text: str, px_size: float, weight: int, hard_breaks: bool = Fals
     """The width of the text's widest unbreakable unit (its min-content width); with
     ``overflow_wrap="anywhere"`` a word breaks anywhere, so it is the widest grapheme."""
     check_overflow_wrap(overflow_wrap)
+    return _words.get((text, font_key(px_size, weight), hard_breaks, overflow_wrap),
+                      lambda: _widest_unit(text, px_size, weight, hard_breaks, overflow_wrap))
+
+
+def _widest_unit(text: str, px_size: float, weight: int, hard_breaks: bool,
+                 overflow_wrap: str) -> float:
     units = [t for u in map(break_units, _paragraphs(text, hard_breaks)) for _, t in u]
     if overflow_wrap == "anywhere":
         units = [g for t in units for g in graphemes(t)]
@@ -194,7 +203,8 @@ def fit_lines(text: str, width: float, px_size: float, weight: int) -> list[str]
     when it fits on one line, else ``wrap``."""
     if text_width(text, px_size, weight) <= width + 1e-6:
         return [text]
-    return wrap(text, width, px_size, weight) or [text]
+    return list(_lines.get((text, width, font_key(px_size, weight)),    # a copy: callers add to it
+                           lambda: wrap(text, width, px_size, weight) or [text]))
 
 
 def lu_floor(v: float) -> float:

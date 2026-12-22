@@ -19,7 +19,8 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
+from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, shared_style,
+                              text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 
 __all__ = ["Label", "DeleteLayout", "delete_layout", "TOKENS", "TRANSITIONS", "COLOURS", "SIZES", "resolve", "colour"]
@@ -254,6 +255,10 @@ class Label(BoxWidget):
     def style_now(self) -> LabelStyle:
         return resolve(**self.variant, state=self.state())
 
+    def _geometry_style(self) -> LabelStyle:
+        """``style_now()`` to read lengths and fonts from (``_box.shared_style``)."""
+        return shared_style(resolve, (TOKENS,), **self.variant, state=self.state())
+
     def tracks(self) -> list[Track]:
         return [self._bg]
 
@@ -290,7 +295,7 @@ class Label(BoxWidget):
         return delete_layout(b.font_px, b.font_weight) if self._delete else None
 
     def box_size(self) -> tuple[float, float]:
-        b = self.style_now().box
+        b = self._geometry_style().box
         t, r, bo, left = b.padding
         bw = b.border_width
         content = text_width(self._text, b.font_px, b.font_weight)
@@ -304,7 +309,7 @@ class Label(BoxWidget):
     # -- the delete icon ----------------------------------------------------
     def delete_rect(self) -> QRectF | None:
         """The ``.delete.icon``'s box in widget coordinates, or None without ``delete``."""
-        b = self.style_now().box
+        b = self._geometry_style().box
         d = self._delete_layout(b)
         if d is None:
             return None
@@ -357,7 +362,7 @@ class Label(BoxWidget):
     def baseline(self) -> float:
         """The distance from the top of the label's box to its text's baseline: what inline
         content aligns on (a label in a form field's label row)."""
-        b = self.style_now().box
+        b = self._geometry_style().box
         bw, t = b.border_width, b.padding[0]
         d = self._delete_layout(b)
         top = bw[0] + t

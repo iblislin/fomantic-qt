@@ -6,6 +6,8 @@ easings and the transition track that animates one value."""
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from PySide6.QtCore import QEasingCurve, QObject, QPointF, QVariantAnimation
 from PySide6.QtGui import QColor
 
@@ -24,7 +26,14 @@ TRANSPARENT = "rgba(0, 0, 0, 0)"
 
 
 def colour(value: str) -> QColor:
-    """'#rgb', '#rrggbb', 'rgb(...)' or 'rgba(...)' -> QColor."""
+    """'#rgb', '#rrggbb', 'rgb(...)' or 'rgba(...)' -> QColor (a new one: the caller may change
+    it)."""
+    return QColor(_parsed_colour(value))
+
+
+@lru_cache(maxsize=1024)
+def _parsed_colour(value: str) -> QColor:
+    """The parsed value, remembered: the text alone decides it. Never handed out itself."""
     s = value.strip()
     if s.startswith("rgb"):
         parts = [p.strip() for p in s[s.index("(") + 1:-1].split(",")]

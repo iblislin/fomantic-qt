@@ -15,13 +15,13 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath,
-                           QPolygonF, QRegion)
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter,
+                           QPainterPath, QPolygonF, QRegion)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt import _synth_bold
 from fomantic_qt._css import css_colour, fmt_px
-from fomantic_qt.config import root_px, text_font
+from fomantic_qt.config import families, root_px, state_key, text_font
 
 
 @dataclass
@@ -88,6 +88,85 @@ class Box:
         return out
 
 
+# -- remembered measurements ---------------------------------------------------------------------
+#
+# A layout asks the same widget for its size many times in one pass, and measuring a text costs far
+# more than looking its width up. What is remembered is a function of values only (the text, the
+# font's families, size and weight), never of a widget, so nothing has to be told when a widget
+# changes: another text is another key. Two things outside the arguments count: the fonts Qt
+# has (``fontDatabaseChanged`` empties the memos) and, for a fractional size, which is kept in
+# points, the screen's logical DPI (part of the key).
+
+class Memo:
+    """A bounded map from a key to a value that was computed for it, least recently used out
+    first. Every memo is emptied when the application's fonts change."""
+
+    _all: list["Memo"] = []
+    _hooked = False
+
+    def __init__(self, size: int):
+        self._size = size
+        self._values: OrderedDict = OrderedDict()
+        Memo._all.append(self)
+
+    def get(self, key, make):
+        """The value of ``key``: the remembered one, else ``make()``."""
+        values = self._values
+        if key in values:
+            values.move_to_end(key)
+            return values[key]
+        if not Memo._hooked:
+            app = QGuiApplication.instance()
+            if app is None:             # no font database yet: an answer now may not hold later
+                return make()
+            app.fontDatabaseChanged.connect(Memo.clear_all)
+            Memo._hooked = True
+        value = make()
+        values[key] = value
+        if len(values) > self._size:
+            values.popitem(last=False)
+        return value
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+    @staticmethod
+    def clear_all() -> None:
+        for memo in Memo._all:
+            memo._values.clear()
+
+
+def _logical_dpi() -> float:
+    screen = QGuiApplication.primaryScreen()
+    return screen.logicalDotsPerInchY() if screen is not None else 0.0
+
+
+def font_key(px_size: float, weight: int) -> tuple:
+    """What a measurement in ``font(px_size, weight)`` depends on besides the text."""
+    dpi = 0.0 if float(px_size).is_integer() else _logical_dpi()
+    return (*families(), px_size, weight, dpi)
+
+
+_styles = Memo(256)
+
+
+def shared_style(resolve, tables, *args, **kwargs):
+    """What a component's ``resolve(*args, **kwargs)`` returns, remembered while the token
+    ``tables`` it reads and the configuration are the same.
+
+    For questions about the geometry, which a layout asks many times in one pass: they read
+    lengths and fonts, and must not parse the colours each time. The object is shared, so it is
+    read only; painting and transitions call ``resolve`` and get their own."""
+    key = (resolve, args, tuple(kwargs.items()), state_key(),
+           *(tuple(table.values()) for table in tables))
+    return _styles.get(key, lambda: resolve(*args, **kwargs))
+
+
+_fonts = Memo(256)
+_widths = Memo(4096)
+_metrics = Memo(256)
+
+
 def font(px_size: float, weight: int, hinting: bool = False) -> QFont:
     """The text family (Lato unless configured) at a CSS pixel size.
 
@@ -95,6 +174,11 @@ def font(px_size: float, weight: int, hinting: bool = False) -> QFont:
     layout uses full hinting, whose integer advances match headless
     Chromium's text layout (docs/spike-report.md).
     """
+    return QFont(_fonts.get((font_key(px_size, weight), hinting),       # a copy: the caller's own
+                            lambda: _make_font(px_size, weight, hinting)))
+
+
+def _make_font(px_size: float, weight: int, hinting: bool) -> QFont:
     f = text_font()
     if float(px_size).is_integer():
         f.setPixelSize(round(px_size))
@@ -175,7 +259,14 @@ def font_text_width(f: QFont, text: str) -> float:
 
 
 def text_width(text: str, px_size: float, weight: int) -> float:
-    return font_text_width(font(px_size, weight, hinting=True), text)
+    """The width of ``text`` on one line, as Chromium lays it out (remembered)."""
+    return _widths.get((text, font_key(px_size, weight)),
+                       lambda: font_text_width(font(px_size, weight, hinting=True), text))
+
+
+def _ascent_descent(px_size: float, weight: int) -> tuple[int, int]:
+    m = QFontMetricsF(font(px_size, weight))
+    return round(m.ascent()), round(m.descent())
 
 
 def baseline(top: float, line_height: float, px_size: float, weight: int) -> float:
@@ -186,8 +277,7 @@ def baseline(top: float, line_height: float, px_size: float, weight: int) -> flo
     fractional font height instead, which lands text up to 1 px off
     (measured on labels at 9-24 px).
     """
-    m = QFontMetricsF(font(px_size, weight))
-    a, d = round(m.ascent()), round(m.descent())
+    a, d = _metrics.get(font_key(px_size, weight), lambda: _ascent_descent(px_size, weight))
     return top + math.floor((line_height - (a + d)) / 2) + a
 
 
@@ -544,9 +634,8 @@ class LayoutWidth:
         fixed = obj._fixed_width
         if fixed is not None:
             return fixed
-        natural = obj.natural_width()
         if not obj.testAttribute(Qt.WidgetAttribute.WA_Resized):
-            return natural
+            return obj.natural_width()
         m = obj.margins
         return obj.box_width_in(float(obj.width()) - m[1] - m[3])
 

@@ -66,11 +66,22 @@ row.set_checking()                            # then set_done(), or set_failed("
 
 <img src="docs/images/contrib-download.png" width="380" alt="A download row running at 45 percent with the text Downloaded 49.5 / 109.8 MB and a Cancel button, a compact row with a thin bar and 45%, a full grey bar with Checking, a green one with Done, and a red bar at 64 percent with the reason Disk full and a blue Retry button">
 
+The second is `StripedProgress`, the core `Progress` with diagonal stripes that move to the right:
+
+```python
+from fomantic_qt.contrib.striped_progress import StripedProgress
+
+bar = StripedProgress(60, "Uploading files", color="primary")
+wait = StripedProgress(label="Please wait", color="teal", indeterminate=True, text="Installing")
+```
+
+<img src="docs/images/contrib-striped.png" width="380" alt="A blue striped bar at 60 percent with the label Uploading files, a teal striped bar on the full track with the text Installing and the label Please wait, and a thin green striped bar at 45 percent">
+
 ## Documentation
 
 - [API and installation details](docs/api.md): `configure()`, `width=None`, and `Popup`, a tip
   or click popup holding text or any widget (`Popup(target, widget=w, on="click")`), and the
-  contrib `DownloadRow`
+  contrib `DownloadRow` and `StripedProgress`
 - [How each widget is verified](docs/harness.md): the four tiers, the harness, adding a component
 - [Acceptance specification](docs/acceptance-spec.md): what "one-to-one" means
 - [Spike report](docs/spike-report.md): what the first (button) spike proved

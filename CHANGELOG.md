@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **`contrib.striped_progress.StripedProgress` is a progress bar with moving diagonal stripes (#57).**
+  It is the core `Progress` with stripes on its bar. It works with a percentage and, with
+  `indeterminate=True`, without one. Fomantic has no such bar, so the widget is in `contrib`. The
+  stripes stand still with the reduced motion setting. A bar without a percentage then shows a still
+  block in the middle of the track. The success and error states have no stripes.
+
 ## 0.15.0
 
 This release adds the indeterminate state of `Progress`. It makes a `Table` follow the size of its

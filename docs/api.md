@@ -761,6 +761,38 @@ the bar with a percentage. This is `.ui.indeterminate.progress`:
 - **`CenteredProgress`** has `set_indeterminate()` and `set_text()` too. It draws no percentage in this
   state.
 
+## `contrib.striped_progress.StripedProgress`: a bar with moving stripes
+
+```python
+from fomantic_qt.contrib.striped_progress import StripedProgress
+
+bar = StripedProgress(60, "Uploading files", color="primary")
+bar.set_percent(70)                         # as the core Progress
+bar.set_indeterminate(True, speed="fast")   # the full track, no percentage
+bar.set_indeterminate(False)                # back to 70 %
+bar.set_active(False)                       # the stripes stand still
+```
+
+`StripedProgress` is the core `Progress` with diagonal stripes on its bar. The stripes move to the
+right. Fomantic has no striped bar, so the harness does not compare this widget with a browser.
+
+- **From the core:** the colours, the height, the radius, the texts, the states and the transitions.
+  All arguments of `Progress` are valid, with the two differences below.
+- **`indeterminate`** is `True` or `False`. The name of a core animation raises `ValueError`, because
+  the stripes are the animation.
+- **`active`** is `True` by default. It tells if the stripes move. This widget has no sheen.
+- **Stripes:** a stripe and the gap after it are 1 em wide each, at 45 degrees. A stripe is white at the
+  opacity of the core sheen (0.3), so it is a lighter tone of the bar.
+- **Speed:** the stripes move 4 em in one round. `speed` is `"default"` (2 s), `"slow"` (4 s) or
+  `"fast"` (1 s). A new speed does not make the stripes jump.
+- **States:** a bar in the `success` or `error` state has no stripes and no animation.
+- **Reduced motion:** the stripes stand still. A bar without a percentage then shows the still block of
+  the core `Progress`, with stripes: from 25 % to 75 % of the track. Still stripes on the full track
+  would look like 100 %.
+- **Cost:** each step of the stripes changes the full bar. The stripes move in whole device pixels, and
+  a frame that moves them by less than one pixel paints nothing. There are at most 30 frames each
+  second, and none when the bar is not on the screen.
+
 ## `contrib.download.DownloadRow`: a download row
 
 ```python

@@ -714,6 +714,10 @@ class Progress(BoxWidget):
             p.setOpacity(pose.opacity)
             p.fillPath(rounded(pose.rect, s.bar.radius), s.runner.colour)
             p.restore()
+        self._paint_text(p, s, exposed)
+
+    def _paint_text(self, p: QPainter, s: ProgressStyle, exposed: Exposed) -> None:
+        """The text in the middle of an indeterminate bar."""
         if not self._text:
             return
         tr = self.text_rect(s)

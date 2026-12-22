@@ -430,9 +430,11 @@ class FormField(BoxWidget):
     # -- the ink that hangs over a control's box ---------------------------------------------
     def _control_ink(self) -> tuple[int, int, int, int]:
         """The control's ink margin (top, right, bottom, left)."""
-        if self.control is None or not self._label_wraps:   # (an inline field has no control)
-            return (0, 0, 0, 0)
-        return ink_margins(self.control)
+        # (asked in each question about the size: a control without the method costs one look)
+        control = self.control
+        if control is None or not self._label_wraps or not hasattr(control, "ink_margins"):
+            return (0, 0, 0, 0)                             # (an inline field has no control)
+        return ink_margins(control)
 
     def _ink_room(self) -> tuple[float, float, float, float]:
         """The margins the field needs so that it cuts no ink of its control or of a widget in the
@@ -491,9 +493,9 @@ class FormField(BoxWidget):
     def _outer(self, size: QSize) -> QSize:
         """A size of the box as a size hint: the same in a layout (the margins hang over), and with
         the margins where nothing but the caller gives the field its geometry."""
-        t, r, b, left = (round(v) for v in self.margins)
-        if not (t or r or b or left) or in_a_layout(self):
+        if not any(self.margins) or in_a_layout(self):      # (a layout asks this many times)
             return size
+        t, r, b, left = (round(v) for v in self.margins)
         return QSize(size.width() + left + r, size.height() + t + b)
 
     # -- state ------------------------------------------------------------
@@ -1010,6 +1012,9 @@ class FormField(BoxWidget):
         """The height ``width`` px wide (a fixed-width field: its own height). A control whose
         height depends on its width (``hasHeightForWidth()``) is as tall as its
         ``heightForWidth`` of the width it gets."""
+        if not any(self.margins):
+            return self._height_in(self.box_width_in(float(width)) if self.follows_layout()
+                                   else self._width)
         more = self._outer(QSize(0, 0))
         return more.height() + self._height_in(
             self.box_width_in(float(width - more.width())) if self.follows_layout()

@@ -24,13 +24,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import (QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, QVariantAnimation,
+                            Signal)
 from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
-                              draw_text, font, paint_box, text_width)
+                              draw_text, font, in_a_layout, ink_margins, paint_box, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
 from fomantic_qt._textflow import fit_lines, min_content
 from fomantic_qt.config import state_key
@@ -333,9 +334,19 @@ class FormField(BoxWidget):
 
     ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``), down to
     the input's own width (a control's size hint) or the label's widest word, whichever is wider,
-    and ``heightForWidth()`` is the height it has there."""
+    and ``heightForWidth()`` is the height it has there.
+
+    A control or a label widget may paint outside its CSS box (a toggle's knob, a shadow). The
+    field places it by its box, so the box lines up with the other fields, and holds the room for
+    that ink in ``margins`` (``box_rect()`` is the field without it). A widget cannot paint
+    outside its rectangle, so in a layout the field is larger than the place it is given, by the
+    margins, and its size hints are those of the box: the ink hangs over the space around the field,
+    as in a browser. See ``ink_margins`` in ``_box``."""
 
     _width = LayoutWidth()
+    _margins_are_ink = True
+    _placed = QRect()          # the geometry the field took around the place a layout gave it
+    _placing = False
     _one_line_at_hint = True
     _label_wraps = True        # a subclass with the label beside the input keeps it on one line
 
@@ -412,15 +423,86 @@ class FormField(BoxWidget):
     def _control_size_in(self, field_width: float) -> tuple[float, float]:
         """The control's box in a field ``field_width`` px wide: its width (the field's when it
         stretches, else its size hint, at most the field's) and its height (its size hint's, or
-        ``heightForWidth`` of that width for a control whose height depends on its width)."""
+        ``heightForWidth`` of that width for a control whose height depends on its width), all
+        without its ink margin."""
         width = round(field_width)
+        t, r, b, left = self._control_ink()
         w = (float(width) if self._control_stretches()
-             else float(min(self.control.sizeHint().width(), width)))
+             else float(min(self.control.sizeHint().width() - left - r, width)))
         if self._control_has_hfw():
-            wanted = self.control.heightForWidth(int(w))
+            wanted = self.control.heightForWidth(int(w) + left + r)
             if wanted >= 0:
-                return w, float(wanted)
-        return w, float(self.control.sizeHint().height())
+                return w, float(wanted - t - b)
+        return w, float(self.control.sizeHint().height() - t - b)
+
+    # -- the ink that hangs over a control's box ---------------------------------------------
+    def _control_ink(self) -> tuple[int, int, int, int]:
+        """The control's ink margin (top, right, bottom, left)."""
+        if self.control is None or not self._label_wraps:   # (an inline field has no control)
+            return (0, 0, 0, 0)
+        return ink_margins(self.control)
+
+    def _ink_room(self) -> tuple[float, float, float, float]:
+        """The margins the field needs so that it cuts no ink of its control or of a widget in the
+        label row. What the field has inside is not counted: the label above a control, the gap
+        under the label row, the text left of an ``"end"`` widget."""
+        t, r, b, left = self._control_ink()
+        if self.has_label() or self._label_widgets:
+            m = self.metrics_now()
+            t = max(0, t - m.label_line - math.floor(m.label_gap))
+        for item in self._measured_items():
+            hint = item.widget.size()
+            t = max(t, math.ceil(item.dy))
+            r = max(r, math.ceil(hint.width() - item.dx - item.w))
+            if item.where == "after":
+                left = max(left, math.ceil(item.dx))
+        return (float(t), float(r), float(b), float(left))
+
+    def _sync_ink(self) -> None:
+        """Take the margins that the widgets in the field need now. The box stays where it is."""
+        room = self._ink_room()
+        if room == self.margins:
+            return
+        place = self.geometry()
+        if place == self._placed:
+            t, r, b, left = (round(v) for v in self.margins)
+            place = place.adjusted(left, t, -r, -b)
+        self.margins, self._placed = room, QRect()
+        self._hang_over(place)
+
+    def _hang_over(self, place: QRect) -> bool:
+        """In a layout: take ``place`` and the margins around it. True when that was done (the
+        events of the new geometry have been handled then)."""
+        if self._placing or place == self._placed or not in_a_layout(self):
+            return False
+        t, r, b, left = (round(v) for v in self.margins)
+        around = place.adjusted(-left, -t, r, b)
+        if around == self.geometry():
+            return False
+        self._placing = True
+        try:
+            self.setGeometry(around)
+        finally:
+            self._placing = False
+        self._placed = self.geometry()
+        return True
+
+    def moveEvent(self, event) -> None:  # noqa: N802
+        if not (any(self.margins) and self._hang_over(self.geometry())):
+            super().moveEvent(event)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        # (Qt 6.12 sends a move with each resize, so moveEvent has seen it; no document promises it)
+        if not (any(self.margins) and self._hang_over(self.geometry())):
+            super().resizeEvent(event)
+
+    def _outer(self, size: QSize) -> QSize:
+        """A size of the box as a size hint: the same in a layout (the margins hang over), and with
+        the margins where nothing but the caller gives the field its geometry."""
+        t, r, b, left = (round(v) for v in self.margins)
+        if not (t or r or b or left) or in_a_layout(self):
+            return size
+        return QSize(size.width() + left + r, size.height() + t + b)
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:
@@ -594,7 +676,7 @@ class FormField(BoxWidget):
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
-        if self.rect().contains(event.position().toPoint()):
+        if self.box_rect().toRect().contains(event.position().toPoint()):   # (not the ink margin)
             self.clicked.emit()
         super().mouseReleaseEvent(event)
 
@@ -751,11 +833,12 @@ class FormField(BoxWidget):
         if not self._label_widgets:
             return
         lay = self._label_layout(self._width)
+        y0, _, _, x0 = self.margins
         for item, x, r in lay.placed:
             row = lay.rows[r]
             # "after": on the text's baseline; "end": a float, at the top of the row
             top = row.top if item.where == "end" else row.top + row.base - item.base
-            item.widget.setGeometry(round(x - item.dx), round(top - item.dy),
+            item.widget.setGeometry(round(x0 + x - item.dx), round(y0 + top - item.dy),
                                     item.widget.width(), item.widget.height())
 
     def _label_lines_in(self, width: float) -> list[str]:
@@ -787,11 +870,12 @@ class FormField(BoxWidget):
 
     def label_rect(self) -> QRectF:
         """The label's block, all its lines (above the input; a subclass lays it out inline)."""
+        box = self.box_rect()
         if self._label_widgets:
             lay = self._label_layout(self._width)
-            return QRectF(0.0, lay.text_top, float(self.width()),
+            return QRectF(box.left(), box.top() + lay.text_top, box.width(),
                           len(lay.lines) * float(self.metrics_now().label_line))
-        return QRectF(0.0, 0.0, float(self.width()), self._label_height_in(self._width))
+        return QRectF(box.left(), box.top(), box.width(), self._label_height_in(self._width))
 
     def _label_block(self, width: float) -> float:
         """The label's height in a field ``width`` px wide and the gap under it: nothing without a
@@ -801,11 +885,12 @@ class FormField(BoxWidget):
         return self._label_height_in(width) + self.metrics_now().label_gap
 
     def input_rect(self) -> QRectF:
+        """The input's box, or the control's (without its ink margin), in widget coordinates."""
         width = self._width         # (a question of its own when the width follows the layout)
-        top = self._label_block(width)
+        left, top = self.margins[3], self.margins[0] + self._label_block(width)
         if self.control is not None:
-            return QRectF(0.0, top, *self._control_size_in(width))
-        return QRectF(0.0, top, round(width), self.metrics_now().input_height)
+            return QRectF(left, top, *self._control_size_in(width))
+        return QRectF(left, top, round(width), self.metrics_now().input_height)
 
     def prompt_rect(self) -> QRectF | None:
         b = self.metrics_now().prompt
@@ -815,7 +900,7 @@ class FormField(BoxWidget):
              + text_width(self.prompt_text, b.font_px, b.font_weight)
              + b.padding[1] + b.border_width[1])
         top = self.input_rect().bottom() + round(b.margin_top)
-        return QRectF(round(PROMPT_MARGIN_LEFT_EM * b.font_px), top, round(w),
+        return QRectF(self.margins[3] + round(PROMPT_MARGIN_LEFT_EM * b.font_px), top, round(w),
                       self._prompt_height(b))
 
     @staticmethod
@@ -830,20 +915,23 @@ class FormField(BoxWidget):
                       r.width() - 2 * bw - pad[1] - pad[3], m.input_line)
 
     def _place_field(self) -> None:
+        self._sync_ink()
         self._place_label_widgets()
         if self.control is not None:
             r = self.input_rect()
-            self.control.setGeometry(round(r.x()), round(r.y()), round(r.width()),
-                                     round(r.height()))
+            t, right, b, left = self._control_ink()
+            self.control.setGeometry(round(r.x()) - left, round(r.y()) - t,
+                                     round(r.width()) + left + right, round(r.height()) + t + b)
             return
         tr = self.text_rect()  # QLineEdit's own 2 px / 1 px inner margin compensated
         self.field.setGeometry(round(tr.left()) - 2, round(tr.top()) - 1,
                                round(tr.width()) + 4, round(tr.height()) + 2)
 
     def _input_width(self) -> float:
-        """The input's intrinsic `size=20` box, or the control's size hint."""
+        """The input's intrinsic `size=20` box, or the control's size hint (its box)."""
         if self.control is not None:
-            return float(self.control.sizeHint().width())
+            _, right, _, left = self._control_ink()
+            return float(self.control.sizeHint().width() - left - right)
         from fomantic_qt.input import intrinsic_width
         m = self.metrics_now()
         return (m.input_border + m.input_padding[3] + intrinsic_width(m.input_px)
@@ -881,8 +969,9 @@ class FormField(BoxWidget):
         """The input's own width, or the label's widest word. (The browser lets the input of a
         narrower container shrink with it; here the layout stops at a usable one.)"""
         # a control that wraps can be narrower than its size hint: down to its minimum
-        floor = (float(max(self.control.minimumSizeHint().width(), 0)) if self._control_has_hfw()
-                 else self._input_width())
+        _, right, _, left = self._control_ink()
+        floor = (float(max(self.control.minimumSizeHint().width() - left - right, 0))
+                 if self._control_has_hfw() else self._input_width())
         if self._label_widgets:             # the widest widget, or the widest word beside "end"
             m = self.metrics_now()
             gap = text_width(" ", m.label_px, m.label_weight)
@@ -929,18 +1018,23 @@ class FormField(BoxWidget):
         """The height ``width`` px wide (a fixed-width field: its own height). A control whose
         height depends on its width (``hasHeightForWidth()``) is as tall as its
         ``heightForWidth`` of the width it gets."""
-        return self._height_in(self.box_width_in(float(width)) if self.follows_layout()
-                               else self._width)
+        more = self._outer(QSize(0, 0))
+        return more.height() + self._height_in(
+            self.box_width_in(float(width - more.width())) if self.follows_layout()
+            else self._width)
 
-    def sizeHint(self) -> QSize:
+    def _box_hint(self) -> QSize:
         w = self.width_hint()
         return QSize(round(w), self._height_in(w))
 
+    def sizeHint(self) -> QSize:
+        return self._outer(self._box_hint())
+
     def minimumSizeHint(self) -> QSize:
-        hint = self.sizeHint()
+        hint = self._box_hint()
         if self.follows_layout():
             hint.setWidth(math.ceil(self.min_layout_width()))
-        return hint
+        return self._outer(hint)
 
     # -- painting ---------------------------------------------------------
     def paintEvent(self, event) -> None:
@@ -983,12 +1077,13 @@ class FormField(BoxWidget):
         p.setPen(lb.color)
         if self._label_widgets:
             lay = self._label_layout(self._width)
+            y0, _, _, x0 = self.margins
             for line, r in zip(lay.lines, lay.line_rows):
-                draw_text(p, QPointF(0.0, lay.rows[r].top + lay.rows[r].base), line)
+                draw_text(p, QPointF(x0, y0 + lay.rows[r].top + lay.rows[r].base), line)
             if lay.mark is not None:
                 mx, r = lay.mark
                 p.setPen(s.required.color)
-                draw_text(p, QPointF(mx, lay.rows[r].top + lay.rows[r].base
+                draw_text(p, QPointF(x0 + mx, y0 + lay.rows[r].top + lay.rows[r].base
                                      + s.required.margin_top), s.required.text)
         else:
             lines, at, line_h = self.label_lines(), self.label_rect(), round(s.line_height)

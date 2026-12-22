@@ -647,6 +647,27 @@ class LayoutWidth:
             obj.setSizePolicy(policy)
 
 
+def ink_margins(widget: QWidget) -> tuple[int, int, int, int]:
+    """What ``widget.ink_margins()`` says (top, right, bottom, left); none for a widget that does
+    not have the method."""
+    ask = getattr(widget, "ink_margins", None)
+    return tuple(ask()) if callable(ask) else (0, 0, 0, 0)  # type: ignore[return-value]
+
+
+def in_a_layout(widget: QWidget) -> bool:
+    """Whether a layout of the parent widget manages ``widget`` (and so gives it its geometry)."""
+    parent = widget.parentWidget()
+    if parent is None or parent.layout() is None:
+        return False
+
+    def holds(lay) -> bool:
+        if lay.indexOf(widget) >= 0:
+            return True
+        return any(item.layout() is not None and holds(item.layout())
+                   for item in (lay.itemAt(i) for i in range(lay.count())))
+    return holds(parent.layout())
+
+
 class BoxWidget(QWidget):
     """A widget whose CSS border box sits inside its own rect at ``margins``.
 
@@ -656,6 +677,7 @@ class BoxWidget(QWidget):
     """
 
     margins: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    _margins_are_ink = False            # see ink_margins
     _fixed_width: float | None = 0.0    # see LayoutWidth; None: the width follows the layout
     _one_line_at_hint = False           # see box_width_in
 
@@ -705,6 +727,16 @@ class BoxWidget(QWidget):
         policy = self.sizePolicy()
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
+
+    def ink_margins(self) -> tuple[int, int, int, int]:
+        """The part of the widget that only holds ink that hangs over its CSS box (top, right,
+        bottom, left, whole px): a parent may put the box where the widget would go and let this
+        hang over (``FormField`` does). ``margins`` can hold more than ink (a label under the
+        box, a CSS margin, a wide room for a shadow), so a class says it with
+        ``_margins_are_ink``."""
+        if not self._margins_are_ink:
+            return (0, 0, 0, 0)
+        return tuple(math.ceil(m) for m in self.margins)  # type: ignore[return-value]
 
     def box_rect(self) -> QRectF:
         top, right, bottom, left = self.margins

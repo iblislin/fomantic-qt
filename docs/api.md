@@ -513,6 +513,33 @@ label row. `remove_label_widget(widget)` takes it out (hidden, no parent, not de
   widest of the widest word beside the `"end"` widgets and the widest widget.
 - `InlineFormField` (the inline fields of `Form`) has no label row for widgets.
 
+## `FormField`: a control that paints outside its box
+
+A toggle paints its knob outside its CSS box, and a dropdown paints a shadow there. A browser shows
+this ink. A Qt widget cannot paint outside its rectangle, so such a widget is larger than its box by
+an ink margin. `FormField` uses the box for its layout:
+
+- The field puts the box of the control where the input of a different field is. Their left edges line
+  up. This is also true for the widgets in the label row.
+- In a layout, the size hint of the field is the size of its box. The ink margin makes no row taller.
+- In a layout, the field is larger than the place that the layout gives it, by the ink margin. The ink
+  hangs over the space around the field. `box_rect()` is the box of the field, and `margins` is the
+  ink margin.
+- Without a layout, the size hint contains the ink margin. Give the field that size.
+- **Keep space around the field.** A parent cuts the ink when its contents margins are smaller than
+  the ink margin. A toggle needs 1 px at the top and 3 px at the left and at the bottom.
+- `label_rect()`, `input_rect()` and `prompt_rect()` are in widget coordinates. Subtract
+  `box_rect().topLeft()` to get the position in the box.
+
+These components have an ink margin that the field uses: `Checkbox(variant="toggle")`, `Dropdown`,
+`Slider`, `Accordion`, `Menu`, `Tab` and `FormField`. The field puts a different component, for
+example a `Segment`, in its place as a whole. The shadow room of a segment is 18 px, and it would
+hang over the next field.
+
+To give your own control an ink margin, add the method `ink_margins()`. It returns
+`(top, right, bottom, left)` in whole px. For example, a container with a toggle at its left edge
+returns `toggle.ink_margins()`.
+
 ## `FormField`: a control whose height depends on its width
 
 A control that wraps its content (a row of buttons that goes under the input when the row is
@@ -831,8 +858,10 @@ toggle widget holds the room for that ink inside its geometry (issue #45).
 - **The widget is that much larger.** `sizeHint()` counts the margin, and the label box starts at
   `(left, top)` in the widget. `box_rect()` is the label box (Fomantic's `.ui.toggle.checkbox`),
   and `part_rect()` and `measure()` report the parts in widget coordinates, moved by the margin.
-  The lane, the knob and the text have the same places relative to the label box as before. To put
-  the label box where a layout wants it, move the widget by `(-left, -top)`.
+  The lane, the knob and the text have the same places relative to the label box as before.
+- **To line up a toggle with other widgets in a layout**, use
+  `FormField(None, control=toggle, width=None)`. The field puts the label box in the column, and
+  the ink hangs over the space around it. Without a layout, move the widget by `(-left, -top)`.
 - **A press in the margin does not toggle**: `hitButton()` is the label box.
 - `toggle_ink_margins(label_x=None)` gives the same numbers without a widget.
 - `paint_toggle` is not changed. It paints in the rectangle that the caller gives. Give it a

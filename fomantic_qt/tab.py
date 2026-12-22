@@ -97,6 +97,8 @@ def layout(menu_height: float, width: float, margin: float = PAINT_OUTSET):
 class Tab(BoxWidget):
     """The tab module: ``tabs`` is a list of (label, pane text)."""
 
+    _margins_are_ink = True
+
     clicked = Signal()         # any click inside the tab (the harness counts it)
     tabChanged = Signal(int)
 

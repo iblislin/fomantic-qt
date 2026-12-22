@@ -210,6 +210,7 @@ class Slider(BoxWidget):
     ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``)."""
 
     _width = LayoutWidth()
+    _margins_are_ink = True
 
     valueChanged = Signal(float)
     clicked = Signal()          # a click inside the slider (the harness counts it)

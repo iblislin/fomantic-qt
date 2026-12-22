@@ -160,16 +160,19 @@ class EndTest(Base):
         # float is not counted) and the input is at y 24
         t = Checkbox("No limit", "toggle")
         f = self.field(end=[t])
-        self.assertEqual(t.geometry().y() + t.box_rect().y(), 0.0)
-        self.assertEqual((f.input_rect().y(), f.sizeHint().height()), (24.0, 62))
-        self.assertEqual(f.label_rect().getRect(), (0.0, 0.0, 368.0, 20.0))
+        box = f.box_rect()          # (the toggle's ink margin is 1 px above it)
+        self.assertEqual(box.getRect(), (0.0, 1.0, 368.0, 62.0))
+        self.assertEqual(t.geometry().y() + t.box_rect().y(), box.top())
+        self.assertEqual(f.input_rect().y() - box.top(), 24.0)
+        self.assertEqual(f.label_rect().getRect(), (0.0, box.top(), 368.0, 20.0))
 
     def test_a_badge_and_a_toggle_share_the_row(self):
         badge, t = Label("Needs restart", basic=True), Checkbox("No limit", "toggle")
         f = self.field(after=[badge], end=[t])
-        self.assertEqual(t.geometry().y() + t.box_rect().y(), 0.0)         # the top of the row
-        self.assertEqual(badge.geometry().getRect(), (38, 0, 89, 26))
-        self.assertEqual(f.input_rect().y(), 30.0)                          # the badge's row
+        top = f.box_rect().top()
+        self.assertEqual(t.geometry().y() + t.box_rect().y(), top)         # the top of the row
+        self.assertEqual(badge.geometry().translated(0, -round(top)).getRect(), (38, 0, 89, 26))
+        self.assertEqual(f.input_rect().y() - top, 30.0)                    # the badge's row
 
     def test_an_end_widget_does_not_move_the_text(self):
         plain = self.field()

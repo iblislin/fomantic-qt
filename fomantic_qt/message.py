@@ -62,7 +62,7 @@ from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text,
-                              flat_rect, font, rounded, text_width)
+                              flat_rect, font, in_a_layout, rounded, text_width)
 from fomantic_qt._css import CssPx, Track, bezier_of, colour, easing_curve, ms, px, mark_px
 from fomantic_qt._richtext import (LINK_COLOUR, check_text_format, label_html, make_label,
                                    plain_text, set_label_colour)
@@ -724,16 +724,7 @@ class Message(BoxWidget):
 
     def _in_a_layout(self) -> bool:
         """Whether a layout of the parent window manages this widget (and so sizes it)."""
-        parent = self.parentWidget()
-        if parent is None or parent.layout() is None:
-            return False
-
-        def holds(lay) -> bool:
-            if lay.indexOf(self) >= 0:
-                return True
-            return any(item.layout() is not None and holds(item.layout())
-                       for item in (lay.itemAt(i) for i in range(lay.count())))
-        return holds(parent.layout())
+        return in_a_layout(self)
 
     def _update_accessible(self) -> None:
         """The accessible name is the header, the paragraph and the items, in reading order

@@ -18,6 +18,15 @@
   measured the text two times. Now a call without a change does neither. A new text, icon, font,
   variant or menu gives a new size hint. The check of a table with 24 buttons takes 3.5 ms and not
   8.7 ms.
+- **A `FormField` lines up a control by its box, and cuts no ink (#55).** A toggle paints its knob
+  outside its box, and a dropdown paints a shadow there. Before, a toggle was 3 px to the right of
+  the inputs, a dropdown was 6 px to the right, and their fields were taller. A toggle in the label
+  row lost 1 px at its top. Now the box is in line with the inputs, and the field has room for the
+  ink. In a layout, this room hangs over the space around the field, and the size hint does not count
+  it. Keep some space around the field: 3 px for a toggle, 6 px for a dropdown.
+- **`ink_margins()` tells a `FormField` which part of a control is ink (#55).** `Checkbox`,
+  `Dropdown`, `Slider`, `Accordion`, `Menu`, `Tab` and `FormField` have it. Add it to your own
+  control when the control paints outside its box.
 
 ## 0.14.1
 

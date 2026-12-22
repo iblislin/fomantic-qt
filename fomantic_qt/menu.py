@@ -404,6 +404,8 @@ def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: f
 class Menu(BoxWidget):
     """A `.ui` menu of one of ``VARIANTS``; ``items`` are strings or ``ItemSpec``s."""
 
+    _margins_are_ink = True
+
     itemClicked = Signal(int)
     clicked = Signal(int)   # same signal, the name the harness counts
 

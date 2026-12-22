@@ -708,6 +708,8 @@ class _Panel(QWidget):
 class Dropdown(BoxWidget):
     """`.ui.selection.dropdown`; ``items`` are texts or (text, value) pairs."""
 
+    _margins_are_ink = True
+
     changed = Signal(str)   # the chosen value, when it changes
     clicked = Signal()      # a click on the box or on a menu item
 

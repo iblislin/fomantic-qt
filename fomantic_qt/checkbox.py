@@ -562,6 +562,10 @@ class Checkbox(QAbstractButton):
             return (0, 0, 0, 0)
         return toggle_ink_margins(self._label_x())
 
+    def ink_margins(self) -> tuple[int, int, int, int]:
+        """``margins()``, by the name that ``FormField`` asks a control for."""
+        return self.margins()
+
     def box_rect(self) -> QRectF:
         """The label's border box (Fomantic's `.ui.toggle.checkbox`) in widget coordinates:
         the widget without its ink margin."""

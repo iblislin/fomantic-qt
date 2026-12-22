@@ -367,6 +367,7 @@ class Accordion(BoxWidget):
     height follows from it (``heightForWidth()``); ``styled`` keeps its 600 px."""
 
     _width = LayoutWidth()
+    _margins_are_ink = True
 
     clicked = Signal()          # any click inside the accordion (the harness counts it)
     titleClicked = Signal(int)

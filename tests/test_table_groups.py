@@ -34,7 +34,8 @@ class QtCase(unittest.TestCase):
         qt_driver.app()
 
     def own(self, w):
-        self.addCleanup(w.deleteLater)
+        from harness import qt_driver
+        self.addCleanup(qt_driver.dispose, w)       # now, and not by a collection in a later test
         return w
 
 

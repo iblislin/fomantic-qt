@@ -24,6 +24,7 @@ from fomantic_qt.accordion import Accordion
 from fomantic_qt.button import Button
 from fomantic_qt.contrib.centered_progress import CenteredProgress
 from fomantic_qt.contrib.download import DownloadRow
+from fomantic_qt.contrib.striped_progress import StripedProgress
 from fomantic_qt.dimmer import Dimmer
 from fomantic_qt.form import FormField
 from fomantic_qt.loader import Loader
@@ -112,6 +113,12 @@ def scenes() -> dict:
         w.loop_animation().setCurrentTime(900)
         return w
 
+    def striped():
+        w = placed(StripedProgress(63, "A label gjpqy", width=300, color="blue"))
+        w.loop_animation().pause()
+        w.loop_animation().setCurrentTime(900)
+        return w
+
     return {
         "table celled": lambda: placed(Table(HEADERS, rows(), celled=True, striped=True,
                                              compact=True, width=560)),
@@ -138,6 +145,7 @@ def scenes() -> dict:
         "dimmer": dimmer,
         "progress": lambda: placed(Progress(43, "A label gjpqy", width=300)),
         "centered progress": lambda: placed(CenteredProgress(43, "A label", width=300)),
+        "striped progress": striped,
         "progress sliding": lambda: indeterminate("sliding"),
         "progress pulsating": lambda: indeterminate("pulsating", color="blue", active=True),
     }
@@ -336,6 +344,7 @@ class OffScreenTest(Base):
             b.set_loading(True)
             return b
         return {"progress": lambda: Progress(40, active=True),
+                "striped progress": lambda: StripedProgress(40),
                 "progress indeterminate": lambda: Progress(40, indeterminate="sliding"),
                 "loader": lambda: self.loader_host(),
                 "placeholder": lambda: Placeholder([line(), line()]),

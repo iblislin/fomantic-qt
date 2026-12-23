@@ -345,6 +345,21 @@ class SeveralTest(Case):
             self.assertEqual((sum(outer._joint.border), sum(inner._joint.border)), (3, 2))
             w.set_action(None)
 
+    def test_a_disabled_button_keeps_the_outline_of_several_and_fades_its_own(self):
+        error = QColor("#e0b4b4")
+        for several in (True, False):
+            last = Button("Clear")
+            last.setEnabled(False)
+            w = self.input(*([Button("Browse")] if several else []), last, error=True)
+            for part in (w, *w.actions()):
+                for track in part.tracks():
+                    track.anim.setCurrentTime(track.anim.duration())
+            img = picture(w, 1.0)
+            x = last.geometry().center().x()
+            for y in (0, img.height() - 1):
+                self.assertEqual(img.pixelColor(x, y) == error, several)
+            self.assertNotEqual(img.pixelColor(x, 0), QColor("#ffffff"))        # control
+
     def test_the_outermost_that_shows_has_the_corners(self):
         one, other = Button("Browse"), Button("Clear")
         w = self.input(one, other)

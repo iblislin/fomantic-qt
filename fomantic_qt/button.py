@@ -325,10 +325,13 @@ class Joint:
     """What a button takes over from the input it is attached to (`.ui.action.input > .button`):
     it is stretched to the input's height with its content in the middle, it is faded with the
     input and not once more, and in the error state it has a border (top, right, bottom, left, px)
-    in ``colour``, which adds to its width. ``divider`` is the colour of a line at its left edge."""
+    in ``colour``, which adds to its width. ``divider`` is the colour of a line at its left edge.
+    ``several``: it is one of several buttons. The outline then belongs to all of them, so a disabled
+    button does not fade its part of it; the border of a single one fades with it, as in CSS."""
     border: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
     colour: QColor | None = None
     divider: QColor | None = None
+    several: bool = False
 
 
 _layouts = Memo(1024)
@@ -917,12 +920,15 @@ class Button(QAbstractButton):
 
     def _paint_joint(self, p: QPainter, joint: Joint, outer: QPainterPath) -> QPainterPath:
         """The border and the divider of an attached button. Returns the shape of its padding box."""
-        inner = outer
+        inner, opacity = outer, p.opacity()
+        if joint.several:
+            p.setOpacity(1.0)
         if any(joint.border):
             inner = self._inside(self._padding_box(), max(joint.border), 0.0)
             p.fillPath(outer.subtracted(inner), joint.colour)
         if joint.divider is not None:
             p.fillRect(QRectF(0.0, 0.0, 1.0, self.height()), joint.divider)
+        p.setOpacity(opacity)
         return inner
 
     def _paint_spinner(self, p: QPainter) -> None:

@@ -118,11 +118,16 @@ class LateAnimation:
             made.setDuration(duration)
             made.setEasingCurve(curve)
             made.valueChanged.connect(guard(owner, self._step))
-            return made
         except RuntimeError:                # (the collector can destroy the owner at any line)
             if isValid(owner):
                 raise
-            return _Nothing()
+        if isValid(owner):
+            return made
+        # The owner can be destroyed before its stage was connected to that: nothing deletes it then.
+        home = owner.__dict__.get("_fqt_stage")
+        if home is not None and isValid(home):
+            home.deleteLater()
+        return _Nothing()
 
 
 def guard(owner: QObject, function, *first):

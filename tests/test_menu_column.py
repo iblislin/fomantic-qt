@@ -510,7 +510,8 @@ class GlideTest(Base):
             Menu(("One", "Two"), "tabular", glide=True)
         m = self.menu(glide=False)
         m.set_active_index(5)
-        self.assertEqual(stage(m).findChildren(QVariantAnimation), [t.anim for t in m.tracks()])
+        known = [t.anim for t in m.tracks()]        # (each is made at its first use)
+        self.assertCountEqual(stage(m).findChildren(QVariantAnimation), known)
         self.assertEqual(m._active_rect(m.layout()), m.item_rect(5))
 
     def test_the_box_goes_from_the_old_item_to_the_new_one(self):

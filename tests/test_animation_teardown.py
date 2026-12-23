@@ -35,6 +35,7 @@ app = QApplication([])
 gc.disable()                # the scene says when the collector runs
 
 from fomantic_qt import card, comment, feed, form_ui, item, message, nag, step, transition
+from fomantic_qt._alive import LateAnimation
 from fomantic_qt.accordion import Accordion
 from fomantic_qt.button import Button
 from fomantic_qt.checkbox import Checkbox
@@ -173,6 +174,8 @@ def scene(name):
         w.transition.animate("fade")
     app.processEvents()
     # every transition of the component is in the middle of its way, whatever would start it
+    for t in [o for o in gc.get_objects() if isinstance(o, LateAnimation)]:
+        t.anim                          # (it is made at its first use)
     animations = mine(QAbstractAnimation, before)
     for a in animations:
         if a.group() is None and a.loopCount() > 0:

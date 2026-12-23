@@ -23,7 +23,7 @@ from PySide6.QtWidgets import QAbstractButton, QMenu, QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
-from fomantic_qt._alive import animation, guard, while_alive
+from fomantic_qt._alive import LateAnimation, while_alive
 from fomantic_qt._box import Memo, _logical_dpi, draw_centred, font_text_width, inset_shadow
 from fomantic_qt._css import px_unit
 from fomantic_qt._endless import Endless
@@ -269,19 +269,14 @@ def _mix(a: QColor, b: QColor, t: float) -> QColor:
     return c
 
 
-class _Track:
+class _Track(LateAnimation):
     """One animated property: current value plus a QVariantAnimation 0..1."""
 
     def __init__(self, owner: "Button", prop: str, value):
         self.owner, self.prop = owner, prop
         self.start = self.end = self.value = value
         spec = next(t for t in TRANSITIONS if t["property"] == prop)
-        self.anim = animation(owner)
-        self.anim.setStartValue(0.0)
-        self.anim.setEndValue(1.0)
-        self.anim.setDuration(round(_ms(spec["duration"])))
-        self.anim.setEasingCurve(easing_curve(spec["easing"]))
-        self.anim.valueChanged.connect(guard(owner, self._step))
+        self._plan(owner, round(_ms(spec["duration"])), easing_curve(spec["easing"]))
 
     def retarget(self, value) -> None:
         if self._equal(value, self.end):
@@ -293,7 +288,7 @@ class _Track:
 
     def jump(self, value) -> None:
         """Take ``value`` at once (a transition of 0 s), cancelling one in flight."""
-        self.anim.stop()
+        self.halt()
         self.start = self.end = self.value = value
 
     def _equal(self, a, b) -> bool:

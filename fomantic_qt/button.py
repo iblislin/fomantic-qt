@@ -320,6 +320,17 @@ class _Layout:
     menu: QRectF | None = None   # the caret of a button with a menu
 
 
+@dataclass(frozen=True)
+class Joint:
+    """What a button takes over from the input it is attached to (`.ui.action.input > .button`):
+    it is stretched to the input's height with its content in the middle, it is faded with the
+    input and not once more, and in the error state it has a border (top, right, bottom, left, px)
+    in ``colour``, which adds to its width. ``divider`` is the colour of a line at its left edge."""
+    border: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    colour: QColor | None = None
+    divider: QColor | None = None
+
+
 _layouts = Memo(1024)
 _text_widths = Memo(1024)
 
@@ -345,6 +356,8 @@ class Button(QAbstractButton):
     with a quarter arc turning once every 0.6 s takes their place. Like Fomantic's it neither
     disables nor resizes the button, and colours change at once (`transition: all 0s`).
     """
+
+    _joint: Joint | None = None     # set by the Input that the button is attached to
 
     def __init__(self, text: str = "", variant: str = "default",
                  parent: QWidget | None = None, *, icon: str | None = None,
@@ -397,6 +410,10 @@ class Button(QAbstractButton):
     # -- state ------------------------------------------------------------
     def state(self) -> str:
         if not self.isEnabled():
+            # in a disabled input the input fades the button (`.ui.disabled.input`): the button is
+            # `.disabled` itself only when it was disabled itself
+            if self._joint is not None and self.isEnabledTo(self.parentWidget()):
+                return "default"
             return "disabled"
         if self.isDown():
             return "active"
@@ -417,6 +434,21 @@ class Button(QAbstractButton):
     def set_corners(self, corners: tuple[bool, bool, bool, bool]) -> None:
         self.corners = tuple(bool(c) for c in corners)
         self.update()
+
+    def _join(self, joint: Joint | None) -> None:
+        """Be attached to an input (``Input.set_action`` calls this), or be free again."""
+        if joint != self._joint:
+            self._joint = joint
+            self._restyle()
+            self.update()
+
+    def _padding_box(self) -> QRectF:
+        """The widget less the border that an input in the error state gives the button."""
+        r = QRectF(self.rect())
+        if self._joint is None:
+            return r
+        t, right, b, left = self._joint.border
+        return r.adjusted(left, t, -right, -b)
 
     def corner_radius(self, corner: int) -> float:
         """Declared radius of one corner (0 tl, 1 tr, 2 br, 3 bl). A circular button has
@@ -638,6 +670,8 @@ class Button(QAbstractButton):
         button) is centred in a box wider than its natural width, as `text-align: center`
         centres it; the labeled icon itself stays at its edge."""
         lay = self._layout()
+        if self._joint is not None:
+            return self._fitted_in(lay, self._padding_box())
         # (a widget is whole pixels: up to a pixel wider than the box is just its rounding)
         extra = max(0.0, self.width() - math.ceil(lay.width)) / 2
         if not extra:
@@ -649,6 +683,28 @@ class Button(QAbstractButton):
             icon = QRectF(self.width() - icon.width(), icon.y(), icon.width(), icon.height())
         menu = lay.menu.translated(extra, 0) if lay.menu is not None else None
         return _Layout(lay.width, lay.height, lay.text_x + extra, icon, menu)
+
+    def _fitted_in(self, lay: _Layout, box: QRectF) -> _Layout:
+        """The layout of an attached button, stretched to ``box``: `display: flex; align-items:
+        center` puts the content in the middle of the height too, and a labeled icon is as tall as
+        the box."""
+        dx = box.left() + max(0.0, box.width() - math.ceil(lay.width)) / 2
+        dy = self._lower()
+        icon = lay.icon
+        if icon is not None and self._labeled and self.text():
+            x = box.left() if self._icon_side == "left" else box.right() - icon.width()
+            icon = QRectF(x, box.top(), icon.width(), box.height())
+        elif icon is not None:
+            icon = icon.translated(dx, dy)
+        menu = lay.menu.translated(dx, dy) if lay.menu is not None else None
+        return _Layout(lay.width, lay.height, lay.text_x + dx, icon, menu)
+
+    def _lower(self) -> float:
+        """How much lower than in a free button the content of an attached one is."""
+        if self._joint is None:
+            return 0.0
+        box = self._padding_box()
+        return box.top() + (box.height() - self._layout().height) / 2
 
     def box_size(self) -> tuple[float, float]:
         """The border box at its natural size (what sizeHint rounds)."""
@@ -761,7 +817,8 @@ class Button(QAbstractButton):
     def spinner_ring(self) -> QRectF:
         """The ring's square (`::before`, snapped to whole pixels like any untransformed box)."""
         size = _ex("loaderSize")
-        left, top = (self.width() - size) / 2, (self.height() - size) / 2
+        box = self._padding_box()
+        left, top = box.left() + (box.width() - size) / 2, box.top() + (box.height() - size) / 2
         x0, y0 = snap_edge(left), snap_edge(top)
         return QRectF(x0, y0, snap_edge(left + size) - x0, snap_edge(top + size) - y0)
 
@@ -786,6 +843,9 @@ class Button(QAbstractButton):
         radius = self.corner_radius(0) if self._circular else _px("borderRadius")
         outer = rounded_path(r, [self.corner_radius(i) for i in range(4)])
         p.fillPath(outer, self._bg.value)
+        joint = self._joint
+        if joint is not None:
+            outer = self._paint_joint(p, joint, outer)
 
         # Inset shadows, last listed painted first (CSS paints the first on
         # top). The first one's colour is animated.
@@ -800,12 +860,19 @@ class Button(QAbstractButton):
             if sh.spread <= 0:
                 continue
             c = self._ring.value if i == 0 else sh.colour
-            inner = QPainterPath()
-            inner.addRoundedRect(r.adjusted(sh.spread, sh.spread, -sh.spread, -sh.spread),
-                                 max(radius - sh.spread, 0), max(radius - sh.spread, 0))
+            if joint is not None:       # in the padding box; a square corner is square inside too
+                inner = self._inside(self._padding_box(), max(joint.border), sh.spread)
+            else:
+                inner = QPainterPath()
+                inner.addRoundedRect(r.adjusted(sh.spread, sh.spread, -sh.spread, -sh.spread),
+                                     max(radius - sh.spread, 0), max(radius - sh.spread, 0))
             p.fillPath(outer.subtracted(inner), c)
 
         top, right, bottom, left = self.padding()
+        if joint is not None:
+            r = self._padding_box()
+            left += r.left()
+            top += self._lower()
         lay = self._fitted()
         if self._loading:
             self._paint_spinner(p)
@@ -819,7 +886,7 @@ class Button(QAbstractButton):
             p.fillPath(rounded_path(lay.icon, radii), tint)
         if self.text():
             if lay.icon is None and lay.menu is None:
-                text_rect = QRectF(left, top, r.width() - left - right, _px("lineHeight"))
+                text_rect = QRectF(left, top, r.right() - left - right, _px("lineHeight"))
             else:
                 text_rect = QRectF(lay.text_x, top, self._text_width(), _px("lineHeight"))
             p.setFont(self._text_font())
@@ -842,6 +909,21 @@ class Button(QAbstractButton):
             p.drawPolygon(caret_polygon(lay.menu))
             p.restore()
         p.end()
+
+    def _inside(self, box: QRectF, border: float, by: float) -> QPainterPath:
+        """``box`` made smaller by ``by`` on each side, with the inner curve of the corners."""
+        return rounded_path(box.adjusted(by, by, -by, -by),
+                            [max(self.corner_radius(i) - border - by, 0.0) for i in range(4)])
+
+    def _paint_joint(self, p: QPainter, joint: Joint, outer: QPainterPath) -> QPainterPath:
+        """The border and the divider of an attached button. Returns the shape of its padding box."""
+        inner = outer
+        if any(joint.border):
+            inner = self._inside(self._padding_box(), max(joint.border), 0.0)
+            p.fillPath(outer.subtracted(inner), joint.colour)
+        if joint.divider is not None:
+            p.fillRect(QRectF(0.0, 0.0, 1.0, self.height()), joint.divider)
+        return inner
 
     def _paint_spinner(self, p: QPainter) -> None:
         """`::before` (the ring) and `::after` (the arc, the top border's 90 degree sector

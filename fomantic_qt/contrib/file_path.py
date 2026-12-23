@@ -6,8 +6,8 @@
 typed path is where wrong names, relative paths and quotes come from.
 
 It is built from the core: a ``FormField`` (the label, the prompt under the field and the error
-colours) around one bar, which is an ``Input`` that only shows its text and one or two ``Button`` s
-(`ui action input` in Fomantic's words).
+colours) around an ``Input`` that only shows its text and has one or two attached ``Button`` s
+(``Input.set_action``, `ui action input` in Fomantic's words).
 
 **The value** is a path, or ``None``: nothing is selected, or the application's default holds.
 ``chosen(str)`` is emitted for what the *user* does, also when the same path is selected again; the
@@ -29,21 +29,16 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Mapping
-from dataclasses import replace
 
-from PySide6.QtCore import QDir, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLineEdit, QSizePolicy, QWidget
+from PySide6.QtCore import QDir, QSize, Qt, Signal
+from PySide6.QtWidgets import QFileDialog, QLineEdit, QWidget
 
-from fomantic_qt import input as _input
 from fomantic_qt._alive import alive
-from fomantic_qt._box import plain_tooltip, rounded
-from fomantic_qt._css import colour, px
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._box import plain_tooltip
 from fomantic_qt.button import Button
 from fomantic_qt.config import css_px
 from fomantic_qt.form import FormField
-from fomantic_qt.input import Input, InputStyle
+from fomantic_qt.input import Input
 
 __all__ = ["FilePathField", "MODES", "TEXTS", "TEXT_KEYS", "native_picker"]
 
@@ -99,111 +94,21 @@ def _nearest_folder(path: str) -> str | None:
         path = parent
 
 
-# -- the bar ------------------------------------------------------------------------------
+# -- the line -----------------------------------------------------------------------------
 
 class _Line(Input):
-    """The core ``Input`` that only shows a text, with a button joined to its right side."""
+    """The core ``Input`` with its attached buttons, which only shows a text."""
 
-    def __init__(self, parent: QWidget):
-        super().__init__(fluid=True, parent=parent)
-        self.set_in_form(True)
+    def __init__(self, buttons: list[Button]):
+        super().__init__(fluid=True, action=buttons)
         self.field.setReadOnly(True)        # (selectable; no typing, no Paste, no Cut)
         self.field.setAcceptDrops(False)
-
-    def style_now(self) -> InputStyle:
-        """`.ui.action.input > input`: no round corners and no border on the side of the button;
-        the border is there with the focus."""
-        s = super().style_now()
-        joined = _input.resolve(self.state(), self.error, label=True, label_side="right",
-                                in_form=self.in_form).field
-        return replace(s, field=replace(s.field, radius=joined.radius,
-                                        side_colors=joined.side_colors))
 
     def minimumSizeHint(self) -> QSize:
         f = self._geometry_style().field
         sides = 2 * f.border_width[1] + f.padding[1] + f.padding[3]
-        return QSize(round(css_px(_MIN_LINE) + sides), self.sizeHint().height())
-
-    def show_line(self, text: str, placeholder: str = "") -> None:
-        if (text, placeholder) != (self.field.text(), self.placeholder()):
-            self.set_placeholder(placeholder)
-            self.field.setText(text)
-        self.field.setCursorPosition(0)     # a long path starts at the left
-
-
-class _Action(Button):
-    """A core ``Button`` as tall as the line beside it: its text stays in the middle, and it has the
-    border of the error state (`.ui.action.input.error > .ui.button`). ``divided`` draws a line at
-    its left edge: two grey buttons without a gap look like one, and at a scale of 1.5 the edge
-    between them can be on half a pixel, where a pale line shows by accident."""
-
-    def __init__(self, text: str, parent: QWidget, divided: bool = False):
-        super().__init__(text, parent=parent)
-        self._divided = divided
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
-        self.error = False
-        self._lower = 0.0               # how much lower the text is painted; 0 outside a paint
-
-    def set_error(self, error: bool) -> None:
-        if error != self.error:
-            self.error = error
-            self.update()
-
-    def padding(self) -> tuple[float, float, float, float]:
-        top, right, bottom, left = super().padding()
-        return (top + self._lower, right, bottom + self._lower, left)
-
-    @paints
-    def paintEvent(self, event) -> None:
-        # (box_size() comes first: it remembers the layout with the padding of every button)
-        self._lower = max(0.0, (self.height() - self.box_size()[1]) / 2)
-        try:
-            super().paintEvent(event)
-        finally:
-            self._lower = 0.0
-        if not (self.error or self._divided):
-            return
-        bw = px(_input.TOKENS["borderWidth"])
-        r = QRectF(self.rect())
-        p = open_painter(self)
-        if self._divided:
-            p.fillRect(QRectF(0.0, 0.0, bw, r.height()), colour(_input.TOKENS["borderColor"]))
-        if self.error:
-            self._paint_error(p, r, bw)
-        p.end()
-
-    def _paint_error(self, p: QPainter, r: QRectF, bw: float) -> None:
-        right = bw if any(self.corners) else 0.0        # (the last one has the round corners)
-        radii = tuple(self.corner_radius(i) for i in range(4))
-        inner = rounded(r.adjusted(0.0, bw, -right, -bw), tuple(max(v - bw, 0.0) for v in radii))
-        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        p.fillPath(rounded(r, radii).subtracted(inner), colour(_input.TOKENS["negativeBorderColor"]))
-
-
-class _Bar(QWidget):
-    """The line and its buttons, with one outline: only the outer corners are round."""
-
-    def __init__(self, browse: str, clear: str | None):
-        super().__init__()
-        self.error = False
-        self.line = _Line(self)
-        self.browse = _Action(browse, self)
-        self.clear = None if clear is None else _Action(clear, self, divided=True)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(0)
-        row.addWidget(self.line, 1)
-        for button in self.buttons():
-            row.addWidget(button)
-            last = button is self.buttons()[-1]
-            button.set_corners((False, last, last, False))
-        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        policy.setHeightForWidth(True)
-        self.setSizePolicy(policy)
-        self.setFocusProxy(self.line)
-
-    def buttons(self) -> list[_Action]:
-        return [b for b in (self.browse, self.clear) if b is not None]
+        return QSize(round(css_px(_MIN_LINE) + sides + self.action_width()),
+                     self.sizeHint().height())
 
     # (A FormField lets a control get narrower than its size hint when the control has a height for
     # its width. This height is the same at each width.)
@@ -213,14 +118,11 @@ class _Bar(QWidget):
     def heightForWidth(self, width: int) -> int:  # noqa: N802
         return self.sizeHint().height()
 
-    def set_error(self, error: bool) -> None:
-        self.error = bool(error)
-        self.line.set_error(self.error)
-        for button in self.buttons():
-            button.set_error(self.error)
-
-    def tracks(self) -> list:
-        return self.line.tracks()
+    def show_line(self, text: str, placeholder: str = "") -> None:
+        if (text, placeholder) != (self.field.text(), self.placeholder()):
+            self.set_placeholder(placeholder)
+            self.field.setText(text)
+        self.field.setCursorPosition(0)     # a long path starts at the left
 
 
 # -- the field ----------------------------------------------------------------------------
@@ -268,8 +170,10 @@ class FilePathField(FormField):
             if not isinstance(text, str):
                 raise TypeError(f"text {key!r} must be a string, got {text!r}")
             merged[key] = text
-        bar = _Bar(merged["browse"], merged["clear"] if default_text is not None else None)
-        super().__init__(label, required, width=width, parent=parent, control=bar)
+        browse = Button(merged["browse"])
+        clear = Button(merged["clear"]) if default_text is not None else None
+        line = _Line([b for b in (browse, clear) if b is not None])
+        super().__init__(label, required, width=width, parent=parent, control=line)
         self._mode = mode
         self._empty = empty if empty is not None else \
             merged["empty_folder" if mode == "folder" else "empty_file"]
@@ -277,16 +181,16 @@ class FilePathField(FormField):
         self._default_text, self._start_folder = default_text, start_folder
         self._filters, self._validate = filters, validate
         self._picker: Picker = picker if picker is not None else native_picker
-        self._bar = bar
+        self._line, self._browse, self._clear = line, browse, clear
         self._value: str | None = _path(value)
         self._found = ""                # what validate() said about the value
         self._reported = ""             # what set_problem() said about it
         self._form_error: tuple[bool, str | None] = (False, None)
         self._browsing = False
-        bar.line.field.setAccessibleName(label or self._caption)
-        bar.browse.clicked.connect(self.browse)
-        if bar.clear is not None:
-            bar.clear.clicked.connect(self._clear)
+        line.field.setAccessibleName(label or self._caption)
+        browse.clicked.connect(self.browse)
+        if clear is not None:
+            clear.clicked.connect(self._back_to_default)
         self.refresh()
 
     # -- read back ---------------------------------------------------------------------
@@ -300,7 +204,7 @@ class FilePathField(FormField):
 
     def shown_text(self) -> str:
         """The text on the line now: the path, the text for the default, or ``empty``."""
-        return self.line_edit.text() or self._bar.line.placeholder()
+        return self.line_edit.text() or self._line.placeholder()
 
     def problem(self) -> str:
         """The problem on screen, or ``""``. One from ``set_problem()`` wins over ``validate``."""
@@ -309,16 +213,16 @@ class FilePathField(FormField):
     @property
     def line_edit(self) -> QLineEdit:
         """The editor that shows the path (read only)."""
-        return self._bar.line.field
+        return self._line.field
 
     @property
     def browse_button(self) -> Button:
-        return self._bar.browse
+        return self._browse
 
     @property
     def clear_button(self) -> Button | None:
         """The Clear button; ``None`` for a field without a default."""
-        return self._bar.clear
+        return self._clear
 
     # -- the application's side ----------------------------------------------------------
     def set_value(self, value: str | os.PathLike | None) -> None:
@@ -338,12 +242,13 @@ class FilePathField(FormField):
         """Ask ``default_text`` and ``validate`` again (a setting that they depend on changed)."""
         self._found = (self._validate(self._value) or "") if self._validate and self._value else ""
         if self._value is not None:
-            self._bar.line.show_line(self._value)
+            self._line.show_line(self._value)
         elif self._default_text is not None:
-            self._bar.line.show_line(self._default_text() or "", self._empty)
+            self._line.show_line(self._default_text() or "", self._empty)
         else:
-            self._bar.line.show_line("", self._empty)
-        self._bar.line.setToolTip(plain_tooltip(self.line_edit.text()))
+            self._line.show_line("", self._empty)
+        # (on the text: the buttons are children of the line and would show a tooltip of the line)
+        self.line_edit.setToolTip(plain_tooltip(self.line_edit.text()))
         self._show_problem()
 
     def set_error(self, error: bool, prompt: str | None = None) -> None:
@@ -393,7 +298,7 @@ class FilePathField(FormField):
         if path and alive(self):        # the window can go while the dialog is open
             self._choose(path)
 
-    def _clear(self) -> None:
+    def _back_to_default(self) -> None:
         self._choose(None)
 
     def _choose(self, value: str | None) -> None:
@@ -413,11 +318,11 @@ class FilePathField(FormField):
         self._sync_clear()
 
     def _sync_clear(self) -> None:
-        clear = self._bar.clear
-        if clear is None or clear.isEnabledTo(self._bar) == (self._value is not None):
+        clear = self._clear
+        if clear is None or clear.isEnabledTo(self._line) == (self._value is not None):
             return
         if self._value is None and clear.hasFocus():
-            self._bar.browse.setFocus(Qt.FocusReason.OtherFocusReason)  # not out of the field
+            self._browse.setFocus(Qt.FocusReason.OtherFocusReason)  # not out of the field
         clear.setEnabled(self._value is not None)
 
 

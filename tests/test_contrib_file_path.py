@@ -181,8 +181,11 @@ class LineTest(FieldCase):
     def test_the_tooltip_is_the_whole_text_and_literal(self):
         path = "/srv/<img src='x.png'><b>a</b> & b"
         field = self.field(value=path)
-        tip = field.line_edit.parentWidget().toolTip()
-        self.assertEqual(field.line_edit.toolTip(), "")     # (Qt then asks the parent)
+        tip = field.line_edit.toolTip()
+        above = field.browse_button         # (Qt asks each parent: none may speak for the button)
+        while above is not None:
+            self.assertEqual(above.toolTip(), "")
+            above = above.parentWidget()
         self.assertEqual((tooltip_text(tip), tooltip_images(tip)), (path, []))
         self.assertEqual(field.shown_text(), path)
 
@@ -553,7 +556,8 @@ class PixelTest(FieldCase):
     def test_the_line_and_the_buttons_have_one_height_and_touch(self):
         def check(field, _img, _scale):
             line = field.line_edit.parentWidget()
-            boxes = [w.geometry() for w in (line, field.browse_button, field.clear_button)]
+            boxes = [line.field_rect().toRect(), field.browse_button.geometry(),
+                     field.clear_button.geometry()]
             self.assertEqual({(b.top(), b.height()) for b in boxes}, {(0, field.height())})
             self.assertEqual([boxes[1].left(), boxes[2].left()],
                              [boxes[0].right() + 1, boxes[1].right() + 1])

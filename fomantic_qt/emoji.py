@@ -56,7 +56,7 @@ _outlines = Memo(64)        # (name, side): a spinning emoji asks for its outlin
 
 def _outline(name: str, side: float) -> tuple[QPainterPath, float, float]:
     """The outline from the font file, and how far it goes left and down to be centred."""
-    raw =QRawFont(str(FONT_FILE), max(side, 1.0), QFont.HintingPreference.PreferNoHinting)
+    raw = QRawFont(str(FONT_FILE), max(side, 1.0), QFont.HintingPreference.PreferNoHinting)
     if not raw.isValid():
         raise RuntimeError(f"Qt could not load {FONT_FILE}")
     glyph = raw.glyphIndexesForString(chr(CODEPOINTS[name]))

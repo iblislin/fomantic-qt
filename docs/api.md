@@ -314,7 +314,9 @@ swap the content, `show_popup()` / `hide_popup()` / `toggle()` drive it from cod
 - `top_level=True`: a window of its own (`Qt.ToolTip` / `Qt.Popup`) that may extend past the
   target's window. The default child widget stays inside the target's window but is placed
   exactly on every platform; on Wayland a top-level popup is positioned by the compositor
-  relative to its parent window, which may move it to keep it on screen.
+  relative to its parent window, which may move it to keep it on screen. The popup accepts each
+  close event and hides immediately, so it never prevents `QApplication.quit()`. `hide_popup()`
+  uses the fade-out.
 - Accessibility: the popup's accessible name is the header (else a text tip's text), its
   description `accessible_text` (else a text popup's text under a header).
 - `overflow_wrap`: a word wider than the popup (a long file path) is, by default, **not

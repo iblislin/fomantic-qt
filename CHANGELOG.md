@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.17.0
+
+This release repairs a crash and a program that did not end. It makes repaints cheaper in almost all
+containers, and a vertical `Menu` can now be the tab column of an application.
+
+**To upgrade from 0.16.0:**
+
+- `popup.close()` hides a `Popup` immediately. To hide it with the fade-out, call `hide_popup()`.
+- A stylesheet or a placeholder colour that you set on the text field of a `Search`, or on the text
+  field that a `FormField` makes, has no effect now. Before, it changed the text field. To change the
+  placeholder of a `FormField`, set the palette of the `FormField`.
+- `widget.findChildren(QVariantAnimation)` does not find the animations of a component now. They are not
+  children of the widget (see the first item).
+
+Repaired:
+
+- **An animation is not deleted while it runs its own frame (#60).** Before, the garbage collector of
+  Python could delete a window during a frame of a transition in it. The process then crashed. This
+  could occur only for a window that no variable referred to. A transition of an `Input` whose text field
+  was deleted raised a `RuntimeError`. Now it stops.
+- **An open `Popup` does not prevent `QApplication.quit()` (#68).** `quit()` stops at the first window
+  that refuses to close, and an open popup with `top_level=True` refused. Now a `Popup` accepts each
+  close event and hides immediately. Escape and a pointer that leaves start the fade-out as before.
+  `show_popup()` returns `False` during a close event.
+- **A `QLineEdit` rule of the application does not change `Search` or `FormField` (#67).** Before, the
+  rule changed the text field of a `Search` and the text field that a `FormField` makes. Now they have
+  the colours of the component. The text of this `FormField` field takes a new colour immediately,
+  without a transition, as an `Input` in a form does. A control that you give to a `FormField` keeps
+  its stylesheet.
+- **A long error prompt in a `FormField` wraps (#28).** Before, it stayed on one line and the widget cut
+  it. The field becomes taller, not wider. `prompt_lines()` returns the lines. A `width=None` field is
+  never narrower than the widest word of its prompt.
+- **`configure()` loads the bundled font when you name it (#28).** `families=["FQT Latin", ...]` now works
+  without `load_fonts()`. The font loads with the first widget, not at import. This takes about 2 ms,
+  one time.
+- **A `Message(width=None)` does not wrap at its own size hint (#28).** Before, a message could take a
+  second line when its width rounded down. A rich or selectable text did this more often. Its size hint
+  can now be some px wider.
+
+New:
+
+- **A vertical `Menu` can be the tab column of an application (#33).** Each option is off by default, and a
+  menu without them has the same pixels as before.
+  - An item can have an icon. It is at the right end of the item, as in Fomantic. `icon_side="left"` puts
+    it before the text. Before, an icon in a vertical menu raised a `ValueError`.
+  - `width=None` follows the layout, `width="content"` is Fomantic's `compact`, and a number is a width in
+    px. The default is 15rem, as before.
+  - `ItemSpec(text, header=True)` is a header between groups. `set_item_hidden(i)` takes an item out of
+    the menu. A header goes away when all the items of its group are hidden.
+  - `set_item_mark(i, "blue")` shows a dot on an item. With `animate=True`, a removed dot fades out.
+  - `selectable=True` makes the menu one Tab stop. Up and Down select an item, and so does a click. A
+    screen reader gets the text of the active item. `activeChanged` reports the new item.
+  - `glide=True` moves the box of the active item to the new item in 300 ms. The glide and the fade do not
+    run in a hidden window or with the reduced motion setting.
+- **`tools/measure_synth_bold.py` measures the bold that the library makes (#28).** Nobody has measured it on
+  Windows or macOS yet.
+
+Faster:
+
+- **Almost all containers paint only the part that Qt asks for (#53).** Before, an active progress bar on
+  top of a container made it paint all its items for each frame. The cost does not increase with the
+  number of items now. This is true for `Cards`, `Feed`, `Comments`, `Items`, `List`, `Grid`, `Menu`,
+  `Steps`, `Breadcrumb`, `Container`, `Header`, `Rating`, `Slider`, `Image`, `Placeholder` and `Toast`. It is
+  also true for `Popup`, `Flyout`, `Calendar`, the open menu of a `Dropdown` and the results of a `Search`.
+- **An endless animation does not run on a page that was never shown (#53).** Before, a loading button or an
+  active progress bar on such a page ran until the application closed. It starts when the page is shown.
+- **A loading `Form` repaints only its ring, and a loading `Emoji` keeps its outline (#53).** The pixels are
+  the same as before.
+- **The question for a size is cheaper for more components (#54).** `Accordion`, `Container`, `Divider`, `Emoji`,
+  `Flag`, `List`, `Menu`, `Tab`, a `Dropdown` with a label, the inline fields of a `Form` and `DownloadRow` parse
+  no colour and measure no text again for it.
+- **A setter that gets the value it has does nothing (#54).** This is now true for `Label.set_text()`, the
+  setters of `LabeledButton`, `FormField.set_error()` and `Dropdown.set_items()`. Before, each call started
+  a new layout of all the parents.
+
+Documentation: `docs/api.md` describes a known difference for bold text (#28). When the first family has no
+Bold, Qt uses the Regular of the later families too.
+
 ## 0.16.0
 
 This release repairs the colours of an `Input` and the sizes of a `Table`. It makes the size hints of

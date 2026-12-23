@@ -77,6 +77,8 @@ wait = StripedProgress(label="Please wait", color="teal", indeterminate=True, te
 
 <img src="docs/images/contrib-striped.png" width="380" alt="A blue striped bar at 60 percent with the label Uploading files, a teal striped bar on the full track with the text Installing and the label Please wait, and a thin green striped bar at 45 percent">
 
+The rules of the layer are in [docs/contrib.md](docs/contrib.md).
+
 ## Documentation
 
 - [API and installation details](docs/api.md): `configure()`, `width=None`, and `Popup`, a tip

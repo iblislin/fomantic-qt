@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -77,10 +78,57 @@ class FormatTest(unittest.TestCase):
                 call()
 
 
+def _names_contrib(name: str) -> bool:
+    return name == "fomantic_qt.contrib" or name.startswith("fomantic_qt.contrib.")
+
+
+def _import_call_name(call: ast.Call) -> str | None:
+    """`import_module` or `__import__` when the call is one of them, as a name or an attribute."""
+    func = call.func
+    name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+    return name if name in ("import_module", "__import__") else None
+
+
+def _literal_target(call: ast.Call) -> str | None:
+    """The module an import call names with a string literal: absolute, or relative with a
+    literal `package` (`import_module(".x", "fomantic_qt")`). None when it names nothing that
+    can be read."""
+    if _import_call_name(call) is None or not call.args:
+        return None
+    first = call.args[0]
+    if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
+        return None
+    target = first.value
+    if _import_call_name(call) == "__import__" or not target.startswith("."):
+        return target
+    package = None
+    if len(call.args) > 1 and isinstance(call.args[1], ast.Constant):
+        package = call.args[1].value
+    for keyword in call.keywords:
+        if keyword.arg == "package" and isinstance(keyword.value, ast.Constant):
+            package = keyword.value.value
+    if not isinstance(package, str):
+        return None
+    level = len(target) - len(target.lstrip("."))
+    parts = package.split(".")
+    rest = target[level:]
+    return ".".join(parts[:len(parts) - level + 1] + ([rest] if rest else []))
+
+
 class CoreNeverImportsContribTest(unittest.TestCase):
+    """The core (every module of fomantic_qt except contrib) never imports fomantic_qt.contrib.
+
+    The scan reads each module with ast: its imports at module level and inside functions,
+    absolute and relative (``from . import contrib``, ``from .contrib import x``,
+    ``from .. import contrib``), and calls of importlib.import_module and __import__ whose name
+    is a string literal. A name built at run time cannot be read; the core has one such call,
+    and the test below names it.
+    """
+
     @staticmethod
     def imports_of(source: str, module: str) -> set[str]:
-        """The modules a source imports, as absolute dotted names."""
+        """The modules a source imports, as absolute dotted names. `module` is the module the
+        source belongs to: its relative imports are resolved against it."""
         found = set()
         pkg = module.rsplit(".", 1)[0]
         for node in ast.walk(ast.parse(source)):
@@ -93,16 +141,45 @@ class CoreNeverImportsContribTest(unittest.TestCase):
                     base = ".".join(parts + ([node.module] if node.module else []))
                 found.add(base)
                 found |= {f"{base}.{a.name}" for a in node.names}
+            elif isinstance(node, ast.Call):
+                target = _literal_target(node)
+                if target is not None:
+                    found.add(target)
         return found
 
-    def test_the_scanner_sees_what_it_looks_for(self):      # controls: it can find a hit
-        self.assertIn("fomantic_qt.contrib.download",
-                      self.imports_of("from fomantic_qt.contrib import download", "fomantic_qt.x"))
-        self.assertIn("fomantic_qt.contrib",
-                      self.imports_of("from . import contrib", "fomantic_qt.x"))
-        self.assertIn("fomantic_qt.contrib.download",
-                      self.imports_of("from .contrib.download import DownloadRow",
-                                      "fomantic_qt.x"))
+    def contrib_hits(self, source: str, module: str) -> set[str]:
+        return {name for name in self.imports_of(source, module) if _names_contrib(name)}
+
+    # Each planted form is written to a temporary file and must be found there (True), or it
+    # is a negative control and must not be (False).
+    PLANTED = (
+        ("from fomantic_qt.contrib import download\n", "fomantic_qt.planted", True),
+        ("from fomantic_qt import contrib\n", "fomantic_qt.planted", True),
+        ("from . import contrib\n", "fomantic_qt.planted", True),
+        ("from .contrib.download import DownloadRow\n", "fomantic_qt.planted", True),
+        ("from .. import contrib\n", "fomantic_qt.sub.leaf", True),
+        ("def load():\n    from fomantic_qt.contrib import striped_progress\n",
+         "fomantic_qt.planted", True),
+        ("import fomantic_qt.contrib.centered_progress\n", "fomantic_qt.planted", True),
+        ("import importlib\nimportlib.import_module('fomantic_qt.contrib.download')\n",
+         "fomantic_qt.planted", True),
+        ("from importlib import import_module\nimport_module('.contrib', 'fomantic_qt')\n",
+         "fomantic_qt.planted", True),
+        ("__import__('fomantic_qt.contrib')\n", "fomantic_qt.planted", True),
+        ("from fomantic_qt import progress\nfrom . import button\n", "fomantic_qt.planted", False),
+        ("from fomantic_qt.contribute import helper\n", "fomantic_qt.planted", False),
+        ("import importlib\nimportlib.import_module('fomantic_qt.progress')\n",
+         "fomantic_qt.planted", False),
+    )
+
+    def test_the_scanner_sees_what_it_looks_for(self):      # controls, in temporary files
+        with tempfile.TemporaryDirectory() as folder:
+            for index, (source, module, expected) in enumerate(self.PLANTED):
+                path = Path(folder) / f"planted_{index}.py"
+                path.write_text(source, encoding="utf-8")
+                with self.subTest(source=source):
+                    hits = self.contrib_hits(path.read_text(encoding="utf-8"), module)
+                    self.assertEqual(bool(hits), expected, hits)
         self.assertIn("fomantic_qt.progress",
                       self.imports_of((PACKAGE / "contrib" / "download.py").read_text(),
                                       "fomantic_qt.contrib.download"))
@@ -113,9 +190,31 @@ class CoreNeverImportsContribTest(unittest.TestCase):
         for path in files:
             module = ".".join(("fomantic_qt", *path.relative_to(PACKAGE).with_suffix("").parts))
             with self.subTest(module=module):
-                hits = {m for m in self.imports_of(path.read_text(), module)
-                        if m == "fomantic_qt.contrib" or m.startswith("fomantic_qt.contrib.")}
-                self.assertEqual(hits, set())
+                self.assertEqual(self.contrib_hits(path.read_text(), module), set())
+
+    def test_the_core_has_one_name_built_at_run_time_and_it_is_known(self):
+        """A call whose name is not a literal cannot be read. The core has one: `_table_of`
+        imports `fomantic_qt.<component>` for a component that matches [a-z][a-z0-9_]* (no dot),
+        so it reaches the package fomantic_qt.contrib, which imports nothing, and no contrib
+        module. A new one fails here: read it and extend the known list, or use a literal."""
+        known = {("fomantic_qt.config", "_table_of")}
+        found = set()
+        for path in PACKAGE.rglob("*.py"):
+            if "contrib" in path.relative_to(PACKAGE).parts:
+                continue
+            module = ".".join(("fomantic_qt", *path.relative_to(PACKAGE).with_suffix("").parts))
+            tree = ast.parse(path.read_text())
+            owner = {}
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    for inner in ast.walk(node):
+                        owner.setdefault(id(inner), node.name)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and _import_call_name(node) is not None:
+                    first = node.args[0] if node.args else None
+                    if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
+                        found.add((module, owner.get(id(node), "<module>")))
+        self.assertEqual(found, known)
 
     def test_the_download_module_does_not_use_deleteLater(self):
         self.assertNotIn("deleteLater", (PACKAGE / "contrib" / "download.py").read_text())

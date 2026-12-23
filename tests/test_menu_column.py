@@ -11,7 +11,7 @@ from unittest import mock
 from PySide6.QtCore import QAbstractAnimation, QRect, Qt
 from PySide6.QtGui import QColor, QRegion
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from fomantic_qt import _box, menu
 from fomantic_qt._box import text_width
@@ -351,6 +351,118 @@ class MarkTest(Base):
         self.assertAlmostEqual(before - plain, 24.0, 6)
         kept.set_item_mark(0, "blue")
         self.assertEqual(kept.natural_width(), before)
+
+
+class SelectionTest(Base):
+    ITEMS = ("Status", ItemSpec("Settings", header=True), "Audio",
+             ItemSpec("Model", hidden=True), "Output")
+
+    def host(self, **kw):
+        """A menu between two buttons, in an active window."""
+        host = QWidget()
+        column_ = QVBoxLayout(host)
+        host.before, host.after = QPushButton("before"), QPushButton("after")
+        host.menu = CountingMenu(self.ITEMS, "vertical-tabular", 0, **{"selectable": True, **kw})
+        for w in (host.before, host.menu, host.after):
+            column_.addWidget(w)
+        self.shown(host)
+        host.activateWindow()
+        self.spin()
+        host.before.setFocus()
+        self.seen = []
+        host.menu.activeChanged.connect(self.seen.append)
+        return host
+
+    def test_the_default_menu_takes_no_focus_no_key_and_no_name(self):
+        host = self.host(selectable=False)
+        self.assertEqual(host.menu.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        QTest.keyClick(host.before, Qt.Key.Key_Tab)
+        self.assertTrue(host.after.hasFocus())
+        QTest.keyClick(host.menu, Qt.Key.Key_Down)
+        QTest.mouseClick(host.menu, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         host.menu.item_rect(2).center().toPoint())
+        self.assertEqual((host.menu.active_index(), self.seen), (0, []))
+        self.assertEqual((host.menu.accessibleName(), host.menu.accessibleDescription()), ("", ""))
+
+    def test_the_menu_is_one_tab_stop(self):
+        host = self.host()
+        QTest.keyClick(host.before, Qt.Key.Key_Tab)
+        self.assertTrue(host.menu.hasFocus())
+        QTest.keyClick(host.menu, Qt.Key.Key_Tab)
+        self.assertTrue(host.after.hasFocus())
+        self.assertEqual(self.seen, [])
+
+    def test_up_and_down_pass_headers_and_hidden_items_and_stop_at_the_ends(self):
+        host = self.host()
+        for key, active in ((Qt.Key.Key_Up, 0), (Qt.Key.Key_Down, 2), (Qt.Key.Key_Down, 4),
+                            (Qt.Key.Key_Down, 4), (Qt.Key.Key_Up, 2), (Qt.Key.Key_Up, 0)):
+            QTest.keyClick(host.menu, key)
+            self.assertEqual(host.menu.active_index(), active)
+        self.assertEqual(self.seen, [2, 4, 2, 0])
+        for key, modifier in ((Qt.Key.Key_Down, Qt.KeyboardModifier.ControlModifier),
+                              (Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)):
+            QTest.keyClick(host.menu, key, modifier)
+        self.assertEqual(host.menu.active_index(), 0)
+
+    def test_the_keys_start_from_no_active_item_and_from_a_hidden_one(self):
+        m = self.host().menu
+        for start, key, active in ((None, Qt.Key.Key_Down, 0), (None, Qt.Key.Key_Up, 4),
+                                   (3, Qt.Key.Key_Down, 4), (3, Qt.Key.Key_Up, 2)):
+            m.set_active_index(start)
+            QTest.keyClick(m, key)
+            self.assertEqual(m.active_index(), active, (start, key))
+
+    def test_a_horizontal_menu_goes_left_and_right(self):
+        m = self.track(Menu(("One", "Two"), "tabular", 0, selectable=True))
+        QTest.keyClick(m, Qt.Key.Key_Down)
+        self.assertEqual(m.active_index(), 0)
+        QTest.keyClick(m, Qt.Key.Key_Right)
+        self.assertEqual(m.active_index(), 1)
+        QTest.keyClick(m, Qt.Key.Key_Left)
+        self.assertEqual(m.active_index(), 0)
+
+    def test_a_click_selects_and_takes_no_focus(self):
+        host = self.host()
+        at_click = []
+        host.menu.itemClicked.connect(lambda i: at_click.append((i, host.menu.active_index())))
+        for i in (2, 1):                    # an item, the header
+            QTest.mouseClick(host.menu, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                             host.menu.item_rect(i).center().toPoint())
+        self.assertEqual((at_click, self.seen), ([(2, 2)], [2]))
+        self.assertTrue(host.before.hasFocus())
+
+    def test_a_ring_marks_the_active_item_while_the_menu_has_the_focus(self):
+        host = self.host()
+        m = host.menu
+        ring = QColor(menu.T["focusRingColor"]).rgb()
+
+        def rings(i):
+            r = m.item_rect(i)
+            img = render(m, 1.0)
+            return [img.pixel(int(r.center().x()), y) for y in (int(r.top()) + 1,
+                                                                int(r.bottom()) - 2)]
+        self.assertNotIn(ring, rings(0))
+        m.asked.clear()
+        m.setFocus(Qt.FocusReason.TabFocusReason)
+        self.assertEqual(rings(0), [ring, ring])
+        self.assertEqual(m.asked, [m.item_rect(0).toAlignedRect()])
+        QTest.keyClick(m, Qt.Key.Key_Down)
+        self.assertEqual((rings(2), ring in rings(0)), ([ring, ring], False))
+        host.after.setFocus()
+        self.assertNotIn(ring, rings(2))
+
+    def test_a_screen_reader_gets_the_active_item(self):
+        m = self.host().menu
+        self.assertEqual((m.accessibleName(), m.accessibleDescription()), ("Status", ""))
+        m.set_item_mark(2, "blue", "2 changes")
+        QTest.keyClick(m, Qt.Key.Key_Down)
+        self.assertEqual((m.accessibleName(), m.accessibleDescription()), ("Audio", "2 changes"))
+        m.set_item_mark(2, None)
+        self.assertEqual(m.accessibleDescription(), "")
+        m.setAccessibleName("Pages")
+        m.set_item_mark(4, "blue", "New")
+        QTest.keyClick(m, Qt.Key.Key_Down)
+        self.assertEqual((m.accessibleName(), m.accessibleDescription()), ("Pages", "Output. New"))
 
 
 class PaintCostTest(Base):

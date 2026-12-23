@@ -35,6 +35,11 @@ and a click is reported (``itemClicked``), but a click does NOT move the
 `.active` item (page script does that in Fomantic's own examples) and an
 `a.item` without an `href` is not focusable. Call ``set_active_index`` from
 ``itemClicked`` for a tab column.
+
+``selectable=True`` is an extension of this port (``deviations.yaml``, ``menu-selection``): the menu is
+then a single-selection control. A click selects its item, the menu is one Tab stop, Up and Down
+(Left and Right in a horizontal menu) select the next item in the menu that is no header, a ring
+marks the active item while the menu has the focus, and a screen reader gets its text.
 """
 
 from __future__ import annotations
@@ -42,8 +47,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
@@ -118,6 +123,9 @@ TOKENS: dict[str, str] = {
     "secondaryPointingHoverTextColor": "rgba(0, 0, 0, 0.87)",
     "secondaryPointingActiveTextColor": "rgba(0, 0, 0, 0.95)",
     "secondaryPointingActiveFontWeight": "bold",
+    # The extension (not Fomantic's menu): the ring of ``selectable``, the blue of the dropdown's and
+    # the checkbox's focus borders, as the accordion's titles have it.
+    "focusRingColor": "#96c8da",
 }
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
 mark_px(TOKENS, "borderWidth", "boxShadow", "dividerSize", "secondaryPointingBorderWidth",
@@ -523,11 +531,12 @@ class Menu(BoxWidget):
 
     itemClicked = Signal(int)
     clicked = Signal(int)   # same signal, the name the harness counts
+    activeChanged = Signal(int)     # the active item is another one (-1: none)
 
     def __init__(self, items, variant: str = "menu", active: int | None = None,
                  parent: QWidget | None = None, attached: bool = False, *,
                  icon_side: str = "right", width: float | str | None = MENU_CSS_WIDTH,
-                 mark_room: bool = False):
+                 mark_room: bool = False, selectable: bool = False):
         super().__init__(parent)
         root = resolve_root(variant, **({"attached": True} if attached else {}))
         self.variant = variant
@@ -568,10 +577,15 @@ class Menu(BoxWidget):
         self.margins = (o, o, o, o)
         self.setMouseTracking(True)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # an `a.item` without href
+        # an `a.item` without href is not focusable (opt in with `selectable`; a click never focuses)
+        self.selectable = bool(selectable)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus if self.selectable
+                            else Qt.FocusPolicy.NoFocus)
+        self._auto_name = self._auto_description = ""
         self._bg: list[Track] = []
         self._fg: list[Track] = []
         self._build_tracks()
+        self._update_accessible()
 
     # -- items --------------------------------------------------------------
     def count(self) -> int:
@@ -594,6 +608,41 @@ class Menu(BoxWidget):
             self._snap()
         self.updateGeometry()
         self.update()
+        self._update_accessible()
+        self.activeChanged.emit(-1 if index is None else index)
+
+    def _neighbour(self, step: int) -> int | None:
+        """The item that is no header next to the active one, up (-1) or down (1) the menu."""
+        items = [i for i in self._order if not self._specs[i].header]
+        if step > 0:
+            at = -1 if self._active is None else self._active
+            return next((i for i in items if i > at), None)
+        at = self.count() if self._active is None else self._active
+        return next((i for i in reversed(items) if i < at), None)
+
+    def _shown_active(self) -> int | None:
+        return self._active if self._active in self._order else None
+
+    def _update_accessible(self) -> None:
+        """A selectable menu says its active item: the text is the accessible name, and what the
+        dot means the description. A name the application chose stays, and the text is then in
+        the description."""
+        if not self.selectable:
+            return
+        active = self._shown_active()
+        spec = ItemSpec("") if active is None else self._specs[active]
+        said = [spec.mark_text]
+        if self.accessibleName() in ("", self._auto_name):
+            if self._auto_name != spec.text:
+                self._auto_name = spec.text
+                self.setAccessibleName(spec.text)
+        else:
+            said.insert(0, spec.text)
+        description = ". ".join(s for s in said if s)
+        if (self.accessibleDescription() in ("", self._auto_description)
+                and self._auto_description != description):
+            self._auto_description = description
+            self.setAccessibleDescription(description)
 
     def _refuse_header(self, index: int | None) -> None:
         if index is not None and 0 <= index < self.count() and self._specs[index].header:
@@ -620,6 +669,7 @@ class Menu(BoxWidget):
         self._snap()
         self.updateGeometry()
         self.update()
+        self._update_accessible()
 
     # -- the dot of an item ---------------------------------------------------
     @staticmethod
@@ -651,6 +701,7 @@ class Menu(BoxWidget):
         if (mark is None) != (old.mark is None):
             self.updateGeometry()
         self._update_mark(i)
+        self._update_accessible()
 
     def _moves(self) -> bool:
         """Whether an animation that starts now can be seen, and is wanted."""
@@ -858,13 +909,47 @@ class Menu(BoxWidget):
             self._hover = over
             self._restyle()
             if pressed >= 0 and pressed == over and not self._specs[over].header:
+                if self.selectable:
+                    self.set_active_index(over)
                 self.itemClicked.emit(over)
                 self.clicked.emit(over)
             event.accept()
             return
         super().mouseReleaseEvent(event)
 
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        vertical = self.variant.startswith("vertical")
+        back, forward = ((Qt.Key.Key_Up, Qt.Key.Key_Down) if vertical
+                         else (Qt.Key.Key_Left, Qt.Key.Key_Right))
+        plain = event.modifiers() in (Qt.KeyboardModifier.NoModifier,
+                                      Qt.KeyboardModifier.KeypadModifier)
+        if self.selectable and plain and event.key() in (back, forward):
+            item = self._neighbour(-1 if event.key() == back else 1)
+            if item is not None:
+                self.set_active_index(item)
+            event.accept()      # (at the end too: the key is not the parent's to scroll with)
+            return
+        super().keyPressEvent(event)
+
+    def focusInEvent(self, event) -> None:  # noqa: N802
+        self._update_accessible()       # (the application may have set a name since)
+        self.update(self._ring_area())
+        super().focusInEvent(event)
+
+    @while_alive
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        self.update(self._ring_area())
+        super().focusOutEvent(event)
+
     # -- painting ------------------------------------------------------------------
+    def _ring_rect(self, lay: MenuLayout) -> QRectF:
+        """What the focus ring goes round: the active item, else the menu."""
+        active = self._shown_active()
+        return lay.box if active is None else lay.items[active].rect
+
+    def _ring_area(self) -> QRect:
+        return self._ring_rect(self.layout()).toAlignedRect()
+
     def root_style(self) -> RootStyle:
         return resolve_root(self.variant, **({"attached": True} if self.attached else {}))
 
@@ -888,7 +973,18 @@ class Menu(BoxWidget):
                 s = self.item_style(i)
                 self._paint_item_box(p, i, it.rect, s)
                 self._paint_item_content(p, i, it, s)
+        if self.selectable and self.hasFocus():
+            self._paint_focus_ring(p, self._ring_rect(lay))
         p.end()
+
+    def _paint_focus_ring(self, p: QPainter, rect: QRectF) -> None:
+        """A 1 px ring inside the borders of the active item (as an accordion's title has)."""
+        p.save()
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(_c("focusRingColor"), 1.0))
+        p.drawRoundedRect(snap(rect).adjusted(1.5, 1.5, -1.5, -1.5), _px("borderRadius"),
+                          _px("borderRadius"))
+        p.restore()
 
     def _paint_item_box(self, p: QPainter, i: int, rect: QRectF, s: ItemStyle) -> None:
         """The item's background and borders at ``rect``."""

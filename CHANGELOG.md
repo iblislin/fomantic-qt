@@ -2,6 +2,13 @@
 
 ## 0.19.0 (not released)
 
+New:
+
+- **A button that is attached to an `Input` (#75, `ui action input`).** Use `Input(action=Button("Add"))` or
+  `set_action(button, side)`. The button and the input look like one control, on the right or on the
+  left. The button stays a normal `Button` with its signals. An `Input` without a button does not change.
+- **`Input(icon=..., icon_side="left")`** puts the icon on the left (`ui left icon input`).
+
 Changed:
 
 - **A widget that never moved has no animation (#69).** A component makes the animation of a transition

@@ -22,7 +22,8 @@ from PySide6.QtGui import QWindow
 from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
-from fomantic_qt import form, message, modal, popup, segment, table
+from fomantic_qt import button, form, message, modal, popup, segment, table
+from fomantic_qt import input as input_
 from tests.qt_cleanup import QtCleanup
 
 LIBRARY = pathlib.Path(form.__file__).parent
@@ -150,7 +151,30 @@ def form_scene(part):
     return window, lambda: f.add_label_widget(part), lambda: f.remove_label_widget(part)
 
 
+class ButtonPart(button.Button):
+    """The same for a place that takes a ``Button`` only."""
+
+    stubborn = False
+
+    def __init__(self):
+        super().__init__("part")
+
+    def hide(self):
+        if not self.stubborn:
+            super().hide()
+
+
+def input_scene(part):
+    window, box = in_layout()
+    w = input_.Input()
+    box.addWidget(w)
+    return window, lambda: w.set_action(part), lambda: w.set_action(None)
+
+
+PARTS = {input_scene: ButtonPart}       # (the other scenes take any widget)
+
 SCENES = {
+    ("input.py", "Input.set_action"): (input_scene,),
     ("table.py", "Table._adopt_widgets"): (table_scene, table_group_scene),
     ("popup.py", "Popup.set_widget"): (popup_scene,),
     ("segment.py", "Segment._release"): (segment_scene,),
@@ -178,7 +202,7 @@ def hiding_control(part):
 def measure(case, scene, at_once, stubborn=False):
     """(show events of top-level widgets, platform windows made) while the part leaves. ``at_once``:
     it leaves before the event loop runs again, else after it was seen in its place."""
-    part = Part()
+    part = PARTS.get(scene, Part)()
     part.stubborn = stubborn
     window, put, out = scene(part)
     window.resize(500, 500)
@@ -199,7 +223,7 @@ def measure(case, scene, at_once, stubborn=False):
 
 def measure_arrival(case, scene):
     """The same counts while the part goes in."""
-    part = Part()
+    part = PARTS.get(scene, Part)()
     window, put, _out = scene(part)
     window.resize(500, 500)
     case.shown(window)

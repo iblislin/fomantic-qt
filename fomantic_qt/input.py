@@ -577,7 +577,7 @@ class Input(BoxWidget):
                 button.set_corners(corners)
             button._join(Joint((bw, bw if outer and not left else 0.0, bw,
                                 bw if outer and left else 0.0), err,
-                               colour(_t("borderColor")) if i else None))
+                               colour(_t("borderColor")) if i else None, len(shown) > 1))
 
     def _action_widths(self) -> list[int]:
         """The width of each button that shows: its own, and its border in the error state."""

@@ -68,6 +68,7 @@ MAKERS = {
     "striped progress": lambda: StripedProgress(40),
     "checkbox": lambda: Checkbox("A text"), "toggle": lambda: Checkbox("A text", "toggle"),
     "toggle without a text": lambda: Checkbox("", "toggle"),
+    "labelled dropdown": lambda: Dropdown(["a", "b"], label="km"),
     "dropdown": lambda: Dropdown(["a", "b"]), "header": lambda: Header("A header"),
     "icon": lambda: Icon("search"), "input": Input, "label": lambda: Label("A label"),
     "segment": lambda: Segment("Some text"), "text": lambda: Text("Some text"),

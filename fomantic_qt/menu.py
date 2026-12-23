@@ -10,6 +10,11 @@ In a vertical menu the icon is at the right end of the item (`.ui.vertical.menu 
 { float: right }`). ``icon_side="left"`` puts it before the text, with the margin menu.css gives an
 icon there (`.item > .label + i.icon { float: none; margin: 0 0.5em 0 0 }`).
 
+A vertical menu is 15rem wide. ``width=None`` is `ui fluid vertical menu` (the width its layout
+gives), ``width="content"`` is `ui compact vertical menu` (the width of its widest item) and a number
+is a width in px. The content width counts each item in the weight it has when it is active, which
+CSS does not: the column keeps its width when another item becomes `.active`.
+
 Looks follow menu.css's cascade, flattened per variant, item position
 (first / last) and item state (default, hover, pressed, active). Every visual
 value comes from ``TOKENS`` (the menu's LESS scope: site.variables then
@@ -30,7 +35,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
@@ -111,6 +116,8 @@ VERTICAL_WIDTH_REM = 15.0       # `.ui.vertical.menu { width: 15rem }`
 ICON_WIDTH_EM = 1.18            # icon.css `i.icon { width: 1.18em }`
 VERTICAL_ICON_GAP_EM = 0.5      # `.ui.vertical.menu .item > i.icon { margin: 0 0 0 0.5em }`
 ICON_SIDES = ("right", "left")  # of a vertical menu's items
+MENU_CSS_WIDTH = "15rem"        # ``width`` of a vertical menu: the rule above
+CONTENT_WIDTH = "content"       # ... `.ui.compact.vertical.menu { width: auto }`
 PAINT_OUTSET = 4                # px: the 0 1px 2px shadow (3 sigma) fits inside
 
 # Machine-readable animation table (tier 3), per variant, for every item:
@@ -224,13 +231,23 @@ def resolve_root(variant: str, attached: bool = False) -> RootStyle:
 
 
 def resolve_item(variant: str, index: int, count: int, active: bool = False,
-                 state: str = "default", attached: bool = False) -> ItemStyle:
+                 state: str = "default", attached: bool = False,
+                 compact: bool = False) -> ItemStyle:
     """menu.css's cascade for one item: variant x position x active x state.
 
     ``state`` is default, hover or pressed (a press is also a hover).
     ``attached``: a `top attached` tabular menu, whose first item has
     `.ui.top.attached.menu > .item:first-child { border-radius: r 0 0 0 }`.
+    ``compact``: a `compact` vertical menu, whose last item has
+    `.ui.compact.menu:not(.secondary) .item:last-child { border-radius: 0 r r 0 }`.
     """
+    if compact:
+        s = resolve_item(variant, index, count, active, state)
+        # (the active tab's own radius is `!important`)
+        if index == count - 1 and not (active and variant == "vertical-tabular"):
+            r = _px("borderRadius")
+            s.radius = (0.0, r, r, 0.0)
+        return s
     if attached and variant != "tabular":
         raise ValueError("only a tabular menu is ported as attached")
     if variant not in VARIANTS:
@@ -350,8 +367,10 @@ def _shared_item(*args, **kwargs) -> ItemStyle:
 
 
 def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: float,
-           margins: tuple[float, float, float, float], *, icon_side: str = "right") -> MenuLayout:
-    """Where menu.css puts the root and every item (flex row or block column)."""
+           margins: tuple[float, float, float, float], *, icon_side: str = "right",
+           vertical_width: float | None = None) -> MenuLayout:
+    """Where menu.css puts the root and every item (flex row or block column).
+    ``vertical_width``: the border box of a vertical menu that is not 15rem wide."""
     root = shared_style(resolve_root, (T,), variant)
     n = len(specs)
     fpx = _font_px()
@@ -394,7 +413,7 @@ def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: f
             x += w + s.margin[3] + s.margin[1]
         out.box = QRectF(ml, mt, box_width, cross + rt + rb)
         return out
-    inner_w = (root.fixed_width if root.fixed_width is not None else box_width) - rl - rr
+    inner_w = (root.fixed_width if vertical_width is None else vertical_width) - rl - rr
     y = mt + rt
     gap = VERTICAL_ICON_GAP_EM * fpx
     for i, s in enumerate(styles):
@@ -429,11 +448,21 @@ class Menu(BoxWidget):
 
     def __init__(self, items, variant: str = "menu", active: int | None = None,
                  parent: QWidget | None = None, attached: bool = False, *,
-                 icon_side: str = "right"):
+                 icon_side: str = "right", width: float | str | None = MENU_CSS_WIDTH):
         super().__init__(parent)
-        resolve_root(variant, **({"attached": True} if attached else {}))  # validate early
+        root = resolve_root(variant, **({"attached": True} if attached else {}))
         self.variant = variant
         self.attached = attached
+        if width != MENU_CSS_WIDTH and root.fixed_width is None:
+            raise ValueError("only a vertical menu takes a width")
+        if isinstance(width, str) and width not in (MENU_CSS_WIDTH, CONTENT_WIDTH):
+            raise ValueError(f"unknown menu width {width!r}")
+        self._vertical_width = width
+        if width is None:
+            self._fixed_width = None        # (see BoxWidget.follows_layout)
+            policy = self.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Policy.Expanding)
+            self.setSizePolicy(policy)
         if icon_side not in ICON_SIDES:
             raise ValueError(f"unknown icon side {icon_side!r}")
         self._icon_side = icon_side
@@ -486,6 +515,8 @@ class Menu(BoxWidget):
         elif i == self._hover:
             state = "hover"
         extra = {"attached": True} if self.attached else {}
+        if self._vertical_width == CONTENT_WIDTH:
+            extra["compact"] = True
         return resolve_item(self.variant, i, self.count(), i == self._active, state, **extra)
 
     # -- transitions ----------------------------------------------------------
@@ -534,13 +565,41 @@ class Menu(BoxWidget):
 
     def _layout_in(self, box_width: float) -> MenuLayout:
         return layout(self.variant, self._specs, self._active, box_width, self.margins,
-                      icon_side=self._icon_side)
+                      icon_side=self._icon_side, vertical_width=self._width_in(box_width))
+
+    def _width_in(self, box_width: float) -> float | None:
+        """The border-box width of a vertical menu in ``box_width`` px (None: menu.css's)."""
+        width = self._vertical_width
+        if width == MENU_CSS_WIDTH:
+            return None
+        if width is None:
+            return self.box_width_in(box_width)
+        return self.natural_width()
+
+    def _content_width(self) -> float:
+        """The border-box width of a vertical menu that just fits its items, each one as wide as
+        it is at rest or active, whichever is more."""
+        n, fpx = self.count(), _font_px()
+        widest = 0.0
+        for i, spec in enumerate(self._specs):
+            extra = icon_box_width() + VERTICAL_ICON_GAP_EM * fpx if spec.icon else 0.0
+            for active in (False, True):
+                s = _shared_item(self.variant, i, n, active)
+                widest = max(widest, s.border[1] + s.border[3] + s.padding[1] + s.padding[3]
+                             + s.margin[1] + s.margin[3] + extra
+                             + text_width(spec.text, fpx, s.weight))
+        root = shared_style(resolve_root, (T,), self.variant)
+        return widest + root.border[1] + root.border[3]
 
     def natural_width(self) -> float:
-        """The border-box width that just fits the items (horizontal) or 15rem."""
+        """The border-box width that just fits the items (horizontal, or a vertical menu with
+        ``width=None`` or ``"content"``), else the vertical menu's own width (15rem)."""
         root = shared_style(resolve_root, (T,), self.variant)
         if root.fixed_width is not None:
-            return root.fixed_width
+            width = self._vertical_width
+            if width == MENU_CSS_WIDTH:
+                return root.fixed_width
+            return self._content_width() if width in (None, CONTENT_WIDTH) else float(width)
         n = self.count()
         total = root.border[1] + root.border[3]
         for i, spec in enumerate(self._specs):

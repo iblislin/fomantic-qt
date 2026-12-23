@@ -9,8 +9,10 @@ from unittest import mock
 
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QRegion
+from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
 from fomantic_qt import _box, menu
+from fomantic_qt._box import text_width
 from fomantic_qt.menu import ItemSpec, Menu
 from tests.test_partial_repaint import SCALES, Base, regions, render
 
@@ -29,6 +31,8 @@ def scenes() -> dict:
     return {
         "icons": lambda: column(icons),
         "icons left": lambda: column(icons, "vertical", icon_side="left"),
+        "content width": lambda: column(icons, "vertical", width="content"),
+        "layout width": lambda: column(icons, width=None),
     }
 
 
@@ -56,6 +60,65 @@ class IconTest(Base):
     def test_an_unknown_side_is_refused(self):
         with self.assertRaises(ValueError):
             Menu(self.ITEMS, "vertical", icon_side="top")
+
+
+class WidthTest(Base):
+    ITEMS = ("A", "All illi illi illi", "Middle")
+
+    def test_the_default_is_menu_css(self):
+        for variant in VERTICAL:
+            m = self.track(column(self.ITEMS, variant))
+            m.resize(500, 300)
+            self.assertEqual(m.layout().box.width(), 210.0)
+            self.assertEqual(m.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Preferred)
+
+    def test_content_is_the_widest_item_and_does_not_move_with_the_selection(self):
+        bold = text_width("All illi illi illi", 14, 700)
+        plain = text_width("All illi illi illi", 14, 400)
+        self.assertGreater(bold, plain + 1)
+        for variant, width in (("vertical", 1 + 16 + plain + 16 + 1),
+                               ("vertical-tabular", 1 + 20 + bold + 20 - 1 + 1)):
+            m = self.track(column(self.ITEMS, variant, None, width="content"))
+            for active in (None, 0, 1, 2):
+                m.set_active_index(active)
+                self.assertAlmostEqual(m.layout().box.width(), width, 6, (variant, active))
+                self.assertEqual(m.sizeHint().width(), round(width + 2 * m.margins[1]))
+
+    def test_an_icon_counts(self):
+        a = self.track(column(("Text",), width="content", active=0))
+        b = self.track(column((ItemSpec("Text", "home"),), width="content", active=0))
+        self.assertAlmostEqual(b.natural_width() - a.natural_width(), 16.515625 + 7.0, 6)
+
+    def test_none_follows_the_layout_and_never_cuts_an_item(self):
+        host = self.track(QWidget())
+        m = Menu(self.ITEMS, "vertical-tabular", 1, width=None)
+        row = QVBoxLayout(host)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(m)
+        for width in (320, 260):
+            host.resize(width, 300)
+            host.show()
+            self.spin()
+            self.assertEqual((m.width(), m.layout().box.width()), (width, float(width)))
+            self.assertEqual(m.item_rect(1).right(), float(width))
+        self.assertEqual(m.minimumSizeHint().width(), round(m.natural_width()))
+        self.assertLess(m.natural_width(), 200.0)
+
+    def test_a_number_is_the_width(self):
+        m = self.track(column(self.ITEMS, width=180))
+        self.assertEqual((m.sizeHint().width(), m.layout().box.width()), (180, 180.0))
+
+    def test_the_last_item_of_a_compact_menu_has_the_corners_of_menu_css(self):
+        m = self.track(column(self.ITEMS, "vertical", 0, width="content"))
+        self.assertEqual(m.item_style(2).radius, (0.0, 4.0, 4.0, 0.0))
+        self.assertEqual(m.item_style(0).radius, (4.0, 4.0, 0.0, 0.0))
+        t = self.track(column(self.ITEMS, active=2, width="content"))
+        self.assertEqual(t.item_style(2).radius, (4.0, 0.0, 0.0, 4.0))
+
+    def test_what_is_no_width_is_refused(self):
+        for variant, width in (("vertical", "wide"), ("menu", "content"), ("tabular", None)):
+            with self.assertRaises(ValueError):
+                Menu(self.ITEMS, variant, width=width)
 
 
 class PaintCostTest(Base):

@@ -23,6 +23,9 @@ New:
   `set_action(button, side)`. The button and the input look like one control, on the right or on the
   left. The button stays a normal `Button` with its signals. An `Input` without a button does not change.
 - **`Input(icon=..., icon_side="left")`** puts the icon on the left (`ui left icon input`).
+- **`contrib.file_path.FilePathField`, a field to select a file or a folder (#73).** The user selects the
+  path with the dialog of the platform and does not type it. `validate` checks a path immediately.
+  `set_problem()` shows a problem that a slow check found later, for example for a network drive.
 
 Changed:
 
@@ -30,6 +33,9 @@ Changed:
   when the transition runs for the first time. The time and the pixels of a transition do not change.
   Measured with 200 buttons: to build them takes 49 ms (before: 97 ms), and to delete them takes 4 ms
   (before: 18 ms).
+- **To delete many animated widgets takes much less time (#69).** Before, the time for each deleted
+  animation increased with the number of animations in the program. Measured: to delete 20,000
+  animations takes 0.2 s (before: 7.5 s).
 - **A `Table` with widget cells reads its rows less often (#76).** The layout around a table asks for its width
   many times. The table now asks its widget cells each time, and reads all its rows again only when a
   widget cell gives another width. A cell that changes its size hint and sends no event has the correct

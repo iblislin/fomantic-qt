@@ -215,11 +215,11 @@ class Reveal(BoxWidget):
         self.anim = animation(self)
         self._arm(self._p, self._p)   # idle: start = end = where the reveal rests, so a seek
                                       # to the end of a transition never started moves nothing
-        self.anim.stateChanged.connect(guard(self, self._idle))
+        self.anim.stateChanged.connect(guard(self, self._idle, sender=self.anim))
         t = self._style.transitions[0]
         self.anim.setDuration(round(t["duration_ms"]))
         self.anim.setEasingCurve(curve(t["easing"]))
-        self.anim.valueChanged.connect(guard(self, self._step))
+        self.anim.valueChanged.connect(guard(self, self._step, sender=self.anim))
         self.pause = QPauseAnimation(round(t["delay_ms"]), stage(self))
         self.group = QSequentialAnimationGroup(stage(self))
         self.group.addAnimation(self.pause)

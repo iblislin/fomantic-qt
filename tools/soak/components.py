@@ -36,6 +36,7 @@ def components():
     from fomantic_qt.calendar import CalendarField
     from fomantic_qt.checkbox import Checkbox
     from fomantic_qt.contrib.download import DownloadRow
+    from fomantic_qt.contrib.file_path import FilePathField
     from fomantic_qt.contrib.striped_progress import StripedProgress
     from fomantic_qt.dimmer import Dimmer
     from fomantic_qt.dropdown import Dropdown
@@ -95,6 +96,8 @@ def components():
         'dropdown': lambda: Dropdown(['a', 'b']),
         'emoji': lambda: Emoji(loading=True),
         'feed': lambda: feed.Feed([feed.EventSpec(like='4 Likes')]),
+        'file path': lambda: FilePathField(value='/a', label='A folder', default_text=lambda: 'b',
+                                           validate=lambda path: 'a problem'),
         'flyout': lambda: FlyoutContext(None, 'left', 'A title', 'a text'),
         'form': lambda: form_ui.Form([form_ui.Field('a', 'A')]),
         'form field': lambda: FormField('Name', error=True, prompt='Wrong'),
@@ -166,6 +169,7 @@ def build(name, how):
                 for name in ('tracks', 'animations'):       # a track makes its animation at its first use
                     for track in getattr(part, name, tuple)():
                         getattr(track, 'anim', None)
+                getattr(part, 'prompt_animation', int)()    # (of a form field)
                 for animation in getattr(part, "_fqt_stage", tick).children():
                     if isinstance(animation, QAbstractAnimation) and animation.group() is None:
                         animation.start()
@@ -207,6 +211,7 @@ def uses():
         'button': lambda w, i: (w.setText(f'text {i}'), w.set_loading(i % 2 == 0)),
         'checkbox': lambda w, i: w.setChecked(i % 2 == 0),
         'dropdown': lambda w, i: (w.open(), w.close_menu()),
+        'file path': lambda w, i: (w.set_value(f'/a/{i}' if i % 2 else None), w.set_problem(f'wrong {i}')),
         'form field': lambda w, i: w.set_error(i % 2 == 0, f'wrong {i}'),
         'input': lambda w, i: w.set_error(i % 2 == 0),
         'input action': lambda w, i: w.set_action(Button(f'Add {i % 2}') if i % 3 else None),

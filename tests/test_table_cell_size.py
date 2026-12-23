@@ -300,6 +300,7 @@ class CellSizeTest(QtCleanup):
             gone = weakref.ref(t.cell(0, 2))
             t.set_rows([("m0", "ready", "text")])
             self.spin()
+            self.layouts.reset_mock()           # (it keeps the arguments of each call)
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             gc.collect()
             self.assertIsNone(gone(), width)

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import time
 import unittest
@@ -13,6 +14,7 @@ from PySide6.QtCore import (QAbstractAnimation, QObject, QSequentialAnimationGro
                             QVariantAnimation)
 
 from harness import paths, qt_clock, qt_driver, registry, tier4_scenarios as t4
+from tests.test_animation_teardown import ANIMATIONS, name_of
 
 HAVE_REFERENCE = (paths.FOMANTIC / "dist").exists()
 State = QAbstractAnimation.State
@@ -225,6 +227,30 @@ class NoOtherTimeTest(unittest.TestCase):
             if n:
                 found[path.relative_to(root).as_posix()] = n
         self.assertEqual(found, self.KNOWN)
+
+    @staticmethod
+    def off_stage(text: str) -> list[str]:
+        """The animation classes of this source that do not give ``stage(...)`` to Qt as parent."""
+        out = []
+        for c in ast.walk(ast.parse(text)):
+            if isinstance(c, ast.ClassDef) and ANIMATIONS & {name_of(b) for b in c.bases}:
+                parents = [name_of(n.args[-1]) if n.args else "" for n in ast.walk(c)
+                           if isinstance(n, ast.Call) and name_of(n) == "__init__"]
+                if parents != ["stage"]:
+                    out.append(c.name)
+        return out
+
+    def test_each_animation_class_is_on_the_stage(self):
+        """``Clock.animations`` looks below the application, where the stages are: an animation with
+        another parent would stand still without a word. ``ScanTest`` in test_animation_teardown.py
+        looks at the calls of Qt's own classes, this one at the classes made from them."""
+        found = {name for path in (paths.ROOT / "fomantic_qt").rglob("*.py")
+                 for name in self.off_stage(path.read_text())}
+        self.assertEqual(found, {"_Nothing"})       # it never runs
+        head = "class A(QVariantAnimation):\n    def __init__(self, w):\n        super().__init__"
+        self.assertEqual(self.off_stage(head + "(w)"), ["A"])
+        self.assertEqual(self.off_stage(head + "()"), ["A"])
+        self.assertEqual(self.off_stage(head + "(stage(w))"), [])
 
 
 if __name__ == "__main__":

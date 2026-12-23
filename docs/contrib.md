@@ -22,7 +22,8 @@ components into a new widget. This page states the rules of the layer.
   such widget to compare with.
 - Each contrib widget has its own behaviour tests. The progress widgets have pixel tests at
   several scales, including 1.0 and 1.5. The download row has tests for its English and its
-  Traditional Chinese texts.
+  Traditional Chinese texts. The path field has pixel tests at the scales 1.0 and 1.5 in both
+  languages.
 
 ## Adding a widget
 

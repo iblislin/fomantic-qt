@@ -109,7 +109,7 @@ class GlyphBox(BoxWidget):
         self._spin.setEndValue(1.0)
         self._spin.setDuration(round(self.loading_ms()))
         self._spin.setLoopCount(-1)
-        self._spin.valueChanged.connect(guard(self, lambda _: self.update()))
+        self._spin.valueChanged.connect(guard(self, lambda _: self.update(), sender=self._spin))
 
     # -- what a subclass supplies -------------------------------------------
     def resolve_style(self) -> GlyphStyle:

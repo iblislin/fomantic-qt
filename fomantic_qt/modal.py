@@ -424,7 +424,7 @@ class Modal(QWidget):
         self._layout = self._compute_layout()
         self._dimmer_anim = self._make_anim(self._step_dimmer)
         self._box_anim = self._make_anim(self._step_box)
-        self._box_anim.finished.connect(guard(self, self._finished))
+        self._box_anim.finished.connect(guard(self, self._finished, sender=self._box_anim))
         parent.installEventFilter(self)
         self.hide()
 
@@ -434,7 +434,7 @@ class Modal(QWidget):
         a.setEndValue(1.0)
         a.setDuration(round(self._duration))
         a.setEasingCurve(easing_curve(SETTINGS["easing"]))
-        a.valueChanged.connect(guard(self, step))
+        a.valueChanged.connect(guard(self, step, sender=a))
         return a
 
     def _make_button(self, spec: ButtonSpec) -> Button:

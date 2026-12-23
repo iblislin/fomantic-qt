@@ -23,6 +23,7 @@ from fomantic_qt.checkbox import Checkbox
 from fomantic_qt.container import Container
 from fomantic_qt.contrib.centered_progress import CenteredProgress
 from fomantic_qt.contrib.download import DownloadRow
+from fomantic_qt.contrib.file_path import FilePathField
 from fomantic_qt.contrib.striped_progress import StripedProgress
 from fomantic_qt.divider import Divider
 from fomantic_qt.dropdown import Dropdown
@@ -61,6 +62,7 @@ MAKERS = {
        for v in ("menu", "vertical", "tabular", "vertical-tabular", "secondary-pointing")},
     "tab": lambda: Tab([("One", "text"), ("Two", "text")]),
     "download line": lambda: kept(DownloadRow({"waiting": "Wait"}))._line,
+    "file path": lambda: FilePathField(value="/a", label="A label", default_text=lambda: "b"),
     "progress": lambda: Progress(40, "A label"),
     "progress in a layout": lambda: Progress(40, "A label", width=None),
     "indeterminate": lambda: Progress(indeterminate=True, text="Wait", width=None),

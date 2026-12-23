@@ -40,6 +40,7 @@ from fomantic_qt.accordion import Accordion
 from fomantic_qt.button import Button
 from fomantic_qt.checkbox import Checkbox
 from fomantic_qt.contrib.download import DownloadRow
+from fomantic_qt.contrib.file_path import FilePathField
 from fomantic_qt.contrib.striped_progress import StripedProgress
 from fomantic_qt.dimmer import Dimmer
 from fomantic_qt.dropdown import Dropdown
@@ -111,6 +112,7 @@ MAKERS = {
     "dropdown": lambda: Dropdown(["a", "b"]),
     "emoji": lambda: Emoji(loading=True),
     "feed": lambda: feed.Feed([feed.EventSpec(like="4 Likes")]),
+    "file path": lambda: FilePathField(value="/a", default_text=lambda: "b"),
     "flyout": lambda: FlyoutContext(None, "left", "A title", "a text"),
     "form": lambda: form_ui.Form([form_ui.Field("a", "A")]),
     "form field": lambda: FormField("Name", error=True, prompt="Wrong"),
@@ -314,8 +316,14 @@ def faults(text: str) -> list[str]:
             if (name_of(signal) in SIGNALS or name_of(signal) == "valueChanged"
                     and name_of(getattr(signal, "value", signal)) != "field"):
                 # (`o.update` is a slot of Qt itself: no Python runs)
-                if name_of(n.args[0]) not in ("guard", "update"):
+                slot = n.args[0]
+                if name_of(slot) not in ("guard", "update"):
                     out.append(f"{n.lineno}: {name_of(signal)} without a guard")
+                elif name_of(slot) == "guard":
+                    # (a timer gives no sender: see guard)
+                    senders = [ast.unparse(k.value) for k in slot.keywords if k.arg == "sender"]
+                    if senders != [ast.unparse(signal.value)] * (name_of(signal) != "timeout"):
+                        out.append(f"{n.lineno}: {name_of(signal)} with a wrong sender or none")
         elif name == "singleShot" and name_of(n.args[-1]) != "guard":
             out.append(f"{n.lineno}: singleShot without a guard")
     return out
@@ -331,9 +339,13 @@ class ScanTest(unittest.TestCase):
     def test_the_scan_sees_the_unsafe_ways(self):
         for bad in ("a = QVariantAnimation(self)", "a.valueChanged.connect(self._step)",
                     "a.finished.connect(lambda: self.x())", "t.timeout.connect(self._fire)",
-                    "QTimer.singleShot(3, self.hide)", "QTimer.singleShot(3, self, self.hide)"):
+                    "QTimer.singleShot(3, self.hide)", "QTimer.singleShot(3, self, self.hide)",
+                    "a.finished.connect(guard(self, f, 1))", "a.finished.connect(guard(self, f, sender=b))",
+                    "t.timeout.connect(guard(self, f, sender=t))"):
             self.assertEqual(len(faults(bad)), 1, bad)
-        for good in ("a = QVariantAnimation(stage(self))", "a.finished.connect(guard(self, f, 1))",
+        for good in ("a = QVariantAnimation(stage(self))",
+                     "self.a.finished.connect(guard(self, f, 1, sender=self.a))",
+                     "t.timeout.connect(guard(self, f))",
                      "self.field.valueChanged.connect(self.valueChanged.emit)",
                      "QTimer.singleShot(3, guard(self, f))"):
             self.assertEqual(faults(good), [], good)
@@ -365,6 +377,36 @@ class GuardTest(unittest.TestCase):
         del owner
         self.assertIsNone(ref())
         slot(2)                             # nothing to do, and nothing raised
+
+    def test_what_an_animation_is_connected_to_is_a_qobject_that_goes_with_it(self):
+        """A connection to a plain function makes each later deletion of a sender slower."""
+        import gc
+        import weakref
+
+        import shiboken6
+        from PySide6.QtCore import QObject
+        from PySide6.QtWidgets import QWidget
+
+        from fomantic_qt._alive import animation, guard
+        w, got = QWidget(), []
+        a = animation(w)
+        a.setStartValue(0.0)
+        a.setEndValue(1.0)
+        slot = guard(w, lambda *args: got.append(args), "first", sender=a)
+        receiver = slot.__self__
+        self.assertIsInstance(receiver, QObject)
+        self.assertIs(receiver.parent(), a)
+        a.valueChanged.connect(slot)
+        ref = weakref.ref(receiver)
+        del slot, receiver
+        gc.collect()
+        a.setCurrentTime(a.duration())      # nothing in Python refers to the receiver now
+        self.assertEqual(got, [("first", 1.0)])
+        shiboken6.delete(a)
+        gc.collect()
+        self.assertIsNone(ref())
+        self.assertEqual([c for c in w._fqt_stage.children()], [])
+        shiboken6.delete(w)
 
     def test_the_stage_goes_with_the_owner_and_not_before(self):
         import shiboken6

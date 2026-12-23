@@ -183,6 +183,21 @@ class NewColumns(Case):
         pump()
         self.assertTrue(isValid(edit))
 
+    def test_the_hover_follows_the_rows_under_a_higher_title(self):
+        """Longer titles wrap, the rows move down, and the pointer that rests is on another row."""
+        for rows in (None, ROWS):
+            w = self.table(width=240, selectable=True)
+            w.show()
+            at = w.mapToGlobal(w.cell_rect(1, 0).center().toPoint())
+            with mock.patch.object(w, "underMouse", return_value=True), \
+                    mock.patch.object(table.QCursor, "pos", return_value=at):
+                w._hover_at_global(at)
+                self.assertEqual(w.hover_row(), 1)
+                w.set_headers(("Name of the model that listens", *THREE[1:]), rows=rows)
+                self.assertGreater(w.cell_rect(1, 0).top(), w.mapFromGlobal(at).y())
+                self.assertEqual(w.hover_row(), w.row_at(w.mapFromGlobal(at)))
+                self.assertNotEqual(w.hover_row(), 1)
+
     def test_nothing_new_costs_nothing(self):
         w = self.table(collapsing=(1,))
         made = self.layouts(w)
@@ -249,6 +264,38 @@ class NewColumns(Case):
             pump()
             window.grab()
 
+    def test_the_active_row_holds_the_widget_with_the_focus(self):
+        """The widget stays with its focus in another row; the state `active` does not go with it.
+        Then the active row goes with its widget, and nothing asks or paints the deleted one."""
+        window = self.own(QWidget())
+        box = QVBoxLayout(window)
+        edits = self.edits()
+        w = Table(THREE, [RowSpec((edits[0], "b", "c"), "active"), (edits[1], "e", "f")],
+                  width=None, celled=True, selectable=True)
+        box.addWidget(w)
+        box.addWidget(QLineEdit("outside"))
+        window.show()
+        window.activateWindow()
+        pump()
+        edits[0].setFocus()
+        self.assertTrue(edits[0].hasFocus())
+        w.set_headers(THREE[:2], rows=[RowSpec((edits[1], "e"), "active"), (edits[0], "b")])
+        pump()
+        self.assertEqual((w.active_row(), w.cell(1, 0)), (0, edits[0]))
+        self.assertTrue(edits[0].hasFocus() and isValid(edits[1]))
+        edits[1].setFocus()
+        w.set_headers(THREE, rows=[("a", "b", "c"), (edits[0], "e", "f")])
+        pump()
+        self.assertEqual((w.active_row(), [isValid(e) for e in edits]), (-1, [True, False]))
+        focused = QApplication.focusWidget()
+        self.assertTrue(focused is None or isValid(focused))
+        for width in (500, 300):
+            window.resize(width, window.height())
+            edits[0].updateGeometry()
+            pump()
+            window.grab()
+            self.assertEqual(w.cell_at(w.cell_rect(1, 2).center()), (1, 2))
+
     def test_a_slot_that_reads_the_table_while_the_focus_moves(self):
         window = self.own(QWidget())
         box = QVBoxLayout(window)
@@ -297,6 +344,7 @@ class NewColumns(Case):
             raise RuntimeError("the application's")
         for error, call in (
                 (ValueError, lambda: w.set_headers(())),
+                (ValueError, lambda: w.set_headers((), rows=())),
                 (ValueError, lambda: w.set_headers(THREE[:2])),
                 (ValueError, lambda: w.set_headers((*THREE, "More"))),
                 (ValueError, lambda: w.set_headers(THREE[:2], rows=ROWS)),

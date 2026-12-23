@@ -424,10 +424,11 @@ class _Item:
         self.anim_wait = o._anim(SETTINGS["displayTime"], "linear", partial(o._step_wait, self))
         self.anim_collapse = o._anim(SETTINGS["closeDuration"], "easeOutCubic",
                                      partial(o._step_collapse, self))
-        self.anim_in.finished.connect(guard(o, o._in_done, self))
-        self.anim_out.finished.connect(guard(o, o._out_done, self))
-        self.anim_wait.finished.connect(guard(o, o._wait_done, self))
-        self.anim_collapse.finished.connect(guard(o, o._collapse_done, self))
+        self.anim_in.finished.connect(guard(o, o._in_done, self, sender=self.anim_in))
+        self.anim_out.finished.connect(guard(o, o._out_done, self, sender=self.anim_out))
+        self.anim_wait.finished.connect(guard(o, o._wait_done, self, sender=self.anim_wait))
+        self.anim_collapse.finished.connect(
+            guard(o, o._collapse_done, self, sender=self.anim_collapse))
         self.close_opacity = Track(o, "opacity", float(T["toastCloseOpacity"]),
                                    ms(T["defaultDuration"]), T["defaultEasing"], o.update)
         for a in self.cfg["actions"]:
@@ -496,7 +497,7 @@ class Toast(BoxWidget):
         # jQuery's `easeOutCubic` (the wrapper's collapse) is not a CSS keyword
         a.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutCubic) if easing == "easeOutCubic"
                          else easing_curve(easing))
-        a.valueChanged.connect(guard(self, step))
+        a.valueChanged.connect(guard(self, step, sender=a))
         return a
 
     # -- the module's lifecycle ------------------------------------------------------

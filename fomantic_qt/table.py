@@ -851,8 +851,7 @@ class Table(BoxWidget):
             a.stop()
             a.deleteLater()
         for t in (*self._fade.values(), *self._turn.values()):
-            t.anim.stop()
-            t.anim.deleteLater()
+            t.drop()
         from fomantic_qt import accordion as acc
         self._old_clips = list(self._clips.values())
         self._phase, self._slide, self._fade, self._turn, self._clips = {}, {}, {}, {}, {}
@@ -865,8 +864,8 @@ class Table(BoxWidget):
             a.setEndValue(0.0)
             a.setDuration(acc.SETTINGS["duration"])
             a.setEasingCurve(QEasingCurve(getattr(QEasingCurve.Type, acc.SETTINGS["slide_easing"])))
-            a.valueChanged.connect(guard(self, self._refold))
-            a.finished.connect(guard(self, self._slide_finished, t))
+            a.valueChanged.connect(guard(self, self._refold, sender=a))
+            a.finished.connect(guard(self, self._slide_finished, t, sender=a))
             self._slide[t] = a
             start = 1.0 if spec.expanded else 0.0
             self._fade[t] = Track(self, "opacity", start, acc.SETTINGS["duration"],
@@ -967,7 +966,7 @@ class Table(BoxWidget):
         self._phase[row] = phase
         value = 1.0 if phase == "open" else 0.0
         for t in (self._fade[row], self._turn[row]):
-            t.anim.stop()
+            t.halt()
             t.start = t.end = t.value = value
         self._refold()
 
@@ -1175,8 +1174,7 @@ class Table(BoxWidget):
     def _rebuild_row_tracks(self) -> None:
         for row in self._row_tracks:
             for t in row.values():
-                t.anim.stop()
-                t.anim.deleteLater()
+                t.drop()
         self._row_tracks = []
         for i in range(len(self.rows)):
             st = self._row_style(i)

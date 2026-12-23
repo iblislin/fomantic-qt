@@ -56,7 +56,7 @@ class Endless(QVariantAnimation):
         self.setDuration(round(duration_ms))
         if curve is not None:
             self.setEasingCurve(curve)
-        self.valueChanged.connect(guard(owner, self._tick))
+        self.valueChanged.connect(guard(owner, self._tick, sender=self))
 
     @property
     def _on_frame(self):

@@ -30,6 +30,9 @@ Changed:
   when the transition runs for the first time. The time and the pixels of a transition do not change.
   Measured with 200 buttons: to build them takes 49 ms (before: 97 ms), and to delete them takes 4 ms
   (before: 18 ms).
+- **To delete many animated widgets takes much less time (#69).** Before, the time for each deleted
+  animation increased with the number of animations in the program. Measured: to delete 20,000
+  animations takes 0.2 s (before: 7.5 s).
 
 Repaired:
 

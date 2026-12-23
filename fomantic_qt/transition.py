@@ -519,7 +519,7 @@ class Transition(QObject):
         a.setDuration(round(preset.duration_ms() if duration is None else duration))
         run = _Run(animation, key, direction, preset.variant(direction), preset,
                    _curve(preset.easing_spec()), a, duration, on_complete, cache=added)
-        a.valueChanged.connect(_alive.guard(self, self._tick, run))
+        a.valueChanged.connect(_alive.guard(self, self._tick, run, sender=a))
         self._force_visible()
         self._classes -= {"hidden", "in", "out"}
         self._classes |= set(added)

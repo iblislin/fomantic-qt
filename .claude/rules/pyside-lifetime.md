@@ -41,8 +41,11 @@ you change a rule.
    - No scan finds an event handler or a `paintEvent` that can raise.
 
 2. **An animation is not a child of its widget.** Make it with `animation(owner)`. Connect it only to
-   `guard(owner, function)`. Both are in `_alive.py`. A `QTimer` can stay a child of its widget, because
-   Qt does not use it after its signal. Its slot also needs `guard`.
+   `guard(owner, function, sender=animation)`. Both are in `_alive.py`. A `QTimer` can stay a child of its
+   widget, because Qt does not use it after its signal. Its slot is `guard(owner, function)`.
+   **`sender` makes the slot a method of a `QObject`, not a plain function.** PySide 6.12 keeps the
+   connections to plain functions in one table. It reads the whole table for each sender that is deleted.
+   Measured: 20,000 animations with a plain function take 7.5 s to delete, and 0.2 s with a method.
    **A track (`LateAnimation`) makes its animation at its first use.** Call `track.halt()` to stop a
    track, because `track.anim.stop()` makes the animation first. A test that starts the animations of a
    widget must read `track.anim` before that. If it does not, it starts almost nothing.

@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch, animation, guard
+from fomantic_qt._alive import FOCUS, LateRun, Watch
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, font, in_a_layout, ink_margins, paint_box, text_width)
@@ -361,13 +361,9 @@ class FormField(BoxWidget):
             self.make_height_follow_width()
         self._prompt_phase = "shown"          # 'shown', 'in' (scaling in) or 'out'
         self._prompt_scale, self._prompt_opacity = 1.0, 1.0
-        self._prompt_anim = animation(self)
-        self._prompt_anim.setStartValue(0.0)
-        self._prompt_anim.setEndValue(1.0)
-        self._prompt_anim.setDuration(PROMPT_TRANSITION["duration"])
-        self._prompt_anim.setEasingCurve(easing_curve(PROMPT_TRANSITION["easing"]))
-        self._prompt_anim.valueChanged.connect(guard(self, self._prompt_step))
-        self._prompt_anim.finished.connect(guard(self, self._prompt_finished))
+        self._prompt_run = LateRun(self, PROMPT_TRANSITION["duration"],
+                                   easing_curve(PROMPT_TRANSITION["easing"]), self._prompt_step,
+                                   self._prompt_finished)
         if control is not None:
             self._adopt(control)
         else:
@@ -540,8 +536,8 @@ class FormField(BoxWidget):
         if not had:
             self._begin_prompt("in")
         elif self._prompt_phase == "out":
-            self._prompt_anim.stop()
-            self._prompt_phase, self._prompt_scale, self._prompt_opacity = "shown", 1.0, 1.0
+            self._prompt_run.halt()
+            self._prompt_phase, self._prompt_scale,self._prompt_opacity = "shown", 1.0, 1.0
         self.updateGeometry()
         self._restyle()
 
@@ -557,7 +553,7 @@ class FormField(BoxWidget):
         return self._prompt_phase
 
     def prompt_animation(self) -> QVariantAnimation:
-        return self._prompt_anim
+        return self._prompt_run.anim
 
     def prompt_scale(self) -> float:
         return self._prompt_scale
@@ -566,11 +562,11 @@ class FormField(BoxWidget):
         return self._prompt_opacity
 
     def _begin_prompt(self, phase: str) -> None:
-        self._prompt_anim.stop()
+        self._prompt_run.halt()
         self._prompt_phase = phase
         self._prompt_step(0.0)
-        self._prompt_anim.setCurrentTime(0)
-        self._prompt_anim.start()
+        self._prompt_run.anim.setCurrentTime(0)
+        self._prompt_run.anim.start()
 
     def _prompt_step(self, t) -> None:
         e = float(t)

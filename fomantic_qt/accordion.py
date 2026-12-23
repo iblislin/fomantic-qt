@@ -432,8 +432,8 @@ class Accordion(BoxWidget):
             a.setEndValue(0.0)
             a.setDuration(SETTINGS["duration"])
             a.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutQuad))
-            a.valueChanged.connect(guard(self, self._relayout))
-            a.finished.connect(guard(self, self._slide_finished, i))
+            a.valueChanged.connect(guard(self, self._relayout, sender=a))
+            a.finished.connect(guard(self, self._slide_finished, i, sender=a))
             self._slide.append(a)
             self._fade.append(Track(self, "opacity", 1.0, SETTINGS["duration"],
                                     SETTINGS["fade_easing"], lambda i=i: self._fade_changed(i)))

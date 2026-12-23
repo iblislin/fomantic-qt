@@ -2,6 +2,19 @@
 
 ## 0.18.0 (not released)
 
+**To upgrade from 0.17.0:**
+
+- The accessible name of a `Menu(selectable=True)` now ends with the place of the active item, for
+  example "Audio, tab 2 of 3". If your code or your tests read `accessibleName()`, change them. To
+  keep the text only, use `place_text="{text}"`.
+
+New:
+
+- **Home and End select the first and the last item of a selectable `Menu` (#71).** They work in
+  horizontal and vertical menus.
+- **A screen reader gets the place of the active item of a selectable `Menu` (#71).** `place_text`
+  gives the words, so that an application can translate them.
+
 Repaired:
 
 - **#70 Table: a column that does not exist changes nothing.** `set_column_width`, `set_collapsing` and

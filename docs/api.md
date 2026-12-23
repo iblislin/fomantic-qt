@@ -1371,7 +1371,7 @@ tabs.set_item_hidden(3, False)
 ```
 
 `Menu(items, variant, active, parent, attached, *, icon_side="right", width="15rem",
-mark_room=False, selectable=False, glide=False)`. An item is a text or an
+mark_room=False, selectable=False, glide=False, place_text="{text}, tab {number} of {count}")`. An item is a text or an
 `ItemSpec(text, icon=None, header=False, hidden=False, mark=None, mark_text="")`. The default of
 each new option is the behaviour of 0.16.0. An index counts all the items, also the headers and the
 hidden items.
@@ -1414,12 +1414,20 @@ These parts are not in Fomantic. They are additions of this library:
   different item in your application.
 - **`selectable=True`** makes the menu a control with one selected item. A click selects the item. The
   menu is one Tab stop. Up and Down select the previous or the next item; Left and Right do this in a
-  horizontal menu. They skip headers and hidden items, and they stop at the ends. A click does
-  not give the focus to the menu. A 1 px ring (`#96c8da`) marks the active item while the menu has the
-  focus. The accessible name of the menu is the text of the active item, and the accessible
-  description is its `mark_text`. If you set an accessible name, the menu keeps it, and the
-  description starts with the text of the item. Without `selectable`, a click only emits
-  `itemClicked`, as before. `deviations.yaml` records this as `menu-selection`.
+  horizontal menu. They skip headers and hidden items, and they stop at the ends. Home selects the
+  first item and End selects the last item. A click does not give the focus to the menu. A 1 px ring
+  (`#96c8da`) marks the active item while the menu has the focus. Without `selectable`, a click only
+  emits `itemClicked`, as before. `deviations.yaml` records this as `menu-selection`.
+- **The accessible name of a selectable menu** is the text of the active item and its place, for
+  example "Audio, tab 2 of 3". The accessible description is the `mark_text` of the item. If you set
+  an accessible name, the menu keeps it. The description then starts with the text and the place.
+  `place_text` gives the words. It is a format string with `{text}`, `{number}` and `{count}`.
+  Headers and hidden items do not count. To translate the words, give your own string. To say the
+  text only, give `"{text}"`. You can also set `menu.place_text`. The accessible name changes at
+  once. The constructor and the property raise a `ValueError` for a string that they cannot format
+  with these three fields.
+- **Right-to-left** layout does not change the menu. The items stay in the same order. Left selects
+  the item on the left.
 - **`activeChanged(int)`** reports each change of the active item, also a change by
   `set_active_index`. The value is -1 when no item is active.
 - **`glide=True`** moves the box of the active item from the old item to the new one, in 300 ms with

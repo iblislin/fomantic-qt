@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.0 (not released)
+
+Changed:
+
+- **A widget that never moved has no animation (#69).** A component makes the animation of a transition
+  when the transition runs for the first time. The time and the pixels of a transition do not change. In
+  a measurement with 200 buttons, the program needs 49 ms and not 97 ms to build them, and 4 ms and not
+  18 ms to delete them.
+
 ## 0.18.0 (not released)
 
 An application can now place a `Popup` itself and change the columns of a `Table` with public names only.

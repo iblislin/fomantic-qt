@@ -46,6 +46,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QObject, QTimer, Signal
 
 from fomantic_qt._alive import guard, while_alive
+from fomantic_qt._renamed import renamed
 from fomantic_qt import tokens as _tokens
 from fomantic_qt.button import Button, Style, colour
 
@@ -291,16 +292,18 @@ def sync(*states: State) -> None:
         s._group = list(states)
 
 
+@renamed("toggle", "toggle_look")
 class StateButton(Button):
-    """A default `.ui.button` for :class:`State`; ``toggle`` makes it `.ui.toggle.button`."""
+    """A default `.ui.button` for :class:`State`; ``toggle`` makes it `.ui.toggle.button`. The attribute
+    ``toggle_look`` says so."""
 
     def __init__(self, text: str = "", toggle: bool = False, parent=None):
         super().__init__(text, "default", parent)
-        self.toggle = toggle
+        self.toggle_look = toggle
 
     def style_now(self) -> Style:
         s = super().style_now()
-        if not (self.toggle and self.active):
+        if not (self.toggle_look and self.active):
             return s
         # `.ui.button.toggle.active` beats `.ui.active.button`, :hover, :focus and
         # :active on the same selector count; only its own :hover is more specific.

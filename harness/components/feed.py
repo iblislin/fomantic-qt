@@ -572,7 +572,7 @@ def _measure(widget):
     from fomantic_qt._css import colour, css_colour
 
     T = K.TOKENS
-    em = K.font_size(widget.size)
+    em = K.font_size(widget.size_name)
     text = css_colour(colour(T["textColor"]))
     line = _px(float(T["lineHeight"][:-2]) * 14.0)           # 19.999px, as the page inherits
     parts = {}

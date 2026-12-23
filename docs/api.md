@@ -104,9 +104,10 @@ it is, its white space included.
   text and the sub header wrap in what is left. `heightForWidth(w)` is the wrapped height.
 - `FormField`: the label wraps and the input moves down; the `*` of a required field goes to a
   line of its own when it does not fit after the last word. The minimum is the input's own width
-  (a control's size hint) or the label's widest word, whichever is wider: a layout does not
-  squeeze the input, which a browser would do. `heightForWidth(w)` is the height at `w`. An error
-  prompt is still one line.
+  (a control's size hint) or the widest word of the label or the prompt, whichever is wider: a
+  layout does not squeeze the input, which a browser would do. `heightForWidth(w)` is the height
+  at `w`. An error prompt wraps too. The field becomes taller, not wider, and `prompt_lines()`
+  returns the lines.
 - `Table`: the columns are those of a browser's automatic table layout. Each column has a
   min-content width (its widest word) and a max-content width (its text on one line). Where there
   is room for neither all the texts nor only the words, every column gets the same part of the

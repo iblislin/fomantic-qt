@@ -39,9 +39,13 @@ def tracks_of(w) -> list:
 
 
 def children() -> int:
-    gc.collect()        # what earlier tests left goes now, not between two counts
-    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    return len(QCoreApplication.instance().children())
+    """The children of the application when nothing waits for its deletion. A widget that goes asks for
+    the deletion of its stage only then: what an earlier test left needs more than one turn."""
+    app, count = QCoreApplication.instance(), -1
+    while count != len(app.children()):
+        count = len(app.children())
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    return count
 
 
 class LazyTest(unittest.TestCase):

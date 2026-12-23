@@ -9,12 +9,14 @@ frames, with few items and with many. Add each new container to ``scenes()`` and
 from __future__ import annotations
 
 import sys
+import time
 import unittest
 from collections import Counter
 from datetime import datetime
 
 from PySide6.QtCore import QCoreApplication, QObject, QPointF, QRect, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPaintEvent, QPainter, QRegion
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import _box, _painting
@@ -342,11 +344,11 @@ class SameCostTest(partial.Base):
         bar = Progress(50, active=True, show_percent=False, width=40, size="tiny", parent=host)
         bar.move(30, 14)
         window.show()
-        self.spin()
+        self.assertTrue(QTest.qWaitForWindowExposed(window))
         sheen = bar.sheen_animation()
         sheen.pause()
         sheen.setCurrentTime(300)
-        self.spin()
+        self.settle()
         with Ink() as ink:
             sheen.setCurrentTime(900)
             QCoreApplication.processEvents()
@@ -354,7 +356,19 @@ class SameCostTest(partial.Base):
         with Ink() as whole:
             partial.render(host, 1.0)
         self.whole = whole.total()
+        window.close()          # (what it still has to paint is not counted for the next one)
         return ink.total()
+
+    def settle(self) -> None:
+        """Nothing waits to be painted: on a busy machine that takes more than a few passes."""
+        quiet = 0
+        for _ in range(400):
+            with Ink() as ink:
+                QCoreApplication.processEvents()
+            quiet = 0 if ink.total() else quiet + 1
+            if quiet == 10:
+                return
+            time.sleep(0.005)
 
     def test_a_frame_costs_the_same_with_many_items(self):
         for name, make in CONTAINERS.items():

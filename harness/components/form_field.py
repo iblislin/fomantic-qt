@@ -310,9 +310,10 @@ class FormFieldComponent(Component):
     def qt_frame_parts(self, widget):
         from fomantic_qt._css import css_colour
         if widget.control is not None:
+            control = widget.control        # (its colour has no track when a mutation keeps it out)
             return {"input": {
-                "borderTopColor": css_colour(widget.control._track("border-color").value),
-                "color": css_colour(widget.control._track("color").value)}}
+                "borderTopColor": css_colour(control._track("border-color").value),
+                "color": css_colour(control._text_colour(control.style_now()))}}
         return {"input": {"borderTopColor": css_colour(widget.tracks()[1].value),
                           "color": css_colour(widget.tracks()[0].value)}}
 

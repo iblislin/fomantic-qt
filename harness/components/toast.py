@@ -30,7 +30,7 @@ States: ``default`` (nothing shown), ``shown`` (the scale-in finished; `displayT
 so it stays), ``close-hover`` (the pointer on the close icon) and ``action-hover`` (on the
 first action button). ``showing`` (scale in, `displayTime: 0`), ``showing-timed`` (scale in
 with the default 3000 ms display time: its invisible `progressWait` animation is sampled
-over the whole 3 s) and ``hiding`` (shown, then `close`: the scale out) exist for tier 3
+over its first 2.4 s) and ``hiding`` (shown, then `close`: the scale out) exist for tier 3
 only.
 
 Parts, for the n-th toast of a host (the first has the bare name, the others ``<name>-2``,
@@ -444,13 +444,8 @@ class ToastComponent(Component):
         if state == "showing":
             return BrowserState(enter_js=show, leave_js=_CLEAR)
         if state == "showing-timed":
-            # The display timer's `progressWait` is 3000 ms; sampled to its end it would close
-            # the toast (its `animationend`), so the last frame would be the start of the
-            # close. A 2400 ms animation that does nothing sets the sampling window instead:
-            # frames at 0, 600 ... 2400 ms read the timer's opacity 1 -> 0.2 over a 3 s run.
-            return BrowserState(
-                enter_js="window.__fqtToast(el); el.animate([], {duration: 2400});",
-                leave_js=_CLEAR + " el.getAnimations().forEach(a => a.cancel());")
+            # The fractions of its TransitionSample stop at 2400 of the timer's 3000 ms.
+            return BrowserState(enter_js="window.__fqtToast(el);", leave_js=_CLEAR)
         if state == "close-hover":  # shown and settled in real time, then the pointer arrives
             return BrowserState(force=((".close.icon", ("hover",)),),
                                 enter_js=show + settled, leave_js=_CLEAR)
@@ -695,7 +690,10 @@ COMPONENT = ToastComponent(
              **{f"show-{n}": f"window.__fqtToast(el, undefined, {n});"
                 for n in range(1, MAX_TOASTS + 1)}},
     transitions=(TransitionSample("ts-anim-top", "showing"),
-                 TransitionSample("ts-anim-top", "showing-timed"),
+                 # Not to the end of the timer: its `animationend` closes the toast, and the
+                 # scale out then runs on the wall clock between the seek and the screenshot.
+                 # 0, 600 ... 2400 ms of 3000: the timer's opacity runs 1 -> 0.2.
+                 TransitionSample("ts-anim-top", "showing-timed", (0.0, 0.2, 0.4, 0.6, 0.8)),
                  TransitionSample("ts-anim-top", "close-hover"),
                  TransitionSample("ts-anim-bottom", "hiding")),
     timing_specimen="ts-info",

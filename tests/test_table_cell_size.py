@@ -281,19 +281,25 @@ class CellSizeTest(QtCleanup):
 
     def test_a_question_while_new_rows_go_in_is_about_the_new_rows(self):
         """A cell that is shown asks for the width: the rows are new, the layout is not made yet."""
-        seen = []
+        seen, asked = [], []
 
-        class Asks(Cell):
+        class Counted(Cell):
+            def sizeHint(self) -> QSize:  # noqa: N802
+                asked.append(self)
+                return super().sizeHint()
+
+        class Asks(Counted):
             def showEvent(self, event) -> None:  # noqa: N802
                 super().showEvent(event)
                 seen.append(t.natural_width())
-        old = Cell(65)
+        old = Counted(65)
         t = self.table(old, width=None)
         before = t.natural_width()
-        with mock.patch.object(Cell, "sizeHint", autospec=True, side_effect=Cell.sizeHint) as asked:
-            t.set_rows([("m0", "a much longer text than before", Asks(65))])
-        self.assertGreater(asked.call_count, 0)
-        self.assertNotIn(mock.call(old), asked.call_args_list)
+        self.assertIn(old, asked)
+        asked.clear()
+        t.set_rows([("m0", "a much longer text than before", Asks(65))])
+        self.assertTrue(asked)
+        self.assertNotIn(old, asked)
         self.assertEqual(seen, [t.natural_width()])
         self.assertGreater(seen[0], before)
 

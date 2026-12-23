@@ -6,7 +6,7 @@ or a deleted object that Qt uses. This page describes the tools that find them (
 ## The test
 
 `tests/test_memory.py` makes each of 46 components, shows it, starts its animations and destroys it. It does this
-24 times for each component, in three ways:
+12 times for each component, in three ways:
 
 | Way | What destroys the component |
 |---|---|
@@ -17,7 +17,7 @@ or a deleted object that Qt uses. This page describes the tools that find them (
 After each round the test counts all living QObjects and all container objects of Python. The two numbers must
 not increase. A widget that leaks on purpose is the control, and the test must find it.
 
-The test needs Linux and a C compiler. Without a compiler it fails and gives the reason. It takes about 3 minutes.
+The test needs Linux and a C compiler. Without a compiler it fails and gives the reason. It takes less than one minute.
 
 ## The tool
 

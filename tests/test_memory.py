@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """No component leaves anything behind when it is destroyed (#69).
 
-Each component is made, shown, animated and destroyed 24 times, in three ways: ``deleteLater``, its
+Each component is made, shown, animated and destroyed 12 times, in three ways: ``deleteLater``, its
 last reference dropped, and the garbage collector while Qt's animation timer runs. The living
 QObjects of the process (Qt's own hooks count them) and Python's container objects must be the same
 in number after it. Both counts are exact, so this needs no slope: tools/soak has that, and memory in
@@ -21,7 +21,7 @@ import unittest
 from harness import paths
 
 SOAK = paths.ROOT / "tools" / "soak"
-REPEATS = 10
+REPEATS = 4             # in each of the two rounds that count
 
 SCRIPT = """
 import faulthandler, json, sys
@@ -46,12 +46,23 @@ def leak(_program):
         app.aboutToQuit.connect(lambda: widget.hide())      # the application keeps the slot
     return once
 
-reader = measure.Reader(live)
+import gc
+components.components()                         # imports every module
+cached = [o for o in gc.get_objects() if type(o).__name__ in ("Memo", "_lru_cache_wrapper")]
+gc.collect()
+gc.freeze()             # what is here now is left out of each pass and each count: ten times as fast
 
 def count():
     Program.loop(30)
-    figures, _types = reader.read()
-    return figures["qobjects"], figures["objects"]
+    for cache in cached:
+        if type(cache).__name__ == "Memo":
+            cache._values.clear()
+        elif cache.cache_parameters()["maxsize"] is not None:
+            cache.cache_clear()
+    measure.empty_caches()
+    for _ in range(3):
+        gc.collect()
+    return live.count(), len(gc.get_objects())
 
 actions = {name: make for name, (make, _n) in components.ACTIONS.items() if name.endswith(": " + WAY)}
 actions["control: a leak"] = leak

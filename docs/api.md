@@ -1373,8 +1373,9 @@ These parts are not in Fomantic. They are additions of this library:
   an accessible name, the menu keeps it. The description then starts with the text and the place.
   `place_text` gives the words. It is a format string with `{text}`, `{number}` and `{count}`.
   Headers and hidden items do not count. To translate the words, give your own string. To say the
-  text only, give `"{text}"`. You can also set `menu.place_text`. The menu uses the new string at
-  the next change.
+  text only, give `"{text}"`. You can also set `menu.place_text`. The accessible name changes at
+  once. The constructor and the property raise a `ValueError` for a string that they cannot format
+  with these three fields.
 - **Right-to-left** layout does not change the menu. The items stay in the same order. Left selects
   the item on the left.
 - **`activeChanged(int)`** reports each change of the active item, also a change by

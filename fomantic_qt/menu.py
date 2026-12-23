@@ -220,6 +220,19 @@ def _mark_right(spec: ItemSpec, icon_side: str) -> float:
     return MARK_RIGHT_EM * _mark_em() if spec.icon and icon_side == "left" else 0.0
 
 
+def _check_place_text(value: str) -> None:
+    """Try ``place_text`` once, where the caller sets it: it is used in the handlers of keys and of
+    the focus, which Qt calls, and an error there can end the process. The sample text is empty,
+    as the text of an item can be."""
+    try:
+        if not isinstance(value, str):
+            raise TypeError("not a string")
+        value.format(text="", number=1, count=1)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"place_text is a format string with {{text}}, {{number}} and {{count}}, "
+                         f"not {value!r}") from error
+
+
 def shown_items(specs: list[ItemSpec]) -> list[int]:
     """The indices of the items in the menu, in order: those not hidden, without a header whose
     items (up to the next header) are all hidden."""
@@ -553,6 +566,7 @@ class Menu(BoxWidget):
                  icon_side: str = "right", width: float | str | None = MENU_CSS_WIDTH,
                  mark_room: bool = False, selectable: bool = False,
                  glide: bool = False, place_text: str = PLACE_TEXT):
+        _check_place_text(place_text)   # first: a refused menu leaves no child in its parent
         super().__init__(parent)
         root = resolve_root(variant, **({"attached": True} if attached else {}))
         self.variant = variant
@@ -601,13 +615,25 @@ class Menu(BoxWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         # an `a.item` without href is not focusable (opt in with `selectable`; a click never focuses)
         self.selectable = bool(selectable)
-        self.place_text = place_text    # what a screen reader hears of the active item
+        self._place_text = place_text
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus if self.selectable
                             else Qt.FocusPolicy.NoFocus)
         self._auto_name = self._auto_description = ""
         self._bg: list[Track] = []
         self._fg: list[Track] = []
         self._build_tracks()
+        self._update_accessible()
+
+    @property
+    def place_text(self) -> str:
+        """What a screen reader hears of the active item of a selectable menu: a format string
+        with ``{text}``, ``{number}`` and ``{count}``. A wrong one is refused (ValueError)."""
+        return self._place_text
+
+    @place_text.setter
+    def place_text(self, value: str) -> None:
+        _check_place_text(value)
+        self._place_text = value
         self._update_accessible()
 
     # -- items --------------------------------------------------------------

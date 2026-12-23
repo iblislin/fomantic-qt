@@ -498,8 +498,42 @@ class SelectionTest(Base):
         m = self.host(place_text="{number}/{count}: {text}").menu
         self.assertEqual(m.accessibleName(), "1/3: Status")
         m.place_text = "{text}"             # no place at all
+        self.assertEqual(m.accessibleName(), "Status")      # (heard at once)
         QTest.keyClick(m, Qt.Key.Key_Down)
         self.assertEqual(m.accessibleName(), "Audio")
+
+    def test_new_words_are_heard_at_once_also_with_a_name_of_the_application(self):
+        m = self.host().menu
+        m.setAccessibleName("Pages")
+        m.set_active_index(2)
+        m.place_text = "{number} of {count}: {text}"
+        self.assertEqual((m.accessibleName(), m.accessibleDescription()),
+                         ("Pages", "2 of 3: Audio"))
+
+    # A wrong field, a broken format, a position, not a text, a type the value does not have, and
+    # a letter of a text that can be empty.
+    WRONG_WORDS = ("{title}", "{text", "{}", None, "{text:d}", "{text[0]}")
+
+    def test_wrong_words_are_refused_when_they_are_set(self):
+        m = self.host(place_text="{number}: {text}").menu
+        for wrong in self.WRONG_WORDS:
+            with self.subTest(wrong):
+                with self.assertRaisesRegex(ValueError, r"\{text\}.*\{number\}.*\{count\}"):
+                    m.place_text = wrong
+                self.assertEqual((m.place_text, m.accessibleName()),
+                                 ("{number}: {text}", "1: Status"))
+        QTest.keyClick(m, Qt.Key.Key_Down)
+        self.assertEqual(m.accessibleName(), "2: Audio")
+
+    def test_wrong_words_are_refused_by_the_constructor(self):
+        parent = self.track(QWidget())
+        for wrong in self.WRONG_WORDS:
+            for selectable, active in ((True, 0), (True, None), (False, 0)):
+                with self.subTest(wrong=wrong, selectable=selectable, active=active):
+                    with self.assertRaisesRegex(ValueError, "place_text"):
+                        Menu(self.ITEMS, "vertical-tabular", active, parent,
+                             selectable=selectable, place_text=wrong)
+        self.assertEqual(parent.findChildren(QWidget), [])     # no half a menu is left in it
 
     def test_home_and_end_select_the_first_and_the_last_item_in_a_column(self):
         items = (ItemSpec("Top", header=True), "Status", "Audio", "Output",

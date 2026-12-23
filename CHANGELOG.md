@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.18.0 (not released)
+## 0.18.0
 
 An application can now place a `Popup` itself and change the columns of a `Table` with public names only.
 

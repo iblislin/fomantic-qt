@@ -35,8 +35,9 @@ you change a rule.
      10 times (#60).
    - Tests: `tests/test_size_overrides.py` (each size override, with unusual input),
      `tests/test_alive.py` (events of a destroyed widget), `tests/test_margins.py`.
-   - Scan: `tests/test_lifetime_scan.py`, `NamesTest`. It knows three old attributes: `Feed.size`,
-     `Comments.size` and `StateButton.toggle`. Do not add one.
+   - Scan: `tests/test_lifetime_scan.py`, `NamesTest`. It finds no such name, and also no value that takes
+     the name of a signal of Qt. It does not find a class that a function makes, or a name from `setattr`.
+     0.19.0 renamed the last three: `Feed.size`, `Comments.size` and `StateButton.toggle` (#74).
    - No scan finds an event handler or a `paintEvent` that can raise.
 
 2. **An animation is not a child of its widget.** Make it with `animation(owner)`. Connect it only to

@@ -33,6 +33,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._renamed import renamed
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Exposed, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
@@ -485,6 +486,7 @@ def _glyph_ink(box: QRectF, px_size: float) -> QRectF:
         -px_size, -1.0, px_size, 1.0)
 
 
+@renamed("size", "size_name")
 class Feed(QWidget):
     """`.ui.feed`: ``specs`` laid out ``width`` wide. The `.like` link of an event fades its
     colour in 0.2 s under the pointer and its heart turns red at once; a click on a like link
@@ -495,7 +497,7 @@ class Feed(QWidget):
     def __init__(self, specs: list[EventSpec], *, width: float = 800.0, size: str | None = None,
                  parent: QWidget | None = None):
         super().__init__(parent)
-        self.specs, self.size = specs, size
+        self.specs, self.size_name = specs, size
         self._width = width
         self._events, self._height = layout_feed(specs, width, size=size)
         self._hover: int | None = None

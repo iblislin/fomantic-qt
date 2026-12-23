@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.19.0 (not released)
+
+**To upgrade from 0.18.0:**
+
+- **Three attributes have new names (#74).** The old names hid a method of Qt.
+
+  | Component | Old attribute | New attribute | The old name now |
+  |---|---|---|---|
+  | `Feed` | `size` | `size_name` | `QWidget.size()` |
+  | `Comments` | `size` | `size_name` | `QWidget.size()` |
+  | `StateButton` | `toggle` | `toggle_look` | `QAbstractButton.toggle()` |
+
+  - Change each place that reads an old attribute as a value. Such a read does not raise. It gives the
+    method, so `feed.size == "small"` is always `False` and `if button.toggle:` is always true.
+  - A write to an old name raises an `AttributeError` that names the new attribute.
+  - The arguments `size=` and `toggle=` of the constructors do not change.
+
+Repaired:
+
+- **`feed.size()`, `comments.size()` and `button.toggle()` work as in Qt (#74).** Before, each call
+  raised a `TypeError`. A `FormField` with a `Feed` or a `Comments` in its label row raised it in calls
+  that Qt makes.
+
 ## 0.18.0
 
 An application can now place a `Popup` itself and change the columns of a `Table` with public names only.

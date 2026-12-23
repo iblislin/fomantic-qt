@@ -69,8 +69,8 @@ from fomantic_qt.button import caret_polygon
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._css import (px_unit, mark_px, Track, bezier_of, colour, css_colour,
                               easing_curve, fmt_px, ms)
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
-                              plain_part, text_width)
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, exposed_now, font,
+                              paint_box, plain_part, shared_style, text_width)
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
@@ -629,12 +629,17 @@ class _Panel(QWidget):
         p.save()
         p.setClipRect(self.viewport())
         rows = own._rows()
+        # (while it slides, it is drawn on a layer that is scaled: all of it then)
+        exposed = exposed_now() if own._slide.value >= 1.0 else None
         if not rows and own._shows_message():
             self._paint_message(p)
         for row, idx in enumerate(rows):
             item = own._row_item(idx)
             r = snap(self.item_rect(row))
             if r.bottom() < self.viewport().top() or r.top() > self.viewport().bottom():
+                continue
+            if exposed is not None and not exposed.meets(
+                    QRectF(0.0, r.y(), self.width(), r.height()), fpx):
                 continue
             s = resolve_item(own.chosen_index() == idx, self.hover == row, own.error,
                              item.disabled, own.scrolling, own.search and own._hl == row)
@@ -859,8 +864,10 @@ class Dropdown(BoxWidget):
         layout stay. The chosen value stays when an item has it still (or ``value`` chooses
         one); otherwise nothing is chosen and ``changed("")`` is emitted. An open menu is laid out
         again. The list may be empty."""
-        before = self.value()
-        self._items = [_as_item(i) for i in items]
+        before, new = self.value(), [_as_item(i) for i in items]
+        if value is None and new == self._items:
+            return              # (they are copies, so a changed item of the caller is another one)
+        self._items = new
         self._index = -1
         keep = value if value is not None else before
         for i, item in enumerate(self._items):
@@ -1533,9 +1540,11 @@ class Dropdown(BoxWidget):
 
     def label_width(self) -> float:
         """The label's border box width: its padding and its content (the text, or the icon)."""
-        b = self._label_style()
-        if b is None:
+        if not self.has_label():
             return 0.0
+        # (lengths only: a layout asks many times)
+        b = shared_style(_input.resolve, (_input.TOKENS, _input._label.TOKENS, _input._form.TOKENS),
+                         label=True, label_side=self.label_side).label
         if self.label_icon is not None:
             content = _icon.advance_em(self.label_icon, 1.0) * b.font_px
         else:

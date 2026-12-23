@@ -53,8 +53,8 @@ from fomantic_qt._alive import FOCUS, Watch, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt import transition as _transition
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
-                              plain_part, text_width)
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, exposed_now, font,
+                              paint_box, plain_part, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               mark_px, px_unit)
 from fomantic_qt._editor import neutralise as _neutralise
@@ -1005,8 +1005,11 @@ class Search(BoxWidget):
         clip.addRoundedRect(inner, radius - bw, radius - bw)
         p.setClipPath(clip)
         fpx = self.font_px()
+        exposed = exposed_now()
         for row in lay.rows:
             rect = row.rect.translated(o, o)
+            if not exposed.meets(QRectF(0.0, rect.y(), panel.width(), rect.height()), fpx):
+                continue
             if row.kind == "message":
                 self._paint_message(p, rect, fpx)
             elif row.kind == "category":

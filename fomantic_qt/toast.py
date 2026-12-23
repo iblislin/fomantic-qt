@@ -60,8 +60,8 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box, plain_part,
-                              rounded, shadow_pad)
+from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box,
+                              plain_part, rounded, shadow_pad)
 from fomantic_qt._css import (CssPx, Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               px, mark_px)
 from fomantic_qt._snap import snap, snap_edge

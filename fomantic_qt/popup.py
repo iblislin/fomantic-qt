@@ -63,7 +63,8 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
-from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
+from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, exposed_now, font,
+                              paint_box)
 from fomantic_qt._css import easing_curve, fmt_px, px, mark_px
 from fomantic_qt._css import colour as css
 from fomantic_qt._textflow import (check_overflow_wrap, lu_floor, lu_round, max_content,
@@ -971,11 +972,17 @@ class Popup(BoxWidget):
         x = rect.x() + bw[3] + left
         y = rect.y() + bw[0] + t
         p.setPen(b.color)
+        # (in flight it is drawn on a layer that is scaled: all of it then)
+        exposed = exposed_now() if self._scale == 1.0 and self._opacity == 1.0 else None
+
+        def shows(top: float, height: float, em: float) -> bool:
+            return exposed is None or exposed.meets(QRectF(0.0, top, self.width(), height), em)
         if lay.header_lines:
             p.setFont(font(s.header_px, s.header_weight))
             for line in lay.header_lines:
-                draw_text(p, QPointF(x, baseline(y, s.header_line_height, s.header_px,
-                                                 s.header_weight)), line)
+                if shows(y, s.header_line_height, s.header_px):
+                    draw_text(p, QPointF(x, baseline(y, s.header_line_height, s.header_px,
+                                                     s.header_weight)), line)
                 y += s.header_line_height
             y += s.header_gap
         if self._content is not None:   # the widget paints itself (or into the layer)
@@ -983,7 +990,8 @@ class Popup(BoxWidget):
             return
         p.setFont(font(b.font_px, b.font_weight))
         for line in lay.content_lines:
-            draw_text(p, QPointF(x, baseline(y, s.line_height, b.font_px, b.font_weight)), line)
+            if shows(y, s.line_height, b.font_px):
+                draw_text(p, QPointF(x, baseline(y, s.line_height, b.font_px, b.font_weight)), line)
             y += s.line_height
         paint_arrow(p, s, rect, self._position)
 

@@ -41,7 +41,7 @@ from fomantic_qt._alive import while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import popup as _popup
 from fomantic_qt import table as _table
-from fomantic_qt._box import Box, baseline, draw_text, font, text_width
+from fomantic_qt._box import Box, Exposed, baseline, draw_text, font, text_width
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap_edge
@@ -629,7 +629,8 @@ class CalendarView:
         w = text_width(g.header, root_px(), 700)
         return QRectF(lay.title.center().x() - w / 2, lay.title.y() + css_px(7.0), w, css_px(20.0))
 
-    def paint(self, p: QPainter, origin: QPointF, container: float, ring: bool = False) -> None:
+    def paint(self, p: QPainter, origin: QPointF, container: float, ring: bool = False,
+              exposed: Exposed | None = None) -> None:
         g = self.grid()
         lay = layout(g, container)
         p.save()
@@ -677,6 +678,8 @@ class CalendarView:
         for r, row in enumerate(g.rows):
             for c, cell in enumerate(row):
                 rect = lay.cells[r][c]
+                if exposed is not None and not exposed.meets(rect.translated(origin), em):
+                    continue
                 x0, y0 = sn(rect.left()), sn(rect.top())
                 x1, y1 = sn(rect.right()), sn(rect.bottom())
                 box = QRectF(x0, y0, x1 - x0, y1 - y0)
@@ -749,7 +752,7 @@ class Calendar(QWidget):
     @paints
     def paintEvent(self, event) -> None:
         p = open_painter(self)
-        self.view.paint(p, QPointF(0, 0), float(self.width()))
+        self.view.paint(p, QPointF(0, 0), float(self.width()), exposed=Exposed(event.region()))
         p.end()
 
     # -- pointer ----------------------------------------------------------------------------

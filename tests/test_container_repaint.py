@@ -11,30 +11,37 @@ from __future__ import annotations
 import sys
 import unittest
 from collections import Counter
+from datetime import datetime
 
-from PySide6.QtCore import QCoreApplication, QPointF, QRect
+from PySide6.QtCore import QCoreApplication, QPointF, QRect, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPaintEvent, QPainter, QRegion
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import _box, _painting
 from fomantic_qt.accordion import Accordion
 from fomantic_qt.breadcrumb import Breadcrumb, Divider, Section
+from fomantic_qt.calendar import Calendar
 from fomantic_qt.card import Cards, CardSpec
 from fomantic_qt.comment import Comments, CommentSpec
 from fomantic_qt.container import Container
+from fomantic_qt.dropdown import Dropdown
 from fomantic_qt.feed import EventSpec, Feed
+from fomantic_qt.flyout import FlyoutContext
 from fomantic_qt.grid import Column, Grid, Row
 from fomantic_qt.header import Header, IconHeader
 from fomantic_qt.image import Image
 from fomantic_qt.item import Items, ItemSpec
 from fomantic_qt.list import ItemSpec as ListItem
 from fomantic_qt.list import List
+from fomantic_qt.menu import ItemSpec as MenuItem
 from fomantic_qt.menu import Menu
 from fomantic_qt.message import Message
 from fomantic_qt.placeholder import Placeholder, line
+from fomantic_qt.popup import Popup
 from fomantic_qt.progress import Progress
 from fomantic_qt.rail import RailScene, RailSpec
 from fomantic_qt.rating import Rating
+from fomantic_qt.search import Search
 from fomantic_qt.slider import Slider
 from fomantic_qt.step import Steps, StepSpec
 from fomantic_qt.table import Table
@@ -119,6 +126,73 @@ def toasts(n: int) -> Toast:
     return t
 
 
+def sections(n: int, **kw) -> Menu:
+    """A menu with everything it can have: headers, dots, hidden items, a ring for the keys."""
+    specs = [MenuItem("First header", header=True)]
+    for i in range(n):
+        specs += [MenuItem(f"Item {i} gjpqy" if i % 4 else LONG, mark=(None, "red", "blue")[i % 3]),
+                  MenuItem(f"Hidden {i}", hidden=True)]
+        if i % 3 == 2:
+            specs.append(MenuItem(f"Header {i}", header=True))
+    return Menu(specs, "vertical-tabular", 3, selectable=True, glide=True, mark_room=True, **kw)
+
+
+def gliding(n: int, **kw) -> Menu:
+    """... with the active box on its way, two items above the place it goes to."""
+    m = sections(n, **kw)
+    m._glide.start = m._glide.value = -61.3
+    return m
+
+
+def overlays(n: int) -> dict:
+    """name -> (what is open over a page, with ``n`` items or lines)."""
+    def page() -> QWidget:
+        p = QWidget()
+        p.resize(900, 1400)
+        return p
+
+    def shown(p: QWidget, w: QWidget) -> QWidget:
+        """Its animations are at their end."""
+        for a in p.findChildren(QVariantAnimation):
+            if a.loopCount() == 1 and a.state() == QVariantAnimation.State.Running:
+                a.setCurrentTime(a.duration())
+        w._page_for_test = p            # (keeps it alive)
+        return w
+
+    def dropdown():
+        p = page()
+        d = Dropdown([f"Item {i} gjpqy" for i in range(n)], parent=p)
+        p.show()
+        d.open()
+        return shown(p, d._panel)
+
+    def search():
+        p = page()
+        s = Search([{"title": f"Alpha {i}", "description": "gjpqy"} for i in range(n)], parent=p)
+        s._max = 0                      # (all of them)
+        p.show()
+        s.field.setText("Alpha")
+        s.query()
+        return shown(p, s._panel)
+
+    def popup():
+        p = page()
+        target = QWidget(p)
+        target.setGeometry(300, 40, 40, 20)
+        w = Popup(target, "Some words gjpqy " * n, "A title gjpqy " * n, "bottom left", parent=p)
+        p.show()
+        w.show_popup()
+        return shown(p, w)
+
+    def flyout():
+        p = FlyoutContext(None, "left", "A title", "Some words gjpqy " * 9 * n)
+        p.resize(900, 1400)
+        p.show()
+        p.show_flyout()
+        return shown(p, p.flyout)
+    return {"dropdown menu": dropdown, "search results": search, "popup": popup, "flyout": flyout}
+
+
 def scenes() -> dict:
     """name -> a function that makes a widget at its size."""
     def placed(make, *args, **kw):
@@ -144,7 +218,22 @@ def scenes() -> dict:
         w.resize(w.width() + extra, w.height())     # (the long word leaves its item, not the widget)
         return w
 
+    def in_flight():
+        w = overlays(9)["popup"]()
+        w._scale, w._opacity = 0.8, 0.7
+        return w
+
+    def sliding():
+        w = overlays(9)["dropdown menu"]()
+        w.owner._slide.value = 0.5
+        return w
+
     return {
+        "popup in flight": in_flight, "dropdown menu that slides": sliding,
+        **overlays(9), "calendar": placed(Calendar, None, datetime(2026, 5, 14)),
+        "menu of sections": lambda: wide(placed(sections, 7)()),
+        "menu of sections, narrow": placed(sections, 7, width=130.0, icon_side="left"),
+        "menu that glides": placed(gliding, 7, width="content"),
         "menu in a wide place": lambda: wide(placed(Menu, ["Home", LONG + LONG], "vertical")()),
         "list in a wide place": lambda: wide(placed(list_of, 5, width=200.0)()),
         "cards": placed(cards, 7), "cards, horizontal": placed(cards, 4, horizontal=True),
@@ -209,6 +298,7 @@ CONTAINERS = {
     "cards": lambda n: cards(4 * n), "feed": feed, "comments": comments, "items": items,
     "list": list_of, "grid": grid_of, "menu": lambda n: Menu([f"Item {i}" for i in range(n)]),
     "vertical menu": lambda n: Menu([f"Item {i}" for i in range(n)], "vertical"),
+    "menu of sections": sections,
     "steps": lambda n: steps(n, available_width=200.0 * n),
     "vertical steps": lambda n: steps(n, vertical=True),
     "breadcrumb": crumbs, "container": lambda n: Container("some words gjpqy " * 60 * n),
@@ -272,6 +362,34 @@ class SameCostTest(partial.Base):
                 many = self.frame(make, 30)
                 self.assertLessEqual(many, few)
                 self.assertGreater(self.whole, all_of_few)      # the control: all of it costs more
+
+
+    def test_what_lies_over_the_page_paints_the_part_too(self):
+        part = QRegion(QRect(60, 60, 40, 7))
+        cost = {}
+        for n in (6, 24):
+            for name, make in overlays(n).items():
+                w = make()
+                self.track(w.window())
+                self.spin()
+                with Ink() as ink:
+                    partial.render(w, 1.0, part)
+                with Ink() as whole:
+                    partial.render(w, 1.0)
+                cost[name, n] = ink.total(), whole.total()
+        for name in overlays(1):
+            with self.subTest(name):
+                self.assertGreater(cost[name, 24][1], cost[name, 6][1])         # the control
+                self.assertLessEqual(cost[name, 24][0], cost[name, 6][0])
+
+    def test_a_calendar_paints_the_cells_in_the_part(self):
+        c = self.track(Calendar(None, datetime(2026, 5, 14)))
+        c.resize(c.sizeHint())
+        with Ink() as ink:
+            partial.render(c, 1.0, QRegion(QRect(60, 100, 40, 7)))
+        with Ink() as whole:
+            partial.render(c, 1.0)
+        self.assertLess(ink.total(), whole.total() / 2)
 
 
 class ExposedTest(partial.Base):

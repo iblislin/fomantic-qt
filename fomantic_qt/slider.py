@@ -41,8 +41,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
-from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, exposed_now, font,
-                              paint_box, plain_part, text_width)
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text,
+                              exposed_now, font, paint_box, plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
 from fomantic_qt.config import css_px
 from fomantic_qt._snap import snap

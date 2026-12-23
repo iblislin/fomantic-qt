@@ -262,6 +262,51 @@ class CellSizeTest(QtCleanup):
             t.relayout()                    # (and no answer is kept for the next layout)
             self.assertEqual(a.width(), 39)
 
+    def test_a_question_about_the_width_reads_the_rows_once(self):
+        """The layout around a table asks for its width many times."""
+        a = Cell(65)
+        t = self.table(a, Cell(30), Block(Cell(80)), width=None)
+        for ask, other in ((t.natural_width, t.min_layout_width), (t.min_layout_width, t.natural_width)):
+            ask(), other()
+            with mock.patch.object(table, "column_widths", wraps=table.column_widths) as read:
+                kept = [ask() for _ in range(5)]
+                other(), t.sizeHint(), t.minimumSizeHint()
+                self.assertEqual(read.call_count, 0)
+                a._hint = QSize(a.sizeHint().width() + 200, 20)     # it tells nobody
+                self.assertEqual(ask(), kept[0] + 200)
+                self.assertEqual(ask(), kept[0] + 200)
+                self.assertEqual(read.call_count, 1)
+
+    def test_the_kept_width_follows_each_change(self):
+        """Each answer is that of a new table with the same cells, shown or hidden."""
+        for show in (True, False):
+            cell, block, late = Cell(65), Cell(80), Cell(300)
+            t = self.table(cell, Block(block), show=show, width=None)
+
+            def fresh():
+                return [sum(table.column_widths(t.headers, t.rows, True, wraps=w, collapsing=t.collapsing,
+                                                widths=t._widths)[0]) + 2 for w in (False, True)]
+
+            def both():
+                return [t.natural_width(), t.min_layout_width()]
+            seen = [both()]
+            for what, change in (
+                    ("a block", lambda: setattr(block, "_hint", QSize(150, 20))),
+                    ("another row", lambda: t.set_rows([(cell, "x", late)])),
+                    ("the widget is hidden", lambda: late.hide()),
+                    ("and shown", lambda: late.show()),
+                    ("the row is hidden", lambda: t.set_row_hidden(0, True)),
+                    ("and shown", lambda: t.set_row_hidden(0, False)),
+                    ("a text", lambda: t.set_text(0, 1, "a longer text")),
+                    ("a column", lambda: t.set_column_width(1, 400)),
+                    ("collapsing", lambda: t.set_collapsing((0, 1))),
+                    ("a title", lambda: t.set_headers(("A title that is much longer", "b", "c")))):
+                with self.subTest(what=what, show=show):
+                    change()
+                    seen.append(both())
+                    self.assertEqual(seen[-1], fresh())
+            self.assertGreater(len({tuple(x) for x in seen}), 7, "the control: the widths did change")
+
     def test_a_request_without_a_new_size_makes_no_layout(self):
         a, b = Cell(65), Cell(30)
         t = self.table(a, b)

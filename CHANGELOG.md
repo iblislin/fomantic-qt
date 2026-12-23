@@ -8,6 +8,10 @@ Changed:
   when the transition runs for the first time. The time and the pixels of a transition do not change.
   Measured with 200 buttons: to build them takes 49 ms (before: 97 ms), and to delete them takes 4 ms
   (before: 18 ms).
+- **A `Table` with widget cells reads its rows less often.** The layout around a table asks for its width
+  many times. The table now asks its widget cells each time, and reads all its rows again only when a
+  widget cell gives another width. A cell that changes its size hint and sends no event has the correct
+  width, as before.
 
 ## 0.18.0
 

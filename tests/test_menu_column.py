@@ -114,6 +114,22 @@ class WidthTest(Base):
         m = self.track(column(self.ITEMS, width=180))
         self.assertEqual((m.sizeHint().width(), m.layout().box.width()), (180, 180.0))
 
+    def test_none_has_the_content_width_where_the_layout_aligns_it(self):
+        host = self.track(QWidget())
+        m = Menu(self.ITEMS, "vertical-tabular", 1, width=None)
+        QVBoxLayout(host).addWidget(m, 0, Qt.AlignmentFlag.AlignLeft)
+        host.resize(500, 300)
+        host.show()
+        self.spin()
+        self.assertEqual(m.width(), round(m.natural_width()))
+        self.assertIsNone(m.item_style(2).divider)
+
+    def test_only_the_last_item_of_a_compact_tabular_menu_has_a_divider(self):
+        m = self.track(column(self.ITEMS, active=2, width="content"))
+        self.assertEqual([m.item_style(i).divider for i in range(3)], [None, None, "top"])
+        self.assertIsNone(self.track(column(("One",), width="content", active=0))
+                          .item_style(0).divider)
+
     def test_the_last_item_of_a_compact_menu_has_the_corners_of_menu_css(self):
         m = self.track(column(self.ITEMS, "vertical", 0, width="content"))
         self.assertEqual(m.item_style(2).radius, (0.0, 4.0, 4.0, 0.0))

@@ -13,7 +13,9 @@ icon there (`.item > .label + i.icon { float: none; margin: 0 0.5em 0 0 }`).
 A vertical menu is 15rem wide. ``width=None`` is `ui fluid vertical menu` (the width its layout
 gives), ``width="content"`` is `ui compact vertical menu` (the width of its widest item) and a number
 is a width in px. The content width counts each item in the weight it has when it is active, which
-CSS does not: the column keeps its width when another item becomes `.active`.
+CSS does not: the column keeps its width when another item becomes `.active`. A compact vertical
+tabular menu has a divider over its last item in menu.css; ``width=None`` in a layout that aligns the
+menu (``addWidget(menu, 0, Qt.AlignLeft)``) has the content width without it.
 
 ``ItemSpec(text, header=True)`` in a vertical menu is a `.header.item`: bold, never `.active`, and a
 click on it reports nothing. A hidden item (``ItemSpec(text, hidden=True)``, ``set_item_hidden``) is
@@ -310,7 +312,8 @@ def resolve_item(variant: str, index: int, count: int, active: bool = False,
     ``attached``: a `top attached` tabular menu, whose first item has
     `.ui.top.attached.menu > .item:first-child { border-radius: r 0 0 0 }`.
     ``compact``: a `compact` vertical menu, whose last item has
-    `.ui.compact.menu:not(.secondary) .item:last-child { border-radius: 0 r r 0 }`.
+    `.ui.compact.menu:not(.secondary) .item:last-child { border-radius: 0 r r 0 }` and, also in a
+    tabular menu, a divider: `.ui.compact.vertical.menu .item:last-child::before { display: block }`.
     ``header``: a `.header.item`, a `div` in the page. Only `.ui.tabular.menu .item:hover` styles
     one under the pointer; the other hover and pressed rules are for an `a.item`.
     """
@@ -325,6 +328,8 @@ def resolve_item(variant: str, index: int, count: int, active: bool = False,
         if index == count - 1 and not (active and variant == "vertical-tabular"):
             r = _px("borderRadius")
             s.radius = (0.0, r, r, 0.0)
+        if index == count - 1 and index > 0:    # (a first child has none, `!important`)
+            s.divider = "top"
         return s
     if attached and variant != "tabular":
         raise ValueError("only a tabular menu is ported as attached")

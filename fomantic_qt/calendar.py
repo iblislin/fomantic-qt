@@ -833,16 +833,18 @@ class CalendarPopup(_popup.Popup):
         s.box.border_width = (0.0,) * 4
         return s
 
-    def _find_position(self):
+    def measure(self, position: str):
         sz = self.table_size()
+        return _popup.resolve(position, "medium", False), float(sz.width()), float(sz.height())
+
+    def _find_position(self):
         found = None
         tried: set[str] = set()
         position = self._requested
         for _ in range(_popup.SETTINGS["max_search_depth"] + 1):
-            style = _popup.resolve(position, "medium", False)
-            box = _popup.place(position, self.target_rect(), float(sz.width()),
-                               float(sz.height()), style.distance)
-            if not _popup.offstage(box, self._boundary()):
+            style, width, height = self.measure(position)
+            box = _popup.place(position, self.target_rect(), width, height, style.distance)
+            if not _popup.offstage(box, self.boundary()):
                 found = (position, box)
                 break
             position = _popup.next_position(position, tried)

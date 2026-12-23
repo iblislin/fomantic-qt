@@ -686,5 +686,135 @@ class TopLevelTest(_PopupFixture):
         self.finish(tip)
 
 
+class SubclassInterfaceTest(_PopupFixture):
+    """#72: target(), boundary(), measure() and find_place(), for an application that places its popup."""
+
+    NAMES = ("target", "boundary", "measure", "find_place")
+
+    def box(self, pop):
+        """The popup's border box in its parent's coordinates, as it is on the screen."""
+        o = popup.PAINT_OUTSET
+        return pop.geometry().adjusted(o, o, -o, -o)
+
+    def test_the_names_are_free(self):
+        # a method must not hide a name of Qt, and no component may hide the method with an attribute
+        from PySide6.QtWidgets import QWidget
+        from fomantic_qt.calendar import CalendarField
+        for name in self.NAMES:
+            self.assertFalse(hasattr(QWidget, name), name)
+        for pop in (popup.Popup(self.target, "Tip", parent=self.win), CalendarField(parent=self.win).popup):
+            for name in self.NAMES:
+                self.assertTrue(callable(getattr(pop, name)), name)
+                self.assertNotIn(name, vars(pop))
+
+    def test_target_is_the_widget_it_was_made_for(self):
+        self.assertIs(popup.Popup(self.target, "Tip", parent=self.win).target(), self.target)
+
+    def test_boundary_is_the_window_and_the_screen_for_a_top_level_popup(self):
+        self.assertEqual(popup.Popup(self.target, "Tip", parent=self.win).boundary(), QRectF(0, 0, 500, 400))
+        self.assertEqual(popup.Popup(self.target, "Tip", top_level=True).boundary(),
+                         QRectF(self.target.screen().availableGeometry()))
+
+    def test_a_popup_stays_in_the_boundary_of_a_subclass(self):
+        class Low(popup.Popup):
+            def boundary(self):
+                return super().boundary().adjusted(0, 140, 0, 0)     # no room above the target
+
+        for more in ({}, {"widget": _sized(120, 40)}, {"width": "wide"}):       # the short way and the long one
+            with self.subTest(**more):
+                plain = popup.Popup(self.target, "Tip", parent=self.win, **more)
+                self.assertTrue(plain.show_popup())
+                self.assertEqual(plain.position(), "top center", "control: there is room without the override")
+                low = Low(self.target, "Tip", parent=self.win, **more)
+                self.assertTrue(low.show_popup())
+                self.assertEqual(low.position(), "bottom center")
+                self.assertGreaterEqual(self.box(low).top(), 180)
+
+    def test_find_place_decides_at_the_show_and_at_each_new_layout(self):
+        class Placed(popup.Popup):
+            place = ("bottom left", QRectF(20, 200, 120, 60))
+
+            def find_place(self):
+                return self.place
+
+        pop = Placed(self.target, "Tip", parent=self.win)
+        self.assertTrue(pop.show_popup())
+        self.assertEqual((pop.position(), QRectF(self.box(pop))), pop.place)
+        pop.place = ("top left", QRectF(30, 40, 90, 50))
+        pop.relayout_popup()
+        self.assertEqual((pop.position(), QRectF(self.box(pop))), pop.place)
+        pop.place = None
+        pop.relayout_popup()
+        self.assertEqual(QRectF(self.box(pop)), QRectF(30, 40, 90, 50), "no place: it stays where it is")
+
+    def test_no_place_shows_nothing(self):
+        class Nowhere(popup.Popup):
+            def find_place(self):
+                return None
+
+        pop = Nowhere(self.target, "Tip", parent=self.win)
+        self.assertFalse(pop.show_popup())
+        self.assertEqual((pop.phase(), pop.isVisible()), ("hidden", False))
+
+    def test_measure_is_the_size_that_the_popup_has_at_that_position(self):
+        for more in ({"text": "Tip"}, {"text": "Tip", "header": "Head", "width": "wide"},
+                     {"widget": _sized(120, 40), "header": "Head"}):
+            for position in ("top left", "right center"):
+                with self.subTest(position=position, **more):
+                    pop = popup.Popup(self.target, position=position, parent=self.win, **more)
+                    style, width, height = pop.measure(position)
+                    self.assertGreater(width * height, 0)
+                    self.assertTrue(pop.show_popup())
+                    self.assertEqual(pop.position(), position)
+                    self.assertEqual((width, height), (pop.layout().width, pop.layout().height))
+                    self.assertEqual(style.distance, pop.style_now().distance)
+                    place, box = pop.find_place()
+                    self.assertEqual((place, box.width(), box.height()), (position, width, height))
+
+    def test_measure_does_not_need_a_popup_that_is_shown_and_changes_nothing(self):
+        pop = popup.Popup(self.target, "Tip", parent=self.win)
+        before = (pop.position(), pop.phase(), pop.geometry())
+        self.assertEqual(pop.measure("bottom left")[0].arrow, popup.resolve("bottom left").arrow)
+        self.assertEqual((pop.position(), pop.phase(), pop.geometry()), before)
+
+    def test_the_popup_of_a_calendar_measures_its_table(self):
+        from fomantic_qt.calendar import CalendarField
+        self.win.resize(700, 700)
+        field = CalendarField(parent=self.win)
+        field.move(20, 20)
+        pop = field.popup
+        position, box = pop.find_place()
+        _style, width, height = pop.measure(position)
+        self.assertEqual((width, height), (box.width(), box.height()))
+        self.assertEqual(width, pop.table_size().width())
+
+    def test_a_subclass_that_overrides_the_private_names_still_works(self):
+        # applications did this before the public names (#72); a private name keeps its meaning
+        class Old(popup.Popup):
+            def _boundary(self):
+                return super()._boundary().adjusted(0, 140, 0, 0)
+
+        class Older(popup.Popup):
+            def _find_position(self):
+                return "bottom left", QRectF(20, 200, 120, 60)
+
+        old = Old(self.target, "Tip", parent=self.win)
+        self.assertTrue(old.show_popup())
+        self.assertEqual(old.position(), "bottom center")
+        self.assertEqual(old.boundary(), old._boundary())
+        older = Older(self.target, "Tip", parent=self.win)
+        self.assertTrue(older.show_popup())
+        self.assertEqual(QRectF(self.box(older)), QRectF(20, 200, 120, 60))
+
+    def test_a_text_popup_keeps_its_short_way(self):
+        # no style and no layout more than before for a popup without overrides
+        from unittest import mock
+        pop = popup.Popup(self.target, "Tip", parent=self.win)
+        with mock.patch.object(pop, "measure", side_effect=AssertionError("the long way")), \
+                mock.patch.object(popup, "find_position", wraps=popup.find_position) as short:
+            self.assertTrue(pop.show_popup())
+        self.assertEqual(short.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

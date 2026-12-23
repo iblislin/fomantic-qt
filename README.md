@@ -77,13 +77,25 @@ wait = StripedProgress(label="Please wait", color="teal", indeterminate=True, te
 
 <img src="docs/images/contrib-striped.png" width="380" alt="A blue striped bar at 60 percent with the label Uploading files, a teal striped bar on the full track with the text Installing and the label Please wait, and a thin green striped bar at 45 percent">
 
+The third is `FilePathField`, a field to select a file or a folder. The user does not type the path:
+
+```python
+from fomantic_qt.contrib.file_path import FilePathField
+
+field = FilePathField("folder", label="Recordings", default_text=lambda: "Default (now: /srv/recordings)")
+field.chosen.connect(save_setting)            # only what the user selects; "" is the default
+field.set_problem("This folder does not exist.")
+```
+
+<img src="docs/images/contrib-file-path.png" width="460" alt="Four fields with a label. The first shows Default (now: /srv/recordings) with a Browse button and a pale Clear button. The second shows /home/user/recordings with both buttons. The third is red and shows /mnt/archive/2026, with the text This folder does not exist under it. The fourth shows No file selected and has only a Browse button">
+
 The rules of the layer are in [docs/contrib.md](docs/contrib.md).
 
 ## Documentation
 
 - [API and installation details](docs/api.md): `configure()`, `width=None`, and `Popup`, a tip
   or click popup holding text or any widget (`Popup(target, widget=w, on="click")`), and the
-  contrib `DownloadRow` and `StripedProgress`
+  contrib `DownloadRow`, `StripedProgress` and `FilePathField`
 - [How each widget is verified](docs/harness.md): the four tiers, the harness, adding a component
 - [Acceptance specification](docs/acceptance-spec.md): what "one-to-one" means
 - [Spike report](docs/spike-report.md): what the first (button) spike proved

@@ -23,6 +23,9 @@ New:
   `set_action(button, side)`. The button and the input look like one control, on the right or on the
   left. The button stays a normal `Button` with its signals. An `Input` without a button does not change.
 - **`Input(icon=..., icon_side="left")`** puts the icon on the left (`ui left icon input`).
+- **`contrib.file_path.FilePathField`, a field to select a file or a folder (#73).** The user selects the
+  path with the dialog of the platform and does not type it. `validate` checks a path immediately.
+  `set_problem()` shows a problem that a slow check found later, for example for a network drive.
 
 Changed:
 

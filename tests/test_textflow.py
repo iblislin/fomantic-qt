@@ -144,6 +144,13 @@ class WrapTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             _textflow.wrap("a", 100, 14, 400, overflow_wrap="break-word")
 
+    def test_half_a_surrogate_pair_is_a_character_like_another(self):
+        for word in ("\ud800", "x" * 30 + "\udc00" + "x" * 30, "\U0001F468" * 9 + "\ud83d"):
+            with self.subTest(ascii(word)[:12]):
+                self.assertEqual("".join(_textflow.graphemes(word)), word)
+                lines = _textflow.wrap(word, 60, 14, 400, overflow_wrap="anywhere")
+                self.assertEqual("".join(lines), word)
+
     def test_min_content_is_the_widest_grapheme_under_anywhere(self):
         self.assertEqual(_textflow.min_content(self.PATH, 14, 400), text_width(self.PATH, 14, 400))
         self.assertEqual(_textflow.min_content("a iii W", 14, 400, overflow_wrap="anywhere"),

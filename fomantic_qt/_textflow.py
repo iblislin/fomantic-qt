@@ -60,13 +60,14 @@ def check_overflow_wrap(value: str) -> str:
 
 def graphemes(text: str) -> list[str]:
     """``text`` as its user-perceived characters (Qt's UAX 29 grapheme clusters: a base
-    with its combining marks, an emoji ZWJ sequence, a flag)."""
+    with its combining marks, an emoji ZWJ sequence, a flag). Half a surrogate pair, as a text that
+    was cut can have, is a character of its own."""
     finder = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Grapheme, text)
-    data, cuts, out = text.encode("utf-16-le"), [0], []
+    data, cuts, out = text.encode("utf-16-le", "surrogatepass"), [0], []
     while (cut := finder.toNextBoundary()) != -1:    # offsets are UTF-16 code units
         cuts.append(cut)
     for a, b in zip(cuts, cuts[1:]):
-        out.append(data[2 * a:2 * b].decode("utf-16-le"))
+        out.append(data[2 * a:2 * b].decode("utf-16-le", "surrogatepass"))
     return out
 
 

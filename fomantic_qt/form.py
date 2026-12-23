@@ -327,7 +327,8 @@ class FormField(BoxWidget):
     line of its own when it does not fit there). The prompt wraps too (``prompt_lines()``).
 
     ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``), down to
-    the input's own width (a control's size hint) or the widest word of the label, and ``heightForWidth()`` is the height it has there.
+    the input's own width (a control's size hint) or the widest word of the label, and
+    ``heightForWidth()`` is the height it has there.
 
     A control or a label widget may paint outside its CSS box (a toggle's knob, a shadow). The
     field places it by its box, so the box lines up with the other fields, and holds the room for

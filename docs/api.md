@@ -515,6 +515,56 @@ height and no part in the column widths. The table keeps its cells and hides its
 `(-1, -1)`. `cell_rect(row, column)` gives the shown rect of a cell. Use them for a tooltip on one
 cell.
 
+## `Table`: column titles and new columns
+
+```python
+t.set_header_tooltip(1, "The size of the file")
+t.set_headers(("Model", "Size"), rows=[("r6 q8_0", "874 MB"), ("r6 f16", "1.6 GB")])
+```
+
+**The tooltip of a column title.** `set_header_tooltip(column, text)` sets it. An empty text removes
+it. `header_tooltip(column)` returns it.
+
+- The text is plain text. The table shows HTML tags as text.
+- The tooltip stays when `set_rows` changes the rows.
+- Over a title without a tooltip, Qt shows the tooltip of the table, if there is one.
+- `header_rect(column)` gives the rect of a title. `header_at(pos)` gives the column of the title at a
+  point, or -1. Use them to show a tooltip of your own.
+- The constructor makes the first layout. `header_rect` and `cell_rect` thus give the real rect before
+  the table is shown.
+
+**New columns.** `set_headers(titles, collapsing=None, *, rows=None, indents=None)` changes the columns.
+
+- Give the new rows in the same call. The table then makes one layout.
+- Without `rows`, the table keeps its rows. Each row must cover the new columns. If a row does not, the
+  call raises a `ValueError`. `rows=()` removes all rows.
+- A widget cell that is also in the new rows stays, and it keeps the keyboard focus. The table deletes
+  the other widgets of the old rows.
+- The new rows give the row states, for example `active`.
+- `collapsing=None` keeps the collapsing columns that still exist. The width of `set_column_width` stays
+  with its column number.
+- The tooltip of a title stays only when the column number and the title are the same. After a change of
+  the language, the application sets the tooltips of the titles again.
+- An error changes nothing in the table.
+- A call with no change makes no layout and no repaint.
+
+**A column for wide windows only.** Do these steps when the width of the window changes:
+
+1. Compare the available width with the natural width of the table with all its columns. Keep this
+   value from the time when all the columns were in the table.
+2. Call `set_headers` only when the number of columns changes.
+
+Do not compare with `natural_width()` of the table with fewer columns. The column then appears and
+disappears again and again.
+
+**Keyboard and screen reader.** A column title takes no focus. A screen reader does not get the titles,
+the text cells or the tooltips. Give the same text to a widget in the column, or to the accessible
+description of the table.
+
+**A column that does not exist.** `set_column_width`, `column_width`, `set_collapsing`,
+`set_header_tooltip`, `header_tooltip`, `header_rect` and the `collapsing` arguments raise an
+`IndexError`. A negative number is also an error. The table does not change.
+
 ## `FormField`: the disabled look
 
 `field.setEnabled(False)` is `.ui.form .disabled.field`. Chromium on Fomantic-UI 2.9.4 shows:

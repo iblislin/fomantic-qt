@@ -9,6 +9,16 @@ Repaired:
   number, and each later layout failed. A negative number is an error now too. Before, some negative
   numbers had a part of the effect on a column from the right.
 
+New:
+
+- **#70 Table: a tooltip for a column title, and new columns in a table that exists.**
+  - `set_header_tooltip(column, text)` sets the tooltip of a column title. It stays when the rows change.
+  - `header_rect(column)` gives the rect of a title, and `header_at(pos)` gives the column at a point.
+  - `set_headers(titles, collapsing=None, *, rows=None, indents=None)` changes the columns and the rows in
+    one layout. A widget that is also in the new rows stays and keeps the keyboard focus.
+  - `column_width(column)` raises an `IndexError` for a column that does not exist. Before, it returned
+    `None`.
+
 ## 0.17.0
 
 This release repairs a crash and a program that did not end. It makes repaints cheaper in almost all

@@ -51,7 +51,6 @@ by the core's ``Button`` (``QAbstractButton.setText``), as everywhere else in th
 
 from __future__ import annotations
 
-import html
 import math
 import time
 from collections.abc import Mapping
@@ -65,7 +64,7 @@ from fomantic_qt._alive import guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import progress
 from fomantic_qt import text as _text
-from fomantic_qt._box import draw_text, font, shared_style
+from fomantic_qt._box import draw_text, font, plain_tooltip as _tooltip, shared_style
 from fomantic_qt.button import Button
 from fomantic_qt.config import css_px
 from fomantic_qt.contrib.centered_progress import CenteredProgress
@@ -234,18 +233,6 @@ class _Line(Text):
 
     def minimumSizeHint(self) -> QSize:
         return QSize(self._reserved, super().sizeHint().height())
-
-
-def _tooltip(text: str) -> str:
-    """``text`` as a tooltip that shows it literally. Qt renders a tooltip as rich text when the
-    string looks like markup (``mightBeRichText``), which would load an ``<img>`` and swallow
-    tags, so it is made explicit rich text with every ``&``, ``<`` and ``>`` escaped (what
-    ``Qt::convertFromPlainText`` does, which PySide6 does not expose); spaces and line breaks are
-    kept. Empty stays empty (no tooltip)."""
-    if not text:
-        return ""
-    body = html.escape(text, quote=False).replace("\r\n", "\n").replace("\n", "<br>")
-    return f'<p style="white-space: pre-wrap">{body}</p>'
 
 
 def _normalise_locale(locale: str) -> str:

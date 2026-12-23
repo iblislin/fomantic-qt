@@ -11,6 +11,7 @@ so a pointing label can paint its arrow or a segment its outer shadow):
 from __future__ import annotations
 
 import functools
+import html
 import math
 import types
 from collections import OrderedDict
@@ -312,6 +313,18 @@ def plain_part(style: dict[str, str]) -> dict[str, str]:
            "borderTopRightRadius": "0px", "boxShadow": "none", "opacity": "1", **style}
     out.setdefault("borderTopColor", out["color"])
     return out
+
+
+def plain_tooltip(text: str) -> str:
+    """``text`` as a tooltip that shows it literally. Qt renders a tooltip as rich text when the
+    string looks like markup (``mightBeRichText``), which would load an ``<img>`` and swallow
+    tags, so it is made explicit rich text with every ``&``, ``<`` and ``>`` escaped (what
+    ``Qt::convertFromPlainText`` does, which PySide6 does not expose); spaces and line breaks are
+    kept. Empty stays empty (no tooltip)."""
+    if not text:
+        return ""
+    body = html.escape(text, quote=False).replace("\r\n", "\n").replace("\n", "<br>")
+    return f'<p style="white-space: pre-wrap">{body}</p>'
 
 
 def rounded(rect: QRectF, radius: Radius) -> QPainterPath:

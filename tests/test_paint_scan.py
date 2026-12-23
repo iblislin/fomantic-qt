@@ -24,14 +24,6 @@ NEED_NOT = {
     "Shape": "the two sides that a turn shows",
     "Statistic": "the lines of its value",
 }
-# The loop does run over the content: these are still to be corrected. Do not add one.
-NOT_YET = {
-    "Calendar": "the cells of a page: 49 at most",
-    "Flyout": "the lines of its content",
-    "Popup": "the lines of its content",
-    "_Panel": "the rows of an open dropdown menu, which lies over the page",
-    "_Results": "the rows of the open results of a search, which lie over the page",
-}
 REGION = {"Exposed", "exposed_now"}
 PAINTERS = {"p", "lp", "painter"}
 
@@ -83,10 +75,9 @@ class ScanTest(unittest.TestCase):
         self.assertGreater(len(found), 50)                          # the scan sees them
         self.assertEqual(found["Table"], (True, True))
         blind = {name for name, (loop, region) in found.items() if loop and not region}
-        known = {**NEED_NOT, **NOT_YET}
-        self.assertEqual(blind - set(known), set(),
+        self.assertEqual(blind - set(NEED_NOT), set(),
                          "draw only the items that touch _box.Exposed(event.region())")
-        self.assertEqual(set(known) - blind, set(), "remove these from the lists above")
+        self.assertEqual(set(NEED_NOT) - blind, set(), "remove these from NEED_NOT")
 
     def test_the_scan_sees_a_loop_in_a_function_that_gets_the_painter(self):
         source = """

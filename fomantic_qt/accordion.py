@@ -60,8 +60,8 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font, paint_box,
-                              plain_part, shared_style, text_width)
+from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
+                              paint_box, plain_part, shared_style, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               px, mark_px)
 from fomantic_qt._len import length
@@ -741,7 +741,7 @@ class Accordion(BoxWidget):
         widest = 0.0
         for i in range(n):
             ts = _title_lengths(self.variant, i)
-            row =ts.padding[3] + icon + text_width(self._titles[i], fpx, ts.weight)
+            row = ts.padding[3] + icon + text_width(self._titles[i], fpx, ts.weight)
             if self._summaries[i]:
                 row += self._summary_gap() + text_width(self._summaries[i], self._summary_px(), 400)
             widest = max(widest, row + ts.padding[1])

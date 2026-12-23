@@ -523,6 +523,8 @@ class FormField(BoxWidget):
     def set_error(self, error: bool, prompt: str | None = None) -> None:
         """Toggle the `error` class and its inline prompt label (a prompt shows only
         with `error`); the colours and the border colour transition as CSS does."""
+        if (bool(error), prompt if error else None) == (self.error, self.prompt_text):
+            return
         self.error = bool(error)
         self.prompt_text = prompt if error else None
         self.updateGeometry()

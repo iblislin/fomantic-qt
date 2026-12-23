@@ -34,8 +34,8 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font, paint_box,
-                              shared_style, text_width)
+from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
+                              paint_box, shared_style, text_width)
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import fit_lines, lu_round, max_content, min_content, wrap
 

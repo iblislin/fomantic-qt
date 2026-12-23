@@ -3,10 +3,12 @@
 """fomantic_qt.form_ui: form.css's block layout, the form states and form.js's validation flow."""
 
 import unittest
+from unittest import mock
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt
+from PySide6.QtGui import QImage, QPainter, QRegion
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt import form_ui as F
 from fomantic_qt.form_rules import Settings
@@ -149,9 +151,57 @@ class StatesTest(QtCase):
         f.spinner_animation().setCurrentTime(300)
         self.assertAlmostEqual(f.rotation(), 180.0)
 
+    def test_a_frame_of_the_ring_paints_the_ring_and_not_the_fields(self):
+        items = tuple(Field(n, n) for n in "abcdefg")       # (the ring is over the fourth)
+        f = self.shown(Form(items, state="loading"))
+        spin = f.spinner_animation()
+        spin.pause()
+        spin.setCurrentTime(100)
+        QApplication.processEvents()
+        ring = f._overlay.ring_rect().adjusted(-3, -3, 3, 3).toAlignedRect()
+        painted = []
+
+        class Seen(QObject):
+            def eventFilter(self, w, event):  # noqa: N802
+                if event.type() == QEvent.Type.Paint:
+                    painted.append((w, event.rect()))
+                return False
+        seen = Seen(f)
+        for w in (f._overlay, *f.field_widgets()):
+            w.installEventFilter(seen)
+        spin.setCurrentTime(250)
+        QApplication.processEvents()
+        self.assertEqual([w for w, _ in painted if w is not f._overlay], [f.field_widgets()[3]])
+        rect, = (r for w, r in painted if w is f._overlay)
+        self.assertTrue(ring.contains(rect))
+
+    def test_nothing_changes_outside_the_ring_from_frame_to_frame(self):
+        f = Form((Field("a", "A"), Field("b", "B")), state="loading")
+        spin = f.spinner_animation()
+        spin.pause()
+        with mock.patch.object(f._overlay, "update") as update:
+            spin.setCurrentTime(500)
+            (area,), _ = update.call_args
+            for ratio in (1.0, 1.25, 1.5):
+                images = []
+                for ms in (0, 70, 230, 410):
+                    spin.setCurrentTime(ms)
+                    img = QImage(round(f.width() * ratio), round(f.height() * ratio),
+                                 QImage.Format.Format_ARGB32_Premultiplied)
+                    img.setDevicePixelRatio(ratio)
+                    img.fill(Qt.GlobalColor.white)
+                    f.render(img, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+                    whole = img.copy()
+                    p = QPainter(img)
+                    p.fillRect(area,Qt.GlobalColor.white)
+                    p.end()
+                    images.append((whole, img))
+                self.assertNotEqual(images[0][0], images[1][0])         # the control: it turns
+                for _, outside in images[1:]:
+                    self.assertEqual(outside, images[0][1])
+
     def test_overlay_swallows_the_pointer(self):
         f = self.shown(Form((Field("a", "A"),), state="loading"))
-        from PySide6.QtCore import QPoint
         self.assertIs(f.childAt(QPoint(100, 40)), f._overlay)
 
     def test_classes_are_listed_in_dom_order_of_the_probe(self):

@@ -221,6 +221,11 @@ class _Overlay(QWidget):
         d = px(TOKENS["loaderSize"])
         return QRectF(self.width() / 2 - d / 2, self.form.box_height() / 2 - d / 2, d, d)
 
+    def turn(self) -> None:
+        """The next frame: only the ring's square changes, so the fields under the rest of the
+        dimmer are not painted again. (Its corners stay empty: the ring is a circle.)"""
+        self.update(self.ring_rect().adjusted(-2.0, -2.0, 2.0, 2.0).toAlignedRect())
+
     @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         p = open_painter(self)
@@ -333,7 +338,7 @@ class Form(QWidget):
         self._timer.timeout.connect(guard(self, self._revalidate_pending))
         for i, it in enumerate(self.items):
             self._build(i, it)
-        self._spin = Endless(self, ms(TOKENS["loaderSpeed"]), lambda: self._overlay.update(),
+        self._spin = Endless(self, ms(TOKENS["loaderSpeed"]), lambda: self._overlay.turn(),
                              easing_curve(SPIN_EASING))
         self._overlay = _Overlay(self)
         self._overlay.hide()

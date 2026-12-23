@@ -57,13 +57,14 @@ from dataclasses import dataclass
 from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter, QTextDocument
 from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text,
-                              flat_rect, font, in_a_layout, rounded, text_width)
+from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
+                              draw_text, flat_rect, font, font_key, in_a_layout, rounded,
+                              text_width)
 from fomantic_qt._css import CssPx, Track, bezier_of, colour, easing_curve, ms, px, mark_px
 from fomantic_qt._richtext import (LINK_COLOUR, check_text_format, label_html, make_label,
                                    plain_text, set_label_colour)
@@ -165,6 +166,7 @@ TRANSITIONS: list[dict] = [
       "easing": "defaultEasing", "delay_ms": 0.0}]
 
 _WEIGHTS = {"bold": 700, "normal": 400}
+_label_widths = Memo(256)          # (html, font): _one_line_width of a label
 
 
 def parse_shadows(value: str) -> list[Shadow]:
@@ -464,6 +466,15 @@ def snap(v: float) -> int:
     return snap_edge(v)
 
 
+def _one_line_width(label: QLabel) -> float:
+    """The width, in whole px, in which a label of ``make_label`` breaks no line of its text."""
+    document = QTextDocument()
+    document.setDocumentMargin(0)
+    document.setDefaultFont(label.font())
+    document.setHtml(label.text())
+    return float(math.ceil(document.idealWidth()))
+
+
 def is_item(name: str) -> bool:
     """A list item block (`li1`, `li2`, ...), as opposed to the list (`list`)."""
     return name.startswith("li") and name[2:].isdigit()
@@ -484,8 +495,9 @@ class Message(BoxWidget):
     it)."""
 
     _width = LayoutWidth()
+    _one_line_at_hint = True
 
-    closed = Signal()      # the fade out has finished (the message is `display: none`)
+    closed= Signal()      # the fade out has finished (the message is `display: none`)
     clicked = Signal()     # a click inside the box
     linkActivated = Signal(str)     # a link was clicked and ``open_links`` is False
 
@@ -673,16 +685,21 @@ class Message(BoxWidget):
                                        EXTRA_TOKENS["linkColor"], line_px=True))
 
     def _text_widths(self) -> tuple[float, float]:
-        """The (min, max) content width of the text a label draws, from the words the user reads."""
+        """The (min, max) content width of the text a label draws, from the words the user reads.
+        The label measures its text itself (unhinted, and the bold words bold): the max is never
+        less than it needs for the text on one line."""
         f = px(TOKENS[self._args["size"]])
         lines = plain_text(self._args["text"], self._rich).split("\n")
+        needs = _label_widths.get((self._label.text(), font_key(f, 400)),
+                                  lambda: _one_line_width(self._label))
         # a label breaks a word that is wider than its line (a path), so the min-content width
         # is one character's, not the word's
         return (max(min_content(line, f, 400, overflow_wrap="anywhere") for line in lines),
-                max(text_width(line, f, 400) for line in lines))
+                max(needs, *(text_width(line, f, 400) for line in lines)))
 
     def _text_height(self, width: float) -> float:
-        return float(self._label.heightForWidth(max(1, int(width))))
+        # (the width is a difference of floats: 18 px may come as 17.999999999999996)
+        return float(self._label.heightForWidth(max(1, int(width + 1e-6))))
 
     def _widget_height(self, width: float) -> float:
         item, w = QWidgetItem(self._content), max(1, int(width))
@@ -908,7 +925,7 @@ class Message(BoxWidget):
         key = ("hfw", width)
         if key not in self._hints:
             m = self.margins
-            box = max(float(width) - m[1] - m[3], self.min_layout_width())
+            box = self.box_width_in(float(width) - m[1] - m[3])
             self._hints[key] = snap(self._layout_in(box).height)
         return self._hints[key]
 

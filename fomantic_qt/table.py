@@ -865,8 +865,8 @@ class Table(BoxWidget):
             a.setEndValue(0.0)
             a.setDuration(acc.SETTINGS["duration"])
             a.setEasingCurve(QEasingCurve(getattr(QEasingCurve.Type, acc.SETTINGS["slide_easing"])))
-            a.valueChanged.connect(guard(self, self._refold))
-            a.finished.connect(guard(self, self._slide_finished, t))
+            a.valueChanged.connect(guard(self, self._refold, sender=a))
+            a.finished.connect(guard(self, self._slide_finished, t, sender=a))
             self._slide[t] = a
             start = 1.0 if spec.expanded else 0.0
             self._fade[t] = Track(self, "opacity", start, acc.SETTINGS["duration"],

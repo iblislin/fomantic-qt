@@ -366,8 +366,10 @@ class FormField(BoxWidget):
         self._prompt_anim.setEndValue(1.0)
         self._prompt_anim.setDuration(PROMPT_TRANSITION["duration"])
         self._prompt_anim.setEasingCurve(easing_curve(PROMPT_TRANSITION["easing"]))
-        self._prompt_anim.valueChanged.connect(guard(self, self._prompt_step))
-        self._prompt_anim.finished.connect(guard(self, self._prompt_finished))
+        self._prompt_anim.valueChanged.connect(
+            guard(self, self._prompt_step, sender=self._prompt_anim))
+        self._prompt_anim.finished.connect(
+            guard(self, self._prompt_finished, sender=self._prompt_anim))
         if control is not None:
             self._adopt(control)
         else:

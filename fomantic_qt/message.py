@@ -566,8 +566,8 @@ class Message(BoxWidget):
         self._fade.setEndValue(1.0)
         self._fade.setDuration(FADE["duration"])
         self._fade.setEasingCurve(easing_curve(FADE["easing"]))
-        self._fade.valueChanged.connect(guard(self, self._fade_step))
-        self._fade.finished.connect(guard(self, self._fade_finished))
+        self._fade.valueChanged.connect(guard(self, self._fade_step, sender=self._fade))
+        self._fade.finished.connect(guard(self, self._fade_finished, sender=self._fade))
         self._resize_to_layout()
         if self.follows_layout():
             self.resize(self.sizeHint())    # a message with no layout around it has its own size

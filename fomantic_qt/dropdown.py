@@ -784,7 +784,8 @@ class Dropdown(BoxWidget):
         self.setMouseTracking(True)
         self._slide = Track(self, "slide", 0.0, SLIDE["duration_ms"], SLIDE["easing"],
                             self._slide_changed)
-        self._slide.anim.finished.connect(guard(self, self._slide_finished))
+        self._slide.anim.finished.connect(
+            guard(self, self._slide_finished, sender=self._slide.anim))
         if self.search:
             self._make_editor()
         if value is not None:

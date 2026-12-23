@@ -573,8 +573,8 @@ class Popup(BoxWidget):
         self._anim.setEndValue(1.0)
         self._anim.setDuration(round(SETTINGS["duration"]))
         self._anim.setEasingCurve(easing_curve(SETTINGS["easing"]))
-        self._anim.valueChanged.connect(guard(self, self._step))
-        self._anim.finished.connect(guard(self, self._finished))
+        self._anim.valueChanged.connect(guard(self, self._step, sender=self._anim))
+        self._anim.finished.connect(guard(self, self._finished, sender=self._anim))
         self._show_timer, self._hide_timer = QTimer(self), QTimer(self)
         for timer, fn in ((self._show_timer, self.show_popup), (self._hide_timer, self.hide_popup)):
             timer.setSingleShot(True)

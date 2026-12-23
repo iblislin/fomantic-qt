@@ -27,9 +27,10 @@ object: a segmentation fault. Three functions prevent it, for each animation of 
 - ``animation(owner)`` makes a ``QVariantAnimation`` that is no child of the widget. Its parent is
   ``stage(owner)``, an object of the application that Qt deletes with ``deleteLater`` when the widget
   is destroyed: at a later time, never inside a tick.
-- ``guard(owner, function)`` is the slot to connect. It does nothing for a widget that is destroyed,
-  keeps the window for the time of the call, and ignores a part that is destroyed (an editor). A
-  ``QTimer`` can stay a child of its widget: Qt does not use it again after its signal.
+- ``guard(owner, function, sender=animation)`` is the slot to connect. It does nothing for a widget
+  that is destroyed, keeps the window for the time of the call, and ignores a part that is destroyed
+  (an editor). A ``QTimer`` can stay a child of its widget: Qt does not use it again after its
+  signal. Its slot is ``guard(owner, function)``.
 
 ``LateAnimation``, the base of the tracks, makes such an animation at its first use.
 
@@ -117,7 +118,7 @@ class LateAnimation:
             made.setEndValue(1.0)
             made.setDuration(duration)
             made.setEasingCurve(curve)
-            made.valueChanged.connect(guard(owner, self._step))
+            made.valueChanged.connect(guard(owner, self._step, sender=made))
         except RuntimeError:                # (the collector can destroy the owner at any line)
             if isValid(owner):
                 raise
@@ -130,9 +131,25 @@ class LateAnimation:
         return _Nothing()
 
 
-def guard(owner: QObject, function, *first):
+class _Receiver(QObject):
+    """What an animation is connected to: a child of it, so it goes with it, and never in a tick.
+
+    PySide keeps the connections to all plain functions of the process in one table, and reads the
+    whole table for each sender that is deleted. The method of a ``QObject`` is not in that table."""
+
+    def __init__(self, sender: QAbstractAnimation, call):
+        super().__init__(sender)
+        self._call = call
+
+    def slot(self, *args) -> None:
+        self._call(*args)
+
+
+def guard(owner: QObject, function, *first, sender: QAbstractAnimation | None = None):
     """The slot that calls ``function(*first, *arguments of the signal)`` for ``owner`` as long as it
-    is alive. A bound method is referred to weakly, as PySide does it for a direct connection."""
+    is alive. A bound method is referred to weakly, as PySide does it for a direct connection.
+    ``sender`` is the animation that it is connected to. A timer gives none: it is a child of its
+    widget, so a receiver below it could be deleted while its own slot runs."""
     home, widget = owner.__dict__.get("_fqt_stage"), owner
     while not isinstance(widget, QWidget) and widget.parent() is not None:
         widget = widget.parent()                    # (a Transition or a State: that of its widget)
@@ -159,7 +176,7 @@ def guard(owner: QObject, function, *first):
         except RuntimeError as error:
             if "already deleted" not in str(error):
                 raise
-    return slot
+    return slot if sender is None else _Receiver(sender, slot).slot
 
 
 def _still(home: QObject | None) -> None:

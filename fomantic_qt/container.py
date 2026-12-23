@@ -35,9 +35,9 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import BoxWidget, Exposed, draw_text, font, text_width
+from fomantic_qt._box import BoxWidget, Exposed, draw_text, font, lengths_of, text_width
 from fomantic_qt._css import colour, px, mark_px
-from fomantic_qt._textflow import lu_floor, lu_round, wrap
+from fomantic_qt._textflow import kept_lines, lu_floor, lu_round
 from fomantic_qt.text import inline_box
 
 __all__ = ["Container", "TOKENS", "ALIGNS", "breakpoint", "resolve", "layout"]
@@ -156,7 +156,7 @@ class Layout:
 
 
 def _line_layout(style: ContainerStyle, text: str, align: str | None):
-    lines = wrap(text, style.width, style.font_px, 400)
+    lines = kept_lines(text, style.width, style.font_px, 400)
     xs, gaps = [], []
     for i, line in enumerate(lines):
         w = text_width(line, style.font_px, 400)
@@ -216,7 +216,9 @@ class Container(BoxWidget):
         return resolve(**self.variant)
 
     def layout_now(self) -> Layout:
-        return layout(self.style_now(), self._text, self.align)
+        # (lengths only: a layout asks for it many times and needs no colour)
+        return layout(lengths_of(self, Container, resolve, (TOKENS,), **self.variant), self._text,
+                      self.align)
 
     def box_dict(self) -> dict:
         b = self.layout_now().box

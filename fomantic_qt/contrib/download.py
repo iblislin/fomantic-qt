@@ -63,7 +63,8 @@ from PySide6.QtWidgets import (QHBoxLayout, QSizePolicy, QStackedLayout, QVBoxLa
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import progress
-from fomantic_qt._box import draw_text, font
+from fomantic_qt import text as _text
+from fomantic_qt._box import draw_text, font, shared_style
 from fomantic_qt.button import Button
 from fomantic_qt.config import css_px
 from fomantic_qt.contrib.centered_progress import CenteredProgress
@@ -178,6 +179,14 @@ class _Line(Text):
             style = replace(style, font_weight=progress.label_font_weight())
         return style
 
+    def _lengths(self) -> TextStyle:
+        """``style_now()`` to read lengths and the font from: the line asks for it at each report."""
+        style = shared_style(_text.resolve, (_text.TOKENS,), **self.variant)
+        return replace(style, font_weight=progress.label_font_weight()) if self._centered else style
+
+    def layout_now(self):
+        return text_layout(self._lengths(), self._text)
+
     @paints
     def paintEvent(self, event) -> None:
         if not self._centered:
@@ -206,7 +215,7 @@ class _Line(Text):
         return True
 
     def width_of(self, text: str) -> int:
-        return math.ceil(text_layout(self.style_now(), text).width)
+        return math.ceil(text_layout(self._lengths(), text).width)
 
     def widest_digit(self) -> str:
         return max("0123456789", key=self.width_of)

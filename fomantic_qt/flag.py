@@ -19,6 +19,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter
+from fomantic_qt._box import shared_style
 from fomantic_qt._inline_glyph import GlyphBox, GlyphStyle, fit_square, resolve as _resolve
 from fomantic_qt._noto_names import FLAG_CLASSES
 
@@ -83,6 +84,11 @@ class Flag(GlyphBox):
 
     def resolve_style(self) -> GlyphStyle:
         return resolve(self.variant["size"])
+
+    def _geometry_style(self) -> GlyphStyle:
+        if self._own_style(Flag):
+            return self.style_now()
+        return shared_style(resolve, (TOKENS,), self.variant["size"])
 
     def draw_glyph(self, p: QPainter, target: QRectF, colour: QColor) -> None:
         # Twemoji's flag is a square that fits the shorter side of the ::before box; the Noto

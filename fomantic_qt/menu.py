@@ -31,7 +31,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, Shadow, baseline, draw_text, font, paint_box,
-                              plain_part, radii, text_width)
+                              plain_part, radii, shared_style, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
 from fomantic_qt._snap import snap
 
@@ -314,6 +314,20 @@ def resolve_item(variant: str, index: int, count: int, active: bool = False,
 
 # -- layout --------------------------------------------------------------------
 
+def _root_lengths(variant: str) -> RootStyle:
+    """``resolve_root(variant)`` to read lengths from (``_box.shared_style``)."""
+    return shared_style(resolve_root, (TOKENS,), variant)
+
+
+def _item_lengths(variant: str, n: int, active: int | None) -> list[ItemStyle]:
+    """The styles of ``n`` items to read lengths and weights from (``_box.shared_style``). The place
+    of an item changes only its radius and its divider line, which no size depends on."""
+    def of(is_active: bool) -> ItemStyle:
+        return shared_style(resolve_item, (TOKENS,), variant, 1, 3, is_active)
+    plain = of(False)
+    return [of(True) if i == active else plain for i in range(n)]
+
+
 @dataclass
 class ItemLayout:
     rect: QRectF                  # border box, widget coordinates
@@ -341,10 +355,9 @@ def icon_box_width() -> float:
 def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: float,
            margins: tuple[float, float, float, float]) -> MenuLayout:
     """Where menu.css puts the root and every item (flex row or block column)."""
-    root = resolve_root(variant)
-    n = len(specs)
+    root = _root_lengths(variant)
     fpx = _font_px()
-    styles = [resolve_item(variant, i, n, i == active) for i in range(n)]
+    styles = _item_lengths(variant, len(specs), active)
     rt, rr, rb, rl = root.border
     mt, mr, mb, ml = margins
     gap = _px("relative5px")
@@ -513,13 +526,11 @@ class Menu(BoxWidget):
 
     def natural_width(self) -> float:
         """The border-box width that just fits the items (horizontal) or 15rem."""
-        root = resolve_root(self.variant)
+        root = _root_lengths(self.variant)
         if root.fixed_width is not None:
             return root.fixed_width
-        n = self.count()
         total = root.border[1] + root.border[3]
-        for i, spec in enumerate(self._specs):
-            s = resolve_item(self.variant, i, n, i == self._active)
+        for s, spec in zip(_item_lengths(self.variant, self.count(), self._active), self._specs):
             tw = text_width(spec.text, _font_px(), s.weight)
             if spec.icon:
                 tw += icon_box_width() + _px("relative5px")

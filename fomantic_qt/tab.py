@@ -29,7 +29,8 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import menu as _menu
-from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part
+from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part,
+                              shared_style)
 from fomantic_qt._css import colour, fmt_px, px, mark_px
 from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
@@ -82,7 +83,7 @@ def pane_box() -> Box:
 
 
 def pane_height() -> float:
-    b = pane_box()
+    b = shared_style(pane_box, (TOKENS,))       # (lengths only: a layout asks many times)
     return (b.border_width[0] + b.padding[0] + css_px(PARAGRAPH_LINE) + b.padding[2]
             + b.border_width[2])
 

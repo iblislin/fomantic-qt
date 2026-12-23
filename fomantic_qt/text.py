@@ -28,7 +28,7 @@ from PySide6.QtGui import QColor, QPainter, QRawFont
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import BoxWidget, draw_text, font, lengths_of, text_width
+from fomantic_qt._box import BoxWidget, Memo, draw_text, font, font_key, lengths_of, text_width
 from fomantic_qt._css import colour
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
@@ -120,6 +120,13 @@ def inline_box(font_px: float, weight: int = 400) -> tuple[int, int]:
     hhea ascender and descender scaled to ``font_px`` and each rounded. Qt's own metrics
     are not used: at a fractional size (10.5 px) its ascent is 0.35 px larger and rounds
     a pixel taller than Chromium's."""
+    return _inline_boxes.get(font_key(font_px, weight), lambda: _inline_box(font_px, weight))
+
+
+_inline_boxes = Memo(256)
+
+
+def _inline_box(font_px: float, weight: int) -> tuple[int, int]:
     raw = QRawFont.fromFont(font(font_px, weight))
     upem = struct.unpack(">H", bytes(raw.fontTable("head"))[18:20])[0]
     ascender, descender = struct.unpack(">hh", bytes(raw.fontTable("hhea"))[4:8])

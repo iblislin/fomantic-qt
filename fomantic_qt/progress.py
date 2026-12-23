@@ -658,7 +658,7 @@ class Progress(BoxWidget):
     def relayout(self) -> None:
         """A new track width moves the bar at once (a resize is not a value change)."""
         t = self._tracks["width"]
-        t.anim.stop()
+        t.halt()
         t.start = t.end = t.value = self._target_width()
         self._shown_look = None         # (the resize repaints it at a width of its own)
 

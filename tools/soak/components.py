@@ -105,6 +105,7 @@ def components():
         'header': lambda: Header('A header'),
         'icon': lambda: Icon('home', loading=True),
         'input': Input,
+        'input action': lambda: Input(action=Button('Add'), error=True),
         'items': lambda: item.Items([item.ItemSpec('A header', header_link=True)]),
         'label': lambda: Label('A label'),
         'labeled button': lambda: LabeledButton('x', '1'),
@@ -162,12 +163,16 @@ def build(name, how):
         tick.valueChanged.connect(lambda value: gc.collect() if value == 1.0 else None)
 
         def once(_i):
+            track = None
             window, widget = shown(make)
             for part in (widget, *widget.findChildren(type(window))):
+                for name in ('tracks', 'animations'):       # a track makes its animation at its first use
+                    for track in getattr(part, name, tuple)():
+                        getattr(track, 'anim', None)
                 for animation in getattr(part, "_fqt_stage", tick).children():
                     if isinstance(animation, QAbstractAnimation) and animation.group() is None:
                         animation.start()
-            animation = part = None
+            animation = part = track = None
             program.loop(4)
             if how == "collect":
                 window.me = window
@@ -193,6 +198,8 @@ def build(name, how):
 
 def uses():
     """{name: (component, what to do with it at repeat i)}."""
+    from fomantic_qt.button import Button
+
     def table(widget, i):
         from fomantic_qt.table import RowSpec
         widget.set_rows([RowSpec((f'r{i}', str(n))) for n in range(5)])
@@ -206,6 +213,7 @@ def uses():
         'file path': lambda w, i: (w.set_value(f'/a/{i}' if i % 2 else None), w.set_problem(f'wrong {i}')),
         'form field': lambda w, i: w.set_error(i % 2 == 0, f'wrong {i}'),
         'input': lambda w, i: w.set_error(i % 2 == 0),
+        'input action': lambda w, i: w.set_action(Button(f'Add {i % 2}') if i % 3 else None),
         'label': lambda w, i: w.set_text(f'label {i}'),
         'menu': lambda w, i: w.set_active_index(i % 2),
         'modal': lambda w, i: w.kept.show_modal() if i % 2 else w.kept.hide_modal(),

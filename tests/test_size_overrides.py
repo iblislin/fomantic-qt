@@ -78,6 +78,7 @@ MAKERS = {
     "image": lambda t, w: image.Image(picture(), "ui image"),
     "inline form field": lambda t, w: form_ui.InlineFormField(t, width=w),
     "input": lambda t, w: input_.Input(label=t or None, right_label=t, placeholder=t),
+    "input action": lambda t, w: input_.Input(action=(button.Button(t), button.Button(t)), error=True),
     "items": lambda t, w: item.Items([item.ItemSpec(t, None, False, (t,), (t,), (t,))]),
     "label": lambda t, w: label.Label(t, pointing="left", delete=True),
     "list": lambda t, w: list_.List([t, t], width=w),

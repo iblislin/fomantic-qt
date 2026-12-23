@@ -11,7 +11,7 @@ from functools import lru_cache
 from PySide6.QtCore import QEasingCurve, QObject, QPointF
 from PySide6.QtGui import QColor
 
-from fomantic_qt._alive import animation, guard
+from fomantic_qt._alive import LateAnimation
 from fomantic_qt.config import css_px
 
 # CSS easing keywords -> cubic-bezier control points (CSS Easing Level 1).
@@ -170,7 +170,7 @@ def mix(a: QColor, b: QColor, t: float) -> QColor:
     return c
 
 
-class Track:
+class Track(LateAnimation):
     """One transitioned value: its current value plus a 0..1 QVariantAnimation.
 
     ``retarget`` starts a transition from the current value, as a CSS
@@ -181,12 +181,7 @@ class Track:
                  on_change):
         self.prop, self.on_change = prop, on_change
         self.start = self.end = self.value = value
-        self.anim = animation(owner)
-        self.anim.setStartValue(0.0)
-        self.anim.setEndValue(1.0)
-        self.anim.setDuration(round(duration_ms))
-        self.anim.setEasingCurve(easing_curve(easing))
-        self.anim.valueChanged.connect(guard(owner, self._step))
+        self._plan(owner, round(duration_ms), easing_curve(easing))
 
     def retarget(self, value) -> None:
         if self._equal(value, self.end):

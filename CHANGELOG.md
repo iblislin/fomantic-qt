@@ -1,12 +1,23 @@
 # Changelog
 
-## Not released
+## 0.19.0 (not released)
 
 New:
 
+- **A button that is attached to an `Input` (#75, `ui action input`).** Use `Input(action=Button("Add"))` or
+  `set_action(button, side)`. The button and the input look like one control, on the right or on the
+  left. The button stays a normal `Button` with its signals. An `Input` without a button does not change.
+- **`Input(icon=..., icon_side="left")`** puts the icon on the left (`ui left icon input`).
 - **`contrib.file_path.FilePathField`, a field to select a file or a folder (#73).** The user selects the
   path with the dialog of the platform and does not type it. `validate` checks a path immediately.
   `set_problem()` shows a problem that a slow check found later, for example for a network drive.
+
+Changed:
+
+- **A widget that never moved has no animation (#69).** A component makes the animation of a transition
+  when the transition runs for the first time. The time and the pixels of a transition do not change.
+  Measured with 200 buttons: to build them takes 49 ms (before: 97 ms), and to delete them takes 4 ms
+  (before: 18 ms).
 
 ## 0.18.0
 

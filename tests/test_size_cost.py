@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt import _box, config
 from fomantic_qt._textflow import fit_lines, kept_lines
 from fomantic_qt.accordion import Accordion
+from fomantic_qt.button import Button
 from fomantic_qt.checkbox import Checkbox
 from fomantic_qt.container import Container
 from fomantic_qt.contrib.centered_progress import CenteredProgress
@@ -73,6 +74,7 @@ MAKERS = {
     "labelled dropdown": lambda: Dropdown(["a", "b"], label="km"),
     "dropdown": lambda: Dropdown(["a", "b"]), "header": lambda: Header("A header"),
     "icon": lambda: Icon("search"), "input": Input, "label": lambda: Label("A label"),
+    "input action": lambda: Input(action=Button("Add")),
     "segment": lambda: Segment("Some text"), "text": lambda: Text("Some text"),
 }
 

@@ -293,8 +293,8 @@ class Nag(BoxWidget):
         self._anim.setEndValue(1.0)
         self._anim.setDuration(round(SLIDE["duration_ms"]))
         self._anim.setEasingCurve(QEasingCurve(SLIDE["easing"]))
-        self._anim.valueChanged.connect(guard(self, self._eased))
-        self._anim.finished.connect(guard(self, self._ended))
+        self._anim.valueChanged.connect(guard(self, self._eased, sender=self._anim))
+        self._anim.finished.connect(guard(self, self._ended, sender=self._anim))
         self._opacity_close = Track(self, "opacity", float(T["closeOpacity"]),
                                     ms(TRANSITIONS["close"][0]["duration"]),
                                     TRANSITIONS["close"][0]["easing"], self.update)

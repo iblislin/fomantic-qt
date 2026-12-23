@@ -230,8 +230,8 @@ class Shape(BoxWidget):
         self._anim.setEndValue(1.0)
         self._anim.setDuration(round(ms(T[TRANSITIONS["root"][0]["duration"]])))
         self._anim.setEasingCurve(easing_curve(T[TRANSITIONS["root"][0]["easing"]]))
-        self._anim.valueChanged.connect(guard(self, self._tick))
-        self._anim.finished.connect(guard(self, self._ended))
+        self._anim.valueChanged.connect(guard(self, self._tick, sender=self._anim))
+        self._anim.finished.connect(guard(self, self._ended, sender=self._anim))
         self.resize(self.sizeHint())
 
     # -- module API ------------------------------------------------------------------------------

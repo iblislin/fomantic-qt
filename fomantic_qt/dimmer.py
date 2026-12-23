@@ -83,8 +83,8 @@ class Dimmer(QWidget):
         self._anim.setEndValue(1.0)
         self._anim.setDuration(round(ms(TOKENS["duration"])))
         self._anim.setEasingCurve(easing_curve(SETTINGS["easing"]))
-        self._anim.valueChanged.connect(guard(self, self._step))
-        self._anim.finished.connect(guard(self, self._finished))
+        self._anim.valueChanged.connect(guard(self, self._step, sender=self._anim))
+        self._anim.finished.connect(guard(self, self._finished, sender=self._anim))
         self._hover = False
         if on == "hover":
             host.setMouseTracking(True)

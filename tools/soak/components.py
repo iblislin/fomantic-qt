@@ -159,12 +159,16 @@ def build(name, how):
         tick.valueChanged.connect(lambda value: gc.collect() if value == 1.0 else None)
 
         def once(_i):
+            track = None
             window, widget = shown(make)
             for part in (widget, *widget.findChildren(type(window))):
+                for name in ('tracks', 'animations'):       # a track makes its animation at its first use
+                    for track in getattr(part, name, tuple)():
+                        getattr(track, 'anim', None)
                 for animation in getattr(part, "_fqt_stage", tick).children():
                     if isinstance(animation, QAbstractAnimation) and animation.group() is None:
                         animation.start()
-            animation = part = None
+            animation = part = track = None
             program.loop(4)
             if how == "collect":
                 window.me = window

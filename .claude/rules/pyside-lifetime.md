@@ -42,12 +42,18 @@ you change a rule.
 2. **An animation is not a child of its widget.** Make it with `animation(owner)`. Connect it only to
    `guard(owner, function)`. Both are in `_alive.py`. A `QTimer` can stay a child of its widget, because
    Qt does not use it after its signal. Its slot also needs `guard`.
+   **A track (`LateAnimation`) makes its animation at its first use.** Call `track.halt()` to stop a
+   track, because `track.anim.stop()` makes the animation first. A test that starts the animations of a
+   widget must read `track.anim` before that. If it does not, it starts almost nothing.
    - Incident #60: the collector deleted a window during a frame of a transition in it. The animation was
      a child of the widget, so Qt continued with a deleted animation.
    - Measured, with the collector forced at that point: 20 of 20 processes crashed with 0.16.0 when
      `MALLOC_PERTURB_` was set, and 16 of 20 without it. After the repair: 0 of 20. Before the repair, 24
      of 40 components crashed.
-   - Test and scan: `tests/test_animation_teardown.py`.
+   - Measured, with the collector forced between each two instructions of a first transition: the owner
+     died before its stage was connected to `destroyed`, and 33 of 223 points left one object. After the
+     repair: 0 of 227.
+   - Test and scan: `tests/test_animation_teardown.py`. Test of the first use: `tests/test_lazy_animation.py`.
 
 3. **A `QEventLoop` that the library runs has no parent.** Write `loop = QEventLoop()` and keep it in a local
    variable. Connect `destroyed` of the window to a function that ends the loop. The library has no such

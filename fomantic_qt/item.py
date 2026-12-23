@@ -31,7 +31,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import draw_text, font, text_width
+from fomantic_qt._box import Exposed, draw_text, font, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round, wrap
@@ -548,11 +548,14 @@ class Items(QWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rule = colour(T["dividedBorder"].split(None, 2)[2])
+        exposed = Exposed(event.region())
         for i, lay in enumerate(self._layouts):
-            if lay.border_top:
+            if lay.border_top and exposed.meets(QRectF(0.0, lay.rect.y(), lay.rect.width(),
+                                                       lay.border_top), 2.0):
                 ry = math.floor(lay.rect.y() + 0.5)             # a border sits on a whole pixel
                 p.fillRect(QRectF(0.0, ry, lay.rect.width(), lay.border_top), rule)
-            if lay.image is not None and self.specs[i].image is not None:
+            if (lay.image is not None and self.specs[i].image is not None
+                    and exposed.meets(lay.image, 2.0)):
                 clip = QPainterPath()
                 r = length(T["imageBorderRadius"])        # not 0: the image has a content
                 snapped = QRectF(lay.image.x(), math.floor(lay.image.y() + 0.5),
@@ -563,6 +566,8 @@ class Items(QWidget):
                 p.drawImage(snapped, self.specs[i].image)
                 p.restore()
             for run in lay.runs:
+                if not exposed.meets_text(run.x, run.baseline, run.text, run.px, run.weight):
+                    continue
                 p.setFont(font(run.px, run.weight))
                 if run.role == "header":
                     p.setPen(self.header_colour(i))

@@ -31,10 +31,11 @@ import re
 from dataclasses import dataclass
 
 from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QPauseAnimation, QPointF, QRectF,
-                            QSequentialAnimationGroup, QSize, Qt, QVariantAnimation, Signal)
+                            QSequentialAnimationGroup, QSize, Qt, Signal)
 from PySide6.QtGui import QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import animation, guard, stage
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget
 from fomantic_qt._css import easing_curve, ms
@@ -211,16 +212,16 @@ class Reveal(BoxWidget):
         self.box_h = self.ih if self._style.float_left else self.ih + css_px(STRUT)
         self.margins = (float(OUTSET),) * 4
         self._arming = False
-        self.anim = QVariantAnimation(self)
+        self.anim = animation(self)
         self._arm(self._p, self._p)   # idle: start = end = where the reveal rests, so a seek
-        self.anim.stateChanged.connect(self._idle)      # to the end of a transition never
-                                                        # started moves nothing
+                                      # to the end of a transition never started moves nothing
+        self.anim.stateChanged.connect(guard(self, self._idle))
         t = self._style.transitions[0]
         self.anim.setDuration(round(t["duration_ms"]))
         self.anim.setEasingCurve(curve(t["easing"]))
-        self.anim.valueChanged.connect(self._step)
-        self.pause = QPauseAnimation(round(t["delay_ms"]), self)
-        self.group = QSequentialAnimationGroup(self)
+        self.anim.valueChanged.connect(guard(self, self._step))
+        self.pause = QPauseAnimation(round(t["delay_ms"]), stage(self))
+        self.group = QSequentialAnimationGroup(stage(self))
         self.group.addAnimation(self.pause)
         self.group.addAnimation(self.anim)
         self.setMouseTracking(True)

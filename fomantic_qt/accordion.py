@@ -58,10 +58,10 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font, paint_box,
-                              plain_part, text_width)
+                              plain_part, shared_style, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               px, mark_px)
 from fomantic_qt._len import length
@@ -192,6 +192,12 @@ def resolve_title(variant: str, index: int, active: bool, hover: bool) -> TitleS
                       (v * em, h * em, v * em, h * em), border, _c("borderColor"))
 
 
+def _title_lengths(variant: str, index: int) -> TitleStyle:
+    """``resolve_title()`` to read lengths and the weight from (``_box.shared_style``). Read it only,
+    and no colour: the state changes nothing but colours, the place only the first title's border."""
+    return shared_style(resolve_title, (TOKENS,), variant, min(index, 1), False, False)
+
+
 def content_padding(variant: str, last: bool) -> tuple[float, float, float, float]:
     """t r b l. `:not(.styled) .title ~ .content:last-child` drops the bottom padding."""
     em = _em()
@@ -253,7 +259,7 @@ def layout(variant: str, texts: list[str], slides: list[float | None], width: fl
     gap = ICON_MARGIN_RIGHT_REM * em
     items = []
     for i in range(n):
-        ts = resolve_title(variant, i, False, False)
+        ts = _title_lengths(variant, i)
         t, r, b, left = ts.padding
         h = ts.border_top + t + css_px(TITLE_LINE) + b
         title = QRectF(x0, y, w, h)
@@ -421,13 +427,13 @@ class Accordion(BoxWidget):
         self._tcolor: list[Track] = []
         self._tbg: list[Track] = []
         for i in range(n):
-            a = QVariantAnimation(self)
+            a = animation(self)
             a.setStartValue(0.0)
             a.setEndValue(0.0)
             a.setDuration(SETTINGS["duration"])
             a.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutQuad))
-            a.valueChanged.connect(self._relayout)
-            a.finished.connect(lambda i=i: self._slide_finished(i))
+            a.valueChanged.connect(guard(self, self._relayout))
+            a.finished.connect(guard(self, self._slide_finished, i))
             self._slide.append(a)
             self._fade.append(Track(self, "opacity", 1.0, SETTINGS["duration"],
                                     SETTINGS["fade_easing"], lambda i=i: self._fade_changed(i)))
@@ -734,8 +740,8 @@ class Accordion(BoxWidget):
         icon = _px("iconWidth") + ICON_MARGIN_RIGHT_REM * em
         widest = 0.0
         for i in range(n):
-            ts = resolve_title(self.variant, i, False, False)
-            row = ts.padding[3] + icon + text_width(self._titles[i], fpx, ts.weight)
+            ts = _title_lengths(self.variant, i)
+            row =ts.padding[3] + icon + text_width(self._titles[i], fpx, ts.weight)
             if self._summaries[i]:
                 row += self._summary_gap() + text_width(self._summaries[i], self._summary_px(), 400)
             widest = max(widest, row + ts.padding[1])

@@ -28,9 +28,10 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
+from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box,
+                              shared_style)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
-from fomantic_qt._textflow import lu_floor, lu_round, max_content, min_content, wrap
+from fomantic_qt._textflow import kept_lines, lu_floor, lu_round, max_content, min_content
 
 __all__ = ["List", "ItemSpec", "TOKENS", "TRANSITIONS", "VARIANTS", "resolve_root",
            "resolve_item", "layout", "declared_transitions"]
@@ -188,6 +189,16 @@ def resolve_item(variant: str, i: int, n: int, active: bool = False,
     return ItemStyle((pt, pl, pb, pl), border, bcol, radius, bg, fg, lu_round(lh), lh)
 
 
+def _item_lengths(variant: str, n: int) -> list[ItemStyle]:
+    """The styles of ``n`` items to read lengths from (``_box.shared_style``): an item differs from
+    another in a length only when it is the first or the last. Read them only, and no colour."""
+    def of(i: int, count: int) -> ItemStyle:
+        return shared_style(resolve_item, (TOKENS,), variant, i, count)
+    if n == 1:
+        return [of(0, 1)]
+    return [of(0, 3), *[of(1, 3)] * (n - 2), of(2, 3)]
+
+
 @dataclass
 class ItemLayout:
     """One item's boxes in CSS px from the list's border box."""
@@ -216,15 +227,13 @@ def layout(variant: str, specs: list[ItemSpec], width: float, active: int | None
     spaces and between CJK characters); every line is a line box of the item's
     line-height."""
     fs = px(TOKENS["emSize"])
-    n = len(specs)
     out = ListLayout(width, 0.0)
     y = 0.0
-    for i, spec in enumerate(specs):
-        s = resolve_item(variant, i, n, i == active)
+    for s, spec in zip(_item_lengths(variant, len(specs)), specs):
         pt, pr, pb, pl = s.padding
         top = y + s.border_top + pt
         if spec.icon is None:
-            lines = wrap(spec.text, width - pl - pr, fs, 400) or [""]
+            lines = kept_lines(spec.text, width - pl - pr, fs, 400) or [""]
             h = s.border_top + pt + s.line_height * len(lines) + pb
             out.items.append(ItemLayout(QRectF(0, y, width, h), pl, top, lines=lines))
         else:
@@ -315,8 +324,7 @@ class List(BoxWidget):
         fs = px(TOKENS["emSize"])
         hw = _WEIGHTS[TOKENS["itemHeaderFontWeight"]]
         widest = 0.0
-        for i, spec in enumerate(self._specs):
-            s = resolve_item(self.variant, i, self.count(), i == self._active)
+        for s, spec in zip(_item_lengths(self.variant, self.count()), self._specs):
             _, pr, _, pl = s.padding
             if spec.icon is None:
                 w = fit(spec.text, fs, 400)
@@ -446,7 +454,13 @@ class List(BoxWidget):
         p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        exposed = Exposed(event.region())
+
+        def row(y: float, h: float) -> QRectF:
+            return QRectF(0.0, y, self.width(), h)      # (a long word can leave the item's width)
         for i, (it, spec) in enumerate(zip(lay.items, self._specs)):
+            if not exposed.meets(row(it.rect.y(), it.rect.height()), fs):
+                continue
             s = self.item_style(i)
             fg, bg = self._fg[i].value, self._bg[i].value
             rect = it.rect.translated(ml, 0.0)
@@ -461,6 +475,8 @@ class List(BoxWidget):
                 p.setFont(font(fs, 400))
                 p.setPen(fg)
                 for n, line in enumerate(it.lines):
+                    if not exposed.meets(row(it.top + n * s.line_height, s.line_height), fs):
+                        continue
                     draw_text(p, QPointF(ml + self._pl[i].value, y + n * s.line_height), line)
                 continue
             # the glyph is centred in the icon cell less its padding-right, at the top

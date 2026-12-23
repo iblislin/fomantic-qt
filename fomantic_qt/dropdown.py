@@ -62,7 +62,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import guard, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt.button import caret_polygon
@@ -779,7 +779,7 @@ class Dropdown(BoxWidget):
         self.setMouseTracking(True)
         self._slide = Track(self, "slide", 0.0, SLIDE["duration_ms"], SLIDE["easing"],
                             self._slide_changed)
-        self._slide.anim.finished.connect(self._slide_finished)
+        self._slide.anim.finished.connect(guard(self, self._slide_finished))
         if self.search:
             self._make_editor()
         if value is not None:

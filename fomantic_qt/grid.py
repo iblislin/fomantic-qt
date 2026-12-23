@@ -57,7 +57,8 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import container as _container
-from fomantic_qt._box import BoxWidget, Shadow, draw_text, font, text_width
+from fomantic_qt._box import (BoxWidget, Exposed, Shadow, draw_text, exposed_now, font, shadow_pad,
+                              text_width)
 from fomantic_qt._css import colour, mark_px, px_unit
 from fomantic_qt.config import root_px
 from fomantic_qt._snap import snap
@@ -928,9 +929,24 @@ class Grid(BoxWidget):
         p.setPen(c.style.color)
         top = rect.y() + c.style.padding[0]
         flat = [line for group in c.lines for line in group]
+        exposed = exposed_now()
         for i, line in enumerate(flat):
-            if line:
+            if line and exposed.meets_text(rect.x() + c.text_x[i], top + i * c.line_h + base, line,
+                                           fs, 400):
                 draw_text(p, QPointF(rect.x() + c.text_x[i], top + i * c.line_h + base), line)
+
+    def _shows(self, exposed: Exposed, c: Placed, ox: float, oy: float) -> bool:
+        """Whether column ``c`` can have ink in the exposed part: its box with its divider lines, or
+        a line of text (a long word can leave the box at the side)."""
+        reach = max(map(shadow_pad, c.style.shadows), default=1)
+        at = QRectF(ox + c.x, oy + c.y, c.width, c.height)
+        if exposed.meets(at, reach):
+            return True
+        fs = _len(TOKENS["emSize"])
+        lines = [line for group in c.lines for line in group]
+        return (exposed.meets(QRectF(0.0, at.y(), self.width(), c.height), fs)
+                and any(exposed.meets(QRectF(at.x() + x, at.y(), text_width(line, fs, 400), c.height),
+                                      fs) for x, line in zip(c.text_x, lines)))
 
     @paints
     def paintEvent(self, event) -> None:
@@ -941,19 +957,22 @@ class Grid(BoxWidget):
             p.end()
             return
         self._paint_shadows(p, QRectF(gx, gy, gw, gh), gs.shadows)
+        exposed = Exposed(event.region())
         for ch in placed:
             if ch.collapsed:
                 continue
             if ch.kind == "row":
                 rect = QRectF(gx + ch.x, gy + ch.y, ch.width, ch.height)
-                self._paint_shadows(p, rect, ch.style.shadows)
-                if ch.style.line is not None:
+                if exposed.meets(rect, max(map(shadow_pad, ch.style.shadows), default=1)):
+                    self._paint_shadows(p, rect, ch.style.shadows)
+                if ch.style.line is not None and exposed.meets(
+                        QRectF(rect.x(), rect.y(), rect.width(), 1.0), shadow_pad(ch.style.line)):
                     m = ch.style.line_margin
                     self._paint_shadows(p, QRectF(rect.x() + m, rect.y(), ch.width - 2 * m, 1.0),
                                         [ch.style.line])
                 for c in ch.children:
-                    if not c.collapsed:
+                    if not c.collapsed and self._shows(exposed, c, rect.x(), rect.y()):
                         self._paint_column(p, c, rect.x(), rect.y())
-            else:
+            elif self._shows(exposed, ch, gx, gy):
                 self._paint_column(p, ch, gx, gy)
         p.end()

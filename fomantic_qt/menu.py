@@ -1030,8 +1030,13 @@ class Menu(BoxWidget):
         exposed = Exposed(event.region())
         paint_box(p, lay.box, self.root_box(), exposed=exposed)
         active, active_rect = self._shown_active(), self._active_rect(lay)
+        fpx = _font_px()
+
+        def painted(it: ItemLayout) -> QRectF:
+            # (an item of a vertical menu has a fixed width, and a long text leaves it)
+            return it.rect.united(QRectF(it.text_x, it.text_top, it.width_text, fpx))
         styles = {i: self.item_style(i) for i in self._order
-                  if exposed.meets(lay.items[i].rect, _font_px())}
+                  if exposed.meets(painted(lay.items[i]), fpx)}
         gliding = active is not None and self._glide is not None and self._glide.value != 0.0
         if gliding and exposed.meets(active_rect):      # under the contents of all the items
             self._paint_item_box(p, active, active_rect, self.item_style(active))

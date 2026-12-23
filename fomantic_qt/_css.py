@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from PySide6.QtCore import QEasingCurve, QObject, QPointF, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QObject, QPointF
 from PySide6.QtGui import QColor
 
+from fomantic_qt._alive import animation, guard
 from fomantic_qt.config import css_px
 
 # CSS easing keywords -> cubic-bezier control points (CSS Easing Level 1).
@@ -180,12 +181,12 @@ class Track:
                  on_change):
         self.prop, self.on_change = prop, on_change
         self.start = self.end = self.value = value
-        self.anim = QVariantAnimation(owner)
+        self.anim = animation(owner)
         self.anim.setStartValue(0.0)
         self.anim.setEndValue(1.0)
         self.anim.setDuration(round(duration_ms))
         self.anim.setEasingCurve(easing_curve(easing))
-        self.anim.valueChanged.connect(self._step)
+        self.anim.valueChanged.connect(guard(owner, self._step))
 
     def retarget(self, value) -> None:
         if self._equal(value, self.end):

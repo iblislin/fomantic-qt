@@ -41,11 +41,13 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, replace
 
-from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation,
+from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer,
                             Signal)
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt import _alive
+from fomantic_qt._alive import guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
@@ -286,19 +288,19 @@ class Nag(BoxWidget):
         self.setMouseTracking(True)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._anim = QVariantAnimation(self)
+        self._anim = _alive.animation(self)
         self._anim.setStartValue(0.0)
         self._anim.setEndValue(1.0)
         self._anim.setDuration(round(SLIDE["duration_ms"]))
         self._anim.setEasingCurve(QEasingCurve(SLIDE["easing"]))
-        self._anim.valueChanged.connect(self._eased)
-        self._anim.finished.connect(self._ended)
+        self._anim.valueChanged.connect(guard(self, self._eased))
+        self._anim.finished.connect(guard(self, self._ended))
         self._opacity_close = Track(self, "opacity", float(T["closeOpacity"]),
                                     ms(TRANSITIONS["close"][0]["duration"]),
                                     TRANSITIONS["close"][0]["easing"], self.update)
         self.resize(self.sizeHint())
         if display_time > 0:
-            QTimer.singleShot(int(display_time), self.hide_nag)
+            QTimer.singleShot(int(display_time), guard(self, self.hide_nag))
         self.show_nag()
 
     # -- module API -------------------------------------------------------------------
@@ -353,7 +355,7 @@ class Nag(BoxWidget):
     def set_display_time(self, ms_: int) -> None:
         """Re-initialising the module with a `displayTime`: hide after that long."""
         if ms_ > 0:
-            QTimer.singleShot(int(ms_), self.hide_nag)
+            QTimer.singleShot(int(ms_), guard(self, self.hide_nag))
 
     # -- the animation -----------------------------------------------------------------------
     def _start(self, direction: str) -> None:

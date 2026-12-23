@@ -30,7 +30,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import segment as _segment
-from fomantic_qt._box import baseline, draw_text, font, paint_box
+from fomantic_qt._box import baseline, draw_text, exposed_now, font, paint_box, shadow_pad
 from fomantic_qt._css import colour, mark_px
 from fomantic_qt._len import computed, length
 from fomantic_qt._snap import snap
@@ -249,9 +249,13 @@ def rule_rects(s: RailStyle, rect: QRectF) -> list[QRectF]:
 def paint_segment(p: QPainter, rect: QRectF, text: str) -> None:
     """A `ui segment` of one line of text in ``rect`` (its layout rect: edges snap to pixels)."""
     b = _segment.resolve("default").box
-    paint_box(p, snap(rect), b)
+    exposed = exposed_now()
+    if exposed.meets(snap(rect), max(map(shadow_pad, b.shadows), default=1)):
+        paint_box(p, snap(rect), b, exposed=exposed)
     line = round(float(_segment.TOKENS["lineHeight"][:-2]))
     y = baseline(rect.y() + b.border_width[0] + b.padding[0], line, b.font_px, b.font_weight)
-    p.setFont(font(b.font_px, b.font_weight))
-    p.setPen(QColor(b.color))
-    draw_text(p, QPointF(rect.x() + b.border_width[3] + b.padding[3], y), text)
+    x = rect.x() + b.border_width[3] + b.padding[3]
+    if exposed.meets_text(x, y, text, b.font_px, b.font_weight):
+        p.setFont(font(b.font_px, b.font_weight))
+        p.setPen(QColor(b.color))
+        draw_text(p, QPointF(x, y), text)

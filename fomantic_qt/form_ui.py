@@ -52,7 +52,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import alive, while_alive
+from fomantic_qt._alive import alive, guard, while_alive
 from fomantic_qt import form as _form
 from fomantic_qt import loader as _loader
 from fomantic_qt._box import Box, paint_box, text_width
@@ -155,22 +155,18 @@ class InlineFormField(_form.FormField):
     _label_wraps = False
 
     def label_width(self) -> float:
-        s = self.style_now().label
-        return text_width(self.label_text, s.font_px, s.font_weight)
+        m = self.metrics_now()
+        return text_width(self.label_text, m.label_px, m.label_weight)
 
     def label_gap(self) -> float:
-        s = self.style_now()
-        return px(TOKENS["inlineLabelDistance"]) * s.label.font_px / px(TOKENS["emSize"])
+        return px(TOKENS["inlineLabelDistance"]) * self.metrics_now().label_px / px(TOKENS["emSize"])
 
     def label_rect(self) -> QRectF:
-        s = self.style_now()
-        h = round(s.line_height)
+        h = self.metrics_now().label_line
         return QRectF(0.0, (self.input_rect().height() - h) / 2, self.label_width(), float(h))
 
     def input_rect(self) -> QRectF:
-        s = self.style_now()
-        i = s.input
-        h = round(2 * i.border_width[0] + i.padding[0] + s.input_line + i.padding[2])
+        h = self.metrics_now().input_height
         x = round(self.label_width() + self.label_gap())
         return QRectF(float(x), 0.0, float(round(self._width) - x), float(h))
 
@@ -334,7 +330,7 @@ class Form(QWidget):
         self.submits = self.failures = 0
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
-        self._timer.timeout.connect(self._revalidate_pending)
+        self._timer.timeout.connect(guard(self, self._revalidate_pending))
         for i, it in enumerate(self.items):
             self._build(i, it)
         self._spin = Endless(self, ms(TOKENS["loaderSpeed"]), lambda: self._overlay.update(),

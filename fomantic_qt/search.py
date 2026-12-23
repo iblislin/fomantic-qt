@@ -49,7 +49,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QLineEdit, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch, while_alive
+from fomantic_qt._alive import FOCUS, Watch, guard, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt import transition as _transition
@@ -556,10 +556,10 @@ class Search(BoxWidget):
         self._active = -1
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
-        self._timer.timeout.connect(self._timer_fired)
+        self._timer.timeout.connect(guard(self, self._timer_fired))
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
-        self._hide_timer.timeout.connect(self.hide_results)
+        self._hide_timer.timeout.connect(guard(self, self.hide_results))
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setMouseTracking(True)
         self.field = QLineEdit(self)

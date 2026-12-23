@@ -34,7 +34,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, baseline, draw_text, font, paint_box,
+from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font, paint_box,
                               shared_style, text_width)
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import fit_lines, lu_round, max_content, min_content, wrap
@@ -338,11 +338,14 @@ class Header(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setOpacity(b.opacity)
-        paint_box(p, QRectF(0, 0, lay.width, lay.height), b)
+        exposed = Exposed(event.region())
+        paint_box(p, QRectF(0, 0, lay.width, lay.height), b, exposed=exposed)
         p.setFont(font(s.font_px, b.font_weight))
         p.setPen(b.color)
         for k, line in enumerate(lay.lines):
             y = baseline(lay.text.y() + k * s.line_height, s.line_height, s.font_px, b.font_weight)
+            if not exposed.meets_text(lay.text.x(), y, line, s.font_px, b.font_weight):
+                continue
             draw_text(p, QPointF(lay.text.x(), math.floor(y + 0.5)), line)
         if lay.icon is not None:
             size = max(round(s.icon_font_px), 1)
@@ -355,6 +358,8 @@ class Header(BoxWidget):
             p.setPen(s.sub_color)
             for k, line in enumerate(lay.sub_lines):
                 y = baseline(sr.y() + k * s.sub_line_height, s.sub_line_height, s.sub_font_px, 400)
+                if not exposed.meets_text(sr.x(), y, line, s.sub_font_px, 400):
+                    continue
                 draw_text(p, QPointF(sr.x(), math.floor(y + 0.5)), line)
         p.end()
 
@@ -575,12 +580,16 @@ class IconHeader(BoxWidget):
             p.drawImage(QPointF(c.x() - size / 2, lay.icon.y()), img)
         p.setFont(font(s.font_px, s.box.font_weight))
         p.setPen(s.box.color)
+        exposed = Exposed(event.region())
         for line, r in lay.lines:
-            draw_text(p, QPointF(r.x(), baseline(r.y(), s.line_height, s.font_px,
-                                                 s.box.font_weight)), line)
+            y = baseline(r.y(), s.line_height, s.font_px, s.box.font_weight)
+            if exposed.meets_text(r.x(), y, line, s.font_px, s.box.font_weight):
+                draw_text(p, QPointF(r.x(), y), line)
         p.setFont(font(sub_fs, 400))
         p.setPen(s.sub_color)
         sub_lh = _icon_header_fonts()[3]
         for line, r in lay.sub_lines:
-            draw_text(p, QPointF(r.x(), baseline(r.y(), sub_lh, sub_fs, 400)), line)
+            y = baseline(r.y(), sub_lh, sub_fs, 400)
+            if exposed.meets_text(r.x(), y, line, sub_fs, 400):
+                draw_text(p, QPointF(r.x(), y), line)
         p.end()

@@ -48,6 +48,7 @@ from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, QVariantAnimati
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGraphicsEffect, QWidget
 
+from fomantic_qt import _alive
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._css import EASINGS, ms
 
@@ -512,13 +513,13 @@ class Transition(QObject):
         has_direction = "in" in words or "out" in words
         added = [CLASS_ANIMATING, "transition", *([] if has_direction else [direction]),
                  *words]
-        a = QVariantAnimation(self)
+        a = _alive.animation(self)
         a.setStartValue(0.0)
         a.setEndValue(1.0)
         a.setDuration(round(preset.duration_ms() if duration is None else duration))
         run = _Run(animation, key, direction, preset.variant(direction), preset,
                    _curve(preset.easing_spec()), a, duration, on_complete, cache=added)
-        a.valueChanged.connect(lambda v, r=run: self._tick(r, float(v)))
+        a.valueChanged.connect(_alive.guard(self, self._tick, run))
         self._force_visible()
         self._classes -= {"hidden", "in", "out"}
         self._classes |= set(added)

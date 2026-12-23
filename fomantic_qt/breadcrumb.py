@@ -32,7 +32,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import draw_text, font, text_width
+from fomantic_qt._box import draw_text, exposed_now, font, text_width
 from fomantic_qt._css import colour
 from fomantic_qt._len import computed, length
 from fomantic_qt._textflow import lu_floor, lu_round
@@ -330,7 +330,10 @@ def paint_breadcrumb(p: QPainter, style: Style, lay: Layout, items, hover: int |
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
     if background is not None:
         p.fillRect(QRectF(0.0, 0.0, lay.width, lay.height), background)
+    exposed = exposed_now()
     for i, (it, b) in enumerate(zip(items, lay.boxes, strict=True)):
+        if not exposed.meets(b.rect, b.font_px):        # (as wide as its text or its icon)
+            continue
         if isinstance(it, Section):
             p.setOpacity(1.0)
             p.setFont(font(b.font_px, b.weight))

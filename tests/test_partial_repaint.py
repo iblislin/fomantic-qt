@@ -19,6 +19,7 @@ from PySide6.QtGui import QImage, QRegion
 from PySide6.QtWidgets import QLabel, QStackedWidget, QWidget
 
 from fomantic_qt import _box, message, segment, table
+from fomantic_qt._alive import stage
 from fomantic_qt._endless import Endless
 from fomantic_qt.accordion import Accordion
 from fomantic_qt.button import Button
@@ -189,6 +190,10 @@ class Base(QtCleanup):
 
 
 class SamePixelsTest(Base):
+    scenes = staticmethod(scenes)       # (tests/test_container_repaint.py has more of them)
+    parts = 40                          # random parts for each scene and scale
+    qt_differs = {"field prompt"}       # see test_a_part_is_the_same_area_of_the_whole
+
     def scene(self, make) -> QWidget:
         w = make()
         if w.window() is not w:
@@ -199,15 +204,16 @@ class SamePixelsTest(Base):
 
     def test_what_is_left_out_never_changes_a_pixel(self):
         """The same part, drawn with nothing left out: bit for bit the same image."""
-        for name, make in scenes().items():
+        for name, make in self.scenes().items():
             w = self.scene(make)
             for scale in SCALES:
                 whole = render(w, scale)
                 self.assertGreater(len({whole.pixel(x, y) for x in range(0, whole.width(), 3)
                                         for y in range(0, whole.height(), 3)}), 1, name)
-                for region in regions(w):
+                for region in regions(w, self.parts):
                     part = render(w, scale, region)
                     with mock.patch.object(_box.Exposed, "meets", lambda *a: True), \
+                            mock.patch.object(_box.Exposed, "meets_text", lambda *a: True), \
                             mock.patch.object(_box.Exposed, "within", lambda *a: False):
                         everything = render(w, scale, region)
                     with self.subTest(scene=name, scale=scale, part=[r.getRect() for r in region]):
@@ -217,12 +223,12 @@ class SamePixelsTest(Base):
         """At scale 1. (At 1.25 and 1.5 Qt itself samples a scaled image a pixel off beside a clip
         edge, whatever is painted; and it draws the text of a prompt, which is under a painter
         transform, a level off there.)"""
-        for name, make in scenes().items():
-            if name == "field prompt":
+        for name, make in self.scenes().items():
+            if name in self.qt_differs:
                 continue
             w = self.scene(make)
             whole = render(w, 1.0)
-            for region in regions(w):
+            for region in regions(w, self.parts):
                 part = render(w, 1.0, region)
                 for r in region:
                     with self.subTest(scene=name, part=r.getRect()):
@@ -336,7 +342,7 @@ class ProgressRepaintsTest(Base):
 
 class OffScreenTest(Base):
     def endless(self, w) -> Endless:
-        return next(a for a in w.findChildren(Endless))
+        return next(a for o in (w, *w.findChildren(QWidget)) for a in stage(o).findChildren(Endless))
 
     def makers(self) -> dict:
         def button():
@@ -380,6 +386,23 @@ class OffScreenTest(Base):
                 self.assertGreaterEqual(a.currentTime(), at)    # from where it was
                 stack.hide()
                 self.assertEqual(a.state(), Paused)
+
+    def test_it_does_not_run_on_a_page_that_was_never_shown(self):
+        Running, Paused = QAbstractAnimation.State.Running, QAbstractAnimation.State.Paused
+        for name, make in self.makers().items():
+            with self.subTest(name):
+                stack, w = QStackedWidget(), make()
+                stack.addWidget(QLabel("the first page"))
+                stack.addWidget(w)
+                a = self.endless(w)
+                self.assertEqual(a.state(), Running)            # (no window yet)
+                self.shown(stack)
+                a.setCurrentTime(200)                           # a tick
+                self.assertEqual(a.state(), Paused)
+                stack.setCurrentIndex(1)
+                self.spin()
+                self.assertEqual(a.state(), Running)
+                self.assertGreaterEqual(a.currentTime(), 200)
 
     def test_a_minimised_window_stops_it(self):
         w = self.shown(Progress(40, active=True))

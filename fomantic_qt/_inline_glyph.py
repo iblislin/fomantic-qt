@@ -20,6 +20,7 @@ from PySide6.QtCore import QRectF, QSize, QVariantAnimation
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, BoxWidget, font
 from fomantic_qt._css import colour, px
@@ -103,12 +104,12 @@ class GlyphBox(BoxWidget):
             half = math.hypot(s.glyph_width, s.glyph_height) / 2
             spill = math.ceil(max(half - s.width / 2, half - s.height / 2, 0.0)) + 1
         self.margins = (float(spill),) * 4
-        self._spin = QVariantAnimation(self)
+        self._spin = animation(self)
         self._spin.setStartValue(0.0)
         self._spin.setEndValue(1.0)
         self._spin.setDuration(round(self.loading_ms()))
         self._spin.setLoopCount(-1)
-        self._spin.valueChanged.connect(lambda _: self.update())
+        self._spin.valueChanged.connect(guard(self, lambda _: self.update()))
 
     # -- what a subclass supplies -------------------------------------------
     def resolve_style(self) -> GlyphStyle:
@@ -124,6 +125,16 @@ class GlyphBox(BoxWidget):
     # -- state ------------------------------------------------------------
     def style_now(self) -> GlyphStyle:
         return self.resolve_style()
+
+    def _geometry_style(self) -> GlyphStyle:
+        """``style_now()`` to read lengths from. ``Emoji`` and ``Flag`` keep it
+        (``_box.shared_style``): it measures the font."""
+        return self.style_now()
+
+    def _own_style(self, cls) -> bool:
+        """Whether a subclass of ``cls`` decides the style itself."""
+        mine = type(self)
+        return mine.style_now is not cls.style_now or mine.resolve_style is not cls.resolve_style
 
     def state(self) -> str:
         return "disabled" if self.variant["disabled"] else "default"
@@ -152,20 +163,20 @@ class GlyphBox(BoxWidget):
 
     # -- geometry ---------------------------------------------------------
     def element_rect(self) -> QRectF:
-        s = self.style_now()
+        s = self._geometry_style()
         t, _, _, left = self.margins
         return QRectF(left, t, s.width, s.height)
 
     def glyph_rect(self) -> QRectF:
         """The ::before box (a rect in widget coordinates; its width equals the element's)."""
-        s, e = self.style_now(), self.element_rect()
+        s, e = self._geometry_style(), self.element_rect()
         return QRectF(e.left(), e.top() + s.glyph_dy, s.glyph_width, s.glyph_height)
 
     def box_rect(self) -> QRectF:
         return self.element_rect()
 
     def sizeHint(self) -> QSize:
-        s = self.style_now()
+        s = self._geometry_style()
         t, r, b, left = self.margins
         return QSize(round(left + s.width + r), round(t + s.height + b))
 

@@ -28,6 +28,7 @@ from PySide6.QtCore import QTextBoundaryFinder
 from fomantic_qt._box import Memo, font_key, text_width
 
 _lines = Memo(1024)         # (text, width, font): the lines of fit_lines
+_wraps = Memo(1024)         # (text, width, font): kept_lines
 _words = Memo(1024)         # (text, font, options): min_content
 
 # Characters whose script breaks between any two of them (UAX 14 class ID: Han, kana, Hangul
@@ -196,6 +197,12 @@ def wrap(text: str, width: float, px_size: float, weight: int,
     for paragraph in _paragraphs(text, hard_breaks):
         lines += _wrap_paragraph(paragraph, width, px_size, weight, overflow_wrap)
     return [] if lines == [""] and not hard_breaks else lines
+
+
+def kept_lines(text: str, width: float, px_size: float, weight: int) -> list[str]:
+    """``wrap(text, width, px_size, weight)``, remembered."""
+    return list(_wraps.get((text, width, font_key(px_size, weight)),    # a copy: the caller's own
+                           lambda: wrap(text, width, px_size, weight)))
 
 
 def fit_lines(text: str, width: float, px_size: float, weight: int) -> list[str]:

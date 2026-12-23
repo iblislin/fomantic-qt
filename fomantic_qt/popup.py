@@ -35,7 +35,8 @@ shown). ``top_level=True`` makes it a window of its own (``Qt.ToolTip`` for a ti
 available area. On Wayland a client cannot place a window at screen coordinates: those two
 window types are positioned relative to their parent window by the compositor, which may
 slide or flip them to keep them on screen, so the arrow can end up not pointing at the
-target; prefer the default there.
+target; prefer the default there. A close event (``close()``, the platform, or
+``QApplication.quit()``) is always accepted and hides the popup at once, with no fade-out.
 
 The text breaks lines at spaces and between CJK characters (kinsoku applied: no closing
 mark starts a line, no opening one ends it), and a newline is a line break, as under CSS
@@ -552,6 +553,7 @@ class Popup(BoxWidget):
         self._content: QWidget | None = None
         self._pointer_inside = False
         self._watching_clicks = False
+        self._in_press = self._in_close = False
         self._phase = "hidden"
         self._scale, self._opacity = 1.0, 1.0
         o = float(PAINT_OUTSET)
@@ -739,7 +741,13 @@ class Popup(BoxWidget):
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if self._on == "click" and not self.box_rect().contains(event.position()):
             self.hide_popup()   # the shadow margin (over the target too): outside the box
-        super().mousePressEvent(event)
+        # Outside the widget too, QWidget closes a `Qt.Popup` window here. The phase stays "out"
+        # then, so that the release of a click on the target does not toggle the popup open.
+        self._in_press = True
+        try:
+            super().mousePressEvent(event)
+        finally:
+            self._in_press = False
 
     def keyPressEvent(self, event) -> None:  # noqa: N802
         if self._on == "click" and event.key() == Qt.Key.Key_Escape \
@@ -751,13 +759,34 @@ class Popup(BoxWidget):
         super().keyPressEvent(event)
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        # A top-level `Popup` window is closed by the platform on a click outside it: animate
-        # out instead (``_finished`` hides it).
-        if self._phase in ("in", "shown"):
-            event.ignore()
-            self.hide_popup()
-            return
+        # Always accepted, with no fade-out: QApplication.quit() gives up at the first window
+        # that refuses (#68). The event does not tell a close of quit() from one of
+        # closeAllWindows() or close(), and a platform that closes the window (``spontaneous()``)
+        # can be ending the program too. Only the popup's own triggers fade (``hide_popup``).
         super().closeEvent(event)
+        if self._in_press and self._phase == "out":     # a click outside: see mousePressEvent
+            return
+        if self._phase == "hidden":
+            self._stop_timers()
+            return
+        self._watch_clicks(False)
+        self._anim.stop()
+        self._phase = "hidden"
+        self._scale = self._opacity = 1.0
+        if self._content is not None:
+            self._content.hide()    # until the next fade-in is over
+        self.hide()
+        self._stop_timers()         # after hide(): the Leave it can cause starts one
+        self._pointer_inside = False
+        self._in_close = True       # Qt hides the window after this: a listener cannot show it
+        try:
+            self.phaseChanged.emit("hidden")
+        finally:
+            self._in_close = False
+
+    def _stop_timers(self) -> None:
+        self._show_timer.stop()
+        self._hide_timer.stop()
 
     def _box_contains(self, global_pos: QPoint) -> bool:
         if self._phase == "hidden":
@@ -809,9 +838,12 @@ class Popup(BoxWidget):
         return find_box(self.target_rect(), self._boundary(), self._requested, measure)
 
     def show_popup(self) -> bool:
-        """popup('show'): place, then animate in. False when nothing fits."""
+        """popup('show'): place, then animate in. False when nothing fits, and during a
+        close event."""
         if self._phase != "hidden":  # popup.js `is.hidden()` gate
             return self._phase in ("in", "shown")
+        if self._in_close:
+            return False
         found = self._find_position()
         if found is None:
             return False

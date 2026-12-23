@@ -12,7 +12,7 @@ import unittest
 from PySide6.QtWidgets import QWidget
 from shiboken6 import isValid
 
-from harness import qt_driver
+from harness import qt_clock, qt_driver
 
 
 class DisposeTest(unittest.TestCase):
@@ -42,13 +42,14 @@ class DisposeTest(unittest.TestCase):
 
     def test_the_scenario_page_is_destroyed_on_close(self):
         # ScenarioPage.close calls dispose; build it without a component by borrowing
-        # the bound method on a stand-in that has the two attributes close() reads.
+        # the bound method on a stand-in that has the attributes close() reads.
         page = self._page()
 
         class Stand:
             pass
         s = Stand()
         s.page, s._corner = page, page.rect().bottomRight()
+        s.clock = qt_clock.Clock()      # not installed
         qt_driver.ScenarioPage.close(s)
         self.assertFalse(isValid(page))
 

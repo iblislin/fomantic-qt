@@ -14,8 +14,8 @@ Scenario file (``scenarios/<component>/*.yaml``)::
       - drag: {target: a, part: thumb, by: [40, 0]}  # press on the part, travel (dx, dy) px, release
       - act: {target: a, name: show}    # one of the component's `actions` (an API call)
       - wait_animation                  # settle every running animation
-      - wait: 80                        # let 80 ms pass (timers, delays): page time in the
-                                        # browser (BrowserDriver.pause_time), real time in Qt
+      - wait: 80                        # let 80 ms pass (timers, delays) on a clock that only the
+                                        # steps move (BrowserDriver.pause_time, harness.qt_clock)
       - expect: {focused: a, clicks: {a: 0}, open: {a: true}}
       - expect: {focused: b}
         deviation: disabled-follows-qt  # skip exactly that deviation's keys

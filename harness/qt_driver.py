@@ -300,8 +300,6 @@ class ScenarioPage:
     From here to ``close()`` the timers and the animations of the whole process stand still between
     two steps (``harness.qt_clock``)."""
 
-    clock = None
-
     def __init__(self, component, fixture: dict[str, dict]):
         app()  # tier 4 may run without tiers 2/3 having created it
         self.clock = qt_clock.Clock()
@@ -467,8 +465,9 @@ class ScenarioPage:
         return out
 
     def close(self) -> None:
-        QTest.mouseMove(self.page, self._corner)  # leave every widget (see __init__)
-        app().processEvents()
-        dispose(self.page)
-        if self.clock is not None:
+        try:
+            QTest.mouseMove(self.page, self._corner)  # leave every widget (see __init__)
+            app().processEvents()
+            dispose(self.page)
+        finally:
             self.clock.uninstall()

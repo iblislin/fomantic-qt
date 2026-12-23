@@ -18,6 +18,7 @@ import functools
 from PySide6.QtGui import QPainter
 
 _open: list[list[QPainter]] = []        # one list for each paintEvent that runs now
+_events: list = []                      # ... and its QPaintEvent
 
 
 def open_painter(device) -> QPainter:
@@ -28,12 +29,18 @@ def open_painter(device) -> QPainter:
     return p
 
 
+def event_now():
+    """The ``QPaintEvent`` of the ``paintEvent`` that runs now (the innermost), else None."""
+    return _events[-1] if _events else None
+
+
 def paints(paint_event):
     """For a ``paintEvent``: end what it leaves open when it raises."""
     @functools.wraps(paint_event)
     def guarded(self, event) -> None:
         mine: list[QPainter] = []
         _open.append(mine)
+        _events.append(event)
         try:
             paint_event(self, event)
         except BaseException:
@@ -43,4 +50,5 @@ def paints(paint_event):
             raise
         finally:
             _open.pop()
+            _events.pop()
     return guarded

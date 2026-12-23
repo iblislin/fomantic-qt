@@ -16,21 +16,50 @@ from PySide6.QtGui import QFont, QFontMetricsF
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import _box, config
+from fomantic_qt._textflow import fit_lines, kept_lines
+from fomantic_qt.accordion import Accordion
 from fomantic_qt.checkbox import Checkbox
+from fomantic_qt.container import Container
 from fomantic_qt.contrib.centered_progress import CenteredProgress
+from fomantic_qt.contrib.download import DownloadRow
 from fomantic_qt.contrib.striped_progress import StripedProgress
+from fomantic_qt.divider import Divider
 from fomantic_qt.dropdown import Dropdown
+from fomantic_qt.emoji import Emoji
+from fomantic_qt.flag import Flag
+from fomantic_qt.form_ui import InlineFormField
 from fomantic_qt.header import Header
 from fomantic_qt.icon import Icon
 from fomantic_qt.input import Input
 from fomantic_qt.label import Label
+from fomantic_qt.list import ItemSpec as ListItem
+from fomantic_qt.list import List
+from fomantic_qt.menu import Menu
 from fomantic_qt.progress import Progress
 from fomantic_qt.segment import Segment
+from fomantic_qt.tab import Tab
 from fomantic_qt.text import Text
 from harness import qt_driver
 
-MODULES = ("progress", "checkbox", "dropdown", "header", "icon", "input", "label", "segment", "text")
+MODULES = ("progress", "checkbox", "dropdown", "header", "icon", "input", "label", "segment", "text",
+           "accordion", "container", "divider", "emoji", "flag", "_inline_glyph", "form", "list", "menu",
+           "tab")
+LONG = "Some words of a text that needs more than one line of its place"
 MAKERS = {
+    "accordion": lambda: Accordion([("Title", "text", "summary"), ("Other", "text")], width=None),
+    "styled accordion": lambda: Accordion([("Title", "text")], "styled"),
+    "container": lambda: Container(LONG * 9, available_width=300.0),
+    "justified container": lambda: Container(LONG * 9, align="justified", text_container=True),
+    "divider": Divider, "horizontal divider": lambda: Divider("Or", "horizontal"),
+    "vertical divider": lambda: Divider("Or", "vertical"),
+    "emoji": Emoji, "flag": lambda: Flag(size="big"),
+    "inline field": lambda: InlineFormField("A label"),
+    **{f"list {v}": lambda v=v: List([LONG, ListItem(None, "search", "Header", "text"), "b"], v, 1,
+                                     width=None) for v in ("plain", "bulleted", "divided", "selection")},
+    **{f"menu {v}": lambda v=v: Menu(["One", "Two", "Three"], v, 1)
+       for v in ("menu", "vertical", "tabular", "vertical-tabular", "secondary-pointing")},
+    "tab": lambda: Tab([("One", "text"), ("Two", "text")]),
+    "download line": lambda: kept(DownloadRow({"waiting": "Wait"}))._line,
     "progress": lambda: Progress(40, "A label"),
     "progress in a layout": lambda: Progress(40, "A label", width=None),
     "indeterminate": lambda: Progress(indeterminate=True, text="Wait", width=None),
@@ -43,6 +72,14 @@ MAKERS = {
     "icon": lambda: Icon("search"), "input": Input, "label": lambda: Label("A label"),
     "segment": lambda: Segment("Some text"), "text": lambda: Text("Some text"),
 }
+
+
+ROWS: list[QWidget] = []        # the owner of a line: Python must refer to it
+
+
+def kept(w: QWidget) -> QWidget:
+    ROWS.append(w)
+    return w
 
 
 @contextlib.contextmanager
@@ -58,8 +95,10 @@ def counted():
 
     with contextlib.ExitStack() as patches:
         for module in map(importlib.import_module, (f"fomantic_qt.{m}" for m in MODULES)):
-            for name, what in (("colour", "colour"), ("resolve", "style"),
-                               ("QFontMetricsF", "metrics")):
+            for name, what in (("colour", "colour"), ("resolve", "style"), ("resolve_title", "style"),
+                               ("resolve_item", "style"), ("resolve_root", "style"),
+                               ("pane_box", "style"), ("QFontMetricsF", "metrics"),
+                               ("_inline_box", "metrics")):
                 if hasattr(module, name):
                     patches.enter_context(mock.patch.object(
                         module, name, counting(getattr(module, name), what)))
@@ -101,6 +140,13 @@ class CostTest(Base):
             _box.Memo.clear_all()
             for name in ("progress", "toggle", "text"):
                 self.answers(self.keep(MAKERS[name]()))
+            for name in ("accordion", "container", "divider", "emoji", "flag", "list plain",
+                         "menu menu", "tab"):
+                w = self.keep(MAKERS[name]())
+                _box.Memo.clear_all()
+                before = n["style"]
+                self.answers(w)
+                self.assertGreater(n["style"], before, name)
         self.assertGreater(n["colour"], 5)
         self.assertGreater(n["style"], 2)
         self.assertGreater(n["metrics"], 2)
@@ -181,6 +227,24 @@ class NotStaleTest(Base):
                 ("checkbox", "toggleHandleSize", "40px", lambda: Checkbox("", "toggle")),
                 ("text", "massive", "4em", lambda: Text("Some text", size="massive")),
                 ("icon", "width", "3em", lambda: Icon("search")),
+                ("accordion", "iconWidth", "90px", MAKERS["accordion"]),
+                ("accordion", "styledWidth", "300px", MAKERS["styled accordion"]),
+                ("accordion", "titleFontSize", "30px", MAKERS["accordion"]),
+                ("container", "largeMonitorWidth", "200px",
+                 lambda: Container(LONG * 9, available_width=900.0)),
+                ("container", "lineHeight", "3em", MAKERS["container"]),
+                ("divider", "medium", "40px", MAKERS["horizontal divider"]),
+                ("divider", "shadowWidth", "9px", Divider),
+                ("emoji", "emSize", "40px", Emoji), ("flag", "emSize", "40px", Flag),
+                ("form", "inputVerticalPadding", "40px", MAKERS["inline field"]),
+                ("list", "itemVerticalPadding", "2em", MAKERS["list plain"]),
+                ("list", "dividedBorderWidth", "9px", MAKERS["list divided"]),
+                ("list", "contentDistance", "9em",
+                 lambda: List([ListItem(None, "search", "Header", "text")], width=None)),
+                ("menu", "itemVerticalPadding", "40px", MAKERS["menu menu"]),
+                ("menu", "activeItemFontWeight", "bold", lambda: Menu([LONG, "b"], "menu", 0)),
+                ("menu", "borderWidth", "9px", MAKERS["menu vertical"]),
+                ("tab", "emSize", "40px", MAKERS["tab"]),
                 ("segment", "verticalPadding", "40px", lambda: Segment("Some text"))):
             table = importlib.import_module(f"fomantic_qt.{module}").TOKENS
             with self.subTest(f"{module}.{token}"):
@@ -207,10 +271,41 @@ class NotStaleTest(Base):
                 (Text, ("Some text",), lambda s: setattr(s, "font_weight", 700)),
                 (Icon, ("search",), lambda s: setattr(s, "width", 50.0)),
                 (Segment, ("Some text",), lambda s: setattr(s.box, "padding", (30, 30, 30, 30))),
+                (Container, ("Some text",), lambda s: setattr(s, "p_line_height", 50.0)),
+                (Divider, (), lambda s: setattr(s.box, "border_width", (9.0, 0.0, 9.0, 0.0))),
+                (Emoji, (), lambda s: setattr(s, "width", 90.0)),
+                (Flag, (), lambda s: setattr(s, "width", 90.0)),
                 (Progress, (40,), lambda s: setattr(s, "bar_height", 44.0))):
             with self.subTest(cls.__name__):
                 plain = self.answers(self.keep(cls(*args)))
                 self.assertNotEqual(self.answers(self.keep(bigger(cls, change)(*args))), plain)
+
+    def test_a_glyph_box_with_a_resolve_style_of_its_own(self):
+        class Wide(Emoji):
+            def resolve_style(self):
+                s = super().resolve_style()
+                s.width = 90.0
+                return s
+        self.assertEqual(self.answers(self.keep(Wide()))[0][0], 90)
+
+    def test_the_first_and_the_last_item_and_the_active_one(self):
+        """Their lengths are kept apart: one item, two and three, each active one."""
+        for variant in ("plain", "divided", "relaxed", "selection"):
+            one, two, three = (List(["a"] * n, variant).sizeHint().height() for n in (1, 2, 3))
+            self.assertGreaterEqual(three - two, two - one, variant)
+            self.assertGreater(two, one)
+        plain, first, last = (Menu([LONG, "i"], "tabular", a).natural_width() for a in (None, 0, 1))
+        self.assertNotEqual(first, plain)                       # (bold)
+        self.assertNotEqual(first, last)
+
+    def test_the_lines_are_the_callers_own(self):
+        w = self.keep(Container(LONG * 9, available_width=300.0))
+        before = self.answers(w)
+        w.layout_now().lines.clear()
+        self.assertEqual(self.answers(w), before)
+        self.assertEqual(kept_lines(" ", 90.0, 14.0, 400), [])     # as `wrap`, not as `fit_lines`
+        self.assertEqual(fit_lines(" ", 0.0, 14.0, 400), [" "])
+        self.assertEqual(kept_lines(" ", 0.0, 14.0, 400), [])
 
     def test_what_makes_a_segment_or_a_text_larger(self):
         w = self.keep(Segment("Some text", width=None))

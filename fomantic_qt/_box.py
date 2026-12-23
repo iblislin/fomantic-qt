@@ -21,7 +21,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QGuiApplication, QImage
                            QPainterPath, QPolygonF, QRegion)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from fomantic_qt._painting import open_painter
+from fomantic_qt._painting import event_now, open_painter
 from fomantic_qt import _synth_bold
 from fomantic_qt._css import css_colour, fmt_px
 from fomantic_qt.config import families, root_px, state_key, text_font
@@ -396,6 +396,39 @@ class Exposed:
         """Whether the exposed part lies inside ``rect``, with a pixel to spare on each side."""
         return rect.contains(self.bounds.adjusted(-1.0, -1.0, 1.0, 1.0))
 
+    def meets_text(self, x: float, baseline: float, text: str, px_size: float,
+                   weight: int) -> bool:
+        """Whether a text that ``draw_text`` paints at (``x``, ``baseline``) can have ink in the
+        exposed part. An em is to spare on each side of its line box, for a glyph's overhang."""
+        top, bottom = baseline - 2.2 * px_size, baseline + 1.4 * px_size
+        if bottom < self.bounds.top() - 1.0 or top > self.bounds.bottom() + 1.0:
+            return False                # (the cheap answer, for most of the texts)
+        width = text_width(text, px_size, weight)
+        return self.meets(QRectF(x - px_size, top, width + 2 * px_size, bottom - top))
+
+
+class _Whole(Exposed):
+    """Everything shows: for a helper that paints outside a ``paintEvent``."""
+
+    def __init__(self):
+        super().__init__(QRegion())
+
+    def meets(self, rect: QRectF, grow: float = 1.0) -> bool:
+        return True
+
+    def within(self, rect: QRectF) -> bool:
+        return False
+
+    def meets_text(self, *args) -> bool:
+        return True
+
+
+def exposed_now() -> Exposed:
+    """The part that the running ``paintEvent`` was asked for, for a painting helper that does not
+    get the event. Its coordinates are the widget's own, whatever the painter's transform is."""
+    event = event_now()
+    return _Whole() if event is None else Exposed(event.region())
+
 
 def flat_rect(rect: QRectF, radius: Radius, border: float) -> QRectF:
     """The part of a border box where nothing but its flat background shows: clear of the rounded
@@ -450,6 +483,11 @@ def paint_box(p: QPainter, rect: QRectF, box: Box, background: QColor | None = N
 _SHADOW_CACHE: dict[tuple, tuple[QImage, int]] = {}
 
 
+def shadow_pad(sh: Shadow) -> int:
+    """How far from its box an outer shadow can paint, in whole px."""
+    return int(math.ceil(3 * sh.blur / 2.0 + abs(sh.x) + abs(sh.y) + max(sh.spread, 0))) + 1
+
+
 def _paint_outer_shadow(p: QPainter, rect: QRectF, radius: float, sh: Shadow) -> None:
     img, pad = outer_shadow(round(rect.width()), round(rect.height()), radius, sh)
     p.save()
@@ -472,7 +510,7 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
     import numpy as np
 
     sigma = sh.blur / 2.0
-    pad = int(math.ceil(3 * sigma + abs(sh.x) + abs(sh.y) + max(sh.spread, 0))) + 1
+    pad = shadow_pad(sh)
     W, H = w + 2 * pad, h + 2 * pad
     mask = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
     mask.fill(QColor(0, 0, 0, 0))

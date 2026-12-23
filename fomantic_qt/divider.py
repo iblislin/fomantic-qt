@@ -31,7 +31,8 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box, text_width
+from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, lengths_of, paint_box,
+                              text_width)
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import lu_round
 
@@ -195,7 +196,9 @@ class Divider(BoxWidget):
         return resolve(self.variant)
 
     def layout_now(self) -> Layout:
-        return layout(self.style_now(), self.variant, self._width, self._height, self._text)
+        # (lengths only: a layout asks for it many times and needs no colour)
+        return layout(lengths_of(self, Divider, resolve, (TOKENS,), self.variant), self.variant,
+                      self._width, self._height, self._text)
 
     def box_dict(self) -> dict:
         lay = self.layout_now()

@@ -914,6 +914,8 @@ class LabeledButton(QWidget):
         return self.button.text()
 
     def set_text(self, text: str) -> None:
+        if text == self.text():
+            return
         self.button.setText(text)
         self._refresh()
 
@@ -921,6 +923,8 @@ class LabeledButton(QWidget):
         return self.label_widget.text()
 
     def set_label(self, label: str) -> None:
+        if label == self.label():
+            return
         self.label_widget.set_text(label)
         self._refresh()
 

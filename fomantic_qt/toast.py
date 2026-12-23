@@ -60,8 +60,8 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part,
-                              rounded)
+from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box, plain_part,
+                              rounded, shadow_pad)
 from fomantic_qt._css import (CssPx, Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               px, mark_px)
 from fomantic_qt._snap import snap, snap_edge
@@ -831,8 +831,14 @@ class Toast(BoxWidget):
     @paints
     def paintEvent(self, event) -> None:  # noqa: N802
         p = open_painter(self)
+        exposed = Exposed(event.region())
+        reach = max(map(shadow_pad, self.box_box().shadows)) + _px("emSize")
         for item, g in zip(self._items, self.geometries()):
             if item.phase == "collapse":
+                continue
+            box = self.scaled(item, g).box      # (its rows: a long word can leave it at the side)
+            if not exposed.meets(QRectF(0.0, box.y(), self.width(), box.height()),
+                                 reach * max(item.scale, 1.0)):
                 continue
             layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
             layer.fill(Qt.GlobalColor.transparent)

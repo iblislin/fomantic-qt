@@ -30,7 +30,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import draw_text, font, rounded, text_width
+from fomantic_qt._box import Exposed, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
@@ -585,11 +585,13 @@ class Comments(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         line = colour(T["threadedCommentBoxShadow"].split(None, 3)[3])
+        exposed = Exposed(event.region())
         for i, lay in enumerate(self._flat):
-            if lay.thread is not None:
+            if lay.thread is not None and exposed.meets(lay.thread, 2.0):
                 r = snapped(lay.thread)
                 p.fillRect(QRectF(r.x(), r.y(), 1.0, r.height()), line)
-            if lay.avatar is not None and lay.spec.avatar is not None:
+            if (lay.avatar is not None and lay.spec.avatar is not None
+                    and exposed.meets(lay.avatar, 2.0)):
                 img = snapped(lay.avatar)
                 clip = QPainterPath()
                 radius = length(T["avatarBorderRadius"])
@@ -599,6 +601,8 @@ class Comments(QWidget):
                 p.drawImage(img, lay.spec.avatar)
                 p.restore()
             for run in lay.runs:
+                if not exposed.meets_text(run.x, run.baseline, run.text, run.px, run.weight):
+                    continue
                 if run.role == "author":
                     c = self.author_colour(i)
                 elif run.role == "metadata":

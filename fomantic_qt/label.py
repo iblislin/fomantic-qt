@@ -245,6 +245,8 @@ class Label(BoxWidget):
         return self._text
 
     def set_text(self, text: str) -> None:
+        if text == self._text:
+            return
         self._text = text
         self.updateGeometry()
         self.update()

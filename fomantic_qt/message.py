@@ -497,7 +497,7 @@ class Message(BoxWidget):
     _width = LayoutWidth()
     _one_line_at_hint = True
 
-    closed= Signal()      # the fade out has finished (the message is `display: none`)
+    closed = Signal()      # the fade out has finished (the message is `display: none`)
     clicked = Signal()     # a click inside the box
     linkActivated = Signal(str)     # a link was clicked and ``open_links`` is False
 

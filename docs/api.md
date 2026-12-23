@@ -45,6 +45,13 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
   application's CJK face, not whatever the system picks. `family="X"` is the same as
   `families=["X"]` and behaves as before; passing both raises `ValueError`, and so does an
   empty list (a bare string raises `TypeError`). Sizes, weights and metrics are unchanged.
+- **Known difference: the first family has no Bold.** For bold text, Qt then takes the Regular of
+  all the later families too, also of a family that has a Bold. The library makes these letters
+  bold itself, with their Regular widths. A browser selects the face for each family separately,
+  and uses the real Bold. No property of `QFont` changes this (measured with Qt 6.12.1). The
+  library does not change the order of the families for bold text: a letter that two families have
+  would then have a different design in regular text and in bold text. To get the real Bold, put a
+  family with a Bold first, for example `"FQT Latin"`, or register a Bold file for the first family.
 - `variables` changes theme variables, as a Fomantic theme does in a `<component>.variables`
   file. The call is `configure(variables={"progress.labelFontWeight": "normal"})`. A name is
   `<component>.<variable>`: the component is the module name (`progress`, `button`, `modal`) and

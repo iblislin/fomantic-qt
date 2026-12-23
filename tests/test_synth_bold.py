@@ -143,6 +143,22 @@ class UntouchedTest(unittest.TestCase):
                                             drawn(self.plain, 14.5, 700, TEXT)))
 
 
+class LaterFamilyTest(unittest.TestCase):
+    def test_qt_takes_the_regular_of_a_later_family_when_the_first_has_no_bold(self):
+        """The known difference of docs/api.md (issue #28). When this fails, Qt chooses the face
+        for each family, as a browser does: remove the entry there."""
+        from fomantic_qt import _box, _synth_bold, config
+        cjk, latin = cjk_faces.NO_BOLD, cjk_faces.latin(cjk_faces.WITH_BOLD)    # latin has a Bold
+        for families, weight in (((cjk, latin), 400), ((latin, cjk), 700)):
+            with self.subTest(families), mock.patch.object(config, "_families", families):
+                f = _box.font(14, 700, hinting=True)
+                runs, _ = _synth_bold._lay_out(f, "Wafer")
+                self.assertEqual([(r.rawFont().familyName(), _synth_bold._own_weight(r.rawFont()))
+                                  for r in runs], [(latin, weight)])
+                # and the library then makes the bold
+                self.assertEqual(_synth_bold.layout(f, "Wafer") is not None, weight == 400)
+
+
 class CacheTest(unittest.TestCase):
     def test_the_caches_are_bounded(self):
         from fomantic_qt import _box, _synth_bold

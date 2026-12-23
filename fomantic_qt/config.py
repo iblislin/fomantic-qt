@@ -49,8 +49,9 @@ FOMANTIC_EM_PX = 14.0   # Fomantic's `@emSize`: the root every token table is re
 
 _em_px = FOMANTIC_EM_PX
 _families: tuple[str, ...] | None = None     # None: the bundled Lato
+_registered: tuple[str, ...] | None = None   # the _families whose bundled font has been loaded
 _frozen = False
-_load_fonts = None     # fonts.load_fonts, imported at the first question
+_load_fonts = None   # fonts.load_fonts, imported at the first question
 _version = 0           # counts the changes that configure() made; see state_key()
 _variables: dict[str, str] = {}                 # "component.variable" -> the value in force
 _defaults: dict[str, str] = {}                  # "component.variable" -> Fomantic's value
@@ -131,7 +132,8 @@ def configure(em_px: float = FOMANTIC_EM_PX, family: str | None = None,
     ``families`` is a list or tuple of family names in priority order: the first is the primary
     face and Qt falls back to the rest glyph by glyph (``QFont.setFamilies``), which is how a
     CJK string gets the application's CJK face instead of whatever the system picks.
-    ``family="X"`` is ``families=["X"]``; passing both is an error.
+    ``family="X"`` is ``families=["X"]``; passing both is an error. The bundled font is loaded when
+    "FQT Latin" is one of the names (at the first widget, not here); the library loads no other.
 
     ``variables`` replaces theme variables (see the module text): ``{"progress.labelFontWeight":
     "normal"}``. It is the whole set in force: a variable that an earlier call set and this call
@@ -200,12 +202,28 @@ def _bundled_family() -> str:
     return _load_fonts()
 
 
+def _register_bundled(names: tuple[str, ...]) -> None:
+    """Load the bundled font if ``names`` has it (Qt ignores the case of a family name). Without
+    an application there is no font database: the next question tries again."""
+    global _registered
+    from PySide6.QtGui import QGuiApplication
+
+    from fomantic_qt.fonts import FAMILY
+    if any(name.casefold() == FAMILY.casefold() for name in names):
+        if QGuiApplication.instance() is None:
+            return
+        _bundled_family()
+    _registered = names
+
+
 def families() -> list[str]:
-    """The text font families in priority order: the configured ones, else the bundled Lato
-    (loaded on demand)."""
+    """The text font families in priority order: the configured ones, else the bundled Lato.
+    The bundled font is loaded on demand, when it is in use."""
     global _frozen
     _frozen = True
     if _families is not None:
+        if _registered is not _families:
+            _register_bundled(_families)
         return list(_families)
     return [_bundled_family()]
 

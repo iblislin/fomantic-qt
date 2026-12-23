@@ -80,7 +80,7 @@ class WrapTest(unittest.TestCase):
         self.assertEqual(_textflow.wrap("Supercalifragilistic", 20, 14, 400),
                          ["Supercalifragilistic"])
 
-    PATH = "/home/iblis/projects/fomantic-qt/some_very_long_directory-name/recording.final.wav"
+    PATH = "/home/user1/projects/fomantic-qt/some_very_long_directory-name/recording.final.wav"
 
     def fits(self, lines, width, px=14, weight=400):
         return all(text_width(line, px, weight) <= width + 1e-6 for line in lines)

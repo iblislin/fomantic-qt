@@ -503,7 +503,7 @@ class WidgetPopupTest(_PopupFixture):
 
     def test_a_long_word_overflows_by_default_and_wraps_with_overflow_wrap_anywhere(self):
         from fomantic_qt._box import text_width
-        path = "/home/iblis/projects/fomantic-qt/some_very_long_directory-name/recording.wav"
+        path = "/home/user1/projects/fomantic-qt/some_very_long_directory-name/recording.wav"
         s = popup.resolve()
         inner = s.max_width - 2 * 1 - 2 * 14
         plain = popup.Popup(self.target, path, parent=self.win)

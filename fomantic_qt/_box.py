@@ -503,6 +503,8 @@ def shadow_pad(sh: Shadow) -> int:
 
 def _paint_outer_shadow(p: QPainter, rect: QRectF, radius: float, sh: Shadow) -> None:
     img, pad = outer_shadow(round(rect.width()), round(rect.height()), radius, sh)
+    if img.isNull():
+        return
     p.save()
     clip = QPainterPath()
     clip.addRect(QRectF(rect.x() - pad, rect.y() - pad, img.width(), img.height()))
@@ -515,8 +517,12 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
     """An outer box-shadow of a w x h box, per CSS Backgrounds 3: the
     spread-grown, offset box shape, Gaussian-blurred with sigma = blur / 2.
 
-    Returns (image, pad): the image's top-left is (-pad, -pad) from the box.
+    Returns (image, pad): the image's top-left is (-pad, -pad) from the box. A box of negative
+    size (a widget that no layout has sized yet, less its margins) has a null image; a paintEvent
+    asks for it, so this must not raise.
     """
+    if w < 0 or h < 0:
+        return QImage(), shadow_pad(sh)
     key = (w, h, radius, sh.css())
     if key in _SHADOW_CACHE:
         return _SHADOW_CACHE[key]
@@ -585,7 +591,10 @@ def inset_shadow_full(w: int, h: int, radius: float, sh) -> QImage:
     """Blurred inset box-shadow, per CSS Backgrounds 3: the area outside the
     offset, spread-shrunk padding box, Gaussian-blurred with sigma = blur / 2.
 
-    This is the whole render, every pixel blurred (``inset_shadow`` is the fast one)."""
+    This is the whole render, every pixel blurred (``inset_shadow`` is the fast one). A box
+    without an area has a null image, which ``drawImage`` ignores."""
+    if w <= 0 or h <= 0:
+        return QImage()
     key = (w, h) + _inset_key(radius, sh)
     if key in _inset_full_cache:
         _inset_full_cache.move_to_end(key)

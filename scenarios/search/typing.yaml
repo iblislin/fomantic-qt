@@ -6,6 +6,10 @@
 # 200 ms `scale in`; a query shorter than `minCharacters` hides it; nothing matching shows
 # the "No Results" message; Enter with the box closed queries at once (and the pending
 # `searchDelay` timer of the typing still fires its own query afterwards).
+#
+# `wait: 1000` stands before a check that needs the end of the scale: the delay and the scale are
+# 400 ms, and Qt runs on the real clock, where the end came after 400 to 433 ms on an idle machine.
+# With 450 ms, a stop of 60 ms at a due time was sufficient to see the box still open.
 component: search
 fixture:
   s: {specimen: se-live}
@@ -15,7 +19,7 @@ steps:
   - type: "a"
   - wait: 60
   - expect: {open: false, queries: 0, count: 0, value: "a"}
-  - wait: 450
+  - wait: 1000
   - expect: {open: true, queries: 1, count: 5, active: -1, message: "", animating: false}
   - type: "r"
   - wait: 60
@@ -29,7 +33,7 @@ steps:
   - press: Backspace
   - press: Backspace
   - press: Backspace
-  - wait: 450
+  - wait: 1000
   - expect: {open: false, value: "", queries: 3}
   - wait_animation
   - expect: {open: false, animating: false}

@@ -40,6 +40,10 @@ and a click is reported (``itemClicked``), but a click does NOT move the
 then a single-selection control. A click selects its item, the menu is one Tab stop, Up and Down
 (Left and Right in a horizontal menu) select the next item in the menu that is no header, a ring
 marks the active item while the menu has the focus, and a screen reader gets its text.
+
+``glide=True`` (a vertical menu) is an addition too: the box of the active item glides to the item
+that becomes active, under the texts, in ``GLIDE_MS``. Everything else changes at once, and at rest
+the menu has the pixels it has without it.
 """
 
 from __future__ import annotations
@@ -146,6 +150,8 @@ MARK_GAP_EM = 1.0               # `.ui.menu .item > .label:not(.floating) { marg
 MARK_RIGHT_EM = 0.14285714      # `.ui.label { margin: 0 0.14285714em }`, 0 for a last child
 # The fade of a removed dot is ours; its timing is that of transition.css (`.transition`).
 MARK_FADE_MS, MARK_FADE_EASING = 300.0, "ease"
+# The glide of the active box is ours: it starts and ends at rest, and takes a transition's time.
+GLIDE_MS, GLIDE_EASING = 300.0, "ease-in-out"
 MENU_CSS_WIDTH = "15rem"       # ``width`` of a vertical menu: the rule above
 CONTENT_WIDTH = "content"       # ... `.ui.compact.vertical.menu { width: auto }`
 PAINT_OUTSET = 4                # px: the 0 1px 2px shadow (3 sigma) fits inside
@@ -536,7 +542,8 @@ class Menu(BoxWidget):
     def __init__(self, items, variant: str = "menu", active: int | None = None,
                  parent: QWidget | None = None, attached: bool = False, *,
                  icon_side: str = "right", width: float | str | None = MENU_CSS_WIDTH,
-                 mark_room: bool = False, selectable: bool = False):
+                 mark_room: bool = False, selectable: bool = False,
+                 glide: bool = False):
         super().__init__(parent)
         root = resolve_root(variant, **({"attached": True} if attached else {}))
         self.variant = variant
@@ -546,6 +553,12 @@ class Menu(BoxWidget):
         if isinstance(width, str) and width not in (MENU_CSS_WIDTH, CONTENT_WIDTH):
             raise ValueError(f"unknown menu width {width!r}")
         self._vertical_width = width
+        if glide and root.fixed_width is None:
+            raise ValueError("only the active box of a vertical menu glides")
+        # how far the painted active box is from the active item (px, down)
+        self._glide = Track(self, "top", 0.0, GLIDE_MS, GLIDE_EASING,
+                            self._glide_frame) if glide else None
+        self._glide_drawn = QRectF()
         if width is None:
             self._fixed_width = None        # (see BoxWidget.follows_layout)
             policy = self.sizePolicy()
@@ -597,15 +610,17 @@ class Menu(BoxWidget):
     def set_active_index(self, index: int | None, animate: bool = False) -> None:
         """Move `.active`. The look jumps by default; ``animate`` runs the items'
         colour and background transitions as the browser does when a script moves
-        the class (a tab menu)."""
+        the class (a tab menu). A menu with ``glide`` moves the active box instead."""
         if index == self._active:
             return
         self._refuse_header(index)
+        before = self._active_rect(self.layout()) if self._glide is not None else None
         self._active = index
-        if animate:
+        if animate and self._glide is None:
             self._restyle()
         else:
             self._snap()
+        self._start_glide(before)
         self.updateGeometry()
         self.update()
         self._update_accessible()
@@ -622,6 +637,44 @@ class Menu(BoxWidget):
 
     def _shown_active(self) -> int | None:
         return self._active if self._active in self._order else None
+
+    # -- the glide of the active box -------------------------------------------
+    def _active_rect(self, lay: MenuLayout) -> QRectF | None:
+        """Where the box of the active item is painted, on whole px (whole device px on its way)."""
+        active = self._shown_active()
+        if active is None:
+            return None
+        rect = snap(lay.items[active].rect)
+        if self._glide is not None and self._glide.value:
+            ratio = self.devicePixelRatioF()
+            rect.moveTop(round((rect.y() + self._glide.value) * ratio) / ratio)
+        return rect
+
+    def _start_glide(self, before: QRectF | None) -> None:
+        """The active item is a new one: its box comes from ``before``, where it was painted."""
+        if self._glide is None:
+            return
+        self._end_glide()
+        now = self._active_rect(self.layout())
+        if before is None or now is None or before.y() == now.y() or not self._moves():
+            return
+        track = self._glide
+        track.start = track.value = before.y() - now.y()
+        self._glide_drawn = before
+        track.anim.setCurrentTime(0)
+        track.anim.start()
+
+    def _glide_frame(self) -> None:
+        now, drawn = self._active_rect(self.layout()), self._glide_drawn
+        if now is None or (now == drawn and self._glide.value):
+            return              # (the last frame paints: the order of the boxes is another one)
+        self._glide_drawn = now
+        self.update(now.united(drawn).toAlignedRect().adjusted(-1, -1, 1, 1))
+
+    def _end_glide(self) -> None:
+        if self._glide is not None:
+            self._glide.anim.stop()
+            self._glide.start = self._glide.value = 0.0
 
     def _update_accessible(self) -> None:
         """A selectable menu says its active item: the text is the accessible name, and what the
@@ -666,6 +719,7 @@ class Menu(BoxWidget):
             self._hover = -1
         if self._pressed not in self._order:
             self._pressed = -1
+        self._end_glide()
         self._snap()
         self.updateGeometry()
         self.update()
@@ -732,6 +786,7 @@ class Menu(BoxWidget):
 
     def _end_motion(self) -> None:
         """Nobody sees the menu now: what moves is at its end at once."""
+        self._end_glide()
         if self._fading:
             for i in list(self._fading):
                 self._end_fade(i)
@@ -927,6 +982,8 @@ class Menu(BoxWidget):
             item = self._neighbour(-1 if event.key() == back else 1)
             if item is not None:
                 self.set_active_index(item)
+                if event.isAutoRepeat():
+                    self._end_glide()       # (a key held down is faster than the glide)
             event.accept()      # (at the end too: the key is not the parent's to scroll with)
             return
         super().keyPressEvent(event)
@@ -944,8 +1001,8 @@ class Menu(BoxWidget):
     # -- painting ------------------------------------------------------------------
     def _ring_rect(self, lay: MenuLayout) -> QRectF:
         """What the focus ring goes round: the active item, else the menu."""
-        active = self._shown_active()
-        return lay.box if active is None else lay.items[active].rect
+        active = self._active_rect(lay)
+        return snap(lay.box) if active is None else active
 
     def _ring_area(self) -> QRect:
         return self._ring_rect(self.layout()).toAlignedRect()
@@ -967,12 +1024,17 @@ class Menu(BoxWidget):
         lay = self.layout()
         exposed = Exposed(event.region())
         paint_box(p, lay.box, self.root_box(), exposed=exposed)
-        for i in self._order:
-            it = lay.items[i]
-            if exposed.meets(it.rect, _font_px()):
-                s = self.item_style(i)
-                self._paint_item_box(p, i, it.rect, s)
-                self._paint_item_content(p, i, it, s)
+        active, active_rect = self._shown_active(), self._active_rect(lay)
+        styles = {i: self.item_style(i) for i in self._order
+                  if exposed.meets(lay.items[i].rect, _font_px())}
+        gliding = active is not None and self._glide is not None and self._glide.value != 0.0
+        if gliding and exposed.meets(active_rect):      # under the contents of all the items
+            self._paint_item_box(p, active, active_rect, self.item_style(active))
+        for i, s in styles.items():
+            # one item after the other: at 1.5 two of them share a column of pixels
+            if not (gliding and i == active):
+                self._paint_item_box(p, i, snap(lay.items[i].rect), s)
+            self._paint_item_content(p, i, lay.items[i], s)
         if self.selectable and self.hasFocus():
             self._paint_focus_ring(p, self._ring_rect(lay))
         p.end()
@@ -982,17 +1044,17 @@ class Menu(BoxWidget):
         p.save()
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(_c("focusRingColor"), 1.0))
-        p.drawRoundedRect(snap(rect).adjusted(1.5, 1.5, -1.5, -1.5), _px("borderRadius"),
+        p.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), _px("borderRadius"),
                           _px("borderRadius"))
         p.restore()
 
     def _paint_item_box(self, p: QPainter, i: int, rect: QRectF, s: ItemStyle) -> None:
-        """The item's background and borders at ``rect``."""
+        """The item's background and borders at ``rect`` (whole px)."""
         bg, fg = self._bg[i].value, self._fg[i].value
         box = Box(background=bg, color=fg, border_width=s.border,
                   side_colors=current(s.border_colors, fg), radius=s.radius,
                   font_px=_font_px(), font_weight=s.weight)
-        paint_box(p, snap(rect), box, background=bg)
+        paint_box(p, rect, box, background=bg)
 
     def _paint_item_content(self, p: QPainter, i: int, it: ItemLayout, s: ItemStyle) -> None:
         """What is on the item's box: the divider, the icon, the dot and the text."""

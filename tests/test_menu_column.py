@@ -8,8 +8,9 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
-from PySide6.QtCore import QAbstractAnimation, QRect, Qt
-from PySide6.QtGui import QColor, QRegion
+from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QRect, Qt,
+                            QVariantAnimation)
+from PySide6.QtGui import QColor, QKeyEvent, QPainter, QRegion
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
@@ -463,6 +464,169 @@ class SelectionTest(Base):
         m.set_item_mark(4, "blue", "New")
         QTest.keyClick(m, Qt.Key.Key_Down)
         self.assertEqual((m.accessibleName(), m.accessibleDescription()), ("Pages", "Output. New"))
+
+
+class GlideTest(Base):
+    ITEMS = tuple(f"Item {i}" for i in range(12))
+
+    def setUp(self):
+        patch = mock.patch.object(menu, "reduced_motion", lambda: self.reduced)
+        self.reduced = False
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def menu(self, variant="vertical-tabular", items=ITEMS, active=0, **kw):
+        m = self.shown(CountingMenu(items, variant, active, **{"glide": True, **kw}))
+        m.resize(m.sizeHint())
+        self.spin()
+        return m
+
+    def go(self, m, i, at=None):
+        """Select item ``i`` and hold the glide at ``at`` ms."""
+        m.set_active_index(i)
+        m._glide.anim.pause()
+        if at is not None:
+            m._glide.anim.setCurrentTime(at)
+
+    def test_only_a_vertical_menu_glides_and_only_when_asked(self):
+        with self.assertRaises(ValueError):
+            Menu(("One", "Two"), "tabular", glide=True)
+        m = self.menu(glide=False)
+        m.set_active_index(5)
+        self.assertEqual(m.findChildren(QVariantAnimation), [t.anim for t in m.tracks()])
+        self.assertEqual(m._active_rect(m.layout()), m.item_rect(5))
+
+    def test_the_box_goes_from_the_old_item_to_the_new_one(self):
+        m = self.menu()
+        self.go(m, 5, 0)
+        self.assertEqual(m._active_rect(m.layout()).y(), m.item_rect(0).y())
+        self.assertEqual((m.active_index(), m.item_style(5).weight), (5, 700))      # at once
+        tops = []
+        for t in range(0, 301, 10):
+            m._glide.anim.setCurrentTime(t)
+            tops.append(m._active_rect(m.layout()).y())
+        self.assertEqual(tops, sorted(tops))
+        self.assertGreater(len(set(tops)), 20)
+        self.assertEqual(tops[-1], m.item_rect(5).y())
+
+    def test_at_rest_the_pixels_are_those_without_it(self):
+        for variant in VERTICAL:
+            for kw in ({}, {"selectable": True}):
+                m = self.menu(variant, GROUPS, 0, **kw)
+                still = self.menu(variant, GROUPS, 0, glide=False, **kw)
+                for i in (2, 5, 0):
+                    self.go(m, i, 0)
+                    still.set_active_index(i)
+                    for scale in SCALES:
+                        self.assertFalse(render(m, scale) == render(still, scale))
+                    m._glide.anim.setCurrentTime(300)
+                    for scale in SCALES:
+                        self.assertTrue(render(m, scale) == render(still, scale),
+                                        (variant, i, scale))
+
+    def test_the_texts_stay_on_top_of_the_box(self):
+        m = self.menu(items=GROUPS)
+        self.go(m, 5, 0)
+        m._glide.anim.setCurrentTime(120)
+        box = m._active_rect(m.layout())
+        crossed = [i for i in range(6) if m.item_rect(i).intersects(box) and i != 5]
+        self.assertTrue(crossed)
+        img = render(m, 1.0)
+        for i in crossed:
+            it = m.layout().items[i]
+            text = QRect(int(it.text_x), int(it.text_top), int(it.width_text), 14)
+            self.assertLess(min(img.pixelColor(x, y).lightness()
+                                for x in range(text.left(), text.right())
+                                for y in range(text.top(), text.bottom())), 100, i)
+
+    def test_a_frame_repaints_only_what_the_box_crosses(self):
+        m = self.menu()
+        self.go(m, 11, 0)
+        before = m._active_rect(m.layout())
+        for t in range(20, 301, 20):
+            m.asked.clear()
+            m._glide.anim.setCurrentTime(t)
+            now = m._active_rect(m.layout())
+            self.assertEqual(m.asked, [now.united(before).toAlignedRect().adjusted(-1, -1, 1, 1)])
+            self.assertLess(m.asked[0].height(), m.height() / 3)
+            before = now
+
+    def test_the_frames_leave_no_trace(self):
+        """What the frames repaint, laid over the frame before, is a full paint."""
+        for variant in VERTICAL:
+            m = self.menu(variant, selectable=True)
+            m.activateWindow()
+            m.setFocus(Qt.FocusReason.TabFocusReason)
+            self.go(m, 7, 0)
+            shown = render(m, 1.0)
+            for t in (40, 90, 150, 200, 260, 300):
+                m.asked.clear()
+                m._glide.anim.setCurrentTime(t)
+                area = m.asked[0].intersected(m.rect())
+                part = render(m, 1.0, QRegion(area))
+                p = QPainter(shown)
+                p.drawImage(area.topLeft(), part, area)
+                p.end()
+                self.assertTrue(shown == render(m, 1.0), (variant, t))
+
+    def test_a_frame_that_moves_no_pixel_asks_for_no_repaint(self):
+        m = self.menu()
+        self.go(m, 1, 0)
+        m.asked.clear()
+        for _ in range(5):
+            m._glide_frame()
+        self.assertEqual(m.asked, [])
+
+    def test_a_new_choice_on_the_way_starts_where_the_box_is(self):
+        m = self.menu()
+        self.go(m, 8, 150)
+        on_the_way = m._active_rect(m.layout()).y()
+        self.assertTrue(m.item_rect(2).y() < on_the_way < m.item_rect(8).y())
+        self.go(m, 1, 0)
+        self.assertEqual(m._active_rect(m.layout()).y(), on_the_way)
+
+    def test_it_stops_when_nobody_sees_it(self):
+        m = self.menu()
+        m.set_active_index(5)
+        self.assertEqual(m._glide.anim.state(), QAbstractAnimation.State.Running)   # the control
+        m.hide()
+        self.assertEqual(m._glide.anim.state(), QAbstractAnimation.State.Stopped)
+        self.assertEqual(m._active_rect(m.layout()), m.item_rect(5))
+        m.set_active_index(2)
+        self.assertEqual(m._glide.anim.state(), QAbstractAnimation.State.Stopped)
+        self.assertEqual(m._active_rect(m.layout()), m.item_rect(2))
+        self.assertEqual(self.track(column(glide=True))._glide.value, 0.0)
+
+    def test_there_is_none_with_reduced_motion(self):
+        self.reduced = True
+        m = self.menu()
+        m.set_active_index(5)
+        self.assertEqual(m._glide.anim.state(), QAbstractAnimation.State.Stopped)
+        self.assertEqual(m._active_rect(m.layout()), m.item_rect(5))
+
+    def test_a_key_held_down_does_not_wait_for_it(self):
+        m = self.menu(selectable=True)
+        for repeated in (False, True):
+            QCoreApplication.sendEvent(m, QKeyEvent(
+                QEvent.Type.KeyPress, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier, "",
+                repeated))
+            self.assertEqual(m._glide.anim.state() == QAbstractAnimation.State.Running,
+                             not repeated)
+        self.assertEqual(m.active_index(), 2)
+
+    def test_an_active_item_that_comes_goes_or_is_hidden_does_not_glide(self):
+        m = self.menu()
+        for index in (None, 4):
+            m.set_active_index(index)
+            self.assertEqual(m._glide.anim.state(), QAbstractAnimation.State.Stopped)
+            render(m, 1.0)
+        m.set_active_index(6)
+        m.set_item_hidden(6)
+        self.assertEqual(m._glide.anim.state(), QAbstractAnimation.State.Stopped)
+        self.assertIsNone(m._active_rect(m.layout()))
+        render(m, 1.0)
+        m.set_active_index(7)
+        self.assertEqual(m._active_rect(m.layout()), m.item_rect(7))
 
 
 class PaintCostTest(Base):

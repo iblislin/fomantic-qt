@@ -548,6 +548,9 @@ class GlideTest(Base):
         crossed = [i for i in range(6) if m.item_rect(i).intersects(box) and i != 5]
         self.assertTrue(crossed)
         img = render(m, 1.0)
+        middle = int(box.center().y())      # the box is there: its left border shows
+        self.assertEqual(img.pixelColor(int(box.left()), middle).name(), "#d4d4d5")
+        self.assertNotEqual(img.pixelColor(0, int(m.item_rect(5).center().y())).name(), "#d4d4d5")
         for i in crossed:
             it = m.layout().items[i]
             text = QRect(int(it.text_x), int(it.text_top), int(it.width_text), 14)

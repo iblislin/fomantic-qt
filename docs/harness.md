@@ -143,8 +143,8 @@ steps:
                                     # (aliases ArrowDown, Esc, Return)
   - type: "abc"                     # into the focused element
   - wait_animation                  # finish every running animation on both sides
-  - wait: 80                        # let 80 ms of REAL time pass on both sides (a module's
-                                    # setTimeout delays, an animation in flight)
+  - wait: 80                        # let 80 ms pass on both sides (a module's setTimeout
+                                    # delays, an animation in flight); see "The clock" below
   - expect: {focused: t, hovered: c, clicks: {c: 1}, checked: {c: true}, value: {t: "abc"}}
 ```
 
@@ -157,6 +157,28 @@ value when the fixture has one member. **An unknown key, key name, member or par
 before anything runs** — an unread key would read `null` on both sides and pass vacuously.
 `click` / `hover` on a part use the part's selector in the browser and `qt_part_at(widget,
 part) -> (QWidget, QPoint)` in Qt. `tests/fake_component.py` is a worked example of all of it.
+
+### The clock
+
+In tier 4, only the steps of a scenario move the time. Real time changes nothing, so a busy machine
+gives the same result as an idle one.
+
+- **Browser:** `BrowserDriver.pause_time` stops the timers and the animations of the page.
+- **Qt:** `harness/qt_clock.py` does the same from the creation of a `ScenarioPage` to its `close()`. It
+  controls each `QVariantAnimation`, and each `QTimer` that Python starts.
+
+`wait: N` moves both clocks by N ms. In Qt, a timer fires at its exact time, and an animation ends at its
+exact time. In the browser, the difference is 10 ms or less.
+
+Rules for a `wait`:
+
+1. Put the check near the end that it must see, for example 50 ms after it. A long wait does not make the
+   check safer. It hides a component that is too slow.
+2. Check one time before the end also. This finds a component that is too fast.
+3. Keep 20 ms or more between the check and the event. This is more than the step of the browser.
+
+The clock cannot move a time that a component reads itself, for example with `time.monotonic()`.
+`tests/test_qt_clock.py` finds such code in the library.
 
 ## Gallery markup policy
 

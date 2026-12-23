@@ -614,14 +614,16 @@ class Input(BoxWidget):
         return "focus" if self.field.hasFocus() else "default"
 
     def style_now(self) -> InputStyle:
+        if not self._actions and self.icon_side == "right":
+            return resolve(self.state(), self.error, self.icon, self.has_label(), self.label_side,
+                           self.in_form, right_label=self.has_right_label(),
+                           right_basic=self.right_label_basic)
         return resolve(self.state(), self.error, self.icon, self.has_label(), self.label_side,
                        self.in_form, right_label=self.has_right_label(),
                        right_basic=self.right_label_basic, **self._extra())
 
     def _extra(self) -> dict:
         """The arguments of ``resolve`` that few inputs have."""
-        if not self._actions:
-            return {} if self.icon_side == "right" else {"icon_side": self.icon_side}
         return {"icon_side": self.icon_side,
                 "action": self._action_side if self._shown_actions() else None}
 
@@ -634,6 +636,11 @@ class Input(BoxWidget):
 
     def _geometry_style(self) -> InputStyle:
         """``style_now()`` to read lengths and fonts from (``_box.shared_style``)."""
+        if not self._actions and self.icon_side == "right":
+            return shared_style(resolve, (TOKENS, _label.TOKENS, _form.TOKENS), self.state(),
+                                self.error, self.icon, self.has_label(), self.label_side,
+                                self.in_form, right_label=self.has_right_label(),
+                                right_basic=self.right_label_basic)
         return shared_style(resolve, (TOKENS, _label.TOKENS, _form.TOKENS), self.state(),
                             self.error, self.icon, self.has_label(), self.label_side,
                             self.in_form, right_label=self.has_right_label(),

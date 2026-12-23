@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from harness.component import FrameValue, Mutation, Observable, Part, Specimen, TransitionSample
 from harness.components import input as _input
-from harness.components._ink import scaled_run_probes
+from harness.components._ink import probe_flags, run_probes, scaled_run_probes
 
 FIELD = _input.PLACEHOLDER_ATTR
 ICON = '<i class="search icon"></i>'
@@ -141,7 +141,7 @@ MUTATIONS = (
     Mutation("token-colour", 1, _input._token("focusBorderColor", "#85b7da")),
     Mutation("corners", 2, _joint_lost),
     Mutation("height", 2, _button_not_stretched),
-    Mutation("text-middle", 2, _text_not_lowered, "seen by the ink probes at 4x"),
+    Mutation("text-middle", 2, _text_not_lowered, "1 px: seen by the text's probes at 1x"),
     Mutation("faded-twice", 2, _faded_twice),
     Mutation("error-border", 2, _no_error_border),
     Mutation("focus-seam", 2, _seam_without_focus),
@@ -181,28 +181,40 @@ class InputActionComponent(_input.InputComponent):
         seam, joint = (first, first - 1) if left else (last, last + 1)
         out = 0 if left else w - 1          # the outer edge of the button
         mid = (joint + out) // 2
-        return {"seam": (seam, h // 2), "field": ((first + last) // 2 + 60, 4),
+        text = {}
+        if variant in INK and variant != "basic":       # (bold: a text a pixel too high shows)
+            run = self.text_run(variant, w)
+            text = run_probes(img, [(*run, probe_flags(14.0, 700))],
+                              ref=img.getpixel((int(run[2]) - 8, 6)))
+        return {**text, "seam": (seam, h // 2), "field": ((first + last) // 2 + 60, 4),
                 "field-top": ((first + last) // 2, 0), "field-outer": (last if left else first, h // 2),
                 "button": (joint - 4 if left else joint + 4, 5), "button-top": (mid, 0),
                 "button-bottom": (mid, h - 1), "button-outer": (out, h // 2),
                 "joint-top": (joint, 0), "joint-bottom": (joint, h - 1), "joint": (joint, h // 2)}
 
     def frame_probe_points_for(self, specimen_id, img, style):
-        return self.probe_points_for(specimen_id, img, style)
+        # (the text's probes are picked on each side's own image: tier 2 only)
+        return {k: v for k, v in self.probe_points_for(specimen_id, img, style).items()
+                if not k.startswith(("ink-", "foot-", "below-"))}
+
+    def text_run(self, variant: str, w: int) -> tuple[float, float, float, int]:
+        """(font px, width, x, baseline) of the button's text, which starts at its padding edge
+        (21 px) on a 14 px line 12 px below the top."""
+        from fomantic_qt._box import baseline, text_width
+        weight = 400 if variant == "basic" else 700
+        first, last = self.field_x(variant, w)
+        x = (0 if first > 0 else last + 1) + 21
+        return (14.0, text_width("Add", 14.0, weight), float(x),
+                round(baseline(12.0, 14.0, 14.0, weight)))
 
     def probe_scales_for(self, specimen_id):
         return (INK_SCALE,) if specimen_id.removeprefix("action-") in INK else ()
 
     def scaled_probe_points_for(self, specimen_id, scale, img, style):
-        """Ink and coverage of the button's text, which starts at its padding edge (21 px)."""
-        from fomantic_qt._box import baseline, text_width
-        variant = specimen_id.removeprefix("action-")
-        weight = 400 if variant == "basic" else 700
-        w = img.size[0] // scale
-        first, last = self.field_x(variant, w)
-        x = (0 if first > 0 else last + 1) + 21
-        run = (14.0, text_width("Add", 14.0, weight), float(x), baseline(12.0, 14.0, 14.0, weight))
-        return scaled_run_probes(img, [run], scale, ref=img.getpixel(((x - 8) * scale, 6 * scale)))
+        """Ink and coverage of the button's text."""
+        run = self.text_run(specimen_id.removeprefix("action-"), img.size[0] // scale)
+        ref = img.getpixel(((int(run[2]) - 8) * scale, 6 * scale))
+        return scaled_run_probes(img, [run], scale, ref=ref)
 
     # -- Qt adapter -------------------------------------------------------
     def qt_build(self, specimen, parent):

@@ -257,7 +257,8 @@ def _no_stretch() -> str:
     """A layout bug: a card shorter than its row keeps its own height (`align-items` start)."""
     from fomantic_qt import card
     original = card.layout_card
-    card.layout_card = lambda spec, font_px, width, grow=0.0: original(spec, font_px, width, 0.0)
+    card.layout_card = lambda spec, font_px, width, grow=0.0, **kw: original(spec, font_px, width,
+                                                                             0.0, **kw)
     return "layout_card: a card never stretches to its row"
 
 

@@ -540,6 +540,8 @@ it. `header_tooltip(column)` returns it.
   call raises a `ValueError`. `rows=()` removes all rows.
 - A widget cell that is also in the new rows stays, and it keeps the keyboard focus. The table deletes
   the other widgets of the old rows.
+- The rects are correct when the call returns. Do not ask for them in a slot that runs during the call,
+  for example a slot of `QApplication.focusChanged`: the table can have the new titles and the old layout there.
 - The new rows give the row states, for example `active`.
 - `collapsing=None` keeps the collapsing columns that still exist. The width of `set_column_width` stays
   with its column number.

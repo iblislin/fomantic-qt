@@ -66,6 +66,10 @@ a path separator, so it no longer sets the column's min-content. ``set_row_hidde
 `tr`: the row has no height and no part in the column widths, and its widgets are hidden, not
 deleted.
 
+``set_headers(titles, collapsing, rows=...)`` changes the columns of a table that exists.
+``set_header_tooltip(column, text)`` is the `title` attribute of a `th`; ``header_at`` and
+``header_rect`` say where a title is, for an application that shows a tooltip of its own.
+
 A collapsible row (not Fomantic's: the accordion's behaviour on a table row) is a group title row,
 one ``Span`` over every column, with ``RowSpec(..., collapsible=True, expanded=False,
 summary="...")``. It opens and closes the rows under it, up to the next group title row (one span
@@ -98,13 +102,13 @@ from dataclasses import dataclass, field, replace
 from PySide6.QtCore import (QEasingCurve, QEvent, QObject, QPointF, QRectF, QSize, Qt,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
-from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget, QWidgetItem
+from PySide6.QtWidgets import QGraphicsOpacityEffect, QToolTip, QWidget, QWidgetItem
 from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import alive, animation, guard
 from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, baseline, draw_text, flat_rect,
-                              font, rounded, text_width)
+                              font, plain_tooltip, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._len import length
 from fomantic_qt._snap import snap_edge
@@ -772,6 +776,7 @@ class Table(BoxWidget):
         self.compact, self.very_basic = compact, very_basic
         self.collapsing = self._existing(collapsing)
         self._widths: dict[int, float] = {}
+        self._title_tips: dict[int, str] = {}
         self._width = width
         self._fixing = False        # in _resize_to_layout
         self._hover = -1
@@ -997,16 +1002,90 @@ class Table(BoxWidget):
         self.updateGeometry()
         self.update()
 
-    # -- column widths -------------------------------------------------------------
-    def _existing(self, columns) -> tuple[int, ...]:
-        """``columns`` as a tuple; an IndexError for one that the table does not have. Asked before
-        anything changes: a wrong number that is kept makes every later layout fail."""
-        columns = tuple(columns)
+    # -- columns ---------------------------------------------------------------------
+    def _existing(self, columns, count: int | None = None) -> tuple[int, ...]:
+        """``columns`` as a tuple; an IndexError for one that the table (one of ``count`` columns)
+        does not have. Asked before anything changes: a wrong number that is kept makes every
+        later layout fail."""
+        columns, count = tuple(columns), len(self.headers) if count is None else count
         for c in columns:
-            if not 0 <= c < len(self.headers):
-                raise IndexError(f"column {c} does not exist, the table has {len(self.headers)} "
-                                 f"columns")
+            if not 0 <= c < count:
+                raise IndexError(f"column {c} does not exist, the table has {count} columns")
         return columns
+
+    def set_headers(self, titles, collapsing=None, *, rows=None, indents=None) -> None:
+        """Change the columns: their titles, which of them are `collapsing` (``None``: those that
+        are and still exist) and, with ``rows`` (and ``indents``, see ``set_rows``), the body, in
+        one layout. Without ``rows`` the rows stay, and they must cover the new columns.
+
+        A width of ``set_column_width`` stays with its column number. The tooltip of a title stays
+        only where the number and the title are the same: at another column it would say something
+        false. An error (ValueError, IndexError) changes nothing."""
+        titles = tuple(titles)
+        if not titles:
+            raise ValueError("a table needs at least one column")
+        if rows is None and indents is not None:
+            raise ValueError("indents belong to new rows")
+        n = len(titles)
+        if collapsing is None:
+            collapsing = tuple(c for c in self.collapsing if c < n)
+        else:
+            collapsing = self._existing(collapsing, n)
+        if rows is None:
+            if (titles, collapsing) == (self.headers, self.collapsing):
+                return
+            for r in self.rows:
+                row_columns(r.cells, n)
+        before = self.headers, self.collapsing, self._widths, self._title_tips, self.rows
+        self._widths = {c: w for c, w in self._widths.items() if c < n}
+        self._title_tips = {c: tip for c, tip in self._title_tips.items()
+                            if c < n and titles[c] == self.headers[c]}
+        self.headers, self.collapsing = titles, collapsing
+        if rows is None:
+            self._reflow()
+            self._sync_hover_to_cursor()
+            return
+        try:
+            self.set_rows(rows, indents)        # the method of a subclass that makes its own rows
+        except BaseException:
+            if self.rows is before[4]:          # refused: nothing of the new rows is in the table
+                self.headers, self.collapsing, self._widths, self._title_tips = before[:4]
+            raise
+
+    def set_header_tooltip(self, column: int, text: str) -> None:
+        """The tooltip of the title of ``column``, a plain text; ``""`` removes it. It stays when the
+        rows change. A title takes no focus and a screen reader does not get it: give the same text
+        to a widget in the column, or to the table's accessible description."""
+        self._existing((column,))
+        if text:
+            self._title_tips[column] = str(text)
+        else:
+            self._title_tips.pop(column, None)
+
+    def header_tooltip(self, column: int) -> str:
+        self._existing((column,))
+        return self._title_tips.get(column, "")
+
+    def header_rect(self, column: int) -> QRectF:
+        """The rect of the title of ``column``. The constructor makes the first layout, so it is
+        there before the table is shown."""
+        self._existing((column,))
+        return QRectF(self._layout.head_cells[column])
+
+    def header_at(self, pos) -> int:
+        """The column whose title is under ``pos``, or -1."""
+        p = QPointF(pos)
+        return next((c for c, r in enumerate(self._layout.head_cells) if r.contains(p)), -1)
+
+    def _show_title_tip(self, event) -> bool:
+        """Answer a ToolTip event over a title that has a tooltip."""
+        column = self.header_at(event.pos())
+        text = self._title_tips.get(column)
+        if not text:
+            return False
+        QToolTip.showText(event.globalPos(), plain_tooltip(text), self,
+                          self.header_rect(column).toAlignedRect())
+        return True
 
     def set_column_width(self, column: int, width: float | None) -> None:
         """Give ``column`` a width of its own in px (``None`` removes it): it is at least that
@@ -1021,6 +1100,7 @@ class Table(BoxWidget):
         self._reflow()
 
     def column_width(self, column: int) -> float | None:
+        self._existing((column,))
         return self._widths.get(column)
 
     def set_collapsing(self, columns) -> None:
@@ -1221,6 +1301,8 @@ class Table(BoxWidget):
         # sends one for each new text.
         if event.type() == QEvent.Type.LayoutRequest:
             self._check_cells()
+        elif event.type() == QEvent.Type.ToolTip and self._show_title_tip(event):
+            return True
         return super().event(event)
 
     def showEvent(self, event) -> None:  # noqa: N802

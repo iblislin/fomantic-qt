@@ -87,8 +87,10 @@ deviations:
     decision: >-
       OPT-IN: `Menu(selectable=True)` is a single-selection control: a click selects the item, the
       menu is ONE tab stop, Up and Down (Left and Right in a horizontal menu) select the next item
-      that is shown and is no header, without wrapping, and a 1 px ring (#96c8da, the focus blue
-      of the dropdown and the checkbox) marks the active item while the menu has the focus.
+      that is shown and is no header, without wrapping, Home and End select the first and the last
+      one, and a 1 px ring (#96c8da, the focus blue of the dropdown and the checkbox) marks the
+      active item while the menu has the focus. A screen reader gets the text of the active item and
+      its place, `place_text` (default "{text}, tab {number} of {count}").
       Fomantic's menu is CSS only: nothing moves `.active` and an `a.item` without an href takes
       no focus. That stays the default (`selectable=False`), the only form the acceptance harness
       builds, so no scenario carries this tag today. The behaviour is pinned by

@@ -11,6 +11,7 @@ so a pointing label can paint its arrow or a segment its outer shadow):
 from __future__ import annotations
 
 import functools
+import html
 import math
 import types
 from collections import OrderedDict
@@ -314,6 +315,18 @@ def plain_part(style: dict[str, str]) -> dict[str, str]:
     return out
 
 
+def plain_tooltip(text: str) -> str:
+    """``text`` as a tooltip that shows it literally. Qt renders a tooltip as rich text when the
+    string looks like markup (``mightBeRichText``), which would load an ``<img>`` and swallow
+    tags, so it is made explicit rich text with every ``&``, ``<`` and ``>`` escaped (what
+    ``Qt::convertFromPlainText`` does, which PySide6 does not expose); spaces and line breaks are
+    kept. Empty stays empty (no tooltip)."""
+    if not text:
+        return ""
+    body = html.escape(text, quote=False).replace("\r\n", "\n").replace("\n", "<br>")
+    return f'<p style="white-space: pre-wrap">{body}</p>'
+
+
 def rounded(rect: QRectF, radius: Radius) -> QPainterPath:
     """A rect with CSS border radii (one value, or top-left, top-right,
     bottom-right, bottom-left)."""
@@ -561,8 +574,11 @@ _inset_boxes: OrderedDict[tuple, QImage] = OrderedDict()
 
 
 def _inset_key(radius: float, sh) -> tuple:
+    """All that the picture depends on besides its size. The alpha as the render uses it:
+    ``rgba()`` has 8 bits of it and a QColor 16, so CSS ``0.05`` and ``QColor(..., 13)``
+    (0.051) have the same ``rgba()`` and pictures that differ by a level."""
     c = sh.colour
-    return (radius, sh.x, sh.y, sh.blur, sh.spread, c.rgba())
+    return (radius, sh.x, sh.y, sh.blur, sh.spread, c.rgba(), c.alphaF())
 
 
 def inset_shadow_full(w: int, h: int, radius: float, sh) -> QImage:

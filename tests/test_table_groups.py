@@ -78,7 +78,7 @@ class ColumnWidthTest(QtCase):
     def test_a_column_that_does_not_exist_changes_nothing(self):
         def seen(w):
             pump()
-            return (w.collapsing, [w.column_width(c) for c in range(-3, 9)], w.layout(), w.size(),
+            return (w.collapsing, dict(w._widths), w.layout(), w.size(),
                     w.sizeHint(), w.minimumSizeHint(), w.grab().toImage())
 
         w = self.own(table.Table(HEADERS, model_rows(expanded=True), width=None, celled=True,

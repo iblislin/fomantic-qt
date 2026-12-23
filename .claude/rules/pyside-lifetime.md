@@ -1,0 +1,109 @@
+---
+paths:
+  - "fomantic_qt/**/*.py"
+  - "tests/**/*.py"
+---
+
+# Lifetime of Qt objects
+
+A Qt object has two halves: a C++ object and its Python wrapper. A fault in the lifetime of one half
+does not give a traceback. It gives a segmentation fault, often much later, and often in the application
+and not in this library. Each rule below comes from such a fault or prevents one. Read the incident before
+you change a rule.
+
+## The facts
+
+- **The garbage collector of Python can run at the first instruction of each Python function.** Qt calls
+  Python functions: overrides, event filters and slots. If only a reference cycle refers to a window, the
+  collector can delete the window there. Qt then continues with a deleted object (#60).
+- **An exception must not go back into Qt.** After one override raises in a layout pass, PySide 6.12.1
+  releases the overrides of other widgets one time too often. Four widgets in one layout are sufficient
+  for a crash. When no override raised, no reference count changed in 24,000 calls (#60).
+- **PySide owns a widget that has no parent.** When Qt deletes such a widget and PySide does not know it,
+  PySide deletes it a second time (whisper-nib #131).
+
+## Rules
+
+1. **An override that Qt calls must not raise.** These are the size hints, `heightForWidth`, the event
+   handlers, `eventFilter` and `paintEvent`. Write `while_alive` on a handler that Qt can call while the
+   widget is destroyed.
+   **A value must not have the name of a method of Qt.** A name that one class uses for a method must not
+   be a value in another class.
+   - Incident #63: `margins` was a tuple in `BoxWidget` and a method in `Checkbox`. The method of an
+     application hid the tuple, and a size hint raised a `TypeError`.
+   - Measured: in a script without an application, an override that raised in a layout pass crashed 10 of
+     10 times (#60).
+   - Tests: `tests/test_size_overrides.py` (each size override, with unusual input),
+     `tests/test_alive.py` (events of a destroyed widget), `tests/test_margins.py`.
+   - Scan: `tests/test_lifetime_scan.py`, `NamesTest`. It knows three old attributes: `Feed.size`,
+     `Comments.size` and `StateButton.toggle`. Do not add one.
+   - No scan finds an event handler or a `paintEvent` that can raise.
+
+2. **An animation is not a child of its widget.** Make it with `animation(owner)`. Connect it only to
+   `guard(owner, function)`. Both are in `_alive.py`. A `QTimer` can stay a child of its widget, because
+   Qt does not use it after its signal. Its slot also needs `guard`.
+   - Incident #60: the collector deleted a window during a frame of a transition in it. The animation was
+     a child of the widget, so Qt continued with a deleted animation.
+   - Measured, with the collector forced at that point: 20 of 20 processes crashed with 0.16.0 when
+     `MALLOC_PERTURB_` was set, and 16 of 20 without it. After the repair: 0 of 20. Before the repair, 24
+     of 40 components crashed.
+   - Test and scan: `tests/test_animation_teardown.py`.
+
+3. **A `QEventLoop` that the library runs has no parent.** Write `loop = QEventLoop()` and keep it in a local
+   variable. Connect `destroyed` of the window to a function that ends the loop. The library has no such
+   loop today. This rule is for prevention.
+   - Incident whisper-nib #268: a modal was the parent of its loop. The application deleted the window
+     while the loop ran, and `exec()` returned into freed memory.
+   - Measured in that application, with freed memory overwritten: 10 of 10 runs crashed before the repair,
+     and 0 of 10 after it.
+   - Scan: `tests/test_lifetime_scan.py` (`loop`).
+
+4. **Call `hide()` before `setParent(None)`.** A widget without a parent is a window. When a layout gets a
+   widget, Qt shows the widget later, with a queued call. If the widget lost its parent before that
+   call, a window opens for one frame. `hide()` prevents this.
+   - Incident whisper-nib #114: three places in an application opened such windows.
+   - Measured in this library: seven calls in six components, and none opens a window. The control
+     without `hide()` opens one. Without its `hide()`, `Segment` would also open one. A part that was
+     visible before does not open a window, also without `hide()`.
+   - Test and scan: `tests/test_detached_parts.py`. Add a scene for each new call.
+
+5. **Control the lifetime of each object. Do not leave it to the collector.**
+   - Give a widget its parent before you call `show()`. Test: `tests/test_detached_parts.py` (a part that
+     goes in). A new component needs a scene there.
+   - Call `deleteLater()` from Python for a widget that you do not use again. Do not connect a signal
+     straight to `deleteLater` of a widget without a parent, because PySide does not learn about the
+     deletion (incident whisper-nib #131). Scan: `tests/test_lifetime_scan.py` (`deleteLater`). The only
+     exception is the stage in `_alive.py`: it is not a widget, and the application is its parent.
+   - If the order of destruction is important, write a comment at that place and a test. Example:
+     `GuardTest.test_the_stage_goes_with_the_owner_and_not_before` in `tests/test_animation_teardown.py`.
+     No scan finds an order that has no comment.
+   - A test destroys each window that it makes (`tests/qt_cleanup.py`). A window that a test leaves can
+     crash a later test (#60). No scan finds such a test.
+
+6. **The library does not list the widgets of the application, and does not set the style, the stylesheet,
+   the palette or the font of the application.** Qt walks through a copy of its widget list there and calls
+   Python code. If the collector deletes a widget at that time, Qt uses it again. The application
+   decides when it makes such a call. The stylesheet of one editor in a component is permitted.
+   - Incidents whisper-nib #115 (`allWidgets`) and #119 (`QApplication.setStyle`): segmentation faults in
+     an application. This library makes no such call today.
+   - Scan: `tests/test_lifetime_scan.py` (`application`).
+
+7. **Before you rename or remove a private name, look for it in the known applications.** Applications use
+   private names when no public name exists. If an application uses the name, keep the name and its
+   meaning, and add a public name. Write the change in the CHANGELOG.
+   - Incident of 2026-12-23: a commit for #56 renamed `Progress._sync_sheen`. An application called that name
+     in its `showEvent` and crashed in 6 of 6 runs. The application check found this before the release
+     of 0.15.0, and the name came back. Each release has the name.
+   - Public names since then: `Progress.set_active()` (0.16.0). Four names for `Popup` are the subject of #72.
+   - Test: `tests/test_application_subclasses.py`. Add each private name that an application uses.
+   - No scan can know each application. Do the application check in `docs/releasing.md` before each release.
+
+## When a test process ends with a segmentation fault
+
+Do not run the test again and call it unstable. Find the cause:
+
+1. Set `MALLOC_PERTURB_=165` and `PYTHONFAULTHANDLER=1`. Then a use of freed memory crashes each time.
+2. Run the module alone, then with the modules before it. The object can come from an earlier test.
+3. Write a probe that forces the collector at the point that you suspect. Run it in a process of its own,
+   without a core file.
+4. Measure the number of crashes before and after the repair. Keep the probe as a test.

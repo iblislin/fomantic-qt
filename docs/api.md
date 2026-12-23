@@ -515,6 +515,58 @@ height and no part in the column widths. The table keeps its cells and hides its
 `(-1, -1)`. `cell_rect(row, column)` gives the shown rect of a cell. Use them for a tooltip on one
 cell.
 
+## `Table`: column titles and new columns
+
+```python
+t.set_header_tooltip(1, "The size of the file")
+t.set_headers(("Model", "Size"), rows=[("r6 q8_0", "874 MB"), ("r6 f16", "1.6 GB")])
+```
+
+**The tooltip of a column title.** `set_header_tooltip(column, text)` sets it. An empty text removes
+it. `header_tooltip(column)` returns it.
+
+- The text is plain text. The table shows HTML tags as text.
+- The tooltip stays when `set_rows` changes the rows.
+- Over a title without a tooltip, Qt shows the tooltip of the table, if there is one.
+- `header_rect(column)` gives the rect of a title. `header_at(pos)` gives the column of the title at a
+  point, or -1. Use them to show a tooltip of your own.
+- The constructor makes the first layout. `header_rect` and `cell_rect` thus give the real rect before
+  the table is shown.
+
+**New columns.** `set_headers(titles, collapsing=None, *, rows=None, indents=None)` changes the columns.
+
+- Give the new rows in the same call. The table then makes one layout.
+- Without `rows`, the table keeps its rows. Each row must cover the new columns. If a row does not, the
+  call raises a `ValueError`. `rows=()` removes all rows.
+- A widget cell that is also in the new rows stays, and it keeps the keyboard focus. The table deletes
+  the other widgets of the old rows.
+- The rects are correct when the call returns. Do not ask for them in a slot that runs during the call,
+  for example a slot of `QApplication.focusChanged`: the table can have the new titles and the old layout there.
+- The new rows give the row states, for example `active`.
+- `collapsing=None` keeps the collapsing columns that still exist. The width of `set_column_width` stays
+  with its column number.
+- The tooltip of a title stays only when the column number and the title are the same. After a change of
+  the language, the application sets the tooltips of the titles again.
+- An error changes nothing in the table.
+- A call with no change makes no layout and no repaint.
+
+**A column for wide windows only.** Do these steps when the width of the window changes:
+
+1. Compare the available width with the natural width of the table with all its columns. Keep this
+   value from the time when all the columns were in the table.
+2. Call `set_headers` only when the number of columns changes.
+
+Do not compare with `natural_width()` of the table with fewer columns. The column then appears and
+disappears again and again.
+
+**Keyboard and screen reader.** A column title takes no focus. A screen reader does not get the titles,
+the text cells or the tooltips. Give the same text to a widget in the column, or to the accessible
+description of the table.
+
+**A column that does not exist.** `set_column_width`, `column_width`, `set_collapsing`,
+`set_header_tooltip`, `header_tooltip`, `header_rect` and the `collapsing` arguments raise an
+`IndexError`. A negative number is also an error. The table does not change.
+
 ## `FormField`: the disabled look
 
 `field.setEnabled(False)` is `.ui.form .disabled.field`. Chromium on Fomantic-UI 2.9.4 shows:
@@ -1321,7 +1373,7 @@ tabs.set_item_hidden(3, False)
 ```
 
 `Menu(items, variant, active, parent, attached, *, icon_side="right", width="15rem",
-mark_room=False, selectable=False, glide=False)`. An item is a text or an
+mark_room=False, selectable=False, glide=False, place_text="{text}, tab {number} of {count}")`. An item is a text or an
 `ItemSpec(text, icon=None, header=False, hidden=False, mark=None, mark_text="")`. The default of
 each new option is the behaviour of 0.16.0. An index counts all the items, also the headers and the
 hidden items.
@@ -1364,12 +1416,20 @@ These parts are not in Fomantic. They are additions of this library:
   different item in your application.
 - **`selectable=True`** makes the menu a control with one selected item. A click selects the item. The
   menu is one Tab stop. Up and Down select the previous or the next item; Left and Right do this in a
-  horizontal menu. They skip headers and hidden items, and they stop at the ends. A click does
-  not give the focus to the menu. A 1 px ring (`#96c8da`) marks the active item while the menu has the
-  focus. The accessible name of the menu is the text of the active item, and the accessible
-  description is its `mark_text`. If you set an accessible name, the menu keeps it, and the
-  description starts with the text of the item. Without `selectable`, a click only emits
-  `itemClicked`, as before. `deviations.yaml` records this as `menu-selection`.
+  horizontal menu. They skip headers and hidden items, and they stop at the ends. Home selects the
+  first item and End selects the last item. A click does not give the focus to the menu. A 1 px ring
+  (`#96c8da`) marks the active item while the menu has the focus. Without `selectable`, a click only
+  emits `itemClicked`, as before. `deviations.yaml` records this as `menu-selection`.
+- **The accessible name of a selectable menu** is the text of the active item and its place, for
+  example "Audio, tab 2 of 3". The accessible description is the `mark_text` of the item. If you set
+  an accessible name, the menu keeps it. The description then starts with the text and the place.
+  `place_text` gives the words. It is a format string with `{text}`, `{number}` and `{count}`.
+  Headers and hidden items do not count. To translate the words, give your own string. To say the
+  text only, give `"{text}"`. You can also set `menu.place_text`. The accessible name changes at
+  once. The constructor and the property raise a `ValueError` for a string that they cannot format
+  with these three fields.
+- **Right-to-left** layout does not change the menu. The items stay in the same order. Left selects
+  the item on the left.
 - **`activeChanged(int)`** reports each change of the active item, also a change by
   `set_active_index`. The value is -1 when no item is active.
 - **`glide=True`** moves the box of the active item from the old item to the new one, in 300 ms with

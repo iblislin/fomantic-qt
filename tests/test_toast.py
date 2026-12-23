@@ -38,6 +38,20 @@ def finish_all(w):
                 a.setCurrentTime(a.duration())
 
 
+class HarnessSamples(unittest.TestCase):
+    def test_tier_3_does_not_sample_the_end_of_the_display_timer(self):
+        """The timer's end closes the reference's toast, and the scale out then runs on the wall
+        clock: the frame showed whatever the time to the screenshot made of it. The sampler
+        multiplies a fraction by the longest animation, which is the timer."""
+        from harness import run
+        from harness.components.toast import COMPONENT
+        timer = toast.SETTINGS["displayTime"]
+        script = COMPONENT.browser_state("showing-timed").enter_js
+        self.assertNotIn("animate(", script)    # no second animation to take the length from
+        times = [f * timer for f in run.sample_fractions(COMPONENT)["ts-anim-top", "showing-timed"]]
+        self.assertEqual([round(t) for t in times], [0, 600, 1200, 1800, 2400])
+
+
 class Geometry(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -2,12 +2,43 @@
 
 ## 0.18.0 (not released)
 
+An application can now place a `Popup` itself and change the columns of a `Table` with public names only.
+
+**To upgrade from 0.17.0:**
+
+- The accessible name of a `Menu(selectable=True)` now ends with the place of the active item, for
+  example "Audio, tab 2 of 3". If your code or your tests read `accessibleName()`, change them. To
+  keep the text only, use `place_text="{text}"`.
+- `Table.column_width(column)` raises an `IndexError` for a column that does not exist. Before, it
+  returned `None`.
+- A subclass of `Popup` that uses private names still works. Use the public names below, because a new
+  version can change the private names.
+
+New:
+
+- **Public names for a subclass of `Popup` that places the popup (#72):** `target()`, `boundary()`,
+  `measure(position)` and `find_place()`. A popup without overrides does not change.
+- **A tooltip for a column title of a `Table`, and new columns in a table that exists (#70).**
+  - `set_header_tooltip(column, text)` sets the tooltip of a column title. It stays when the rows change.
+  - `header_rect(column)` gives the rect of a title, and `header_at(pos)` gives the column at a point.
+  - `set_headers(titles, collapsing=None, *, rows=None, indents=None)` changes the columns and the rows in
+    one layout. A widget that is also in the new rows stays and keeps the keyboard focus.
+- **Home and End select the first and the last item of a selectable `Menu` (#71).** They work in
+  horizontal and vertical menus.
+- **A screen reader gets the place of the active item of a selectable `Menu` (#71).** `place_text`
+  gives the words, so that an application can translate them.
+
 Repaired:
 
-- **#70 Table: a column that does not exist changes nothing.** `set_column_width`, `set_collapsing` and
-  `Table(collapsing=...)` raise an `IndexError` for such a column. Before, the table kept the wrong
-  number, and each later layout failed. A negative number is an error now too. Before, some negative
-  numbers had a part of the effect on a column from the right.
+- **In a `Table`, a column that does not exist changes nothing (#70).** `set_column_width`,
+  `set_collapsing` and `Table(collapsing=...)` raise an `IndexError` for such a column. Before, the table
+  kept the wrong number, and each later layout failed. A negative number is an error now too. Before, some
+  negative numbers had a part of the effect on a column from the right.
+
+For developers of this library:
+
+- A memory test for each component (#69, `docs/memory.md`), rules and scans for the lifetime of Qt
+  objects, and the rules of the contrib layer (`docs/contrib.md`).
 
 ## 0.17.0
 

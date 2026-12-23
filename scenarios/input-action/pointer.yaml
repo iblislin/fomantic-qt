@@ -1,0 +1,16 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A click on the button gives it the focus and does not go to the text; a click on the text focuses
+# the text. The text keeps its value.
+component: input-action
+fixture:
+  r: {specimen: action-right}
+steps:
+  - click: {target: r, part: field}
+  - expect: {field-focused: true, button-focused: false}
+  - type: "abc"
+  - click: {target: r, part: button}
+  - expect: {field-focused: false, button-focused: true, value: "abc"}
+  - click: {target: r, part: field}
+  - expect: {field-focused: true, button-focused: false, value: "abc"}

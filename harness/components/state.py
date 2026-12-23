@@ -150,7 +150,7 @@ def _toggle_focus_wins() -> str:
     original = state.StateButton.style_now
 
     def style_now(self):
-        if self.toggle and self.active and self.state() == "focus":
+        if self.toggle_look and self.active and self.state() == "focus":
             return Button.style_now(self)
         return original(self)
     state.StateButton.style_now = style_now
@@ -164,7 +164,7 @@ def _plain_active_look_lost() -> str:
     original = state.StateButton.style_now
 
     def style_now(self):
-        if self.active and not self.toggle:
+        if self.active and not self.toggle_look:
             return resolve_style(self.variant, self.state(), False)
         return original(self)
     state.StateButton.style_now = style_now

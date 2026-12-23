@@ -618,7 +618,7 @@ def _measure(widget):
     from fomantic_qt._css import colour, css_colour
 
     T = K.TOKENS
-    em = K.font_size(widget.size)
+    em = K.font_size(widget.size_name)
     text = css_colour(colour(T["textColor"]))
     parts = {}
     minimal = widget.minimal

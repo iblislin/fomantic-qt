@@ -25,6 +25,8 @@ from PySide6.QtGui import (QColor, QCursor, QEnterEvent, QGuiApplication, QImage
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
+from harness import qt_clock  # noqa: E402
+
 _app: QApplication | None = None
 
 
@@ -293,10 +295,22 @@ _SETTLE_ROUNDS = 20
 
 
 class ScenarioPage:
-    """Fixture of named widgets for a scenario, counting activations."""
+    """Fixture of named widgets for a scenario, counting activations.
+
+    From here to ``close()`` the timers and the animations of the whole process stand still between
+    two steps (``harness.qt_clock``)."""
 
     def __init__(self, component, fixture: dict[str, dict]):
         app()  # tier 4 may run without tiers 2/3 having created it
+        self.clock = qt_clock.Clock()
+        self.clock.install()
+        try:
+            self._open(component, fixture)
+        except BaseException:
+            self.clock.uninstall()
+            raise
+
+    def _open(self, component, fixture: dict[str, dict]) -> None:
         specs = {s.id: s for s in component.specimens()}
         chosen = [specs[v["specimen"]] for v in fixture.values()]
         self.component = component
@@ -423,9 +437,9 @@ class ScenarioPage:
                            "(an infinite animation cannot be waited for)")
 
     def wait(self, ms: float) -> None:
-        """Let ``ms`` of real time pass with the event loop running (QTimer delays,
-        running animations), as the browser driver does."""
-        QTest.qWait(round(ms))
+        """Let ``ms`` pass (QTimer delays, running animations) on the clock that only the steps
+        move, as the browser driver does. It takes less real time than that."""
+        self.clock.advance(ms)
 
     def _member_of(self, w) -> str | None:
         """The fixture member that is ``w`` or contains it."""
@@ -451,6 +465,9 @@ class ScenarioPage:
         return out
 
     def close(self) -> None:
-        QTest.mouseMove(self.page, self._corner)  # leave every widget (see __init__)
-        app().processEvents()
-        dispose(self.page)
+        try:
+            QTest.mouseMove(self.page, self._corner)  # leave every widget (see __init__)
+            app().processEvents()
+            dispose(self.page)
+        finally:
+            self.clock.uninstall()

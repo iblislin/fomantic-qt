@@ -21,7 +21,7 @@ for; each form is given a 368 px width of its own.
 
 The module's inline prompt appears and disappears with the transition module's `scale`
 (200 ms). Tier 3 samples the scale-in (the ``prompts`` state: an application's own
-``validate form``); tier 4 waits out the scale-out in real time (a ``wait`` step), because the
+``validate form``); tier 4 waits out the scale-out (a ``wait`` step), because the
 gallery page also holds the `loading` form's infinite ring animation, which ``wait_animation``
 cannot settle.
 

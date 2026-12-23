@@ -117,6 +117,7 @@ MAKERS = {
     "wrapped field": lambda: FormField("Name", control=Input()),
     "icon": lambda: Icon("home", loading=True),
     "input": Input,
+    "input action": lambda: Input(action=Button("Add")),
     "items": lambda: item.Items([item.ItemSpec("A header", header_link=True)]),
     "label": lambda: Label("A label"),
     "list": lambda: List(["a", "b"], "selection"),

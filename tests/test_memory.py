@@ -100,7 +100,7 @@ class DestroyedTest(unittest.TestCase):
         for qobjects, objects in control:
             self.assertEqual(qobjects, REPEATS, "the control leaks one QObject each time")
             self.assertGreaterEqual(objects, REPEATS)
-        self.assertGreaterEqual(len(found), 46)
+        self.assertGreaterEqual(len(found), 47)
         # one round may load something late; what leaks, if only every other time, grows in both
         some = REPEATS // 2
         leaks = {name: rounds for name, rounds in found.items()

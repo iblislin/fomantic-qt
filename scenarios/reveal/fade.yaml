@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The pointer over a `fade` reveal fades the visible content out after 0.1 s, in 0.5 s: part way
-# through (300 ms in) it is neither shown nor gone, and 900 ms in (real time) it is gone. The
+# through (300 ms in) it is neither shown nor gone, and 900 ms in it is gone. The
 # pointer moving to another reveal brings it back.
 component: reveal
 fixture:

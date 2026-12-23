@@ -1344,6 +1344,46 @@ right_label_basic=False)`. The values are from headless Chromium on Fomantic-UI 
   last label has its own border already: its top, right and bottom turn to the error colour, and its
   left stays grey. Phosphor's icons are thinner than Font Awesome's glyphs.
 
+## `Input`: an attached button
+
+```python
+add = Button("Add", "primary")
+word = Input(action=add, fluid=True, placeholder="A new word")
+add.clicked.connect(on_add)
+word.field.returnPressed.connect(on_add)            # Enter in the text
+word.set_action(Button(icon="search"), "left")      # another button, on the left
+word.set_action(None)                               # no button
+```
+
+<img src="images/input-action.png" width="640" alt="Inputs with an attached button in two columns: a grey Add button on the right, a blue one with an icon, a red one on the left, a basic one, an input in the error state with a red outline around both parts, a pale disabled one, a button with a spinner, and an input with a label on the left and a search button on the right">
+
+`Input(..., action=None, action_side="right", icon_side="right")` and `set_action(action, side=None)` are
+`ui action input` and `ui left action input` of Fomantic. The values are from headless Chromium on
+Fomantic-UI 2.9.4.
+
+- **The look.** The button has the height of the input. The corners where the parts touch are square. The
+  input has no border there, but it has the focus colour there when it has the focus. In the error state,
+  the button gets a border of 1 px at the top, at the bottom and on its outer side.
+- **The button stays yours.** Each variant, icon and state of `Button` is possible, also `loading`. Its
+  signals, its tooltip and its accessible name do not change.
+- **Who owns the button.** The input is its parent and deletes it with itself. A button that you replace or
+  take away is hidden and has no parent. The input does not delete it. Keep a reference to it if you
+  want to use it again.
+- **A button that leaves.** If you delete the button or give it to another parent, the input removes it. A
+  hidden button takes no room.
+- **The keyboard.** The Tab key goes from the left to the right: the text, then a button on the right. A
+  button on the left comes before the text. Enter in the text does not click the button: connect
+  `field.returnPressed`.
+- **A disabled input** makes the button pale and disables it. You can also disable only the button.
+- **`fluid`:** the button keeps its width, and the input takes the rest.
+- **The other side** can have a label or an icon. `icon_side="left"` puts the icon on the left. A label on the
+  side of the button raises `ValueError`.
+- **More than one button:** give a list, from the left to the right. This is not compared with Fomantic. A line
+  divides the buttons, and the outermost button has the outer side of the error border.
+- **To read:** `action()`, `actions()`, `action_side()` and `action_rect()`.
+- **Not available:** the sizes of Fomantic (`mini` to `massive`), a `loading` input and a dropdown as the
+  action.
+
 ## `Input`: an application stylesheet does not restyle the editor
 
 `Input` paints its box, its label and its icon, and hosts a frameless editor (a `QLineEdit`, or a

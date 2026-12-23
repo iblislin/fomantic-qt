@@ -91,11 +91,23 @@ class SizeTest(Base):
         self.assertEqual(self.field(LATIN).sizeHint().width(),
                          form.FormField("Address", width=None).sizeHint().width())
 
-    def test_the_minimum_holds_the_widest_word(self):
-        f = self.field("No " + WORD)
-        want = LEFT + SIDES + text_width(WORD, 12.0, 700)
-        self.assertAlmostEqual(f.min_layout_width(), want, places=3)
-        self.assertGreaterEqual(f.sizeHint().width() + 1, f.minimumSizeHint().width())
+    def test_a_word_wider_than_the_field_breaks_and_never_widens_it(self):
+        # A settings page has no horizontal scroll bar: a field as wide as a long path pushed the
+        # controls of the whole page out of the window.
+        plain = form.FormField("Address", width=None)
+        for text in ("No " + WORD, "/a/long/path/" * 10, "路徑" + WORD):
+            with self.subTest(text[:8]):
+                f = self.field(text)
+                self.assertEqual(f.sizeHint().width(), plain.sizeHint().width())
+                self.assertEqual(f.minimumSizeHint().width(), plain.minimumSizeHint().width())
+                self.assertEqual(f.min_layout_width(), plain.min_layout_width())
+                fixed = self.field(text, 220.0)
+                lines = fixed.prompt_lines()
+                self.assertEqual("".join(lines).replace(" ", ""), text.replace(" ", ""))
+                for line in lines:
+                    self.assertLessEqual(text_width(line, 12.0, 700), 220.0 - LEFT - SIDES)
+                self.assertLessEqual(fixed.prompt_rect().right(), 220.0)
+                self.assertEqual(fixed.sizeHint().height(), fixed.prompt_rect().bottom())
 
     def test_a_layout_gives_the_room_and_takes_it_back(self):
         host = QWidget()

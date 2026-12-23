@@ -30,8 +30,8 @@ Repaired:
   without a transition, as an `Input` in a form does. A control that you give to a `FormField` keeps
   its stylesheet.
 - **A long error prompt in a `FormField` wraps (#28).** Before, it stayed on one line and the widget cut
-  it. The field becomes taller, not wider. `prompt_lines()` returns the lines. A `width=None` field is
-  never narrower than the widest word of its prompt.
+  it. The field becomes taller, not wider. A word that is wider than the field, for example a path,
+  breaks. `prompt_lines()` returns the lines.
 - **`configure()` loads the bundled font when you name it (#28).** `families=["FQT Latin", ...]` now works
   without `load_fonts()`. The font loads with the first widget, not at import. This takes about 2 ms,
   one time.

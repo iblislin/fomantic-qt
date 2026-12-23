@@ -205,13 +205,15 @@ def kept_lines(text: str, width: float, px_size: float, weight: int) -> list[str
                            lambda: wrap(text, width, px_size, weight)))
 
 
-def fit_lines(text: str, width: float, px_size: float, weight: int) -> list[str]:
+def fit_lines(text: str, width: float, px_size: float, weight: int,
+              overflow_wrap: str = "normal") -> list[str]:
     """The lines of a text that is at least one line tall (an empty one too): the text itself
     when it fits on one line, else ``wrap``."""
     if text_width(text, px_size, weight) <= width + 1e-6:
         return [text]
-    return list(_lines.get((text, width, font_key(px_size, weight)),    # a copy: callers add to it
-                           lambda: wrap(text, width, px_size, weight) or [text]))
+    return list(_lines.get((text, width, font_key(px_size, weight), overflow_wrap),   # a copy: callers add
+                           lambda: wrap(text, width, px_size, weight,
+                                        overflow_wrap=overflow_wrap) or [text]))
 
 
 def lu_floor(v: float) -> float:

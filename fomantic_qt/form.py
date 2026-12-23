@@ -327,8 +327,7 @@ class FormField(BoxWidget):
     line of its own when it does not fit there). The prompt wraps too (``prompt_lines()``).
 
     ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``), down to
-    the input's own width (a control's size hint) or the widest word of the label or the prompt,
-    and ``heightForWidth()`` is the height it has there.
+    the input's own width (a control's size hint) or the widest word of the label, and ``heightForWidth()`` is the height it has there.
 
     A control or a label widget may paint outside its CSS box (a toggle's knob, a shadow). The
     field places it by its box, so the box lines up with the other fields, and holds the room for
@@ -911,9 +910,8 @@ class FormField(BoxWidget):
         left = round(PROMPT_MARGIN_LEFT_EM * b.font_px)
         if len(lines) == 1:
             w = round(sides + text_width(lines[0], b.font_px, b.font_weight))
-        else:       # shrink-to-fit: all the room there is, or the widest word
-            w = max(round(width) - left,
-                    round(sides + min_content(self.prompt_text, b.font_px, b.font_weight)))
+        else:       # shrink-to-fit: all the room there is
+            w = round(width) - left
         top = self.input_rect().bottom() + round(b.margin_top)
         return QRectF(self.margins[3] + left, top, w, self._prompt_height_of(b, len(lines)))
 
@@ -934,25 +932,27 @@ class FormField(BoxWidget):
 
     def _prompt_lines_in(self, width: float) -> list[str]:
         """The prompt's lines in a field ``width`` px wide (`white-space: normal`): the label is
-        an inline-block, at most as wide as the field less its left margin."""
+        an inline-block, at most as wide as the field less its left margin. A word that does not
+        fit there (a path) breaks, as with CSS `overflow-wrap: anywhere`: in a browser it would leave
+        the field."""
         b = self.metrics_now().prompt
         if b is None:
             return []
         room = width - PROMPT_MARGIN_LEFT_EM * b.font_px - self._prompt_sides(b)
-        return fit_lines(self.prompt_text, room, b.font_px, b.font_weight)
+        return fit_lines(self.prompt_text, room, b.font_px, b.font_weight, "anywhere")
 
     def prompt_lines(self) -> list[str]:
         """The prompt's lines at the field's width (none without a prompt)."""
         return self._prompt_lines_in(self._width)
 
     def _prompt_min_width(self) -> float:
-        """The narrowest field that holds the prompt's widest word (0 without a prompt, and in a
-        subclass with the label beside the input, which shows none)."""
+        """The narrowest field that holds one character of the prompt on each line (0 without a
+        prompt, and in a subclass with the label beside the input, which shows none)."""
         b = self.metrics_now().prompt
         if b is None or not self._label_wraps:
             return 0.0
         return (PROMPT_MARGIN_LEFT_EM * b.font_px + self._prompt_sides(b)
-                + min_content(self.prompt_text, b.font_px, b.font_weight))
+                + min_content(self.prompt_text, b.font_px, b.font_weight, overflow_wrap="anywhere"))
 
     def text_rect(self) -> QRectF:
         m, r = self.metrics_now(), self.input_rect()
@@ -986,7 +986,7 @@ class FormField(BoxWidget):
     def natural_width(self) -> float:
         """Shrink-to-fit: the wider of the label on one line (with its `required` mark) and the
         input's own width (`width: 100%` of a shrink-to-fit field contributes that). A prompt
-        wraps, so an error does not widen the field: only the prompt's widest word counts."""
+        wraps, also inside a long word, so an error does not widen the field."""
         floor = max(self._input_width(), self._prompt_min_width())
         if not self.has_label() and not self._label_widgets:
             return floor
@@ -1014,7 +1014,7 @@ class FormField(BoxWidget):
         return width
 
     def min_layout_width(self) -> float:
-        """The input's own width, or the widest word of the label or the prompt. (The browser lets
+        """The input's own width, or the widest word of the label. (The browser lets
         the input of a narrower container shrink with it; here the layout stops at a usable
         one.)"""
         # a control that wraps can be narrower than its size hint: down to its minimum

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.18.0 (not released)
+
+Repaired:
+
+- **#70 Table: a column that does not exist changes nothing.** `set_column_width`, `set_collapsing` and
+  `Table(collapsing=...)` raise an `IndexError` for such a column. Before, the table kept the wrong
+  number, and each later layout failed. A negative number is an error now too. Before, some negative
+  numbers had a part of the effect on a column from the right.
+
 ## 0.17.0
 
 This release repairs a crash and a program that did not end. It makes repaints cheaper in almost all

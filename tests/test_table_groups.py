@@ -75,6 +75,44 @@ class ColumnWidthTest(QtCase):
         w.set_column_width(0, None)
         self.assertGreater(w.layout().col_w[0], 150.0, "the excess is shared again")
 
+    def test_a_column_that_does_not_exist_changes_nothing(self):
+        def seen(w):
+            pump()
+            return (w.collapsing, [w.column_width(c) for c in range(-3, 9)], w.layout(), w.size(),
+                    w.sizeHint(), w.minimumSizeHint(), w.grab().toImage())
+
+        w = self.own(table.Table(HEADERS, model_rows(expanded=True), width=None, celled=True,
+                                 collapsing=(1,)))
+        w.set_column_width(0, 150)
+        w.resize(500, w.height())
+        w.show()
+        before = seen(w)
+        layouts = []
+        lay_out, w._lay_out = w._lay_out, lambda: layouts.append(1) or lay_out()
+        for column in (3, 7, -1, -3, -4):
+            for name, change in (
+                    ("a width", lambda c=column: w.set_column_width(c, 50)),
+                    ("no width", lambda c=column: w.set_column_width(c, None)),
+                    ("collapsing", lambda c=column: w.set_collapsing((c,))),
+                    ("collapsing, after a good one", lambda c=column: w.set_collapsing((0, c)))):
+                with self.subTest(name, column=column):
+                    with self.assertRaisesRegex(IndexError, f"column {column} .* 3 columns"):
+                        change()
+                    self.assertEqual(seen(w), before)
+        self.assertEqual(layouts, [])
+        w.set_rows(model_rows())            # the next layout works
+        w.set_collapsing(c for c in (0, 2))
+        w.set_column_width(2, 90)
+        self.assertEqual((w.collapsing, w.column_width(2)), ((0, 2), 90.0))
+        self.assertNotEqual(seen(w)[-1], before[-1], "the control: a good one is seen")
+
+    def test_a_new_table_refuses_a_collapsing_column_that_does_not_exist(self):
+        for columns in ((3,), (-1,), (0, 7)):
+            with self.subTest(columns), self.assertRaisesRegex(IndexError, "3 columns"):
+                self.own(table.Table(HEADERS, (("a", "b", "c"),), collapsing=columns))
+        w = self.own(table.Table(HEADERS, (("a", "b", "c"),), collapsing=iter((0, 2))))
+        self.assertEqual(w.collapsing, (0, 2))
+
     def test_share_out_gives_the_rest_to_the_auto_columns_only(self):
         out = table.share_out(300.0, [50.0, 50.0, 50.0], [50.0, 50.0, 50.0],
                               [True, False, True])

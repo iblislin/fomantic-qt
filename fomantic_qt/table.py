@@ -770,7 +770,7 @@ class Table(BoxWidget):
             raise ValueError("a table needs at least one column")
         self.celled, self.striped, self.selectable = celled, striped, selectable
         self.compact, self.very_basic = compact, very_basic
-        self.collapsing = tuple(collapsing)
+        self.collapsing = self._existing(collapsing)
         self._widths: dict[int, float] = {}
         self._width = width
         self._fixing = False        # in _resize_to_layout
@@ -998,10 +998,22 @@ class Table(BoxWidget):
         self.update()
 
     # -- column widths -------------------------------------------------------------
+    def _existing(self, columns) -> tuple[int, ...]:
+        """``columns`` as a tuple; an IndexError for one that the table does not have. Asked before
+        anything changes: a wrong number that is kept makes every later layout fail."""
+        columns = tuple(columns)
+        for c in columns:
+            if not 0 <= c < len(self.headers):
+                raise IndexError(f"column {c} does not exist, the table has {len(self.headers)} "
+                                 f"columns")
+        return columns
+
     def set_column_width(self, column: int, width: float | None) -> None:
         """Give ``column`` a width of its own in px (``None`` removes it): it is at least that
         wide, takes no part of the excess while another column can, and wraps its text only
-        where a word is wider (a `width` on the column's cells)."""
+        where a word is wider (a `width` on the column's cells). A column that does not exist is
+        an IndexError."""
+        self._existing((column,))
         if width is None:
             self._widths.pop(column, None)
         else:
@@ -1012,8 +1024,9 @@ class Table(BoxWidget):
         return self._widths.get(column)
 
     def set_collapsing(self, columns) -> None:
-        """Make ``columns`` `collapsing`: as narrow as their text on one line, never wrapped."""
-        self.collapsing = tuple(columns)
+        """Make ``columns`` `collapsing`: as narrow as their text on one line, never wrapped. A
+        column that does not exist is an IndexError."""
+        self.collapsing = self._existing(columns)
         self._reflow()
 
     def cell_at(self, pos) -> tuple[int, int]:

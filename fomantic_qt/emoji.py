@@ -16,7 +16,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QRawFont
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._box import shared_style
+from fomantic_qt._box import Memo, shared_style
 from fomantic_qt._css import ms
 from fomantic_qt._inline_glyph import GlyphBox, GlyphStyle, fit_square, resolve as _resolve
 from fomantic_qt._noto_names import EMOJI as CODEPOINTS
@@ -45,16 +45,25 @@ def glyph_path(name: str, side: float, centre: QPointF) -> QPainterPath:
     up in the bundled font alone (a ``QRawFont``): a ``QFont`` would hand an emoji-presentation
     character to the system's colour emoji font, which has no outline to draw.
     """
-    raw = QRawFont(str(FONT_FILE), max(side, 1.0), QFont.HintingPreference.PreferNoHinting)
+    kept, left, down = _outlines.get((name, side), lambda: _outline(name, side))
+    path = QPainterPath(kept)
+    path.translate(centre.x() - left, centre.y() + down)
+    return path
+
+
+_outlines = Memo(64)        # (name, side): a spinning emoji asks for its outline at each frame
+
+
+def _outline(name: str, side: float) -> tuple[QPainterPath, float, float]:
+    """The outline from the font file, and how far it goes left and down to be centred."""
+    raw =QRawFont(str(FONT_FILE), max(side, 1.0), QFont.HintingPreference.PreferNoHinting)
     if not raw.isValid():
         raise RuntimeError(f"Qt could not load {FONT_FILE}")
     glyph = raw.glyphIndexesForString(chr(CODEPOINTS[name]))
     advance = raw.advancesForGlyphIndexes(glyph)[0].x()
     path = raw.pathForGlyph(glyph[0])
     path.setFillRule(Qt.FillRule.WindingFill)   # TrueType outlines overlap; non-zero winding
-    path.translate(centre.x() - advance / 2,
-                   centre.y() + (raw.ascent() - raw.descent()) / 2)
-    return path
+    return path, advance / 2, (raw.ascent() - raw.descent()) / 2
 
 
 def resolve(size: str | None = None, disabled: bool = False,

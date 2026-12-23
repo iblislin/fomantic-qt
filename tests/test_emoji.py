@@ -4,12 +4,14 @@
 
 import re
 import unittest
+from unittest import mock
 
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QColor, QImage, QRawFont, QRegion
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import emoji
+from fomantic_qt._box import Memo
 from harness import paths
 
 
@@ -178,6 +180,32 @@ class EmojiLoadingTest(EmojiCase):
         self.assertGreaterEqual(centre_y - half_diagonal, 0)
         self.assertLessEqual(centre_x + half_diagonal, w.sizeHint().width())
         self.assertLessEqual(centre_y + half_diagonal, w.sizeHint().height())
+
+    def test_its_frames_load_the_font_file_once(self):
+        w = emoji.Emoji("smile", size="large", loading=True)
+        w.resize(w.sizeHint())
+        spin, = w.animations()
+        Memo.clear_all()
+        with mock.patch.object(emoji, "QRawFont", wraps=QRawFont) as load:
+            frames = []
+            for ms in (0, 130, 700, 0):
+                spin.setCurrentTime(ms)
+                frames.append(ink(w))
+            self.assertEqual(load.call_count, 1)
+            Memo.clear_all()
+            self.assertEqual(ink(w), frames[0])         # a kept outline paints the same
+            self.assertEqual(load.call_count, 2)        # (the control: the counter counts)
+        self.assertEqual(frames[3], frames[0])
+        self.assertNotEqual(frames[1], frames[0])
+
+    def test_a_kept_outline_is_the_callers_own_and_one_for_each_name_and_size(self):
+        def box(*args):
+            return emoji.glyph_path(*args, QPointF(50, 50)).boundingRect().getRect()
+        first = box("smile", 40.0)
+        emoji.glyph_path("smile", 40.0, QPointF(50, 50)).translate(9, 9)
+        self.assertEqual(box("smile", 40.0), first)
+        self.assertNotEqual(box("smile", 60.0), first)
+        self.assertNotEqual(box("rocket", 40.0), first)
 
     def test_it_spins_only_while_shown(self):
         w = emoji.Emoji("smile", loading=True)

@@ -52,6 +52,10 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
   library does not change the order of the families for bold text: a letter that two families have
   would then have a different design in regular text and in bold text. To get the real Bold, put a
   family with a Bold first, for example `"FQT Latin"`, or register a Bold file for the first family.
+- **Not measured: the bold that the library makes, on Windows and macOS.** The library draws the
+  bold of a face that has no Bold as Chromium does. This is measured on Linux only. To measure it on
+  your computer, run `python tools/measure_synth_bold.py` in a checkout. The exit code is 0 when all
+  the checks hold.
 - `variables` changes theme variables, as a Fomantic theme does in a `<component>.variables`
   file. The call is `configure(variables={"progress.labelFontWeight": "normal"})`. A name is
   `<component>.<variable>`: the component is the module name (`progress`, `button`, `modal`) and

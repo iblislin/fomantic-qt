@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.18.0
+
+**To upgrade from 0.17.0:**
+
+- The accessible name of a `Menu(selectable=True)` now ends with the place of the active item, for
+  example "Audio, tab 2 of 3". If your code or your tests read `accessibleName()`, change them. To
+  keep the text only, use `place_text="{text}"`.
+
+New:
+
+- **Home and End select the first and the last item of a selectable `Menu` (#71).** They work in
+  horizontal and vertical menus.
+- **A screen reader gets the place of the active item of a selectable `Menu` (#71).** `place_text`
+  gives the words, so that an application can translate them.
+
 ## 0.17.0
 
 This release repairs a crash and a program that did not end. It makes repaints cheaper in almost all

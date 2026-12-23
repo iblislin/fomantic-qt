@@ -40,8 +40,10 @@ and a click is reported (``itemClicked``), but a click does NOT move the
 
 ``selectable=True`` is an extension of this port (``deviations.yaml``, ``menu-selection``): the menu is
 then a single-selection control. A click selects its item, the menu is one Tab stop, Up and Down
-(Left and Right in a horizontal menu) select the next item in the menu that is no header, a ring
-marks the active item while the menu has the focus, and a screen reader gets its text.
+(Left and Right in a horizontal menu) select the next item in the menu that is no header, Home and
+End the first and the last one, a ring marks the active item while the menu has the focus, and a
+screen reader gets its text and its place among the items: ``place_text`` says it, a format string
+with ``{text}``, ``{number}`` and ``{count}`` (headers and hidden items do not count).
 
 ``glide=True`` (a vertical menu) is an addition too: the box of the active item glides to the item
 that becomes active, under the texts, in ``GLIDE_MS``. Everything else changes at once, and at rest
@@ -154,6 +156,8 @@ MARK_RIGHT_EM = 0.14285714      # `.ui.label { margin: 0 0.14285714em }`, 0 for 
 MARK_FADE_MS, MARK_FADE_EASING = 300.0, "ease"
 # The glide of the active box is ours: it starts and ends at rest, and takes a transition's time.
 GLIDE_MS, GLIDE_EASING = 300.0, "ease-in-out"
+# Ours: what a screen reader hears of the active item of a selectable menu.
+PLACE_TEXT = "{text}, tab {number} of {count}"
 MENU_CSS_WIDTH = "15rem"       # ``width`` of a vertical menu: the rule above
 CONTENT_WIDTH = "content"       # ... `.ui.compact.vertical.menu { width: auto }`
 PAINT_OUTSET = 4                # px: the 0 1px 2px shadow (3 sigma) fits inside
@@ -548,7 +552,7 @@ class Menu(BoxWidget):
                  parent: QWidget | None = None, attached: bool = False, *,
                  icon_side: str = "right", width: float | str | None = MENU_CSS_WIDTH,
                  mark_room: bool = False, selectable: bool = False,
-                 glide: bool = False):
+                 glide: bool = False, place_text: str = PLACE_TEXT):
         super().__init__(parent)
         root = resolve_root(variant, **({"attached": True} if attached else {}))
         self.variant = variant
@@ -597,6 +601,7 @@ class Menu(BoxWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         # an `a.item` without href is not focusable (opt in with `selectable`; a click never focuses)
         self.selectable = bool(selectable)
+        self.place_text = place_text    # what a screen reader hears of the active item
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus if self.selectable
                             else Qt.FocusPolicy.NoFocus)
         self._auto_name = self._auto_description = ""
@@ -631,9 +636,13 @@ class Menu(BoxWidget):
         self._update_accessible()
         self.activeChanged.emit(-1 if index is None else index)
 
+    def _selectable_items(self) -> list[int]:
+        """The items in the menu that are no header, in order."""
+        return [i for i in self._order if not self._specs[i].header]
+
     def _neighbour(self, step: int) -> int | None:
         """The item that is no header next to the active one, up (-1) or down (1) the menu."""
-        items = [i for i in self._order if not self._specs[i].header]
+        items = self._selectable_items()
         if step > 0:
             at = -1 if self._active is None else self._active
             return next((i for i in items if i > at), None)
@@ -682,20 +691,24 @@ class Menu(BoxWidget):
             self._glide.start = self._glide.value = 0.0
 
     def _update_accessible(self) -> None:
-        """A selectable menu says its active item: the text is the accessible name, and what the
-        dot means the description. A name the application chose stays, and the text is then in
-        the description."""
+        """A selectable menu says its active item: the text and the place (``place_text``) are the
+        accessible name, and what the dot means the description. A name the application chose
+        stays, and the text and the place are then in the description."""
         if not self.selectable:
             return
         active = self._shown_active()
-        spec = ItemSpec("") if active is None else self._specs[active]
+        spec, placed = ItemSpec(""), ""
+        if active is not None:
+            spec, items = self._specs[active], self._selectable_items()
+            placed = self.place_text.format(text=spec.text, number=items.index(active) + 1,
+                                            count=len(items))
         said = [spec.mark_text]
         if self.accessibleName() in ("", self._auto_name):
-            if self._auto_name != spec.text:
-                self._auto_name = spec.text
-                self.setAccessibleName(spec.text)
+            if self._auto_name != placed:
+                self._auto_name = placed
+                self.setAccessibleName(placed)
         else:
-            said.insert(0, spec.text)
+            said.insert(0, placed)
         description = ". ".join(s for s in said if s)
         if (self.accessibleDescription() in ("", self._auto_description)
                 and self._auto_description != description):
@@ -983,8 +996,13 @@ class Menu(BoxWidget):
                          else (Qt.Key.Key_Left, Qt.Key.Key_Right))
         plain = event.modifiers() in (Qt.KeyboardModifier.NoModifier,
                                       Qt.KeyboardModifier.KeypadModifier)
-        if self.selectable and plain and event.key() in (back, forward):
-            item = self._neighbour(-1 if event.key() == back else 1)
+        if self.selectable and plain and event.key() in (back, forward, Qt.Key.Key_Home,
+                                                        Qt.Key.Key_End):
+            if event.key() in (back, forward):
+                item = self._neighbour(-1 if event.key() == back else 1)
+            else:
+                items = self._selectable_items()
+                item = items[0 if event.key() == Qt.Key.Key_Home else -1] if items else None
             if item is not None:
                 self.set_active_index(item)
                 if event.isAutoRepeat():

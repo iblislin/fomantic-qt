@@ -469,18 +469,128 @@ class SelectionTest(Base):
         host.after.setFocus()
         self.assertNotIn(ring, rings(2))
 
-    def test_a_screen_reader_gets_the_active_item(self):
-        m = self.host().menu
-        self.assertEqual((m.accessibleName(), m.accessibleDescription()), ("Status", ""))
+    def test_a_screen_reader_gets_the_active_item_and_its_place(self):
+        m = self.host().menu                # (a header and a hidden item do not count)
+        self.assertEqual((m.accessibleName(), m.accessibleDescription()),
+                         ("Status, tab 1 of 3", ""))
         m.set_item_mark(2, "blue", "2 changes")
         QTest.keyClick(m, Qt.Key.Key_Down)
-        self.assertEqual((m.accessibleName(), m.accessibleDescription()), ("Audio", "2 changes"))
+        self.assertEqual((m.accessibleName(), m.accessibleDescription()),
+                         ("Audio, tab 2 of 3", "2 changes"))
         m.set_item_mark(2, None)
         self.assertEqual(m.accessibleDescription(), "")
+        m.set_item_hidden(3, False)
+        self.assertEqual(m.accessibleName(), "Audio, tab 2 of 4")
+        m.set_item_hidden(0)
+        self.assertEqual(m.accessibleName(), "Audio, tab 1 of 3")
+        m.set_item_hidden(2)                # the active one is not in the menu: nothing to say
+        self.assertEqual(m.accessibleName(), "")
+
+    def test_a_name_of_the_application_stays(self):
+        m = self.host().menu
         m.setAccessibleName("Pages")
         m.set_item_mark(4, "blue", "New")
+        m.set_active_index(4)
+        self.assertEqual((m.accessibleName(), m.accessibleDescription()),
+                         ("Pages", "Output, tab 3 of 3. New"))
+
+    def test_the_application_gives_the_words(self):
+        m = self.host(place_text="{number}/{count}: {text}").menu
+        self.assertEqual(m.accessibleName(), "1/3: Status")
+        m.place_text = "{text}"             # no place at all
         QTest.keyClick(m, Qt.Key.Key_Down)
-        self.assertEqual((m.accessibleName(), m.accessibleDescription()), ("Pages", "Output. New"))
+        self.assertEqual(m.accessibleName(), "Audio")
+
+    def test_home_and_end_select_the_first_and_the_last_item_in_a_column(self):
+        items = (ItemSpec("Top", header=True), "Status", "Audio", "Output",
+                 ItemSpec("Model", hidden=True))
+        m = self.track(column(items, "vertical-tabular", 2, selectable=True))
+        seen = []
+        m.activeChanged.connect(seen.append)
+        for key, active in ((Qt.Key.Key_Home, 1), (Qt.Key.Key_Home, 1), (Qt.Key.Key_End, 3),
+                            (Qt.Key.Key_End, 3)):
+            QTest.keyClick(m, key)
+            self.assertEqual(m.active_index(), active)
+        self.assertEqual(seen, [1, 3])
+
+
+class HorizontalKeysTest(Base):
+    """The keys of a selectable menu whose items are in a row (issue #71)."""
+
+    HORIZONTAL = ("menu", "tabular", "secondary-pointing")
+    ITEMS = (ItemSpec("Model", hidden=True), "Words", "Sounds",
+             ItemSpec("Old", hidden=True), "History", ItemSpec("Last", hidden=True))
+
+    def host(self, variant="tabular", **kw):
+        host = QWidget()
+        row = QVBoxLayout(host)
+        host.before, host.after = QPushButton("before"), QPushButton("after")
+        host.menu = Menu(self.ITEMS, variant, 2, **{"selectable": True, **kw})
+        for w in (host.before, host.menu, host.after):
+            row.addWidget(w)
+        self.shown(host)
+        host.activateWindow()
+        self.spin()
+        host.before.setFocus()
+        self.seen = []
+        host.menu.activeChanged.connect(self.seen.append)
+        return host
+
+    def press(self, m, *steps):
+        for key, active in steps:
+            QTest.keyClick(m, key)
+            self.assertEqual(m.active_index(), active, key)
+
+    def test_it_is_one_tab_stop(self):
+        for variant in self.HORIZONTAL:
+            host = self.host(variant)
+            QTest.keyClick(host.before, Qt.Key.Key_Tab)
+            self.assertTrue(host.menu.hasFocus(), variant)
+            QTest.keyClick(host.menu, Qt.Key.Key_Tab)
+            self.assertTrue(host.after.hasFocus(), variant)
+            self.assertEqual(self.seen, [])
+
+    def test_left_and_right_stop_at_the_ends_with_one_signal_for_each_change(self):
+        for variant in self.HORIZONTAL:
+            self.press(self.host(variant).menu,
+                       (Qt.Key.Key_Left, 1), (Qt.Key.Key_Left, 1), (Qt.Key.Key_Right, 2),
+                       (Qt.Key.Key_Right, 4), (Qt.Key.Key_Right, 4), (Qt.Key.Key_Up, 4),
+                       (Qt.Key.Key_Down, 4))
+            self.assertEqual(self.seen, [1, 2, 4], variant)
+
+    def test_home_and_end_pass_the_hidden_items(self):
+        for variant in self.HORIZONTAL:
+            self.press(self.host(variant).menu,
+                       (Qt.Key.Key_Home, 1), (Qt.Key.Key_Home, 1), (Qt.Key.Key_End, 4),
+                       (Qt.Key.Key_End, 4))
+            self.assertEqual(self.seen, [1, 4], variant)
+
+    def test_home_with_a_modifier_and_in_a_menu_without_selection_does_nothing(self):
+        m = self.host().menu
+        for key in (Qt.Key.Key_Home, Qt.Key.Key_End):
+            QTest.keyClick(m, key, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(m, Qt.Key.Key_End, Qt.KeyboardModifier.KeypadModifier)
+        self.assertEqual((m.active_index(), self.seen), (4, [4]))
+        m = self.host(selectable=False).menu
+        QTest.keyClick(m, Qt.Key.Key_Home)
+        self.assertEqual((m.active_index(), self.seen), (2, []))
+
+    def test_a_disabled_menu_takes_no_focus_and_no_key(self):
+        host = self.host()
+        host.menu.setEnabled(False)
+        QTest.keyClick(host.before, Qt.Key.Key_Tab)
+        self.assertTrue(host.after.hasFocus())
+        self.press(host.menu, (Qt.Key.Key_Left, 2), (Qt.Key.Key_Home, 2), (Qt.Key.Key_End, 2))
+        self.assertEqual(self.seen, [])
+
+    def test_right_to_left_changes_neither_the_row_nor_the_keys(self):
+        # What happens now: the library has no rule for right-to-left.
+        m = self.host().menu
+        m.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.spin()
+        self.assertLess(m.item_rect(1).right(), m.item_rect(2).center().x())
+        self.press(m, (Qt.Key.Key_Left, 1), (Qt.Key.Key_Right, 2), (Qt.Key.Key_Home, 1),
+                   (Qt.Key.Key_End, 4))
 
 
 class GlideTest(Base):

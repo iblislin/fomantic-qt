@@ -1251,6 +1251,7 @@ class Table(BoxWidget):
     def _reflow(self) -> None:
         """New content: lay the table out again (its width, if it has one, is kept)."""
         self._measures, self._hints = TextMeasures(self.overflow_wrap), {}
+        self._hints_for, self._width_cells = None, (None, [])   # (they hold the rows, so the old widgets)
         self._layout = self._lay_out()
         self._resize_to_layout()
         self._place_widgets()

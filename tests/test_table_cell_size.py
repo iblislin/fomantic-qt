@@ -9,7 +9,9 @@ layout, so none passes because nothing was counted."""
 from __future__ import annotations
 
 import contextlib
+import gc
 import io
+import weakref
 from unittest import mock
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QSize
@@ -276,6 +278,31 @@ class CellSizeTest(QtCleanup):
                 self.assertEqual(ask(), kept[0] + 200)
                 self.assertEqual(ask(), kept[0] + 200)
                 self.assertEqual(read.call_count, 1)
+
+    def test_a_question_while_new_rows_go_in_is_about_the_new_rows(self):
+        """A cell that is shown asks for the width: the rows are new, the layout is not made yet."""
+        seen = []
+
+        class Asks(Cell):
+            def showEvent(self, event) -> None:  # noqa: N802
+                super().showEvent(event)
+                seen.append(t.natural_width())
+        t = self.table(Cell(65), width=None)
+        before = t.natural_width()
+        t.set_rows([("m0", "a much longer text than before", Asks(65))])
+        self.assertEqual(seen, [t.natural_width()])
+        self.assertGreater(seen[0], before)
+
+    def test_the_kept_width_does_not_keep_an_old_cell(self):
+        for width in (None, 500):
+            t = self.table(Cell(65), width=width)
+            t.natural_width()
+            gone = weakref.ref(t.cell(0, 2))
+            t.set_rows([("m0", "ready", "text")])
+            self.spin()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            gc.collect()
+            self.assertIsNone(gone(), width)
 
     def test_the_kept_width_follows_each_change(self):
         """Each answer is that of a new table with the same cells, shown or hidden."""

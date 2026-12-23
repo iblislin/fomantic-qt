@@ -41,7 +41,7 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import animation, guard, while_alive
+from fomantic_qt._alive import LateAnimation, while_alive
 from fomantic_qt._box import ComputedMargins, Memo, _logical_dpi, take_margins_method
 from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt.button import EASINGS, _mix, colour
@@ -278,18 +278,13 @@ def resolve_style(variant: str, state: str) -> Style:
 
 # -- animation ------------------------------------------------------------------
 
-class _Track:
+class _Track(LateAnimation):
     """One animated value driven by a QVariantAnimation 0..1."""
 
     def __init__(self, owner: QWidget, spec: dict, value):
         self.owner, self.spec = owner, spec
         self.start = self.end = self.value = value
-        self.anim = animation(owner)
-        self.anim.setStartValue(0.0)
-        self.anim.setEndValue(1.0)
-        self.anim.setDuration(round(_ms(spec["duration"])))
-        self.anim.setEasingCurve(_easing(spec["easing"]))
-        self.anim.valueChanged.connect(guard(owner, self._step))
+        self._plan(owner, round(_ms(spec["duration"])), _easing(spec["easing"]))
 
     def retarget(self, value) -> None:
         if self._equal(value, self.end):
@@ -300,7 +295,7 @@ class _Track:
         self.anim.start()
 
     def jump(self, value) -> None:
-        self.anim.stop()
+        self.halt()
         self.start = self.end = self.value = value
 
     @staticmethod

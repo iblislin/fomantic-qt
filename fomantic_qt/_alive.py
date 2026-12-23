@@ -31,6 +31,8 @@ object: a segmentation fault. Three functions prevent it, for each animation of 
   keeps the window for the time of the call, and ignores a part that is destroyed (an editor). A
   ``QTimer`` can stay a child of its widget: Qt does not use it again after its signal.
 
+``LateAnimation``, the base of the tracks, makes such an animation at its first use.
+
 ``tests/test_animation_teardown.py`` finds an animation or a timer that does not use them.
 """
 
@@ -74,6 +76,58 @@ def stage(owner: QObject) -> QObject:
 def animation(owner: QObject) -> QVariantAnimation:
     """A new ``QVariantAnimation`` for ``owner``; connect only a ``guard`` to it."""
     return QVariantAnimation(stage(owner))
+
+
+class _Nothing(QVariantAnimation):
+    """What a track of a destroyed owner gets: it never runs."""
+
+    def start(self, *_args) -> None:
+        pass
+
+
+class LateAnimation:
+    """The base of a track: ``anim`` runs 0..1 and calls ``_step`` for each frame. It is made at its
+    first use, so a widget that never moves has no animation (the four of each button were most of
+    the time to delete it)."""
+
+    _anim: QVariantAnimation | None = None
+
+    def _plan(self, owner: QObject, duration: int, curve) -> None:
+        self._planned = weakref.ref(owner), duration, curve     # (weak: a track keeps no owner)
+
+    @property
+    def anim(self) -> QVariantAnimation:
+        if self._anim is None:
+            self._anim = self._made()
+        return self._anim
+
+    def halt(self) -> None:
+        """Stop the animation, if there is one."""
+        if self._anim is not None:
+            self._anim.stop()
+
+    def _made(self) -> QVariantAnimation:
+        of, duration, curve = self._planned
+        owner = of()
+        if owner is None or not alive(owner):
+            return _Nothing()
+        try:
+            made = animation(owner)
+            made.setStartValue(0.0)
+            made.setEndValue(1.0)
+            made.setDuration(duration)
+            made.setEasingCurve(curve)
+            made.valueChanged.connect(guard(owner, self._step))
+        except RuntimeError:                # (the collector can destroy the owner at any line)
+            if isValid(owner):
+                raise
+        if isValid(owner):
+            return made
+        # The owner can be destroyed before its stage was connected to that: nothing deletes it then.
+        home = owner.__dict__.get("_fqt_stage")
+        if home is not None and isValid(home):
+            home.deleteLater()
+        return _Nothing()
 
 
 def guard(owner: QObject, function, *first):

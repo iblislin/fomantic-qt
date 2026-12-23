@@ -17,6 +17,13 @@
   - A write to an old name raises an `AttributeError` that names the new attribute.
   - The arguments `size=` and `toggle=` of the constructors do not change.
 
+Changed:
+
+- **A widget that never moved has no animation (#69).** A component makes the animation of a transition
+  when the transition runs for the first time. The time and the pixels of a transition do not change.
+  Measured with 200 buttons: to build them takes 49 ms (before: 97 ms), and to delete them takes 4 ms
+  (before: 18 ms).
+
 Repaired:
 
 - **`feed.size()`, `comments.size()` and `button.toggle()` work as in Qt (#74).** Before, each call

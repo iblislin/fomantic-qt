@@ -329,6 +329,36 @@ swap the content, `show_popup()` / `hide_popup()` / `toggle()` drive it from cod
   as before. The same option is `overflow_wrap=` on `fomantic_qt._textflow.wrap` and
   `min_content` (private module; `"normal"` | `"anywhere"`, anything else is a `ValueError`).
 
+### A subclass that places its popup
+
+These methods are the interface for a subclass of `Popup`. Do not use the private names (`_target`,
+`_boundary`, `_find_position` and others) for this purpose. A new version can change them.
+
+| Method | Result | Override |
+|---|---|---|
+| `target()` | The widget that the popup belongs to | no |
+| `target_rect()` | The rectangle that the popup points at | yes |
+| `boundary()` | The area in which the popup must stay | yes |
+| `measure(position)` | `(style, width, height)` of the popup at `position`. The popup does not change | no |
+| `find_place()` | `(position, box)` for the next placement. `None`: there is no room | yes |
+
+All the rectangles use the coordinates of `target_rect()`: the parent of the popup, or the screen for a
+popup with `top_level=True`. `box` is the border box, without the shadow and the arrow.
+
+`show_popup()` and `relayout_popup()` call `find_place()`. If the result is `None`, `show_popup()` returns
+`False`, and a visible popup stays at its place. An override must not raise an exception, because Qt can
+call `relayout_popup()`.
+
+This subclass keeps the popup in the available area of the screen:
+
+```python
+class OnScreen(Popup):
+    def boundary(self):
+        screen, parent = self.target().screen().availableGeometry(), self.parentWidget()
+        visible = QRectF(parent.mapFromGlobal(screen.topLeft()), screen.size())
+        return super().boundary().intersected(visible)
+```
+
 ## `Toast`: stacked toasts, multi-line messages, actions and a width
 
 ```python

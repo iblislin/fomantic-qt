@@ -620,7 +620,7 @@ class Popup(BoxWidget):
         """Measure the content again and re-place a visible popup (its size hint changed)."""
         if self._phase == "hidden":
             return
-        found = self._find_position()
+        found = self.find_place()
         if found is not None:
             self._position, box = found
             self._set_geometry(box)
@@ -808,6 +808,33 @@ class Popup(BoxWidget):
         self._watching_clicks = on
 
     # -- placement ----------------------------------------------------------------------
+    # The interface for a subclass that places the popup itself (#72): target, target_rect,
+    # boundary, measure and find_place. boundary and find_place are there to be overridden. Their
+    # defaults go through the private names of 0.17.0, because applications override those.
+    def target(self) -> QWidget:
+        """The widget the popup belongs to."""
+        return self._target
+
+    def boundary(self) -> QRectF:
+        """The area the popup must stay in, in the coordinates of ``target_rect()``: the
+        target's window, or the available area of its screen for a top-level popup. A
+        subclass can override it; it must not raise."""
+        return self._boundary()
+
+    def measure(self, position: str) -> tuple[PopupStyle, float, float]:
+        """The style, the width and the height of the border box at ``position``, whether or
+        not the popup is shown there. Changes nothing."""
+        style = self._style_at(position)
+        lay = self._layout_of(style)
+        return style, lay.width, lay.height
+
+    def find_place(self) -> tuple[str, QRectF] | None:
+        """The position and the border box (in the coordinates of ``target_rect()``) for the
+        next placement: at each show, and when a visible popup is laid out again. None: there is
+        no room, so the popup is not shown, or stays where it is. A subclass can override
+        it; it must not raise, Qt can be the caller."""
+        return self._find_position()
+
     def target_rect(self) -> QRectF:
         """The target's border box in this widget's parent's coordinates (in screen
         coordinates for a top-level popup)."""
@@ -829,14 +856,9 @@ class Popup(BoxWidget):
     def _find_position(self) -> tuple[str, QRectF] | None:
         if (self._content is None and self._width_name == "default"
                 and self._overflow_wrap == "normal"):
-            return find_position(self.target_rect(), self._boundary(), self._requested,
+            return find_position(self.target_rect(), self.boundary(), self._requested,
                                  self._size, self._inverted, self._text, self._header)
-
-        def measure(position: str) -> tuple[PopupStyle, float, float]:
-            style = self._style_at(position)
-            lay = self._layout_of(style)
-            return style, lay.width, lay.height
-        return find_box(self.target_rect(), self._boundary(), self._requested, measure)
+        return find_box(self.target_rect(), self.boundary(), self._requested, self.measure)
 
     def show_popup(self) -> bool:
         """popup('show'): place, then animate in. False when nothing fits, and during a
@@ -845,7 +867,7 @@ class Popup(BoxWidget):
             return self._phase in ("in", "shown")
         if self._in_close:
             return False
-        found = self._find_position()
+        found = self.find_place()
         if found is None:
             return False
         self._position, box = found

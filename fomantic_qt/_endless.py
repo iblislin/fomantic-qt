@@ -8,14 +8,17 @@ long as the widget exists. The widget tells it with ``off_screen(True)`` from it
 ``off_screen(False)`` from its showEvent. Qt sends those two events for a page of a stack that is
 not the current one, for a hidden window and, as spontaneous events, for a minimised one.
 
-The animation is held where it is and goes on from there. A widget that was never shown is not off
-screen: what draws it without a window (``QWidget.render``, the harness) sees it move, as before.
+The animation is held where it is and goes on from there. A widget whose window was never shown is
+not off screen: what draws it without a window (``QWidget.render``, the harness) sees it move, as
+before. A widget on a page that was never the current one, in a window that is shown, gets no event:
+the animation finds that out at its next tick.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QObject, Qt, QVariantAnimation
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QWidget
 
 
 def reduced_motion() -> bool:
@@ -50,7 +53,17 @@ class Endless(QVariantAnimation):
             self.setEasingCurve(curve)
         self.valueChanged.connect(self._tick)
 
+    def _behind(self) -> bool:
+        """Whether the widget is on a page of a visible window that was never the current one: Qt
+        sends no event for that."""
+        w = self.parent()
+        return isinstance(w, QWidget) and not w.isVisible() and w.window().isVisible()
+
     def _tick(self, _value) -> None:
+        if not self._seen and self._behind():
+            self._off = True
+            self._hold()
+            return
         if self._interval:
             frame = self.currentTime() // self._interval
             if frame == self._frame:

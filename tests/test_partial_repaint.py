@@ -386,6 +386,23 @@ class OffScreenTest(Base):
                 stack.hide()
                 self.assertEqual(a.state(), Paused)
 
+    def test_it_does_not_run_on_a_page_that_was_never_shown(self):
+        Running, Paused = QAbstractAnimation.State.Running, QAbstractAnimation.State.Paused
+        for name, make in self.makers().items():
+            with self.subTest(name):
+                stack, w = QStackedWidget(), make()
+                stack.addWidget(QLabel("the first page"))
+                stack.addWidget(w)
+                a = self.endless(w)
+                self.assertEqual(a.state(), Running)            # (no window yet)
+                self.shown(stack)
+                a.setCurrentTime(200)                           # a tick
+                self.assertEqual(a.state(), Paused)
+                stack.setCurrentIndex(1)
+                self.spin()
+                self.assertEqual(a.state(), Running)
+                self.assertGreaterEqual(a.currentTime(), 200)
+
     def test_a_minimised_window_stops_it(self):
         w = self.shown(Progress(40, active=True))
         self.spin()

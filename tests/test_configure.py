@@ -219,6 +219,50 @@ class ConfiguredTest(unittest.TestCase):
             self.assertEqual(got[key], names, key)
         self.assertEqual(got["primary"], names[0])
 
+    BUNDLED = """
+        import fomantic_qt
+        from fomantic_qt import fonts
+        from PySide6.QtGui import QFontDatabase, QRawFont
+        from unittest import mock
+        fomantic_qt.configure(families={names!r})
+        loaded = lambda: "FQT Latin" in QFontDatabase.families()
+        before = loaded()
+        with mock.patch.object(fonts, "QFontDatabase", wraps=QFontDatabase) as database:
+            from fomantic_qt.button import Button
+            from fomantic_qt._box import font
+            for _ in range(3):
+                Button("OK").sizeHint()
+            files = database.addApplicationFont.call_count
+        faces = [QRawFont.fromFont(font(14.0, w)) for w in (400, 700)]
+        print(json.dumps({{"before": before, "after": loaded(), "files": files,
+                          "faces": [[f.familyName().lower(), f.styleName()] for f in faces]}}))
+        """
+
+    def test_the_bundled_font_in_a_list_is_loaded(self):
+        """The example of docs/api.md, with no ``load_fonts()`` (issue #28)."""
+        for names in (["FQT Latin", "No Such Family"], ["No Such Family", "fqt latin"]):
+            with self.subTest(names):
+                self.assertEqual(_run(self.BUNDLED.format(names=names)),
+                                 {"before": False, "after": True, "files": 2,
+                                  "faces": [["fqt latin", "Regular"], ["fqt latin", "Bold"]]})
+
+    def test_a_list_without_the_bundled_font_loads_nothing(self):
+        got = _run(self.BUNDLED.format(names=["No Such Family"]))
+        self.assertEqual((got["after"], got["files"]), (False, 0))
+
+    def test_a_question_before_the_application_does_not_lose_the_font(self):
+        code = ("import fomantic_qt\nfrom fomantic_qt import config\n"
+                "fomantic_qt.configure(families=['FQT Latin', 'X'])\n"
+                "assert config.families() == ['FQT Latin', 'X']\n"
+                "from PySide6.QtGui import QFontDatabase, QGuiApplication\n"
+                "app = QGuiApplication([])\n"
+                "config.families()\n"
+                "assert 'FQT Latin' in QFontDatabase.families()\n")
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                             env={**os.environ, "QT_QPA_PLATFORM": "offscreen"}, cwd=ROOT,
+                             timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+
     def test_family_alone_still_works(self):
         got = _run("""
             import fomantic_qt

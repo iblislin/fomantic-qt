@@ -34,8 +34,11 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
   size=N>` width) follows the font at the new size, so it is not exactly `em_px / 14` of the
   default.
 - `family` replaces Lato wherever a widget sets a text font (italic text uses the family's own
-  italic). It is not bundled or loaded for you: register it with `QFontDatabase` first, or name
-  an installed family.
+  italic). The library loads one text font only, the bundled "FQT Latin", and only when
+  the configuration uses it: by default, or by its name in `family` or `families`. It loads the
+  font when the first widget asks for a font, not when you import the library. This takes about
+  2 ms, one time. For each other family, register it with `QFontDatabase` first, or name an
+  installed family.
 - `families` is a list or tuple of family names in priority order (the first is the primary
   face). Every widget font is built with `QFont.setFamilies()`, so Qt falls back per glyph in
   that order: a CJK string inside a `Button`, `ButtonGroup` or any other widget gets the

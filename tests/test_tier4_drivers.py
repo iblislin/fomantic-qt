@@ -389,6 +389,36 @@ class WaitStepOnTheRealDrivers(unittest.TestCase):
         finally:
             page.close()
 
+    def test_a_busy_machine_does_not_change_the_search_scenario(self):
+        """Qt's side runs on the real clock. The thread stops for 100 ms when the 200 ms delay of
+        the search is due, in each wait that is long enough, and every check still holds."""
+        import time
+
+        from PySide6.QtCore import QTimer
+
+        from harness import qt_driver, registry, tier4_scenarios as t4
+        comp = registry.discover()["search"]
+        path = paths.ROOT / "scenarios" / "search" / "typing.yaml"
+        sc = t4.load(path)
+        steps = t4.prepare(comp, sc, path.name)
+        page = qt_driver.ScenarioPage(comp, sc["fixture"])
+        wait, stops = page.wait, []
+
+        def busy(ms):
+            if ms > 200:
+                QTimer.singleShot(185, lambda: stops.append(time.sleep(0.1)))
+            wait(ms)
+        page.wait = busy
+        try:
+            seen = {o["step"]: o["state"] for o in t4.run_steps(page, steps)}
+        finally:
+            page.close()
+        self.assertEqual(len(stops), 5)
+        for st in steps:
+            if st.op == "expect":
+                with self.subTest(step=st.index):
+                    self.assertEqual(seen[st.index], st.arg)
+
 
 if __name__ == "__main__":
     unittest.main()

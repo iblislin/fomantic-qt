@@ -35,7 +35,7 @@ ALLOWED = {
     ("_alive.py", "deleteLater"): "the stage is no widget, and its parent is the application: Qt owns it",
 }
 
-# Public attributes since the first releases that hide a method of Qt: `feed.size()` raises a TypeError, also
+# Public attributes since the first releases that hide a method of Qt (#74): `feed.size()` raises a TypeError, also
 # in FormField, which asks a widget of its label row for its size. No new one, and none that is repaired.
 KNOWN = {"Feed": {"size"}, "Comments": {"size"}, "StateButton": {"toggle"}}
 

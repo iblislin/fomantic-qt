@@ -537,7 +537,7 @@ class FormField(BoxWidget):
             self._begin_prompt("in")
         elif self._prompt_phase == "out":
             self._prompt_run.halt()
-            self._prompt_phase,self._prompt_scale, self._prompt_opacity = "shown", 1.0, 1.0
+            self._prompt_phase, self._prompt_scale,self._prompt_opacity = "shown", 1.0, 1.0
         self.updateGeometry()
         self._restyle()
 

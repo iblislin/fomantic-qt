@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """A text editor that an application stylesheet cannot restyle.
 
-``Input`` hosts a frameless, transparent ``QLineEdit`` (or a spin box) over the text area and
-paints everything else itself. An application stylesheet with a ``QLineEdit`` rule (a border, a
-background, a padding, a font size) then draws a second box inside the first. A widget's own
+``Input``, ``Search``, the searching ``Dropdown`` and ``FormField`` host a frameless,
+transparent ``QLineEdit`` (or a spin box) over the text area and paint everything else themselves.
+An application stylesheet with a ``QLineEdit`` rule (a border, a background, a padding, a font
+size) then draws a second box inside the first. A widget's own
 stylesheet wins over the application's for every property it sets, in every state (Qt's rule:
 "the widget's own style sheet is always preferred to any inherited style sheet"). So the editor
 gets a stylesheet that sets every property that moves or paints its box and its text.

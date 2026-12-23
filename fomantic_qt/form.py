@@ -34,6 +34,7 @@ from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, font, in_a_layout, ink_margins, paint_box, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
+from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._textflow import fit_lines, min_content
 from fomantic_qt.config import state_key
 
@@ -606,18 +607,28 @@ class FormField(BoxWidget):
             self._place_field()
             self.update()
             return
+        # A disabled field fades its input with the rest, but the editor is a child that paints by
+        # itself: its text and its placeholder keep their colour at the field's opacity.
+        def faded(colour_: QColor) -> QColor:
+            c = QColor(colour_)
+            c.setAlphaF(c.alphaF() * DISABLED_OPACITY)
+            return c
+        # The placeholder is Qt's, from the field's palette: the editor's own holds the sheet's.
+        placeholder = self.palette().color(QPalette.ColorGroup.Active,
+                                           QPalette.ColorRole.PlaceholderText)
+        rest, focus = ((resolve(state, self.error).input.color, placeholder)
+                       for state in ("default", "focus"))
+        if not self.isEnabled():
+            rest = (faded(rest[0]), faded(rest[1]))
+        _neutralise(self.field, rest, focus)  # (a new sheet sets the palette: so before it)
         pal = self.field.palette()
         for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
             pal.setColor(group, QPalette.ColorRole.Text, self._color.value)
             pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
-        # A disabled field fades its input with the rest, but the editor is a child that paints by
-        # itself: its text and its placeholder keep their colour at the field's opacity.
-        placeholder = QColor(pal.color(QPalette.ColorGroup.Active, QPalette.ColorRole.PlaceholderText))
-        for role, colour_ in ((QPalette.ColorRole.Text, QColor(self._color.value)),
-                              (QPalette.ColorRole.PlaceholderText, placeholder)):
-            faded = QColor(colour_)
-            faded.setAlphaF(faded.alphaF() * DISABLED_OPACITY)
-            pal.setColor(QPalette.ColorGroup.Disabled, role, faded)
+        pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text,
+                     faded(self._color.value))
+        pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.PlaceholderText,
+                     faded(placeholder))
         pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
         self.field.setPalette(pal)
         self._place_field()
@@ -628,6 +639,8 @@ class FormField(BoxWidget):
         if event.type() == QEvent.Type.EnabledChange:
             self._fade_label_widgets()
             self._apply()
+        elif event.type() == QEvent.Type.PaletteChange and hasattr(self, "_color"):
+            self._apply()       # (the editor's sheet holds the placeholder colour)
 
     def _own_fade(self, widget: QWidget) -> float:
         """The opacity a widget of the label row applies to itself when it is disabled (a library

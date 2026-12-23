@@ -295,10 +295,15 @@ components:
       the vertical, vertical tabular and secondary pointing ones. The menu is
       CSS only in Fomantic: tier 4 compares hover tracking, click counting,
       the item being not focusable and `.active` staying put on a click.
+      Vertical and vertical tabular menus also `fluid` and `compact`, with icon items (floated
+      right, and before the text after a label), `.header.item` and `ui empty circular label` dots
+      (#33). Additions of the port, all opt-in and in unit tests only (docs/api.md): a content
+      width that counts the active weight of every item, hidden items, `selectable`
+      (deviations.yaml, menu-selection), the glide of the active box and the fade-out of a dot.
       Pending: pointing arrow, bottom and right tabular, text, icon,
-      labeled-icon, pagination, fluid/item-count, compact, stackable, inverted,
-      colours, sizes, header, disabled items, sub menus, dropdown / input /
-      button / label items, attached.
+      labeled-icon, pagination, item-count, fluid and compact horizontal, stackable, inverted,
+      colours, sizes, header in a horizontal menu, disabled items, sub menus, dropdown / input /
+      button items, labels with text, attached.
   popup:
     fomantic: modules/popup
     milestone: 1

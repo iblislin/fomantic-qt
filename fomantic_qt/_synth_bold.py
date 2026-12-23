@@ -21,6 +21,9 @@ The rule for "has no Bold" is Chromium's: a weight of 600 or more is asked for a
 own weight (OS/2 ``usWeightClass``) is below 600. Left to Qt are a variable font (its weight axis
 makes the bold), a glyph with no outline (a colour emoji, a bitmap font) and a face that Qt does
 not give back by its name.
+
+All this is measured with FreeType only. ``tools/measure_synth_bold.py`` asks the same of
+DirectWrite (Windows) and CoreText (macOS); nobody has run it there yet.
 """
 
 from __future__ import annotations

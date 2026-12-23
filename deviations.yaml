@@ -77,3 +77,19 @@ deviations:
       that stays the default (`focusable_titles=False`), the only form the acceptance harness
       builds, so no scenario carries this tag today. The keyboard behaviour is pinned by
       tests/test_accordion.py (FocusableTitles).
+
+  menu-selection:
+    # Date of the dispatch that recorded it (issue #33).
+    decided: 2026-12-23
+    tiers: [4]
+    components: [menu]
+    checks: [active-item, focused]
+    decision: >-
+      OPT-IN: `Menu(selectable=True)` is a single-selection control: a click selects the item, the
+      menu is ONE tab stop, Up and Down (Left and Right in a horizontal menu) select the next item
+      that is shown and is no header, without wrapping, and a 1 px ring (#96c8da, the focus blue
+      of the dropdown and the checkbox) marks the active item while the menu has the focus.
+      Fomantic's menu is CSS only: nothing moves `.active` and an `a.item` without an href takes
+      no focus. That stays the default (`selectable=False`), the only form the acceptance harness
+      builds, so no scenario carries this tag today. The behaviour is pinned by
+      tests/test_menu_column.py (SelectionTest).

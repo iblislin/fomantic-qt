@@ -10,6 +10,7 @@ from PySide6.QtGui import QFontDatabase
 
 FONT_DIR = Path(__file__).resolve().parent / "assets" / "fonts" / "lato"
 FONT_FILES = ("FQTLatin-Regular.ttf", "FQTLatin-Bold.ttf")
+FAMILY = "FQT Latin"        # the family name in the files, as an application writes it
 
 _family: str | None = None
 

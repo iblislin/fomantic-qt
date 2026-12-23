@@ -5,8 +5,8 @@ tabular and secondary pointing menus, with a Phosphor icon item.
 
 Markup is this module's own (the pinned package's menu example page holds no
 vertical menu, no vertical tabular menu and no icon item): ``a.item`` elements
-in the `.ui` container, one of them `active`. Each item is a part ``m<i>``,
-its ``::before`` (the divider) ``d<i>``, an icon ``i<i>``.
+in the `.ui` container, one of them `active`, and `div.header.item`. Each item is a part ``m<i>``,
+its ``::before`` (the divider) ``d<i>``, an icon ``i<i>``, a dot (`ui empty circular label`) ``l<i>``.
 
 A menu is CSS only in Fomantic, so there is no module JS: a click does not move
 `.active`, an `a.item` without `href` is not focusable. Tier 4 compares exactly
@@ -19,7 +19,7 @@ States are ``default``, ``hover-<n>`` (item n hovered, forced through CDP) and
 from __future__ import annotations
 
 from harness.component import (BrowserState, Component, FrameValue, Mutation, Observable,
-                               Part, Specimen, TokenSpec, TransitionSample)
+                               OwnToken, Part, Specimen, TokenSpec, TransitionSample)
 
 ACTIVE = 1  # the second item of every specimen
 ITEMS = {
@@ -45,6 +45,47 @@ QT_ITEMS = {
     "vertical-tabular": (("General", None), ("Audio", None), ("Advanced", None)),
     "secondary-pointing": (("Home", None), ("Messages", None), ("Friends", None)),
 }
+# Vertical menus of another width whose items hold more than a text (issue #33). A class list is
+# found once in the markup, so each of the four combinations is one specimen.
+_DOT = '<div class="ui {} empty circular label"></div>'
+_ICON = '<i class="{} icon"></i>'
+ITEMS |= {
+    # icons that float right, and a header
+    "fluid-vertical-tabular": (f'<a class="item">{_ICON.format("home")}General</a>'
+                               f'<a class="active item">{_ICON.format("inbox")}Audio</a>'
+                               '<div class="header item">Settings</div>'),
+    # a dot beside such an icon
+    "fluid-vertical": (f'<a class="item">{_ICON.format("inbox")}Inbox{_DOT.format("blue")}</a>'
+                       '<a class="active item">Spam</a><div class="header item">Other</div>'),
+    # icons before the text (`.label + i.icon`); the active item is the widest one, because the
+    # Qt side counts the active weight for every item and CSS for the active one only
+    "compact-vertical-tabular": (
+        f'<a class="item">{_DOT.format("blue")}{_ICON.format("home")}General</a>'
+        f'<a class="active item">{_DOT.format("orange")}{_ICON.format("inbox")}All recordings</a>'
+        f'<a class="item">Updates{_DOT.format("blue")}</a>'),
+    "compact-vertical": ('<div class="header item">Mail</div>'
+                         '<a class="active item">Unread messages</a><a class="item">Spam</a>'),
+}
+CLASSES |= {"fluid-vertical-tabular": "ui fluid vertical tabular menu",
+            "fluid-vertical": "ui fluid vertical menu",
+            "compact-vertical-tabular": "ui compact vertical tabular menu",
+            "compact-vertical": "ui compact vertical menu"}
+QT_ITEMS |= {
+    "fluid-vertical-tabular": (("General", "home"), ("Audio", "inbox"), ("Settings", None, True)),
+    "fluid-vertical": (("Inbox", "inbox", False, False, "blue"), ("Spam", None),
+                       ("Other", None, True)),
+    "compact-vertical-tabular": (("General", "home", False, False, "blue"),
+                                 ("All recordings", "inbox", False, False, "orange"),
+                                 ("Updates", None, False, False, "blue")),
+    "compact-vertical": (("Mail", None, True), ("Unread messages", None), ("Spam", None)),
+}
+# The arguments of the Qt widget, beside the variant.
+QT_ARGS = {
+    "fluid-vertical-tabular": {"width": None}, "fluid-vertical": {"width": None},
+    "compact-vertical-tabular": {"width": "content", "icon_side": "left"},
+    "compact-vertical": {"width": "content"},
+}
+WIDTH_WORDS = ("fluid-", "compact-")
 MARKUP = "\n".join(f'<div class="{CLASSES[v]}">{ITEMS[v]}</div>' for v in CLASSES)
 STATES = {
     "menu": ("default", "hover-1", "hover-2", "hover-3"),
@@ -52,8 +93,13 @@ STATES = {
     "tabular": ("default", "hover-1", "hover-2"),
     "vertical-tabular": ("default", "hover-1", "hover-2", "hover-3", "pressed-1"),
     "secondary-pointing": ("default", "hover-1", "hover-2", "pressed-1"),
+    "fluid-vertical-tabular": ("default", "hover-1", "hover-3"),
+    "fluid-vertical": ("default", "hover-1", "hover-3"),
+    "compact-vertical-tabular": ("default", "hover-1", "hover-3"),
+    "compact-vertical": ("default", "hover-1", "hover-3"),
 }
-FILL = ("menu", "tabular", "secondary-pointing")  # block-level flex rows: the page's width
+FILL = ("menu", "tabular", "secondary-pointing",    # block-level flex rows: the page's width
+        "fluid-vertical-tabular", "fluid-vertical")
 OUTSET = 4
 
 SIDES = ("Top", "Right", "Bottom", "Left")
@@ -67,7 +113,9 @@ ITEM_DECLARED = (
 ITEM_PARTS = tuple(Part(f"m{i}", f".item:nth-child({i})", declared=ITEM_DECLARED)
                    for i in (1, 2, 3))
 DIVIDER_PARTS = tuple(Part(f"d{i}", f".item:nth-child({i})::before") for i in (1, 2, 3))
-ICON_PARTS = (Part("i1", ".item:nth-child(1) > i.icon", kind="icon", declared=("opacity",)),)
+ICON_PARTS = tuple(Part(f"i{i}", f".item:nth-child({i}) > i.icon", kind="icon",
+                        declared=("opacity",)) for i in (1, 2, 3))
+MARK_PARTS = tuple(Part(f"l{i}", f".item:nth-child({i}) > .label") for i in (1, 2, 3))
 
 TOKEN_SPECS: tuple[TokenSpec, ...] = tuple(TokenSpec(n, k) for n, k in (
     ("emSize", "length"), ("defaultDuration", "duration"), ("defaultEasing", "easing"),
@@ -92,8 +140,11 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = tuple(TokenSpec(n, k) for n, k in (
     ("secondaryPointingItemHorizontalPadding", "length"),
     ("secondaryPointingHoverTextColor", "colour"),
     ("secondaryPointingActiveTextColor", "colour"),
-    ("secondaryPointingActiveFontWeight", "weight"),
+    ("secondaryPointingActiveFontWeight", "weight"), ("headerWeight", "weight"),
 ))
+OWN_TOKENS = (
+    OwnToken("focusRingColor", "#96c8da", 33, "a selectable menu, as the checkbox's focus"),
+)
 
 
 # -- mutations: each edits the live library before any widget is built -----
@@ -112,8 +163,8 @@ def _tabular_hover_unstyled() -> str:
     from fomantic_qt import menu
     original = menu.resolve_item
 
-    def resolve_item(variant, index, count, active=False, state="default"):
-        s = original(variant, index, count, active, state)
+    def resolve_item(variant, index, count, active=False, state="default", **extra):
+        s = original(variant, index, count, active, state, **extra)
         if variant == "tabular" and state != "default" and not active:
             s.color = original(variant, index, count, active, "default").color
         return s
@@ -156,6 +207,13 @@ def _click_activates() -> str:
     return "Menu.mouseReleaseEvent: a click also activates the item"
 
 
+def _mark_centred() -> str:
+    """The dot is centred on the text's line, without menu.css's offset of a floated label."""
+    from fomantic_qt import menu
+    old, menu.MARK_OFFSET_EM = menu.MARK_OFFSET_EM, 1.0 / 12.0
+    return f"menu.MARK_OFFSET_EM: {old} -> {menu.MARK_OFFSET_EM:.3f}"
+
+
 MUTATIONS = (
     Mutation("token-tab-border", 1, _token("tabularBorderColor", "#d4d4d6"),
              "off-by-one tab border colour in the token table"),
@@ -163,6 +221,8 @@ MUTATIONS = (
              "a cascade bug no token reveals: tabular hover loses its colour"),
     Mutation("active-fill", 2, _active_bg_unpainted,
              "declared values right, painting wrong: only the pixels catch it"),
+    Mutation("mark-centred", 2, _mark_centred,
+             "a dot on the middle of the line and not where menu.css floats a label"),
     Mutation("duration", 3, _duration, "the item fade runs 150 ms instead of 100 ms"),
     Mutation("click-activates", 4, _click_activates,
              "a click moves .active, which Fomantic's CSS-only menu never does"),
@@ -209,8 +269,11 @@ class MenuComponent(Component):
         from PySide6.QtCore import QSize
 
         from fomantic_qt.menu import ItemSpec, Menu
-        specs = [ItemSpec(t, i) for t, i in QT_ITEMS[specimen.variant]]
-        w = Menu(specs, specimen.variant, active=ACTIVE, parent=parent)
+        specs = [ItemSpec(*it) for it in QT_ITEMS[specimen.variant]]
+        variant = specimen.variant
+        for word in WIDTH_WORDS:
+            variant = variant.removeprefix(word)
+        w = Menu(specs, variant, active=ACTIVE, parent=parent, **QT_ARGS.get(specimen.variant, {}))
         hint = w.sizeHint()
         width = hint.width()
         if specimen.variant in FILL:
@@ -280,14 +343,16 @@ COMPONENT = MenuComponent(
     fomantic_name="menu",
     markup=MARKUP,
     wanted=CLASSES,
-    css=("reset", "site", "menu", "icon"),
+    css=("reset", "site", "menu", "icon", "label"),
     viewport=(400, 32 + 150 * len(CLASSES)),
     cell_px=150,
     token_specs=TOKEN_SPECS,
-    parts=ITEM_PARTS + DIVIDER_PARTS + ICON_PARTS,
+    own_tokens=OWN_TOKENS,
+    parts=ITEM_PARTS + DIVIDER_PARTS + ICON_PARTS + MARK_PARTS,
     declared_extra=BORDER_PROPS + RADII + ("minHeight",),
     capture_outset=OUTSET,
-    transitions=tuple(TransitionSample(f"menu-{v}", "hover-1") for v in CLASSES),
+    transitions=tuple(TransitionSample(f"menu-{v}", "hover-1") for v in CLASSES
+                      if not v.startswith("compact")),   # (that one's first item is a header)
     timing_specimen="menu-menu",
     timing_parts=tuple(p.name for p in ITEM_PARTS),
     frame_values=tuple(FrameValue(f"m{i}-{n}", f"m{i}", prop, "colour")

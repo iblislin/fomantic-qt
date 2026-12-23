@@ -1,11 +1,12 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
-"""fomantic_qt.input: the editor ignores an application stylesheet (issue #44).
+"""fomantic_qt.input: the editor ignores an application stylesheet (issues #44 and #67).
 
 `Input` paints its box itself and hosts a frameless editor over the text. An application
 stylesheet with a `QLineEdit` rule must not draw a second box, move the text or change its font.
 The test sets a hostile stylesheet on the application and compares what the widget paints with
-what it paints without one: the two pictures must be the same.
+what it paints without one: the two pictures must be the same. ``Search`` and the editor that a
+``FormField`` makes for itself have the same protection.
 """
 
 from __future__ import annotations
@@ -20,8 +21,10 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QVBoxLayout,
 from fomantic_qt.calendar import CalendarField
 from fomantic_qt.dropdown import Dropdown
 from fomantic_qt.form import FormField
+from fomantic_qt.form_ui import InlineFormField
 from fomantic_qt.input import Input
 from fomantic_qt.number_input import NumberInput
+from fomantic_qt.search import Search
 from harness import qt_driver
 from tests.qt_cleanup import QtCleanup
 
@@ -66,7 +69,8 @@ class Base(QtCleanup):
                 prepare(w)
             QApplication.processEvents()
             for t in w.tracks():        # the colour transitions end, so the picture does not depend on timing
-                t.anim.setCurrentTime(t.anim.duration())
+                anim = getattr(t, "anim", t)        # (a Search has some bare animations too)
+                anim.setCurrentTime(anim.duration())
             QApplication.processEvents()
             out.append((picture(w), w))
         app.setStyleSheet("")
@@ -148,6 +152,87 @@ class NumberInputTest(Base):
         self.same(lambda: NumberInput(placeholder="n"), prepare)
 
 
+def focus(w):
+    w.field.setFocus()
+    QApplication.processEvents()
+
+
+def select_all(w):
+    w.field.setText("selected text")
+    w.field.selectAll()
+    focus(w)
+
+
+def filled(w):
+    w.field.setText("Some text, in the box")
+    return w
+
+
+def disabled(w):
+    w.setEnabled(False)
+    return w
+
+
+class SearchTest(Base):
+    def test_text_and_placeholder_are_the_same(self):
+        self.same(lambda: Search([]))
+        self.same(lambda: filled(Search([])))
+
+        def stop_the_ring(w):       # it turns: two pictures would show it at two places
+            w._spin.pause()
+            w._spin.setCurrentTime(150)
+        self.same(lambda: Search([], loading=True, placeholder="x"), stop_the_ring)
+
+    def test_focus_and_selection_are_the_same(self):
+        self.same(lambda: Search([]), focus)
+        self.same(lambda: Search([]), select_all)
+
+    def test_a_disabled_search_is_the_same(self):
+        self.same(lambda: disabled(Search([])))
+        self.same(lambda: disabled(filled(Search([]))))
+
+
+class FormFieldTest(Base):
+    def test_the_own_editor_is_the_same(self):
+        for cls in (FormField, InlineFormField):
+            with self.subTest(cls.__name__):
+                self.same(lambda: cls("Name"))
+                self.same(lambda: filled(cls("Name")))
+
+    def test_focus_error_and_selection_are_the_same(self):
+        self.same(lambda: FormField("Name"), focus)
+        self.same(lambda: FormField("Name"), select_all)
+        self.same(lambda: filled(FormField("Name", error=True, prompt="Wrong")))
+        self.same(lambda: FormField("Name", error=True), focus)
+
+    def test_a_disabled_field_is_the_same(self):
+        self.same(lambda: disabled(FormField("Name")))
+        self.same(lambda: disabled(filled(FormField("Name", error=True))))
+
+    def test_a_wrapped_control_keeps_its_stylesheet(self):
+        edit = QLineEdit()
+        edit.setStyleSheet("color: blue;")
+        field = FormField("Name", control=edit)
+        self.shown(field)
+        field.set_error(True)
+        field.setEnabled(False)
+        QApplication.processEvents()
+        self.assertEqual(edit.styleSheet(), "color: blue;")
+
+    def test_a_new_palette_reaches_the_placeholder_of_the_own_editor(self):
+        field = FormField("Name")
+        self.shown(field)
+        QApplication.processEvents()    # (a focus event that waits would rewrite the sheet)
+        pal = field.palette()
+        pal.setColor(QPalette.ColorRole.PlaceholderText, QColor("#123456"))
+        field.setPalette(pal)
+        QApplication.processEvents()
+        edit = field.field
+        self.assertEqual(edit.palette().color(QPalette.ColorRole.PlaceholderText).name(),
+                         "#123456")
+        self.assertIn("placeholder-text-color: #ff123456", edit.styleSheet())
+
+
 class ColourTest(Base):
     """The colours of an editor that was shown and never had the focus (#66). The tests above
     compare two pictures, and both had lost them."""
@@ -163,6 +248,11 @@ class ColourTest(Base):
         "number, error": lambda: NumberInput(0, 100, 1, 88, error=True),
         "calendar": lambda: CalendarField(placeholder="a day"),
         "dropdown": lambda: Dropdown(["a", "b"], search=True),
+        "search": lambda: Search([]),
+        "search, disabled": lambda: disabled(Search([])),
+        "own field": lambda: FormField("Name"),
+        "own field, error": lambda: FormField("Name", error=True),
+        "own field, disabled": lambda: disabled(FormField("Name")),
     }
 
     def window(self):
@@ -183,8 +273,16 @@ class ColourTest(Base):
 
     def assertColours(self, made, when) -> None:
         grey, dark, red = "#debfbfbf", "#de000000", "#ff9f3a38"
+        # the own editor of a field has no placeholder colour of Fomantic: it has Qt's
+        inherited = QWidget().palette().color(QPalette.ColorRole.PlaceholderText)
+        qt = inherited.name(QColor.NameFormat.HexArgb)
+        inherited.setAlphaF(inherited.alphaF() * 0.45)
+        faded = inherited.name(QColor.NameFormat.HexArgb)
         want = {"error": (red, "#ffe7bdbc"), "in a field, error": (red, "#ffe7bdbc"),
-                "number": (dark, None), "number, error": (red, None), "dropdown": ("#ff000000", None)}
+                "number": (dark, None), "number, error": (red, None), "dropdown": ("#ff000000", None),
+                "search": (dark, "#ffbfbfbf"), "search, disabled": (dark, "#ffbfbfbf"),
+                "own field": (dark, qt), "own field, error": (red, qt),
+                "own field, disabled": ("#64000000", faded)}
         for name, w in made.items():
             edit = w.findChild(QLineEdit)
             group = QPalette.ColorGroup.Active if edit.isEnabled() else QPalette.ColorGroup.Disabled
@@ -218,14 +316,26 @@ class ColourTest(Base):
         made = self.window()
         made["error"].field.setText("HHHH")
         made["input"].field.setText("HHHH")
+        for name in ("search", "own field", "own field, error"):
+            made[name].field.setText("HHHH")
         QApplication.processEvents()
         self.assertEqual(darkest(made["error"]).getRgb()[:3], (159, 58, 56))
         self.assertGreater(darkest(made["input"]).red(), 25)        # (87 % black on white is 33)
 
+        def of_editor(name):
+            img = picture(made[name].field)
+            pixels = [img.pixelColor(x, y) for x in range(40) for y in range(img.height())]
+            return max(pixels, key=lambda c: (c.alpha(), -c.green() - c.blue())).getRgb()
+        self.assertEqual(of_editor("own field, error")[:3], (159, 58, 56))
+        for name in ("search", "own field"):
+            self.assertEqual(of_editor(name)[:3], (0, 0, 0), name)
+            self.assertLess(of_editor(name)[3], 230, name)      # (87 % black is 222)
+
     def test_the_focus_colours_are_painted_and_polish_nothing(self):
         """A stylesheet for each focus change would lay out the window each time (#54)."""
         made = self.window()
-        for name, rest, focus in (("input", 33, 51), ("in a field", 33, 13)):
+        for name, rest, focus in (("input", 33, 51), ("in a field", 33, 13),
+                                  ("search", 33, 51), ("own field", 33, 13)):
             w = made[name]
             edit = w.findChild(QLineEdit)
             edit.setText("HHHHHHHH")            # (the caret is at the end)
@@ -246,7 +356,7 @@ class ColourTest(Base):
 
     def test_a_restyle_with_the_same_colours_does_not_polish_the_editor_again(self):
         made = self.window()
-        for name in ("input", "error", "number"):
+        for name in ("input", "error", "number", "search", "own field", "own field, error"):
             w = made[name]
             with mock.patch.object(type(w.field), "setStyleSheet") as polish:
                 w._restyle()

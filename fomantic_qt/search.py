@@ -57,6 +57,7 @@ from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font,
                               plain_part, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               mark_px, px_unit)
+from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._endless import Endless
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
@@ -816,13 +817,17 @@ class Search(BoxWidget):
     def _apply(self) -> None:
         s = resolve_prompt(self.is_focused())
         from PySide6.QtGui import QPalette
+        placeholder = QColor(191, 191, 191)
+        # (a new sheet sets the palette: so before it)
+        _neutralise(self.field, (resolve_prompt(False).color, placeholder),
+                    (resolve_prompt(True).color, placeholder))
         pal = self.field.palette()
         for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
                       QPalette.ColorGroup.Disabled):
             pal.setColor(group, QPalette.ColorRole.Text, s.color)
             pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
             pal.setColor(group, QPalette.ColorRole.Window, QColor(0, 0, 0, 0))
-            pal.setColor(group, QPalette.ColorRole.PlaceholderText, QColor(191, 191, 191))
+            pal.setColor(group, QPalette.ColorRole.PlaceholderText, placeholder)
         self.field.setPalette(pal)
         self._place_field()
 

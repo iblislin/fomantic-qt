@@ -34,14 +34,28 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
   size=N>` width) follows the font at the new size, so it is not exactly `em_px / 14` of the
   default.
 - `family` replaces Lato wherever a widget sets a text font (italic text uses the family's own
-  italic). It is not bundled or loaded for you: register it with `QFontDatabase` first, or name
-  an installed family.
+  italic). The library loads one text font only, the bundled "FQT Latin", and only when
+  the configuration uses it: by default, or by its name in `family` or `families`. It loads the
+  font when the first widget asks for a font, not when you import the library. This takes about
+  2 ms, one time. For each other family, register it with `QFontDatabase` first, or name an
+  installed family.
 - `families` is a list or tuple of family names in priority order (the first is the primary
   face). Every widget font is built with `QFont.setFamilies()`, so Qt falls back per glyph in
   that order: a CJK string inside a `Button`, `ButtonGroup` or any other widget gets the
   application's CJK face, not whatever the system picks. `family="X"` is the same as
   `families=["X"]` and behaves as before; passing both raises `ValueError`, and so does an
   empty list (a bare string raises `TypeError`). Sizes, weights and metrics are unchanged.
+- **Known difference: the first family has no Bold.** For bold text, Qt then takes the Regular of
+  all the later families too, also of a family that has a Bold. The library makes these letters
+  bold itself, with their Regular widths. A browser selects the face for each family separately,
+  and uses the real Bold. No property of `QFont` changes this (measured with Qt 6.12.1). The
+  library does not change the order of the families for bold text: a letter that two families have
+  would then have a different design in regular text and in bold text. To get the real Bold, put a
+  family with a Bold first, for example `"FQT Latin"`, or register a Bold file for the first family.
+- **Not measured: the bold that the library makes, on Windows and macOS.** The library draws the
+  bold of a face that has no Bold as Chromium does. This is measured on Linux only. To measure it on
+  your computer, run `python tools/measure_synth_bold.py` in a checkout. The exit code is 0 when all
+  the checks hold.
 - `variables` changes theme variables, as a Fomantic theme does in a `<component>.variables`
   file. The call is `configure(variables={"progress.labelFontWeight": "normal"})`. A name is
   `<component>.<variable>`: the component is the module name (`progress`, `button`, `modal`) and
@@ -104,9 +118,10 @@ it is, its white space included.
   text and the sub header wrap in what is left. `heightForWidth(w)` is the wrapped height.
 - `FormField`: the label wraps and the input moves down; the `*` of a required field goes to a
   line of its own when it does not fit after the last word. The minimum is the input's own width
-  (a control's size hint) or the label's widest word, whichever is wider: a layout does not
-  squeeze the input, which a browser would do. `heightForWidth(w)` is the height at `w`. An error
-  prompt is still one line.
+  (a control's size hint) or the widest word of the label or the prompt, whichever is wider: a
+  layout does not squeeze the input, which a browser would do. `heightForWidth(w)` is the height
+  at `w`. An error prompt wraps too. The field becomes taller, not wider, and `prompt_lines()`
+  returns the lines.
 - `Table`: the columns are those of a browser's automatic table layout. Each column has a
   min-content width (its widest word) and a max-content width (its text on one line). Where there
   is room for neither all the texts nor only the words, every column gets the same part of the
@@ -1256,6 +1271,88 @@ change them as before. A widget's own stylesheet wins over the application's for
 sets, in every state. A `QLineEdit` rule in the application stylesheet therefore draws no second
 box and changes no size, font or colour in the editor. `tests/test_input_stylesheet.py` compares
 what the widget paints with and without a hostile application stylesheet.
+
+## `Menu`: a vertical menu as the tab column of an application
+
+```python
+from fomantic_qt.menu import ItemSpec, Menu
+
+tabs = Menu([ItemSpec("Status", "home"),
+             ItemSpec("Settings", header=True),
+             ItemSpec("Audio", "inbox", mark="orange", mark_text="2 changes"),
+             ItemSpec("Model", hidden=True)],
+            "vertical-tabular", active=0,
+            width=None, icon_side="left", selectable=True, glide=True)
+tabs.activeChanged.connect(pages.setCurrentIndex)
+tabs.set_item_mark(2, None, animate=True)     # the dot fades out
+tabs.set_item_hidden(3, False)
+```
+
+`Menu(items, variant, active, parent, attached, *, icon_side="right", width="15rem",
+mark_room=False, selectable=False, glide=False)`. An item is a text or an
+`ItemSpec(text, icon=None, header=False, hidden=False, mark=None, mark_text="")`. The default of
+each new option is the behaviour of 0.16.0. An index counts all the items, also the headers and the
+hidden items.
+
+These parts are Fomantic's, and the acceptance harness compares them with the browser:
+
+- **Icons.** An item of a vertical menu can have an icon. menu.css floats the icon to the right end
+  of the item, and this is the default. `icon_side="left"` puts the icon before the text, with a
+  margin of 0.5em. Fomantic does this for an icon that comes after a label.
+- **`width`** is the width of a vertical menu. A horizontal menu refuses it with a `ValueError`.
+
+  | `width` | Fomantic | The width of the menu |
+  |---|---|---|
+  | `"15rem"` | `ui vertical menu` | 15rem |
+  | `None` | `ui fluid vertical menu` | the width that the layout gives; the size hint and the minimum are the content width |
+  | `"content"` | `ui compact vertical menu` | the content width |
+  | a number | | this number of px |
+
+  A compact tabular menu has a divider line over its last item, as in menu.css. To get the content
+  width without this line, use `width=None` and align the menu in its layout:
+  `layout.addWidget(menu, 0, Qt.AlignLeft)`.
+- **A header** (`header=True`) is a `.header.item` of a vertical menu. Its text is bold. It cannot be
+  the active item (`ValueError`), and a click on it emits no signal.
+- **A dot** (`mark`) is a `ui empty circular label` at the right end of an item of a vertical menu.
+  Its colour is a Fomantic colour name (`"blue"`) or a CSS colour (`"#f2711c"`). Its position is
+  that of a label in menu.css, a little above the middle of the text. `set_item_mark(i, mark, text="",
+  animate=False)` shows, changes or removes the dot (`None`). `item_mark(i)` returns its colour.
+  `text` tells a screen reader what the dot means.
+
+These parts are not in Fomantic. They are additions of this library:
+
+- **The content width counts the active weight of each item.** An active tab is bold. The menu keeps
+  its width when a different item becomes active. In CSS, the width changes. The dot of an item
+  also adds to the content width. `mark_room=True` always keeps the room for a dot, so the width
+  does not change when a dot comes or goes.
+- **A hidden item** (`hidden=True`, `set_item_hidden(i, hidden)`, `is_item_hidden(i)`) is not in the
+  menu. The keyboard and the pointer do not reach it, and `item_rect(i)` is empty. The menu looks the same as a
+  menu without this item. A header goes away when all the items of its group are hidden. The group
+  is the items up to the next header. The active item stays active when you hide it. Select a
+  different item in your application.
+- **`selectable=True`** makes the menu a control with one selected item. A click selects the item. The
+  menu is one Tab stop. Up and Down select the previous or the next item; Left and Right do this in a
+  horizontal menu. They skip headers and hidden items, and they stop at the ends. A click does
+  not give the focus to the menu. A 1 px ring (`#96c8da`) marks the active item while the menu has the
+  focus. The accessible name of the menu is the text of the active item, and the accessible
+  description is its `mark_text`. If you set an accessible name, the menu keeps it, and the
+  description starts with the text of the item. Without `selectable`, a click only emits
+  `itemClicked`, as before. `deviations.yaml` records this as `menu-selection`.
+- **`activeChanged(int)`** reports each change of the active item, also a change by
+  `set_active_index`. The value is -1 when no item is active.
+- **`glide=True`** moves the box of the active item from the old item to the new one, in 300 ms with
+  `ease-in-out`. The box is below the texts. The active index, the bold text and the signal change
+  at once. A new selection during the glide starts where the box is. Each frame repaints only the
+  area that the box crosses. At rest, the pixels are those of a menu without `glide`. Only a vertical
+  menu accepts it.
+- **`animate=True` in `set_item_mark(i, None, animate=True)`** fades the dot out in 300 ms. Without
+  it, the dot goes at once.
+- **No animation runs without a reason.** The glide and the fade go to their end at once when the
+  menu is hidden or its window is minimized. They do not start when the system asks for reduced
+  motion. The glide also does not run for a key that the user holds down.
+
+A menu with many items does not scroll. Put it in a `QScrollArea`, and use `item_rect(i)` to show the
+active item.
 
 ## `Button`: `set_icon`, a red variant, active, circular and a menu
 

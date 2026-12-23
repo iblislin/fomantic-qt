@@ -34,6 +34,7 @@ from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, font, in_a_layout, ink_margins, paint_box, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
+from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._textflow import fit_lines, min_content
 from fomantic_qt.config import state_key
 
@@ -323,10 +324,10 @@ class FormField(BoxWidget):
     own. ``field`` is then the control, and the field takes its keyboard focus.
 
     The label wraps at the field's width, and the `required` mark follows its last line (on a
-    line of its own when it does not fit there).
+    line of its own when it does not fit there). The prompt wraps too (``prompt_lines()``).
 
     ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``), down to
-    the input's own width (a control's size hint) or the label's widest word, whichever is wider,
+    the input's own width (a control's size hint) or the widest word of the label or the prompt,
     and ``heightForWidth()`` is the height it has there.
 
     A control or a label widget may paint outside its CSS box (a toggle's knob, a shadow). The
@@ -606,18 +607,28 @@ class FormField(BoxWidget):
             self._place_field()
             self.update()
             return
+        # A disabled field fades its input with the rest, but the editor is a child that paints by
+        # itself: its text and its placeholder keep their colour at the field's opacity.
+        def faded(colour_: QColor) -> QColor:
+            c = QColor(colour_)
+            c.setAlphaF(c.alphaF() * DISABLED_OPACITY)
+            return c
+        # The placeholder is Qt's, from the field's palette: the editor's own holds the sheet's.
+        placeholder = self.palette().color(QPalette.ColorGroup.Active,
+                                           QPalette.ColorRole.PlaceholderText)
+        rest, focus = ((resolve(state, self.error).input.color, placeholder)
+                       for state in ("default", "focus"))
+        if not self.isEnabled():
+            rest = (faded(rest[0]), faded(rest[1]))
+        _neutralise(self.field, rest, focus)  # (a new sheet sets the palette: so before it)
         pal = self.field.palette()
         for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
             pal.setColor(group, QPalette.ColorRole.Text, self._color.value)
             pal.setColor(group, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
-        # A disabled field fades its input with the rest, but the editor is a child that paints by
-        # itself: its text and its placeholder keep their colour at the field's opacity.
-        placeholder = QColor(pal.color(QPalette.ColorGroup.Active, QPalette.ColorRole.PlaceholderText))
-        for role, colour_ in ((QPalette.ColorRole.Text, QColor(self._color.value)),
-                              (QPalette.ColorRole.PlaceholderText, placeholder)):
-            faded = QColor(colour_)
-            faded.setAlphaF(faded.alphaF() * DISABLED_OPACITY)
-            pal.setColor(QPalette.ColorGroup.Disabled, role, faded)
+        pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text,
+                     faded(self._color.value))
+        pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.PlaceholderText,
+                     faded(placeholder))
         pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Base, QColor(0, 0, 0, 0))
         self.field.setPalette(pal)
         self._place_field()
@@ -628,6 +639,8 @@ class FormField(BoxWidget):
         if event.type() == QEvent.Type.EnabledChange:
             self._fade_label_widgets()
             self._apply()
+        elif event.type() == QEvent.Type.PaletteChange and hasattr(self, "_color"):
+            self._apply()       # (the editor's sheet holds the placeholder colour)
 
     def _own_fade(self, widget: QWidget) -> float:
         """The opacity a widget of the label row applies to itself when it is disabled (a library
@@ -891,17 +904,53 @@ class FormField(BoxWidget):
         b = self.metrics_now().prompt
         if b is None:
             return None
-        w = (b.border_width[3] + b.padding[3]
-             + text_width(self.prompt_text, b.font_px, b.font_weight)
-             + b.padding[1] + b.border_width[1])
+        width, sides = self._width, self._prompt_sides(b)
+        lines = self._prompt_lines_in(width)
+        left = round(PROMPT_MARGIN_LEFT_EM * b.font_px)
+        if len(lines) == 1:
+            w = round(sides + text_width(lines[0], b.font_px, b.font_weight))
+        else:       # shrink-to-fit: all the room there is, or the widest word
+            w = max(round(width) - left,
+                    round(sides + min_content(self.prompt_text, b.font_px, b.font_weight)))
         top = self.input_rect().bottom() + round(b.margin_top)
-        return QRectF(self.margins[3] + round(PROMPT_MARGIN_LEFT_EM * b.font_px), top, round(w),
-                      self._prompt_height(b))
+        return QRectF(self.margins[3] + left, top, w, self._prompt_height_of(b, len(lines)))
 
     @staticmethod
     def _prompt_height(b: PromptMetrics) -> int:
+        """The height of a prompt with one line."""
         return round(b.border_width[0] + b.padding[0] + b.font_px + b.padding[2]
                      + b.border_width[2])
+
+    def _prompt_height_of(self, b: PromptMetrics, lines: int) -> int:
+        """The height of a prompt with ``lines`` lines (`line-height: 1`)."""
+        return self._prompt_height(b) + round((lines - 1) * b.font_px)
+
+    @staticmethod
+    def _prompt_sides(b: PromptMetrics) -> float:
+        """The prompt's padding and borders, left and right."""
+        return b.border_width[3] + b.padding[3] + b.padding[1] + b.border_width[1]
+
+    def _prompt_lines_in(self, width: float) -> list[str]:
+        """The prompt's lines in a field ``width`` px wide (`white-space: normal`): the label is
+        an inline-block, at most as wide as the field less its left margin."""
+        b = self.metrics_now().prompt
+        if b is None:
+            return []
+        room = width - PROMPT_MARGIN_LEFT_EM * b.font_px - self._prompt_sides(b)
+        return fit_lines(self.prompt_text, room, b.font_px, b.font_weight)
+
+    def prompt_lines(self) -> list[str]:
+        """The prompt's lines at the field's width (none without a prompt)."""
+        return self._prompt_lines_in(self._width)
+
+    def _prompt_min_width(self) -> float:
+        """The narrowest field that holds the prompt's widest word (0 without a prompt, and in a
+        subclass with the label beside the input, which shows none)."""
+        b = self.metrics_now().prompt
+        if b is None or not self._label_wraps:
+            return 0.0
+        return (PROMPT_MARGIN_LEFT_EM * b.font_px + self._prompt_sides(b)
+                + min_content(self.prompt_text, b.font_px, b.font_weight))
 
     def text_rect(self) -> QRectF:
         m, r = self.metrics_now(), self.input_rect()
@@ -934,13 +983,15 @@ class FormField(BoxWidget):
 
     def natural_width(self) -> float:
         """Shrink-to-fit: the wider of the label on one line (with its `required` mark) and the
-        input's own width (`width: 100%` of a shrink-to-fit field contributes that)."""
+        input's own width (`width: 100%` of a shrink-to-fit field contributes that). A prompt
+        wraps, so an error does not widen the field: only the prompt's widest word counts."""
+        floor = max(self._input_width(), self._prompt_min_width())
         if not self.has_label() and not self._label_widgets:
-            return self._input_width()
+            return floor
         if self._label_widgets:
-            return max(self._input_width(), self._label_row_width())
+            return max(floor, self._label_row_width())
         m = self.metrics_now()
-        return max(self._input_width(), text_width(self.label_text, m.label_px, m.label_weight)
+        return max(floor, text_width(self.label_text, m.label_px, m.label_weight)
                    + self._required_extent())
 
     def _label_row_width(self) -> float:
@@ -961,13 +1012,15 @@ class FormField(BoxWidget):
         return width
 
     def min_layout_width(self) -> float:
-        """The input's own width, or the label's widest word. (The browser lets the input of a
-        narrower container shrink with it; here the layout stops at a usable one.)"""
+        """The input's own width, or the widest word of the label or the prompt. (The browser lets
+        the input of a narrower container shrink with it; here the layout stops at a usable
+        one.)"""
         # a control that wraps can be narrower than its size hint: down to its minimum
         _, right, _, left = self._control_ink()
         floor = (float(max(self.control.minimumSizeHint().width() - left - right, 0))
                  if self._control_has_hfw() else self._input_width())
-        if self._label_widgets:             # the widest widget, or the widest word beside "end"
+        floor = max(floor, self._prompt_min_width())
+        if self._label_widgets:           # the widest widget, or the widest word beside "end"
             m = self.metrics_now()
             gap = text_width(" ", m.label_px, m.label_weight)
             items = self._measured_items()
@@ -1006,7 +1059,8 @@ class FormField(BoxWidget):
         height = self._label_block(width) + (m.input_height if self.control is None
                                              else self._control_size_in(width)[1])
         if m.prompt is not None:
-            height += round(m.prompt.margin_top) + self._prompt_height(m.prompt)
+            height += (round(m.prompt.margin_top)
+                       + self._prompt_height_of(m.prompt, len(self._prompt_lines_in(width))))
         return round(height)
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802
@@ -1065,7 +1119,9 @@ class FormField(BoxWidget):
             self._paint_label(p, s)
         if self.control is None:
             paint_box(p, self.input_rect(), s.input, border=self._border.value)
-        self._paint_prompt(p, s)
+        pr = self.prompt_rect()     # (the arrow is in the 1em over it; the scale is at most 1)
+        if pr is None or exposed.meets(pr, s.prompt.box.font_px):
+            self._paint_prompt(p, s)
 
     def _paint_label(self, p: QPainter, s: FieldStyle) -> None:
         lb = s.label
@@ -1113,8 +1169,9 @@ class FormField(BoxWidget):
                           b.font_weight)
             p.setFont(font(b.font_px, b.font_weight))
             p.setPen(b.color)
-            draw_text(p, QPointF(pr.left() + b.border_width[3] + b.padding[3], ty),
-                         self.prompt_text)
+            for k, line in enumerate(self.prompt_lines()):
+                draw_text(p, QPointF(pr.left() + b.border_width[3] + b.padding[3],
+                                     ty + k * b.font_px), line)
 
 
 def declared_transitions(widget: FormField) -> list[dict]:

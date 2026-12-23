@@ -223,11 +223,6 @@ class ConstructionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Menu([ItemSpec("x", "no-such-icon")])
 
-    def test_icon_items_are_only_ported_for_horizontal_menus(self):
-        m = Menu([ItemSpec("Home", "home")], "vertical")
-        with self.assertRaises(ValueError):
-            m.layout()
-
     def test_needs_an_item_and_a_known_variant(self):
         with self.assertRaises(ValueError):
             Menu([])

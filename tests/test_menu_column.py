@@ -5,10 +5,11 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from unittest import mock
 
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QRegion
+from PySide6.QtCore import QAbstractAnimation, QRect, Qt
+from PySide6.QtGui import QColor, QRegion
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
@@ -35,6 +36,8 @@ def scenes() -> dict:
         "content width": lambda: column(icons, "vertical", width="content"),
         "layout width": lambda: column(icons, width=None),
         "groups": lambda: column(GROUPS, "vertical", 2),
+        "marks": lambda: column([replace(s, mark="orange") if isinstance(s, ItemSpec) else s
+                                 for s in icons], icon_side="left", width="content"),
     }
 
 
@@ -203,6 +206,151 @@ class GroupTest(Base):
         self.assertEqual(m.state(), "pressed-1")
         m.set_item_hidden(0)
         self.assertEqual((m.state(), m.hover_index()), ("default", -1))
+
+
+class CountingMenu(Menu):
+    """Keeps the rectangles of the repaints it asks for (None: all of it)."""
+
+    def __init__(self, *args, **kw):
+        self.asked: list[QRect | None] = []
+        super().__init__(*args, **kw)
+
+    def update(self, *args) -> None:
+        self.asked.append(QRect(args[0]) if args else None)
+        super().update(*args)
+
+
+class MarkTest(Base):
+    ICON = ItemSpec("Audio", "inbox")
+
+    def menu(self, items=("General", "Audio", "Advanced"), **kw):
+        m = self.shown(CountingMenu(items, "vertical-tabular", 0, **kw))
+        m.resize(m.sizeHint())
+        self.spin()
+        m.asked.clear()
+        return m
+
+    def dot(self, m, i, scale=1.0) -> QColor:
+        c = m.layout().items[i].mark.center()
+        return render(m, scale).pixelColor(int(c.x() * scale), int(c.y() * scale))
+
+    def test_the_dot_is_an_empty_circular_label_at_the_place_of_menu_css(self):
+        for side, items, right in (("right", ("General",), 0.0), ("left", ("General",), 0.0),
+                                   ("right", (self.ICON,), 16.515625 + 7.0),
+                                   ("left", (self.ICON,), 12 * 0.14285714)):
+            m = self.track(column(items, active=None, icon_side=side))
+            m.set_item_mark(0, "blue")
+            it = m.layout().items[0]
+            self.assertEqual((it.mark.width(), it.mark.height()), (12.0, 12.0))
+            self.assertAlmostEqual(it.mark.right(), it.rect.right() - 20 - right, 6)
+            self.assertAlmostEqual(it.mark.y(), it.text_top - 12 * 0.15, 6)
+            self.assertEqual(it.rect.height(), 42.0)
+            style = menu.measure(m)["parts"]["l1"]["style"]
+            self.assertEqual((style["backgroundColor"], style["borderTopLeftRadius"]),
+                             ("rgba(33, 133, 208, 1)", "7000px"))
+
+    def test_the_colour_is_a_name_or_a_css_colour(self):
+        m = self.menu()
+        for mark, shown in (("orange", "#f2711c"), ("#123456", "#123456")):
+            m.set_item_mark(1, mark)
+            for scale in SCALES:
+                self.assertEqual(self.dot(m, 1, scale).name(), shown)
+            self.assertEqual(m.item_mark(1), mark)
+        m.set_item_mark(1, None)
+        self.assertNotEqual(self.dot(m, 1).name(), "#123456")
+        self.assertIsNone(m.item_mark(1))
+
+    def test_what_can_have_no_dot_is_refused(self):
+        m = self.track(column(GROUPS, active=0))
+        with self.assertRaises(ValueError):
+            m.set_item_mark(1, "blue")
+        with self.assertRaises(ValueError):
+            m.set_item_mark(0, "bluish")
+        self.assertIsNone(m.item_mark(0))
+        with self.assertRaises(ValueError):
+            Menu([ItemSpec("One", mark="blue")])        # a horizontal menu
+
+    def test_a_dot_repaints_its_own_area_and_the_same_dot_nothing(self):
+        m = self.menu()
+        m.set_item_mark(1, "blue", "New")
+        area = m.layout().items[1].mark.toAlignedRect().adjusted(-1, -1, 1, 1)
+        self.assertEqual(m.asked, [area])
+        m.set_item_mark(1, "blue", "New")
+        self.assertEqual(len(m.asked), 1)
+
+    def test_a_removed_dot_fades_out_and_repaints_its_own_area(self):
+        with mock.patch.object(menu, "reduced_motion", lambda: False):
+            m = self.menu()
+            m.set_item_mark(1, "#000000")
+            full = self.dot(m, 1).red()
+            m.asked.clear()
+            m.set_item_mark(1, None, animate=True)
+            self.assertIsNone(m.item_mark(1))
+            anim = m._fades[1].anim
+            anim.pause()
+            seen = []
+            for t in (0, 60, 120, 200):
+                anim.setCurrentTime(t)
+                seen.append(self.dot(m, 1).red())
+            self.assertEqual(seen[0], full)
+            self.assertEqual(seen, sorted(set(seen)))
+            self.assertLess(seen[-1], 255)
+            anim.setCurrentTime(300)
+            self.assertEqual(self.dot(m, 1).red(), 255)
+            self.assertEqual({r.getRect() for r in m.asked},
+                             {m.layout().items[1].mark.toAlignedRect()
+                              .adjusted(-1, -1, 1, 1).getRect()})
+            self.assertEqual(m._fading, {})
+
+    def test_a_new_dot_ends_the_fade(self):
+        with mock.patch.object(menu, "reduced_motion", lambda: False):
+            m = self.menu()
+            m.set_item_mark(1, "#000000")
+            m.set_item_mark(1, None, animate=True)
+            m._fades[1].anim.setCurrentTime(150)
+            m.set_item_mark(1, "#ff0000")
+            self.assertEqual(self.dot(m, 1).name(), "#ff0000")
+            self.assertEqual(m._fades[1].anim.state(), QAbstractAnimation.State.Stopped)
+
+    def test_nothing_fades_when_nobody_sees_it_or_wants_it(self):
+        m = self.menu()
+        with mock.patch.object(menu, "reduced_motion", lambda: True):
+            m.set_item_mark(1, "blue")
+            m.set_item_mark(1, None, animate=True)
+            self.assertEqual(m._fading, {})
+        with mock.patch.object(menu, "reduced_motion", lambda: False):
+            m.set_item_mark(1, "blue")
+            m.set_item_mark(1, None, animate=True)
+            self.assertEqual(m._fading, {1: "blue"})        # the control
+            m.hide()
+            self.assertEqual(m._fading, {})
+            self.assertEqual(m._fades[1].anim.state(), QAbstractAnimation.State.Stopped)
+            m.set_item_mark(1, "blue")
+            m.set_item_mark(1, None, animate=True)
+            self.assertEqual(m._fading, {})
+            never = self.track(column())
+            never.set_item_mark(1, "blue")
+            never.set_item_mark(1, None, animate=True)
+            self.assertEqual(never._fading, {})
+
+    def test_the_content_width_has_room_for_the_dot(self):
+        plain = self.track(column(width="content")).natural_width()
+        m = self.menu(width="content")
+        for i in range(3):
+            m.set_item_mark(i, "blue")
+        self.assertAlmostEqual(m.natural_width() - plain, 24.0, 6)
+        with mock.patch.object(menu, "reduced_motion", lambda: False):
+            for i in range(3):
+                m.set_item_mark(i, None, animate=True)
+            self.assertAlmostEqual(m.natural_width() - plain, 24.0, 6)
+            for i in range(3):
+                m._fades[i].anim.setCurrentTime(300)
+        self.assertEqual(m.natural_width(), plain)
+        kept = self.track(column(width="content", mark_room=True))
+        before = kept.natural_width()
+        self.assertAlmostEqual(before - plain, 24.0, 6)
+        kept.set_item_mark(0, "blue")
+        self.assertEqual(kept.natural_width(), before)
 
 
 class PaintCostTest(Base):

@@ -20,6 +20,10 @@ click on it reports nothing. A hidden item (``ItemSpec(text, hidden=True)``, ``s
 not in the menu, as if the page did not hold it: the item after a hidden first one is the first. A
 header goes with its group, the items up to the next header, when all of them are hidden.
 
+``ItemSpec(text, mark="blue")`` or ``set_item_mark`` puts a dot at the right end of an item: the
+`ui empty circular label` of Fomantic, floated and offset as menu.css does it for a label.
+``animate=True`` lets a removed dot fade out, an addition of this port.
+
 Looks follow menu.css's cascade, flattened per variant, item position
 (first / last) and item state (default, hover, pressed, active). Every visual
 value comes from ``TOKENS`` (the menu's LESS scope: site.variables then
@@ -44,6 +48,9 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
+from fomantic_qt import label as _label
+from fomantic_qt._endless import reduced_motion
+from fomantic_qt._alive import while_alive
 from fomantic_qt._box import (Box, BoxWidget, Exposed, Shadow, baseline, draw_text, font,
                               paint_box, plain_part, radii, shared_style, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
@@ -122,7 +129,16 @@ VERTICAL_WIDTH_REM = 15.0       # `.ui.vertical.menu { width: 15rem }`
 ICON_WIDTH_EM = 1.18            # icon.css `i.icon { width: 1.18em }`
 VERTICAL_ICON_GAP_EM = 0.5      # `.ui.vertical.menu .item > i.icon { margin: 0 0 0 0.5em }`
 ICON_SIDES = ("right", "left")  # of a vertical menu's items
-MENU_CSS_WIDTH = "15rem"        # ``width`` of a vertical menu: the rule above
+# The dot: `.ui.empty.circular.label`, its padding of 0.5em on each side round nothing, in em of the
+# label's own font size (label.css 0.85714286rem), and menu.css's margins for a label in an item.
+MARK_SIZE_EM = 1.0
+MARK_RADIUS_REM = 500.0         # `.ui.circular.label { border-radius: 500rem }`
+MARK_OFFSET_EM = -0.15          # `.ui.vertical.menu .item > .label { margin-top: -0.15em }`
+MARK_GAP_EM = 1.0               # `.ui.menu .item > .label:not(.floating) { margin-left: 1em }`
+MARK_RIGHT_EM = 0.14285714      # `.ui.label { margin: 0 0.14285714em }`, 0 for a last child
+# The fade of a removed dot is ours; its timing is that of transition.css (`.transition`).
+MARK_FADE_MS, MARK_FADE_EASING = 300.0, "ease"
+MENU_CSS_WIDTH = "15rem"       # ``width`` of a vertical menu: the rule above
 CONTENT_WIDTH = "content"       # ... `.ui.compact.vertical.menu { width: auto }`
 PAINT_OUTSET = 4                # px: the 0 1px 2px shadow (3 sigma) fits inside
 
@@ -165,6 +181,23 @@ class ItemSpec:
     icon: str | None = None  # a Fomantic icon name with a Phosphor glyph mapped
     header: bool = False     # a `.header.item` over the items after it (a vertical menu)
     hidden: bool = False     # not in the menu
+    mark: str | None = None  # the colour of a dot: a name of label.COLOURS, or a CSS colour
+    mark_text: str = ""      # what the dot says, for a screen reader
+
+
+def mark_colour(mark: str) -> QColor:
+    """The colour of a dot: a Fomantic colour name (as of a label) or a CSS colour."""
+    return colour(_label.TOKENS[mark] if mark in _label.COLOURS else mark)
+
+
+def _mark_em() -> float:
+    """The font size of the label that is the dot."""
+    return px(_label.TOKENS["medium"])
+
+
+def _mark_right(spec: ItemSpec, icon_side: str) -> float:
+    """The dot's right margin: a label before an icon is not the item's last child."""
+    return MARK_RIGHT_EM * _mark_em() if spec.icon and icon_side == "left" else 0.0
 
 
 def shown_items(specs: list[ItemSpec]) -> list[int]:
@@ -375,6 +408,7 @@ class ItemLayout:
     text_top: float               # top of the 14 px line box
     icon: QRectF | None           # the icon element's box
     width_text: float
+    mark: QRectF | None = None    # where a dot is, or would be (an item of a vertical menu)
 
 
 @dataclass
@@ -454,7 +488,7 @@ def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: f
         return out
     inner_w = (root.fixed_width if vertical_width is None else vertical_width) - rl - rr
     y = mt + rt
-    gap = VERTICAL_ICON_GAP_EM * fpx
+    gap, lpx = VERTICAL_ICON_GAP_EM * fpx, _mark_em()
     for i, s in styles.items():
         tw = text_width(specs[i].text, fpx, s.weight)
         h = s.border[0] + s.padding[0] + fpx + s.padding[2] + s.border[2]
@@ -463,12 +497,17 @@ def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: f
         top = rect.y() + s.border[0] + s.padding[0]
         tx = rect.x() + s.border[3] + s.padding[3]
         icon = None
+        right = rect.right() - s.border[1] - s.padding[1]       # where the next float goes
         if specs[i].icon and icon_side == "left":
             icon = QRectF(tx, top, iw, fpx)
             tx += iw + gap
         elif specs[i].icon:
-            icon = QRectF(rect.right() - s.border[1] - s.padding[1] - iw, top, iw, fpx)
-        out.items[i] = ItemLayout(rect, tx, top, icon, tw)
+            icon = QRectF(right - iw, top, iw, fpx)
+            right -= iw + gap
+        dot = MARK_SIZE_EM * lpx
+        mark = QRectF(right - _mark_right(specs[i], icon_side) - dot, top + MARK_OFFSET_EM * lpx,
+                      dot, dot)
+        out.items[i] = ItemLayout(rect, tx, top, icon, tw, mark)
         y += h + s.margin[0] + s.margin[2]
     total = max(y - mt + rb, root.min_height)
     out.box = QRectF(ml, mt, inner_w + rl + rr, total)
@@ -487,7 +526,8 @@ class Menu(BoxWidget):
 
     def __init__(self, items, variant: str = "menu", active: int | None = None,
                  parent: QWidget | None = None, attached: bool = False, *,
-                 icon_side: str = "right", width: float | str | None = MENU_CSS_WIDTH):
+                 icon_side: str = "right", width: float | str | None = MENU_CSS_WIDTH,
+                 mark_room: bool = False):
         super().__init__(parent)
         root = resolve_root(variant, **({"attached": True} if attached else {}))
         self.variant = variant
@@ -513,6 +553,11 @@ class Menu(BoxWidget):
                 _icon.require(s.icon)
             if s.header and root.fixed_width is None:
                 raise ValueError("a header item is only ported for vertical menus")
+            self._check_mark(s, s.mark, root)
+        self._mark_room = bool(mark_room)
+        self._fading: dict[int, str] = {}   # the colours of the removed dots that still show
+        self._fades: dict[int, Track] = {}
+        self._on_screen = False             # between a showEvent and a hideEvent
         self._order: dict[int, int] = {}    # item -> its place among the items in the menu
         self._place_items()
         self._refuse_header(active)
@@ -575,6 +620,71 @@ class Menu(BoxWidget):
         self._snap()
         self.updateGeometry()
         self.update()
+
+    # -- the dot of an item ---------------------------------------------------
+    @staticmethod
+    def _check_mark(spec: ItemSpec, mark: str | None, root: RootStyle) -> None:
+        if mark is None:
+            return
+        if spec.header or root.fixed_width is None:
+            raise ValueError("only an item of a vertical menu that is no header has a mark")
+        mark_colour(mark)       # (raises for what is no colour)
+
+    def item_mark(self, i: int) -> str | None:
+        """The colour of item ``i``'s dot (None: no dot, or one that fades out)."""
+        return self._specs[i].mark
+
+    def set_item_mark(self, i: int, mark: str | None, text: str = "",
+                      animate: bool = False) -> None:
+        """Show a dot on item ``i`` in the colour ``mark``, or remove it (None). ``text`` says
+        what the dot means, for a screen reader. ``animate``: a removed dot fades out, unless
+        the menu is not on the screen or the system asks for reduced motion."""
+        old = self._specs[i]
+        text = text if mark is not None else ""
+        if (mark, text) == (old.mark, old.mark_text):
+            return
+        self._check_mark(old, mark, shared_style(resolve_root, (T,), self.variant))
+        self._specs[i] = replace(old, mark=mark, mark_text=text)
+        self._end_fade(i)
+        if mark is None and animate and self._moves():
+            self._start_fade(i, old.mark)
+        if (mark is None) != (old.mark is None):
+            self.updateGeometry()
+        self._update_mark(i)
+
+    def _moves(self) -> bool:
+        """Whether an animation that starts now can be seen, and is wanted."""
+        return self._on_screen and not reduced_motion()
+
+    def _start_fade(self, i: int, mark: str) -> None:
+        if i not in self._fades:
+            self._fades[i] = Track(self, "opacity", 1.0, MARK_FADE_MS, MARK_FADE_EASING,
+                                   lambda: self._fade_frame(i))
+        track = self._fades[i]
+        track.start = track.end = track.value = 1.0
+        self._fading[i] = mark
+        track.retarget(0.0)
+
+    def _fade_frame(self, i: int) -> None:
+        if self._fades[i].value <= 0.0 and self._fading.pop(i, None) is not None:
+            self.updateGeometry()
+        self._update_mark(i)
+
+    def _end_fade(self, i: int) -> None:
+        if self._fading.pop(i, None) is not None:
+            self._fades[i].anim.stop()
+
+    def _update_mark(self, i: int) -> None:
+        rect = self.layout().items[i].mark
+        if rect is not None:
+            self.update(rect.toAlignedRect().adjusted(-1, -1, 1, 1))
+
+    def _end_motion(self) -> None:
+        """Nobody sees the menu now: what moves is at its end at once."""
+        if self._fading:
+            for i in list(self._fading):
+                self._end_fade(i)
+            self.updateGeometry()
 
     def hover_index(self) -> int:
         return self._hover
@@ -658,6 +768,9 @@ class Menu(BoxWidget):
         for i, k in self._order.items():
             spec = self._specs[i]
             extra = icon_box_width() + VERTICAL_ICON_GAP_EM * fpx if spec.icon else 0.0
+            if not spec.header and (self._mark_room or spec.mark or i in self._fading):
+                extra += ((MARK_GAP_EM + MARK_SIZE_EM) * _mark_em()
+                          + _mark_right(spec, self._icon_side))
             for active in (False, True):
                 s = _item_metrics(self.variant, spec, k, n, active)
                 widest = max(widest, s.border[1] + s.border[3] + s.padding[1] + s.padding[3]
@@ -704,6 +817,16 @@ class Menu(BoxWidget):
         return self.layout().items[i].rect
 
     # -- events ------------------------------------------------------------------
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._on_screen = True
+        super().showEvent(event)
+
+    @while_alive
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self._on_screen = False
+        self._end_motion()
+        super().hideEvent(event)
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         i = self.item_at(event.position())
         if i != self._hover:
@@ -776,16 +899,28 @@ class Menu(BoxWidget):
         paint_box(p, snap(rect), box, background=bg)
 
     def _paint_item_content(self, p: QPainter, i: int, it: ItemLayout, s: ItemStyle) -> None:
-        """What is on the item's box: the divider, the icon and the text."""
+        """What is on the item's box: the divider, the icon, the dot and the text."""
         spec, fg, fpx = self._specs[i], self._fg[i].value, _font_px()
         if s.divider:
             self._paint_divider(p, it.rect, s)
         if it.icon is not None:
             self._paint_icon(p, it.icon, spec.icon, fg, s.icon_opacity)
+        if spec.mark is not None:
+            self._paint_mark(p, it.mark, spec.mark, 1.0)
+        elif i in self._fading:
+            self._paint_mark(p, it.mark, self._fading[i], self._fades[i].value)
         y = baseline(it.text_top, fpx, fpx, s.weight)
         p.setFont(font(fpx, s.weight))
         p.setPen(fg)
         draw_text(p, QPointF(it.text_x, y), spec.text)
+
+    def _paint_mark(self, p: QPainter, rect: QRectF, mark: str, opacity: float) -> None:
+        box = snap(rect)
+        p.save()
+        p.setOpacity(opacity)
+        paint_box(p, box, Box(background=mark_colour(mark), color=CLEAR,
+                              radius=min(box.width(), box.height()) / 2))
+        p.restore()
 
     def _paint_divider(self, p: QPainter, rect: QRectF, s: ItemStyle) -> None:
         d = _divider_rect(rect, s)
@@ -890,4 +1025,10 @@ def measure(widget: Menu) -> dict:
         if it.icon is not None:
             parts[f"i{i + 1}"] = {"rect": rect(it.icon), "style": plain_part({
                 "color": css_colour(fg), "opacity": f"{s.icon_opacity:g}"})}
+        mark = widget.item_mark(i)
+        if mark is not None:
+            corner = fmt_px(MARK_RADIUS_REM * _font_px())
+            parts[f"l{i + 1}"] = {"rect": rect(it.mark), "style": plain_part({
+                "color": css_colour(_c("white")), "backgroundColor": css_colour(mark_colour(mark)),
+                "borderTopLeftRadius": corner, "borderTopRightRadius": corner})}
     return {"style": rs, "parts": parts, "box": rect(lay.box)}

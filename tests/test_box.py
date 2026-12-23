@@ -51,6 +51,29 @@ class BoxPaintTest(unittest.TestCase):
         self.assertEqual(px(img, 0, 19), (0, 0, 0))         # square bottom-left
         self.assertEqual(box.css()["borderTopLeftRadius"], "0px")
 
+    def test_a_box_without_a_size_does_not_raise(self):
+        """A paintEvent can run before a layout gave the widget a size. The margins then make the
+        box negative, and an override of Qt must not raise."""
+        from fomantic_qt._box import Shadow, inset_shadow, inset_shadow_full, outer_shadow
+        black = QColor(0, 0, 0, 120)
+        sizes = [(w, h) for w in (-300, -1, 0, 20) for h in (-300, -1, 0, 20)
+                 if min(w, h) <= 0]
+        for values in ((0, 2, 10, 0), (0, 0, 0, 1), (0, 0, 4, -3)):
+            outer, inset = Shadow(*values, black), Shadow(*values, black, inset=True)
+            for w, h in sizes:
+                with self.subTest(shadow=outer.css(), size=(w, h)):
+                    self.assertEqual(outer_shadow(w, h, 4.0, outer)[0].isNull(), min(w, h) < 0)
+                    self.assertTrue(inset_shadow(w, h, 4.0, inset).isNull())
+                    self.assertTrue(inset_shadow_full(w, h, 4.0, inset).isNull())
+                    for less in (0.0, 0.4):         # 0.4 px and less is 0 px when it is rounded
+                        img = QImage(40, 40, QImage.Format.Format_ARGB32_Premultiplied)
+                        img.fill(0)
+                        p = QPainter(img)
+                        paint_box(p, QRectF(10, 10, w + less, h + less),
+                                  Box(background=black, color=black, border_width=(1, 0, 2, 1),
+                                      border_color=black, radius=4.0, shadows=[outer, inset]))
+                        p.end()
+
 
 class DrawTextTest(unittest.TestCase):
     """draw_text paints a fractional CSS size at that size (Qt's own drawText rounds it to a

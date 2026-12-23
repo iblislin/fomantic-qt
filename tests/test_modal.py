@@ -3,6 +3,7 @@
 """fomantic_qt.modal: modal.css's widths and heights and the modal / dimmer
 modules' behaviour with their defaults."""
 
+import sys
 import unittest
 
 from PySide6.QtCore import QPoint, QSize, Qt
@@ -223,6 +224,21 @@ class ModalWidgetTest(unittest.TestCase):
         x, y = round(g.center().x() + 0.35 * g.width()), round(g.y() + 0.4 * g.height())
         self.assertAlmostEqual(img.pixelColor(x, y).red(), 202, delta=1)
         self.assertAlmostEqual(img.pixelColor(20, 200).red(), 166, delta=1)   # dimmer alone
+
+    def test_a_box_that_no_layout_sized_yet_paints_without_an_exception(self):
+        raised = []
+        hooks = sys.excepthook, sys.unraisablehook
+        sys.excepthook = lambda kind, value, tb: raised.append(repr(value))
+        sys.unraisablehook = lambda a: raised.append(repr(a.exc_value))
+        try:
+            self.modal._box.resize(100, 30)     # what Qt gives a child before a layout does
+            self.assertLess(self.modal._box.box_rect().height(), 0)     # less the shadow's room
+            self.modal._box.grab()
+        except TypeError as e:                  # (PySide can also raise it here)
+            raised.append(repr(e))
+        finally:
+            sys.excepthook, sys.unraisablehook = hooks
+        self.assertEqual(raised, [])
 
 
 class ButtonSizeTest(unittest.TestCase):

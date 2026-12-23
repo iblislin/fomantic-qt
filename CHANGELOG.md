@@ -34,6 +34,9 @@ Repaired:
   `set_collapsing` and `Table(collapsing=...)` raise an `IndexError` for such a column. Before, the table
   kept the wrong number, and each later layout failed. A negative number is an error now too. Before, some
   negative numbers had a part of the effect on a column from the right.
+- **A component without a size does not raise when it paints its shadow.** For example, a `Modal` can
+  paint before a layout gives it a size. Before, `paintEvent` raised a `TypeError`, and an exception in
+  `paintEvent` can crash the process.
 
 For developers of this library:
 

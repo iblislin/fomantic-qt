@@ -31,6 +31,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._alive import guard
 from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._renamed import renamed
 from fomantic_qt._box import Exposed, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
 from fomantic_qt.config import root_px
@@ -450,6 +451,7 @@ def snapped(r: QRectF) -> QRectF:
     return QRectF(x0, y0, x1 - x0, y1 - y0)
 
 
+@renamed("size", "size_name")
 class Comments(QWidget):
     """`.ui.comments`: ``specs`` laid out ``width`` wide (at most 650 px). ``minimal`` hides the
     actions until the pointer is over their comment's content (opacity 0.2 s after 0.1 s;
@@ -461,7 +463,7 @@ class Comments(QWidget):
     def __init__(self, specs: list[CommentSpec], *, width: float = 650.0, size: str | None = None,
                  threaded: bool = False, minimal: bool = False, parent: QWidget | None = None):
         super().__init__(parent)
-        self.specs, self.threaded, self.minimal, self.size = specs, threaded, minimal, size
+        self.specs, self.threaded, self.minimal, self.size_name = specs, threaded, minimal, size
         self._tops, self._height, self._width = layout_comments(
             specs, width, size=size, threaded=threaded, minimal=minimal)
         self._flat = flatten(self._tops)

@@ -1,0 +1,21 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Tab goes through the parts in their order on the screen: the text and then a button on the right,
+# a button on the left and then the text. Typing goes to the text only.
+component: input-action
+fixture:
+  r: {specimen: action-right}
+  l: {specimen: action-left}
+steps:
+  - press: Tab
+  - expect: {focused: r, field-focused: {r: true}, button-focused: {r: false}}
+  - type: "abc"
+  - press: Tab
+  - expect: {focused: r, field-focused: {r: false}, button-focused: {r: true}, value: {r: "abc"}}
+  - press: Tab
+  - expect: {focused: l, button-focused: {l: true}, field-focused: {l: false}}
+  - press: Tab
+  - expect: {focused: l, button-focused: {l: false}, field-focused: {l: true}}
+  - press: Shift+Tab
+  - expect: {focused: l, button-focused: {l: true}, field-focused: {l: false}}

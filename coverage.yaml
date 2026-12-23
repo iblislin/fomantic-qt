@@ -104,11 +104,22 @@ components:
       (#12): every specimen carries `placeholder="you@example.com"`; the `::placeholder`
       colour is compared per state (default, focus, error, error focus, disabled) and its
       last glyph at 4x. Pending:
-      :active (down), loading, left icon, corner labels, action inputs,
-      transparent, inverted, fluid specimens, sizes, the info/success/warning
+      :active (down), loading, corner labels, transparent, inverted, fluid specimens, sizes, the info/success/warning
       states (and their placeholder colours), and the label's own error tint (form.css
       scope). Platform difference not compared: clicking a non-focusable area
       blurs the focused input in the browser but not in Qt.
+  input-action:
+    fomantic: elements/input
+    status: in-progress
+    notes: >-
+      `.ui.action.input` and `.ui.left.action.input` (#75): a grey, primary, red, basic, icon,
+      labeled icon and loading button, with the input at rest, focused, in error and disabled, a
+      left icon, a label on the other side, a fluid input and a CJK text. The seam, the square
+      corners, the common height, the error border and the button's text (at 4x) are probed.
+      Behaviour: the Tab order on both sides, and a click on each part. Not from Fomantic:
+      several buttons (a line divides them, and the outermost has the outer side of the error
+      border; Fomantic gives it to the button next to the input). Pending: sizes, a `loading`
+      input, a dropdown as the action, `.ui.buttons` in an input.
   number-input:
     fomantic: elements/input
     status: in-progress

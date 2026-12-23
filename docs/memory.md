@@ -5,7 +5,7 @@ or a deleted object that Qt uses. This page describes the tools that find them (
 
 ## The test
 
-`tests/test_memory.py` makes each of 46 components, shows it, starts its animations and destroys it. It does this
+`tests/test_memory.py` makes each of 47 components, shows it, starts its animations and destroys it. It does this
 12 times for each component, in three ways:
 
 | Way | What destroys the component |

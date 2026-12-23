@@ -44,6 +44,7 @@ def tracks_of(w) -> list:
 
 
 def children() -> int:
+    gc.collect()        # what earlier tests left goes now, not between two counts
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     return len(QCoreApplication.instance().children())
 

@@ -10,7 +10,7 @@ line that the scan must find: a scan that finds nothing proves nothing.
     deleteLater   a signal that is connected straight to ``deleteLater``. PySide does not learn that Qt
                   deletes the object, and deletes it a second time if Python owns it
 
-``NamesTest`` imports the classes: a value must not take the name of a method of Qt.
+``NamesTest`` imports the classes: a value must not take the name of a method or of a signal of Qt.
 """
 
 import ast
@@ -21,6 +21,7 @@ import pkgutil
 import textwrap
 import unittest
 
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QWidget
 
 import fomantic_qt
@@ -34,11 +35,6 @@ APPLICATIONS = {"QApplication", "QGuiApplication", "QCoreApplication", "qApp", "
 ALLOWED = {
     ("_alive.py", "deleteLater"): "the stage is no widget, and its parent is the application: Qt owns it",
 }
-
-# Public attributes since the first releases that hide a method of Qt (#74): `feed.size()` raises a TypeError, also
-# in FormField, which asks a widget of its label row for its size. No new one, and none that is repaired.
-KNOWN = {"Feed": {"size"}, "Comments": {"size"}, "StateButton": {"toggle"}}
-
 
 def is_application(node) -> bool:
     """``app``, ``qApp``, ``QApplication`` or ``QApplication.instance()``."""
@@ -90,44 +86,83 @@ class ScanTest(unittest.TestCase):
 
 
 def classes():
-    """The widget classes of the library."""
+    """The classes of the library that have a class of Qt below them, `contrib` included."""
     found = {}
     for info in pkgutil.walk_packages(fomantic_qt.__path__, "fomantic_qt."):
         for cls in vars(importlib.import_module(info.name)).values():
-            if inspect.isclass(cls) and issubclass(cls, QWidget) and cls.__module__.startswith("fomantic_qt"):
-                found[cls.__qualname__] = cls
+            if inspect.isclass(cls) and qt_bases(cls) and cls.__module__.startswith("fomantic_qt"):
+                found[f"{cls.__module__}.{cls.__qualname__}"] = cls
     return found.values()
 
 
+def qt_bases(cls) -> list:
+    return [c for c in cls.__mro__ if c.__module__.startswith("PySide6")]
+
+
 def hidden_names(cls) -> set[str]:
-    """The names of methods of Qt that the class's own body gives to a value: a class attribute that cannot
-    be called, or ``self.name = ...``."""
-    qt = next(c for c in cls.__mro__ if c.__module__.startswith("PySide6"))
-    values = {n for n, v in vars(cls).items() if not n.startswith("__")
-              and not callable(v) and not isinstance(v, (staticmethod, classmethod))}
-    tree = ast.parse(textwrap.dedent(inspect.getsource(cls)))
-    values |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
-               and isinstance(n.value, ast.Name) and n.value.id == "self"}
-    return {n for n in values if callable(getattr(qt, n, None))}
+    """The names of Qt that the class, or a mixin of the library below it, gives another meaning: a method
+    of Qt that gets a value (a class attribute, a property, a signal or ``self.name = ...``), or a signal of
+    Qt that gets anything, a method too."""
+    signal = type(vars(QObject)["destroyed"])
+    hidden = set()
+    for own in (c for c in cls.__mro__ if not c.__module__.startswith(("PySide6", "Shiboken", "builtins"))):
+        tree = ast.parse(textwrap.dedent(inspect.getsource(own)))
+        stored = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
+                  and isinstance(n.value, ast.Name) and n.value.id == "self"}
+        for name in stored | {n for n in vars(own) if not n.startswith("__")}:
+            theirs = next((getattr(q, name) for q in qt_bases(cls) if hasattr(q, name)), None)
+            is_method = name not in stored and (inspect.isfunction(vars(own)[name])
+                                                or isinstance(vars(own)[name], (staticmethod, classmethod)))
+            if isinstance(theirs, signal) or (callable(theirs) and not is_method):
+                hidden.add(name)
+    return hidden
 
 
-class Planted(QWidget):
-    """``rect`` and ``actions`` are methods of QWidget."""
+class Mixin:
+    """In front of or behind a widget: ``pos`` is a method of QWidget."""
+
+    pos = 0
+
+
+class Planted(Mixin, QWidget):
+    """``rect``, ``actions``, ``width`` and ``height`` are methods of QWidget; ``destroyed`` and
+    ``windowTitleChanged`` are signals."""
 
     rect = (0, 0, 1, 1)
+    height = Signal()
+
+    @property
+    def width(self):
+        return 1
+
+    def destroyed(self):
+        pass
+
+    def paintEvent(self, event):              # an override: no fault
+        pass
 
     def fill(self):
         self.actions = []
+        self.windowTitleChanged = None
+
+
+class PlainObject(QObject):
+    def fill(self):
+        self.parent = None
 
 
 class NamesTest(unittest.TestCase):
-    def test_no_new_value_hides_a_method_of_qt(self):
+    def test_no_value_hides_a_name_of_qt(self):
         found = {c.__qualname__: hidden_names(c) for c in classes()}
-        self.assertGreater(len(found), 50, "control: the classes are read")
-        self.assertEqual({k: v for k, v in found.items() if v}, KNOWN)
+        self.assertGreater(len(found), 80, "control: the classes are read")
+        for name in ("Feed", "StateButton", "State", "DownloadRow"):
+            self.assertIn(name, found, "control: a widget, a plain object and contrib")
+        self.assertEqual({k: v for k, v in found.items() if v}, {})
 
     def test_the_scan_sees_the_planted_names(self):
-        self.assertEqual(hidden_names(Planted), {"rect", "actions"})
+        self.assertEqual(hidden_names(Planted),
+                         {"rect", "actions", "width", "height", "destroyed", "windowTitleChanged", "pos"})
+        self.assertEqual(hidden_names(PlainObject), {"parent"})
 
 
 if __name__ == "__main__":

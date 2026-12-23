@@ -18,14 +18,17 @@ from __future__ import annotations
 
 import math
 import struct
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QRawFont
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
+from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch
+from fomantic_qt._alive import FOCUS, Watch, guard
 from fomantic_qt import form as _form
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt import icon as _icon
@@ -33,6 +36,9 @@ from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Memo, baseline, draw_text, font, font_key, paint_box,
                               shared_style, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
+
+if TYPE_CHECKING:
+    from fomantic_qt.button import Button
 
 __all__ = ["Input", "TOKENS", "TRANSITIONS", "resolve", "intrinsic_width"]
 
@@ -85,6 +91,7 @@ TRANSITIONS: list[dict] = [
 ICON_TRANSITION = {"property": "opacity", "duration": "300ms", "easing": "defaultEasing",
                    "delay_ms": 0.0}
 SIZE_ATTRIBUTE = 20  # an <input>'s default `size`
+SIDES = ("left", "right")
 
 
 def snap(x: float) -> int:
@@ -109,7 +116,8 @@ def _t(name: str) -> str:
 
 def resolve(state: str = "default", error: bool = False, icon: str | None = None,
             label: bool = False, label_side: str = "left", in_form: bool = False, *,
-            right_label: bool = False, right_basic: bool = False) -> InputStyle:
+            right_label: bool = False, right_basic: bool = False, icon_side: str = "right",
+            action: str | None = None) -> InputStyle:
     """input.css's cascade for one variant x state, flattened.
 
     ``state``: default | focus | disabled. `.ui.input.error > input` comes
@@ -122,7 +130,9 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
 
     ``right_label``: a label as the last child of a `right labeled` input, after the <input>
     (with a ``label`` on the left, both ends are labels); ``right_basic`` is a `.basic` one
-    (white, with the border of the input) instead of the grey fill.
+    (white, with the border of the input) instead of the grey fill. ``icon_side``: `left` is
+    `.ui.left.icon.input`. ``action``: the side of an attached button (`right`:
+    `.ui.action.input`, `left`: `.ui.left.action.input`), or None.
     """
     if state not in ("default", "focus", "disabled"):
         raise ValueError(f"unknown input state {state!r}")
@@ -149,8 +159,9 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
                           colour(_t("negativeTextColor")), colour(_t("negativeBorderColor")))
         placeholder = colour(_t("inputErrorPlaceholderFocusColor" if state == "focus"
                                 else "inputErrorPlaceholderColor"))
-    right_pad = px(_t("iconWidth")) if icon else hpad
-    field = Box(background=bg, color=fg, padding=(vpad, right_pad, vpad, hpad),
+    right_pad = px(_t("iconWidth")) if icon and icon_side == "right" else hpad
+    left_pad = px(_t("iconWidth")) if icon and icon_side == "left" else hpad
+    field = Box(background=bg, color=fg, padding=(vpad, right_pad, vpad, left_pad),
                 border_width=(bw,) * 4, border_color=border, radius=px(_t("borderRadius")),
                 font_px=em, font_weight=400)
     lab = None
@@ -160,9 +171,11 @@ def resolve(state: str = "default", error: bool = False, icon: str | None = None
     # outrank `.ui.input.error > input` (0,3,1) and so does the right
     # labeled input's `!important`: the side next to a label is
     # transparent, or the focus colour when focused, even in error.
+    # `.ui.action.input:not([class*="left action"]) > input` (0,4,1) and its `:focus` (0,5,1), and
+    # the `left action` ones, do the same for the side next to a button.
     seam = colour(_t("focusBorderColor")) if state == "focus" else QColor(0, 0, 0, 0)
-    left_seam = label and label_side == "left"
-    right_seam = (label and label_side == "right") or right_label
+    left_seam = (label and label_side == "left") or action == "left"
+    right_seam = (label and label_side == "right") or right_label or action == "right"
     if left_seam or right_seam:
         field.radius = (0.0 if left_seam else r, 0.0 if right_seam else r,
                         0.0 if right_seam else r, 0.0 if left_seam else r)
@@ -248,9 +261,35 @@ class _FocusWatch(Watch):
             owner.clicked.emit()
 
 
+class _ActionWatch(Watch):
+    """Installed on an input with an attached button, and on the button: the button goes to another
+    parent or is deleted, comes or goes with ``setVisible``, or has a new size."""
+
+    TYPES = frozenset({QEvent.Type.ParentChange, QEvent.Type.ChildRemoved,
+                       QEvent.Type.ShowToParent, QEvent.Type.HideToParent,
+                       QEvent.Type.LayoutRequest, QEvent.Type.Show})
+
+    def act(self, owner, obj, event) -> None:
+        kind = event.type()
+        if obj is owner:
+            if kind == QEvent.Type.ChildRemoved:        # (one that lives gets a ParentChange)
+                for button in owner._actions:
+                    if not isValid(button):
+                        owner._forget_action(button)
+            elif kind == QEvent.Type.ParentChange:      # (see _order_tabs)
+                owner._order_tabs()
+            elif kind in (QEvent.Type.LayoutRequest, QEvent.Type.Show):
+                owner._actions_changed()
+        elif kind == QEvent.Type.ParentChange:
+            if obj.parentWidget() is not owner:
+                owner._forget_action(obj)
+        elif kind in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
+            owner._actions_changed()
+
+
 class Input(BoxWidget):
-    """`.ui.input`; ``icon`` (a Fomantic icon name) on the right, ``label``
-    text for a labeled input.
+    """`.ui.input`; ``icon`` (a Fomantic icon name) on the right (``icon_side="left"``: on the
+    left), ``label`` text for a labeled input.
 
     ``label_side`` is `left` (`.ui.labeled.input`) or `right`
     (`.ui.right.labeled.input`, a unit after the value). ``label_icon`` gives a label holding
@@ -263,17 +302,32 @@ class Input(BoxWidget):
     `.ui.fluid.input`: the `<input>` takes the width its layout gives, less the
     label's, instead of the `size=20` width. ``placeholder`` is the `<input
     placeholder>` text, drawn in Fomantic's placeholder colour for the state.
+
+    ``action`` is a ``Button`` joined to the right side (`.ui.action.input`), or with
+    ``action_side="left"`` to the left one: see ``set_action``.
     """
 
     clicked = Signal()  # a pointer click on the text field (DOM `click`)
+
+    # (on the class: an input without an attached button or a left icon pays nothing for them)
+    icon_side = "right"
+    _actions: tuple[Button, ...] = ()
+    _action_side = "right"
+    _action_watch: _ActionWatch | None = None
+    _seam: Track | None = None      # the colour of the <input>'s border at the button
 
     def __init__(self, icon: str | None = None, label: str | None = None,
                  error: bool = False, disabled: bool = False,
                  parent: QWidget | None = None, *, label_side: str = "left",
                  label_icon: str | QIcon | QPixmap | None = None, fluid: bool = False,
                  placeholder: str | None = None, right_label: str | None = None,
-                 right_label_basic: bool = False):
+                 right_label_basic: bool = False, icon_side: str = "right",
+                 action: Button | Sequence[Button] | None = None, action_side: str = "right"):
         super().__init__(parent)
+        if icon_side != "right":
+            if icon_side not in SIDES:
+                raise ValueError(f"icon_side must be one of {SIDES}, not {icon_side!r}")
+            self.icon_side = icon_side
         if label and label_icon is not None:
             raise ValueError("a label holds text or an icon, not both")
         if right_label and label_side == "right":
@@ -318,6 +372,8 @@ class Input(BoxWidget):
             self.setEnabled(False)
         self.set_placeholder(placeholder)
         self._apply()
+        if action is not None or action_side != "right":
+            self.set_action(action, action_side)
 
     def _make_editor(self) -> QWidget:
         """The frameless, transparent editor over the text area (a subclass may use another
@@ -350,6 +406,7 @@ class Input(BoxWidget):
         text = text or None
         if text == self.label_text and self.label_icon is None:
             return
+        self._require_free(self.label_side, text)
         self.label_text, self.label_icon = text, None
         self._labels_changed()
 
@@ -361,6 +418,7 @@ class Input(BoxWidget):
             icon = QIcon(icon)
         if isinstance(icon, str):
             _icon.require(icon)
+        self._require_free(self.label_side, icon)
         self.label_text, self.label_icon = None, icon
         self._labels_changed()
 
@@ -372,8 +430,182 @@ class Input(BoxWidget):
             raise ValueError("right_label goes with a label on the left")
         if text == self.right_label_text:
             return
+        self._require_free("right", text)
         self.right_label_text = text
         self._labels_changed()
+
+    # -- the attached button ----------------------------------------------------------------
+    def _require_free(self, side: str, label) -> None:
+        if label is not None and self._actions and side == self._action_side:
+            raise ValueError(f"the button is on the {side} side: a label goes on the other one")
+
+    def set_action(self, action: Button | Sequence[Button] | None,
+                   side: str | None = None) -> None:
+        """Join a ``Button`` to the input (`.ui.action.input`): ``side`` is ``"right"`` or
+        ``"left"`` (None: the side it has now). ``None`` takes the button away.
+
+        The button stays the application's: its signals, tooltip, accessible name, variant, icon and
+        loading state work as before. The input is its parent while it is attached, gives it its
+        place, its corners and the height of the input, and deletes it when the input is
+        deleted. A button that is replaced or taken away is hidden and has no parent then; it is not
+        deleted, so it lives as long as the application refers to it. A button that the application
+        gives to another parent, or deletes, leaves the input by itself. A hidden button takes no
+        room.
+
+        Tab goes through the parts from the left to the right, as in the browser: a button on the
+        right comes after the text.
+
+        Several buttons can be given as a sequence, from the left to the right. Fomantic's rules
+        for that draw nothing between two grey buttons and give the error border's outer side to the
+        wrong one, so here a line divides them and the outermost has the border."""
+        from fomantic_qt.button import Button
+        side = self._action_side if side is None else side
+        if side not in SIDES:
+            raise ValueError(f"the side of an action must be one of {SIDES}, not {side!r}")
+        new = () if action is None else (action,) if isinstance(action, Button) else tuple(action)
+        for button in new:
+            if not isinstance(button, Button):
+                raise TypeError(f"an action must be a Button, got {button!r}")
+        if len(set(map(id, new))) != len(new):
+            raise ValueError("the same button is given twice")
+        if new and ((self.has_label() and self.label_side == side)
+                    or (side == "right" and self.has_right_label())):
+            raise ValueError(f"the label is on the {side} side: a button goes on the other one")
+        if new == self._actions and side == self._action_side:
+            return
+        gone = [b for b in self._actions if b not in new]
+        added = [b for b in new if b not in self._actions]
+        self._actions, self._action_side = new, side
+        for button in gone:
+            if button.hasFocus():
+                self.field.setFocus(Qt.FocusReason.OtherFocusReason)
+            self._release(button)
+            hidden = button.isHidden()
+            button.hide()               # (before it has no parent: it would open as a window)
+            button.setParent(None)
+            if not hidden:              # hidden by us, not by the application: it can come back
+                button.setAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide, False)
+        if gone:        # a button can take itself away in its own signal: it lives until that ends
+            QTimer.singleShot(0, self, guard(self, len, gone))
+        if new and self._action_watch is None:
+            self._action_watch = _ActionWatch(self)
+            self.installEventFilter(self._action_watch)
+        for button in added:
+            hidden = button.testAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide) \
+                and button.isHidden()
+            button.setParent(self)
+            button.installEventFilter(self._action_watch)
+            button.setVisible(not hidden)
+        self._order_tabs()
+        self._new_seam()
+        self._actions_changed()
+
+    def _order_tabs(self) -> None:
+        """The buttons after the text, or before it on the left, at the place that the input has
+        among other widgets. ``setTabOrder`` moves a widget with a focus proxy together with the
+        proxy, so the proxy is off meanwhile. ``setFocusProxy`` then puts the input itself right
+        before the text, after the buttons on the left. In an input without a parent that cannot be:
+        a window is always the first of its chain. So this is done again when it gets a parent."""
+        if not self._actions:
+            return
+        field = self.focusProxy()
+        self.setFocusProxy(None)
+        order = [*self._actions, field] if self._action_side == "left" else [field, *self._actions]
+        for one, other in zip([self, *order], order):
+            QWidget.setTabOrder(one, other)
+        self.setFocusProxy(field)
+
+    def action(self) -> Button | None:
+        """The attached button (the first of several), or None."""
+        return self._actions[0] if self._actions else None
+
+    def actions(self) -> tuple[Button, ...]:
+        """All attached buttons, from the left to the right."""
+        return self._actions
+
+    def action_side(self) -> str:
+        return self._action_side
+
+    def _seam_index(self) -> int:
+        return 3 if self._action_side == "left" else 1      # (of top, right, bottom, left)
+
+    def _new_seam(self) -> None:
+        """A button came, went or changed its side: the border there has its colour at once."""
+        if self._seam is not None:
+            self._seam.halt()
+            self._tracks = [t for t in self._tracks if t is not self._seam]
+            self._seam = None
+        if self._actions:
+            self._seam = Track(self, "border-color",
+                               self.style_now().field.border_colors[self._seam_index()],
+                               ms(_t("defaultDuration")), _t("defaultEasing"), self.update)
+            self._tracks.append(self._seam)     # (after the border's own, which _track() finds)
+
+    def _shown_actions(self) -> list[Button]:
+        return [b for b in self._actions if not b.isHidden()]
+
+    def _release(self, button: Button) -> None:
+        button.removeEventFilter(self._action_watch)
+        button.set_corners((True, True, True, True))
+        button._join(None)
+
+    def _forget_action(self, button: Button) -> None:
+        """The application gave the button to another parent, or it is being deleted."""
+        if any(b is button for b in self._actions):
+            self._actions = tuple(b for b in self._actions if b is not button)
+            if isValid(button):
+                self._release(button)
+            if not self._actions:
+                self._new_seam()
+            self._actions_changed()
+
+    def _actions_changed(self) -> None:
+        self.updateGeometry()
+        self._restyle()
+
+    def _join_actions(self) -> None:
+        """Tell each button its corners and, in the error state, its border (`.ui.action.input.error
+        > .ui.button`: top, bottom and the outer side)."""
+        from fomantic_qt.button import Joint
+        shown, left = self._shown_actions(), self._action_side == "left"
+        bw = px(_t("borderWidth")) if self.error else 0.0
+        err = colour(_t("negativeBorderColor")) if self.error else None
+        for i, button in enumerate(shown):
+            outer = i == (0 if left else len(shown) - 1)
+            corners = (outer and left, outer and not left, outer and not left, outer and left)
+            if corners != button.corners:
+                button.set_corners(corners)
+            button._join(Joint((bw, bw if outer and not left else 0.0, bw,
+                                bw if outer and left else 0.0), err,
+                               colour(_t("borderColor")) if i else None, len(shown) > 1))
+
+    def _action_widths(self) -> list[int]:
+        """The width of each button that shows: its own, and its border in the error state."""
+        bw = px(_t("borderWidth")) if self.error else 0.0
+        shown = self._shown_actions()
+        outer = 0 if self._action_side == "left" else len(shown) - 1
+        return [round(b.box_size()[0] + (bw if i == outer else 0.0)) for i, b in enumerate(shown)]
+
+    def action_width(self) -> float:
+        """The width of the attached button (of all of them), 0 without one."""
+        return float(sum(self._action_widths())) if self._actions else 0.0
+
+    def action_rect(self) -> QRectF | None:
+        """The place of the attached button (of all of them), or None."""
+        if not self._shown_actions():
+            return None
+        fr = self.field_rect()
+        x = 0.0 if self._action_side == "left" else fr.right()
+        return QRectF(x, 0.0, self.action_width(), fr.height())
+
+    def _place_actions(self) -> None:
+        box = self.action_rect()
+        if box is None:
+            return
+        x = round(box.left())
+        for button, width in zip(self._shown_actions(), self._action_widths()):
+            button.setGeometry(x, 0, width, round(box.height()))
+            x += width
 
     def state(self) -> str:
         if not self.isEnabled():
@@ -381,9 +613,18 @@ class Input(BoxWidget):
         return "focus" if self.field.hasFocus() else "default"
 
     def style_now(self) -> InputStyle:
+        if not self._actions and self.icon_side == "right":
+            return resolve(self.state(), self.error, self.icon, self.has_label(), self.label_side,
+                           self.in_form, right_label=self.has_right_label(),
+                           right_basic=self.right_label_basic)
         return resolve(self.state(), self.error, self.icon, self.has_label(), self.label_side,
                        self.in_form, right_label=self.has_right_label(),
-                       right_basic=self.right_label_basic)
+                       right_basic=self.right_label_basic, **self._extra())
+
+    def _extra(self) -> dict:
+        """The arguments of ``resolve`` that few inputs have."""
+        return {"icon_side": self.icon_side,
+                "action": self._action_side if self._shown_actions() else None}
 
     def _editor_colours(self, state: str) -> tuple[QColor, QColor]:
         """The text and the placeholder in ``state``. (In a form the text fades to its new colour
@@ -394,15 +635,23 @@ class Input(BoxWidget):
 
     def _geometry_style(self) -> InputStyle:
         """``style_now()`` to read lengths and fonts from (``_box.shared_style``)."""
+        if not self._actions and self.icon_side == "right":
+            return shared_style(resolve, (TOKENS, _label.TOKENS, _form.TOKENS), self.state(),
+                                self.error, self.icon, self.has_label(), self.label_side,
+                                self.in_form, right_label=self.has_right_label(),
+                                right_basic=self.right_label_basic)
         return shared_style(resolve, (TOKENS, _label.TOKENS, _form.TOKENS), self.state(),
                             self.error, self.icon, self.has_label(), self.label_side,
                             self.in_form, right_label=self.has_right_label(),
-                            right_basic=self.right_label_basic)
+                            right_basic=self.right_label_basic, **self._extra())
 
     def set_error(self, error: bool) -> None:
         """Toggle the `error` class (the colours and the border colour transition)."""
+        changed = bool(error) != self.error
         self.error = bool(error)
         self._restyle()
+        if self._actions and changed:       # the border adds to the width of the button
+            self.updateGeometry()
 
     def set_in_form(self, in_form: bool = True) -> None:
         """The input sits in a `.ui.form .field` (a ``FormField`` sets this on its control).
@@ -481,6 +730,8 @@ class Input(BoxWidget):
     def _restyle(self) -> None:
         s = self.style_now()
         self._track("border-color").retarget(s.field.border_color)
+        if self._seam is not None:
+            self._seam.retarget(s.field.border_colors[self._seam_index()])
         if self.in_form:
             self._track("color").retarget(s.field.color)
         if self.icon:
@@ -507,6 +758,8 @@ class Input(BoxWidget):
             self.setGraphicsEffect(effect)
         else:
             self.setGraphicsEffect(None)
+        if self._actions:
+            self._join_actions()
         self._place_field()
         self.update()
 
@@ -563,12 +816,17 @@ class Input(BoxWidget):
             # `.ui.fluid.input > input { width: 0 !important; flex: 1 0 auto }`: it takes
             # what the label leaves over (never less than its own padding and borders).
             floor = 2 * f.border_width[1] + left + self._decoration_width() + r
-            w = max(float(self.width()) - self.label_width() - self.right_label_width(), floor)
+            w = max(float(self.width()) - self.label_width() - self.right_label_width()
+                    - self.action_width(), floor)
+        if self._actions:           # `align-items: stretch`: the tallest part gives the height
+            h = max([h, *(b.box_size()[1] for b in self._shown_actions())])
         return w, h
 
     def field_rect(self) -> QRectF:
         w, h = self.field_size()
         x = self.label_width() if self.label_side == "left" else 0.0
+        if self._actions and self._action_side == "left":
+            x += self.action_width()
         return QRectF(x, 0.0, round(w), round(h))
 
     def label_rect(self) -> QRectF | None:
@@ -598,6 +856,8 @@ class Input(BoxWidget):
         if not self.icon:
             return None
         fr, iw = self.field_rect(), px(_t("iconWidth"))
+        if self.icon_side == "left":        # `left: @borderWidth`
+            return QRectF(fr.left() + px(_t("borderWidth")), fr.top(), iw, fr.height())
         return QRectF(fr.right() - iw, fr.top(), iw, fr.height())
 
     def text_rect(self) -> QRectF:
@@ -605,6 +865,8 @@ class Input(BoxWidget):
         f, fr = s.field, self.field_rect()
         t, r, b, left = f.padding
         bw = f.border_width
+        if self._actions:           # an <input> taller than its line has the line in the middle
+            t = max(t, (fr.height() - bw[0] - bw[2] - s.line_height) / 2)
         return QRectF(fr.left() + bw[3] + left, fr.top() + bw[0] + t,
                       fr.width() - bw[3] - left - r - bw[1] - self._decoration_width(),
                       s.line_height)
@@ -619,6 +881,8 @@ class Input(BoxWidget):
         tr = self.text_rect()
         self.field.setGeometry(snap(tr.left()) - 2, snap(tr.top()) - 1,
                                snap(tr.width()) + 4, snap(tr.height()) + 2)
+        if self._actions:
+            self._place_actions()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -626,7 +890,8 @@ class Input(BoxWidget):
 
     def sizeHint(self) -> QSize:
         w, h = self.field_size(natural=True)
-        return QSize(round(round(w) + self.label_width() + self.right_label_width()), round(h))
+        return QSize(round(round(w) + self.label_width() + self.right_label_width()
+                           + self.action_width()), round(h))
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
@@ -678,7 +943,13 @@ class Input(BoxWidget):
             draw_text(p, QPointF(rr.left() + rb.border_width[3] + rb.padding[3],
                                  baseline(top, rb.font_px, rb.font_px, rb.font_weight)),
                       self.right_label_text)
-        paint_box(p, self.field_rect(), s.field, border=self._track("border-color").value)
+        border = self._track("border-color").value
+        if self._seam is not None and self._shown_actions():
+            # the side at the button has a transition of its own: from clear to the focus colour
+            sides = [border if c.alpha() else c for c in s.field.border_colors]
+            sides[self._seam_index()] = self._seam.value
+            s.field.side_colors, border = tuple(sides), None
+        paint_box(p, self.field_rect(), s.field, border=border)
         self._paint_decoration(p, s)
         ir = self.icon_rect()
         if ir is not None:

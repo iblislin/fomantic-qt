@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.18.0
+## 0.18.0 (not released)
 
 **To upgrade from 0.17.0:**
 
@@ -14,6 +14,13 @@ New:
   horizontal and vertical menus.
 - **A screen reader gets the place of the active item of a selectable `Menu` (#71).** `place_text`
   gives the words, so that an application can translate them.
+
+Repaired:
+
+- **#70 Table: a column that does not exist changes nothing.** `set_column_width`, `set_collapsing` and
+  `Table(collapsing=...)` raise an `IndexError` for such a column. Before, the table kept the wrong
+  number, and each later layout failed. A negative number is an error now too. Before, some negative
+  numbers had a part of the effect on a column from the right.
 
 ## 0.17.0
 

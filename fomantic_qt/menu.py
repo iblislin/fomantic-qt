@@ -15,6 +15,11 @@ gives), ``width="content"`` is `ui compact vertical menu` (the width of its wide
 is a width in px. The content width counts each item in the weight it has when it is active, which
 CSS does not: the column keeps its width when another item becomes `.active`.
 
+``ItemSpec(text, header=True)`` in a vertical menu is a `.header.item`: bold, never `.active`, and a
+click on it reports nothing. A hidden item (``ItemSpec(text, hidden=True)``, ``set_item_hidden``) is
+not in the menu, as if the page did not hold it: the item after a hidden first one is the first. A
+header goes with its group, the items up to the next header, when all of them are hidden.
+
 Looks follow menu.css's cascade, flattened per variant, item position
 (first / last) and item state (default, hover, pressed, active). Every visual
 value comes from ``TOKENS`` (the menu's LESS scope: site.variables then
@@ -31,7 +36,7 @@ and a click is reported (``itemClicked``), but a click does NOT move the
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
@@ -71,6 +76,7 @@ TOKENS: dict[str, str] = {
     "dividerBackground": "rgba(34, 36, 38, 0.1)",
     "iconOpacity": "0.9",
     "relative5px": "5px",
+    "headerWeight": "bold",
     # States
     "hoverItemBackground": "rgba(0, 0, 0, 0.03)",
     "hoverItemTextColor": "rgba(0, 0, 0, 0.95)",
@@ -157,6 +163,24 @@ def _shadow(value: str) -> Shadow:
 class ItemSpec:
     text: str
     icon: str | None = None  # a Fomantic icon name with a Phosphor glyph mapped
+    header: bool = False     # a `.header.item` over the items after it (a vertical menu)
+    hidden: bool = False     # not in the menu
+
+
+def shown_items(specs: list[ItemSpec]) -> list[int]:
+    """The indices of the items in the menu, in order: those not hidden, without a header whose
+    items (up to the next header) are all hidden."""
+    out: list[int] = []
+    group: list[ItemSpec] = []
+    for i in reversed(range(len(specs))):
+        spec = specs[i]
+        if not spec.header:
+            group.append(spec)
+        if not spec.hidden and not (spec.header and group and all(s.hidden for s in group)):
+            out.append(i)
+        if spec.header:
+            group = []
+    return out[::-1]
 
 
 # -- the cascade ---------------------------------------------------------------
@@ -232,7 +256,7 @@ def resolve_root(variant: str, attached: bool = False) -> RootStyle:
 
 def resolve_item(variant: str, index: int, count: int, active: bool = False,
                  state: str = "default", attached: bool = False,
-                 compact: bool = False) -> ItemStyle:
+                 compact: bool = False, header: bool = False) -> ItemStyle:
     """menu.css's cascade for one item: variant x position x active x state.
 
     ``state`` is default, hover or pressed (a press is also a hover).
@@ -240,7 +264,14 @@ def resolve_item(variant: str, index: int, count: int, active: bool = False,
     `.ui.top.attached.menu > .item:first-child { border-radius: r 0 0 0 }`.
     ``compact``: a `compact` vertical menu, whose last item has
     `.ui.compact.menu:not(.secondary) .item:last-child { border-radius: 0 r r 0 }`.
+    ``header``: a `.header.item`, a `div` in the page. Only `.ui.tabular.menu .item:hover` styles
+    one under the pointer; the other hover and pressed rules are for an `a.item`.
     """
+    if header:
+        s = resolve_item(variant, index, count, False,
+                         state if variant == "vertical-tabular" else "default", compact=compact)
+        s.weight = _w("headerWeight")
+        return s
     if compact:
         s = resolve_item(variant, index, count, active, state)
         # (the active tab's own radius is `!important`)
@@ -366,15 +397,23 @@ def _shared_item(*args, **kwargs) -> ItemStyle:
     return shared_style(resolve_item, (T,), *args, **kwargs)
 
 
+def _item_metrics(variant: str, spec: ItemSpec, index: int, count: int,
+                  active: bool) -> ItemStyle:
+    extra = {"header": True} if spec.header else {}
+    return _shared_item(variant, index, count, active, **extra)
+
+
 def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: float,
            margins: tuple[float, float, float, float], *, icon_side: str = "right",
            vertical_width: float | None = None) -> MenuLayout:
     """Where menu.css puts the root and every item (flex row or block column).
-    ``vertical_width``: the border box of a vertical menu that is not 15rem wide."""
+    ``vertical_width``: the border box of a vertical menu that is not 15rem wide. An item that is
+    not in the menu has an empty ``rect``."""
     root = shared_style(resolve_root, (T,), variant)
-    n = len(specs)
+    shown = shown_items(specs)
     fpx = _font_px()
-    styles = [_shared_item(variant, i, n, i == active) for i in range(n)]
+    styles = {i: _item_metrics(variant, specs[i], k, len(shown), i == active)
+              for k, i in enumerate(shown)}
     rt, rr, rb, rl = root.border
     mt, mr, mb, ml = margins
     gap = _px("relative5px")
@@ -385,15 +424,15 @@ def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: f
         return tw + ((iw + gap) if specs[i].icon else 0.0), tw
 
     horizontal = variant in ("menu", "tabular", "secondary-pointing")
-    out = MenuLayout(QRectF())
+    out = MenuLayout(QRectF(), [ItemLayout(QRectF(), 0.0, 0.0, None, 0.0) for _ in specs])
     if horizontal:
-        outer = []
-        for s in styles:
+        outer = {}
+        for i, s in styles.items():
             t, r, b, left = s.border
-            outer.append(t + s.padding[0] + fpx + s.padding[2] + b + s.margin[0] + s.margin[2])
-        cross = max(max(outer), root.min_height - rt - rb)
+            outer[i] = t + s.padding[0] + fpx + s.padding[2] + b + s.margin[0] + s.margin[2]
+        cross = max(max(outer.values(), default=0.0), root.min_height - rt - rb)
         x = ml + rl
-        for i, s in enumerate(styles):
+        for i, s in styles.items():
             cw, tw = content_w(i)
             w = s.border[3] + s.padding[3] + cw + s.padding[1] + s.border[1]
             natural = outer[i] - s.margin[0] - s.margin[2]
@@ -409,14 +448,14 @@ def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: f
             left_x = rect.x() + s.border[3] + s.padding[3]
             icon = QRectF(left_x, top, iw, fpx) if specs[i].icon else None
             tx = left_x + ((iw + gap) if specs[i].icon else 0.0)
-            out.items.append(ItemLayout(rect, tx, top, icon, tw))
+            out.items[i] = ItemLayout(rect, tx, top, icon, tw)
             x += w + s.margin[3] + s.margin[1]
         out.box = QRectF(ml, mt, box_width, cross + rt + rb)
         return out
     inner_w = (root.fixed_width if vertical_width is None else vertical_width) - rl - rr
     y = mt + rt
     gap = VERTICAL_ICON_GAP_EM * fpx
-    for i, s in enumerate(styles):
+    for i, s in styles.items():
         tw = text_width(specs[i].text, fpx, s.weight)
         h = s.border[0] + s.padding[0] + fpx + s.padding[2] + s.border[2]
         w = inner_w - s.margin[3] - s.margin[1]
@@ -429,7 +468,7 @@ def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: f
             tx += iw + gap
         elif specs[i].icon:
             icon = QRectF(rect.right() - s.border[1] - s.padding[1] - iw, top, iw, fpx)
-        out.items.append(ItemLayout(rect, tx, top, icon, tw))
+        out.items[i] = ItemLayout(rect, tx, top, icon, tw)
         y += h + s.margin[0] + s.margin[2]
     total = max(y - mt + rb, root.min_height)
     out.box = QRectF(ml, mt, inner_w + rl + rr, total)
@@ -472,6 +511,11 @@ class Menu(BoxWidget):
         for s in self._specs:
             if s.icon is not None:
                 _icon.require(s.icon)
+            if s.header and root.fixed_width is None:
+                raise ValueError("a header item is only ported for vertical menus")
+        self._order: dict[int, int] = {}    # item -> its place among the items in the menu
+        self._place_items()
+        self._refuse_header(active)
         self._active = active
         self._hover = -1
         self._pressed = -1
@@ -497,11 +541,38 @@ class Menu(BoxWidget):
         the class (a tab menu)."""
         if index == self._active:
             return
+        self._refuse_header(index)
         self._active = index
         if animate:
             self._restyle()
         else:
             self._snap()
+        self.updateGeometry()
+        self.update()
+
+    def _refuse_header(self, index: int | None) -> None:
+        if index is not None and 0 <= index < self.count() and self._specs[index].header:
+            raise ValueError(f"item {index} is a header: it cannot be active")
+
+    def _place_items(self) -> None:
+        self._order = {i: k for k, i in enumerate(shown_items(self._specs))}
+
+    def is_item_hidden(self, i: int) -> bool:
+        """Whether item ``i`` is not in the menu (a header also when its items are hidden)."""
+        return range(self.count())[i] not in self._order
+
+    def set_item_hidden(self, i: int, hidden: bool = True) -> None:
+        """Take item ``i`` out of the menu, or put it back. The active item stays the active
+        one: an application that hides it selects another."""
+        if self._specs[i].hidden == bool(hidden):
+            return
+        self._specs[i] = replace(self._specs[i], hidden=bool(hidden))
+        self._place_items()
+        if self._hover not in self._order:
+            self._hover = -1
+        if self._pressed not in self._order:
+            self._pressed = -1
+        self._snap()
         self.updateGeometry()
         self.update()
 
@@ -517,7 +588,10 @@ class Menu(BoxWidget):
         extra = {"attached": True} if self.attached else {}
         if self._vertical_width == CONTENT_WIDTH:
             extra["compact"] = True
-        return resolve_item(self.variant, i, self.count(), i == self._active, state, **extra)
+        if self._specs[i].header:
+            extra["header"] = True
+        return resolve_item(self.variant, self._order.get(i, i), len(self._order),
+                            i == self._active, state, **extra)
 
     # -- transitions ----------------------------------------------------------
     def _build_tracks(self) -> None:
@@ -579,12 +653,13 @@ class Menu(BoxWidget):
     def _content_width(self) -> float:
         """The border-box width of a vertical menu that just fits its items, each one as wide as
         it is at rest or active, whichever is more."""
-        n, fpx = self.count(), _font_px()
+        n, fpx = len(self._order), _font_px()
         widest = 0.0
-        for i, spec in enumerate(self._specs):
+        for i, k in self._order.items():
+            spec = self._specs[i]
             extra = icon_box_width() + VERTICAL_ICON_GAP_EM * fpx if spec.icon else 0.0
             for active in (False, True):
-                s = _shared_item(self.variant, i, n, active)
+                s = _item_metrics(self.variant, spec, k, n, active)
                 widest = max(widest, s.border[1] + s.border[3] + s.padding[1] + s.padding[3]
                              + s.margin[1] + s.margin[3] + extra
                              + text_width(spec.text, fpx, s.weight))
@@ -600,10 +675,11 @@ class Menu(BoxWidget):
             if width == MENU_CSS_WIDTH:
                 return root.fixed_width
             return self._content_width() if width in (None, CONTENT_WIDTH) else float(width)
-        n = self.count()
+        n = len(self._order)
         total = root.border[1] + root.border[3]
-        for i, spec in enumerate(self._specs):
-            s = _shared_item(self.variant, i, n, i == self._active)
+        for i, k in self._order.items():
+            spec = self._specs[i]
+            s = _shared_item(self.variant, k, n, i == self._active)
             tw = text_width(spec.text, _font_px(), s.weight)
             if spec.icon:
                 tw += icon_box_width() + _px("relative5px")
@@ -658,7 +734,7 @@ class Menu(BoxWidget):
             over = self.item_at(event.position())
             self._hover = over
             self._restyle()
-            if pressed >= 0 and pressed == over:
+            if pressed >= 0 and pressed == over and not self._specs[over].header:
                 self.itemClicked.emit(over)
                 self.clicked.emit(over)
             event.accept()
@@ -683,7 +759,8 @@ class Menu(BoxWidget):
         lay = self.layout()
         exposed = Exposed(event.region())
         paint_box(p, lay.box, self.root_box(), exposed=exposed)
-        for i, it in enumerate(lay.items):
+        for i in self._order:
+            it = lay.items[i]
             if exposed.meets(it.rect, _font_px()):
                 s = self.item_style(i)
                 self._paint_item_box(p, i, it.rect, s)
@@ -800,7 +877,9 @@ def measure(widget: Menu) -> dict:
         rs[f"border{side}Color"] = css_colour(c)
     lay = widget.layout()
     parts = {}
-    for i, (it, spec) in enumerate(zip(lay.items, widget._specs)):
+    for i, it in enumerate(lay.items):
+        if widget.is_item_hidden(i):
+            continue
         s = widget.item_style(i)
         bg, fg = widget._bg[i].value, widget._fg[i].value  # mid-transition values
         parts[f"m{i + 1}"] = {"rect": rect(it.rect), "style": item_css(s, fg, bg)}

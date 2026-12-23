@@ -7,8 +7,9 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QRegion
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
 from fomantic_qt import _box, menu
@@ -33,6 +34,7 @@ def scenes() -> dict:
         "icons left": lambda: column(icons, "vertical", icon_side="left"),
         "content width": lambda: column(icons, "vertical", width="content"),
         "layout width": lambda: column(icons, width=None),
+        "groups": lambda: column(GROUPS, "vertical", 2),
     }
 
 
@@ -119,6 +121,88 @@ class WidthTest(Base):
         for variant, width in (("vertical", "wide"), ("menu", "content"), ("tabular", None)):
             with self.assertRaises(ValueError):
                 Menu(self.ITEMS, variant, width=width)
+
+
+GROUPS = ("Status", ItemSpec("Settings", header=True), "Audio", "Model",
+          ItemSpec("About", header=True), "Licence")
+
+
+class GroupTest(Base):
+    def test_a_header_is_a_bold_item_that_no_click_reaches(self):
+        for variant in VERTICAL:
+            m = self.track(column(GROUPS, variant, 0))
+            self.assertEqual([m.item_style(i).weight for i in (1, 2)], [700, 400])
+            self.assertEqual([it.rect.height() for it in m.layout().items],
+                             [m.item_rect(0).height()] * 6)
+            clicks = []
+            m.itemClicked.connect(clicks.append)
+            m.clicked.connect(clicks.append)
+            for i in (1, 2):
+                QTest.mouseClick(m, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                                 m.item_rect(i).center().toPoint())
+            self.assertEqual(clicks, [2, 2])            # item 2 on both signals, the header never
+
+    def test_only_a_tabular_header_has_a_hover_style(self):
+        for variant, changes in (("vertical", False), ("vertical-tabular", True)):
+            rest, hover = (menu.resolve_item(variant, 1, 3, state=s, header=True)
+                           for s in ("default", "hover"))
+            self.assertEqual(rest != hover, changes, variant)
+
+    def test_a_header_is_never_active(self):
+        m = self.track(column(GROUPS, active=0))
+        with self.assertRaises(ValueError):
+            m.set_active_index(1)
+        self.assertEqual(m.active_index(), 0)
+        with self.assertRaises(ValueError):
+            Menu(GROUPS, "vertical", 1)
+        with self.assertRaises(ValueError):
+            Menu(GROUPS)                                # a horizontal menu
+
+    def test_a_hidden_item_is_as_if_it_was_not_there(self):
+        for variant in (*VERTICAL, "menu", "tabular", "secondary-pointing"):
+            for gone in range(3):
+                names = ["One", "Two", "Three"]
+                m = self.track(column(names, variant, None))
+                m.set_item_hidden(gone)
+                rest = self.track(column([n for i, n in enumerate(names) if i != gone], variant,
+                                         None))
+                self.assertEqual(m.sizeHint(), rest.sizeHint(), (variant, gone))
+                m.resize(m.sizeHint())
+                self.assertTrue(render(m, 1.25) == render(rest, 1.25), (variant, gone))
+                self.assertTrue(m.item_rect(gone).isEmpty())
+                self.assertNotIn(f"m{gone + 1}", menu.measure(m)["parts"])
+                m.set_item_hidden(gone, False)
+                self.assertFalse(m.is_item_hidden(gone))
+                self.assertEqual(m.item_rect(gone),
+                                 self.track(column(names, variant, None)).item_rect(gone))
+
+    def test_a_header_goes_with_the_last_item_of_its_group(self):
+        m = self.track(column(GROUPS, active=0))
+        m.set_item_hidden(2)
+        self.assertFalse(m.is_item_hidden(1))
+        m.set_item_hidden(3)
+        self.assertEqual([m.is_item_hidden(i) for i in range(6)],
+                         [False, True, True, True, False, False])
+        m.set_item_hidden(3, False)
+        self.assertFalse(m.is_item_hidden(1))
+        lone = self.track(column(("One", ItemSpec("Nothing under it", header=True)), active=0))
+        self.assertFalse(lone.is_item_hidden(1))
+
+    def test_all_items_can_be_hidden(self):
+        for variant in ("vertical", "menu"):
+            m = self.track(column(("One", "Two"), variant, None))
+            m.set_item_hidden(0)
+            m.set_item_hidden(1)
+            render(m, 1.0)
+            self.assertEqual(m.sizeHint().height(), round(40 + m.margins[0] + m.margins[2]))
+
+    def test_the_pointer_leaves_an_item_that_is_hidden(self):
+        m = self.track(column(("One", "Two")))
+        QTest.mousePress(m, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         m.item_rect(0).center().toPoint())
+        self.assertEqual(m.state(), "pressed-1")
+        m.set_item_hidden(0)
+        self.assertEqual((m.state(), m.hover_index()), ("default", -1))
 
 
 class PaintCostTest(Base):

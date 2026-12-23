@@ -30,7 +30,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
+from fomantic_qt._box import (Box, BoxWidget, Exposed, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, radii, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
 from fomantic_qt._snap import snap
@@ -597,9 +597,14 @@ class Menu(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         lay = self.layout()
-        paint_box(p, lay.box, self.root_box())
+        exposed = Exposed(event.region())
+        paint_box(p, lay.box, self.root_box(), exposed=exposed)
         fpx = _font_px()
         for i, (it, spec) in enumerate(zip(lay.items, self._specs)):
+            # (an item of a vertical menu has a fixed width, and a long text leaves it)
+            if not exposed.meets(it.rect.united(QRectF(it.text_x, it.text_top, it.width_text, fpx)),
+                                 fpx):
+                continue
             s = self.item_style(i)
             bg, fg = self._bg[i].value, self._fg[i].value
             box = Box(background=bg, color=fg, border_width=s.border,

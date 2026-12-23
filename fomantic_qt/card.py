@@ -38,7 +38,8 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import Box, Shadow, draw_text, font, paint_box, rounded, text_width
+from fomantic_qt._box import (Box, Exposed, Shadow, draw_text, font, paint_box, rounded, shadow_pad,
+                              text_width)
 from fomantic_qt._css import Track, bezier_of, colour, mix, ms, px, mark_px, px_unit
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
@@ -1002,16 +1003,19 @@ class Cards(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         o = float(PAINT_OUTSET)
         extra_border = px(TOKENS["extraDivider"].split()[0])
+        exposed = Exposed(event.region())
         for i, pl in enumerate(self._arr.cards):
             st, lay = pl.style, pl.layout
             t = self._lift[i].value
             origin = QPointF(o + pl.rect.x(), o + pl.rect.y() + st.lift * t)
             card = snapped(QRectF(origin, pl.rect.size()))
-            bg = mix(st.background, st.hover_background, t)
-            box = Box(background=bg, color=colour(TOKENS["textColor"]), radius=st.radius,
-                      shadows=self.shadows_now(i))
-            paint_box(p, card, box)
-            if lay.image is not None and pl.spec.image is not None:
+            shadows = self.shadows_now(i)
+            if exposed.meets(card, max(map(shadow_pad, shadows), default=1)):
+                bg = mix(st.background, st.hover_background, t)
+                paint_box(p, card, Box(background=bg, color=colour(TOKENS["textColor"]),
+                                       radius=st.radius, shadows=shadows), exposed=exposed)
+            if (lay.image is not None and pl.spec.image is not None
+                    and exposed.meets(lay.image.translated(origin), 2.0)):
                 img = snapped(lay.image.translated(origin))
                 radii = (st.radius, st.radius, 0.0, 0.0)
                 if lay.img is not None:    # the box is taller than the picture: its tint shows
@@ -1030,8 +1034,13 @@ class Cards(QWidget):
                                  (lay.extra, st.extra_divider, extra_border)):
                 if r is not None and border:
                     ry = _snap(r.translated(origin).y())
-                    p.fillRect(QRectF(card.x(), ry, card.width(), border), c)
+                    line = QRectF(card.x(), ry, card.width(), border)
+                    if exposed.meets(line):
+                        p.fillRect(line, c)
             for run in lay.runs:
+                if not exposed.meets_text(origin.x() + run.x, origin.y() + run.baseline, run.text,
+                                          run.px, run.weight):
+                    continue
                 p.setFont(font(run.px, run.weight))
                 p.setPen(self._role_colour(st, run.role, i))
                 draw_text(p, QPointF(origin.x() + run.x,

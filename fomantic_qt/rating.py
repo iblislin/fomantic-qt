@@ -43,7 +43,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import BoxWidget
+from fomantic_qt._box import BoxWidget, Exposed
 from fomantic_qt._css import (bezier_of, colour, css_colour, easing_curve, fmt_px, mix, ms,
                               mark_px, px_unit)
 from fomantic_qt.config import root_px
@@ -568,8 +568,11 @@ class Rating(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         side = max(1, round(self.font_px()))
         mask = self._mask(side)
+        exposed = Exposed(event.region())
         for i in range(self._n):
-            self._paint_icon(p, i, mask, side)
+            # (an em to spare: the shadows and the outline of a glyph leave its square)
+            if exposed.meets(self.icon_rect(i).united(self.glyph_rect(i)), side):
+                self._paint_icon(p, i, mask, side)
         p.end()
 
     def _paint_icon(self, p: QPainter, i: int, mask: QImage, side: int) -> None:

@@ -35,7 +35,7 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import BoxWidget, draw_text, font, text_width
+from fomantic_qt._box import BoxWidget, Exposed, draw_text, font, text_width
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import lu_floor, lu_round, wrap
 from fomantic_qt.text import inline_box
@@ -239,7 +239,11 @@ class Container(BoxWidget):
         p.setFont(font(s.font_px, 400))
         p.setPen(s.color)
         base = math.floor((lay.line_height - (asc + desc)) / 2) + asc
+        exposed = Exposed(event.region())
         for i, line in enumerate(lay.lines):
+            if not exposed.meets(QRectF(0.0, lay.box.y() + i * lay.line_height, self.width(),
+                                        lay.line_height), s.font_px):
+                continue
             x = lay.box.x() + lay.line_x[i]
             y = lay.box.y() + i * lay.line_height + base
             if lay.line_gap[i]:

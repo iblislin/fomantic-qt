@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
-from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, font,
+from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text, exposed_now, font,
                               paint_box, plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
 from fomantic_qt.config import css_px
@@ -441,7 +441,10 @@ class Slider(BoxWidget):
         # labels and ticks sit under `.inner` (z-index 2): the translucent track shows them
         fpx = _em()
         p.setFont(font(fpx, 400))
+        exposed = exposed_now()
         for lab in g.labels:
+            if not exposed.meets(lab.rect.united(lab.tick), fpx):
+                continue
             if self.ticked:
                 p.fillRect(snap(lab.tick), _c("labelColor"))
             p.setPen(colour("rgba(0, 0, 0, 0.87)"))

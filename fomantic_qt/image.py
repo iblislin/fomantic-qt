@@ -35,7 +35,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import Box, BoxWidget, paint_box, rounded
+from fomantic_qt._box import Box, BoxWidget, Exposed, paint_box, rounded
 from fomantic_qt._css import colour, mark_px, px_unit
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
@@ -410,7 +410,11 @@ class Image(BoxWidget):
     def paintEvent(self, event) -> None:
         lay = self.layout_now()
         p = open_painter(self)
+        exposed = Exposed(event.region())
         for e in lay.elements:
             target = e.inner if e.inner is not None else e
+            if not exposed.meets(QRectF(target.x + self.wrapper_padding, target.y, target.width,
+                                        target.height), 2.0):
+                continue
             self.paint_picture(p, target, target.style, e.style.opacity)
         p.end()

@@ -28,7 +28,7 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import Box, BoxWidget, baseline, draw_text, font, paint_box
+from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._textflow import lu_floor, lu_round, max_content, min_content, wrap
 
@@ -446,7 +446,13 @@ class List(BoxWidget):
         p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        exposed = Exposed(event.region())
+
+        def row(y: float, h: float) -> QRectF:
+            return QRectF(0.0, y, self.width(), h)      # (a long word can leave the item's width)
         for i, (it, spec) in enumerate(zip(lay.items, self._specs)):
+            if not exposed.meets(row(it.rect.y(), it.rect.height()), fs):
+                continue
             s = self.item_style(i)
             fg, bg = self._fg[i].value, self._bg[i].value
             rect = it.rect.translated(ml, 0.0)
@@ -461,6 +467,8 @@ class List(BoxWidget):
                 p.setFont(font(fs, 400))
                 p.setPen(fg)
                 for n, line in enumerate(it.lines):
+                    if not exposed.meets(row(it.top + n * s.line_height, s.line_height), fs):
+                        continue
                     draw_text(p, QPointF(ml + self._pl[i].value, y + n * s.line_height), line)
                 continue
             # the glyph is centred in the icon cell less its padding-right, at the top

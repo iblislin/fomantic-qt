@@ -39,6 +39,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
+from fomantic_qt._box import Exposed
 from fomantic_qt._css import colour, ms, px, mark_px
 from fomantic_qt._endless import Endless
 from fomantic_qt.config import root_px
@@ -480,8 +481,10 @@ class Placeholder(QWidget):
         lay = self._layout
         p = open_painter(self)
         paint_background(p, lay.width, lay.height, self.inverted, self.position_x() or 0.0)
+        exposed = Exposed(event.region())
         for pr in lay.rects:
-            p.fillRect(pr.rect, surface(self.inverted))
+            if exposed.meets(pr.rect):
+                p.fillRect(pr.rect, surface(self.inverted))
         p.end()
 
 

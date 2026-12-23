@@ -30,13 +30,13 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, QSizeF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QTransform
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import BoxWidget, draw_text, font, rounded, text_width
+from fomantic_qt._box import BoxWidget, draw_text, exposed_now, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px
 from fomantic_qt.config import root_px
 from fomantic_qt._len import length
@@ -690,7 +690,12 @@ def paint_steps(p: QPainter, lay: StepsLayout, specs, origin: float,
     inner = rounded(snap(lay.box).adjusted(bw, bw, -bw, -bw),
                     tuple(max(r - bw, 0.0) for r in lay.radius))
     p.fillPath(outer.subtracted(inner), rule)
+    exposed = exposed_now()             # (in the widget's coordinates: ``origin`` off the steps')
     for i, (st, spec) in enumerate(zip(lay.steps, specs, strict=True)):
+        if not (exposed.meets(st.rect.translated(origin, origin), st.font_px)
+                or any(exposed.meets_text(origin + run.x, origin + run.baseline, run.text, run.px,
+                                          run.weight) for run in st.runs)):
+            continue
         cols = widget.colours(i) if widget is not None else resolve_colours(spec)
         bg = widget.background_of(i) if widget is not None else cols.background
         col = widget.colour_of(i) if widget is not None else cols.colour
@@ -719,6 +724,10 @@ def paint_steps(p: QPainter, lay: StepsLayout, specs, origin: float,
     # the arrows (z-index 2) over every step
     for i, (st, spec) in enumerate(zip(lay.steps, specs, strict=True)):
         if st.arrow is None:
+            continue
+        reach = st.arrow.width + st.arrow.height        # (more than half its diagonal)
+        if not exposed.meets(QRectF(st.arrow.centre, QSizeF(0.0, 0.0)).translated(origin, origin),
+                             reach):
             continue
         bg = widget.background_of(i, "arrow") if widget is not None else \
             resolve_colours(spec).background

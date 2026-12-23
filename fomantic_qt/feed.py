@@ -34,7 +34,7 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import draw_text, font, rounded, text_width
+from fomantic_qt._box import Exposed, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
@@ -479,6 +479,12 @@ def snapped(r: QRectF) -> QRectF:
     return QRectF(x0, y0, x1 - x0, y1 - y0)
 
 
+def _glyph_ink(box: QRectF, px_size: float) -> QRectF:
+    """Where a glyph of ``px_size`` can be painted that starts in, or is centred in, ``box``."""
+    return box.united(QRectF(box.x(), box.y(), px_size, px_size)).adjusted(
+        -px_size, -1.0, px_size, 1.0)
+
+
 class Feed(QWidget):
     """`.ui.feed`: ``specs`` laid out ``width`` wide. The `.like` link of an event fades its
     colour in 0.2 s under the pointer and its heart turns red at once; a click on a like link
@@ -579,8 +585,10 @@ class Feed(QWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        exposed = Exposed(event.region())
         for i, ev in enumerate(self._events):
-            if ev.label_img is not None and isinstance(ev.spec.label, QImage):
+            if (ev.label_img is not None and isinstance(ev.spec.label, QImage)
+                    and exposed.meets(ev.label_img, 2.0)):
                 img = snapped(ev.label_img)
                 clip = QPainterPath()
                 clip.addPath(rounded(img, min(img.width(), img.height()) / 2))
@@ -588,18 +596,22 @@ class Feed(QWidget):
                 p.setClipPath(clip)
                 p.drawImage(img, ev.spec.label)
                 p.restore()
-            if ev.icon_glyph is not None:
+            if ev.icon_glyph is not None and exposed.meets(_glyph_ink(ev.icon_glyph, ev.icon_px)):
                 size = max(round(ev.icon_px), 1)
                 glyph = _icon.render(ev.spec.label, size, colour(T["iconLabelColor"]))
                 p.drawImage(QPointF(ev.icon_glyph.x(), ev.icon_glyph.y()), glyph)
             for img_rect, image in zip(ev.images, ev.spec.extra_images, strict=False):
-                p.drawImage(snapped(img_rect), image)
-            if ev.like_icon is not None:
+                if exposed.meets(img_rect, 2.0):
+                    p.drawImage(snapped(img_rect), image)
+            if ev.like_icon is not None and exposed.meets(_glyph_ink(ev.like_icon,
+                                                                     ev.like_icon_px)):
                 size = max(round(ev.like_icon_px), 1)
                 glyph = _icon.render("like", size, self.icon_colour(i))
                 p.drawImage(QPointF(ev.like_icon.x() + (ev.like_icon.width() - size) / 2,
                                     ev.like_icon.y()), glyph)
             for run in ev.runs:
+                if not exposed.meets_text(run.x, run.baseline, run.text, run.px, run.weight):
+                    continue
                 if run.role == "text":
                     c = colour(T["summaryColor"])
                 elif run.role == "link":

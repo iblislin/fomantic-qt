@@ -277,6 +277,8 @@ class _ActionWatch(Watch):
                 for button in owner._actions:
                     if not isValid(button):
                         owner._forget_action(button)
+            elif kind == QEvent.Type.ParentChange:      # (see _order_tabs)
+                owner._order_tabs()
             elif kind in (QEvent.Type.LayoutRequest, QEvent.Type.Show):
                 owner._actions_changed()
         elif kind == QEvent.Type.ParentChange:
@@ -313,6 +315,7 @@ class Input(BoxWidget):
     _actions: tuple[Button, ...] = ()
     _action_side = "right"
     _action_watch: _ActionWatch | None = None
+    _seam: Track | None = None      # the colour of the <input>'s border at the button
 
     def __init__(self, icon: str | None = None, label: str | None = None,
                  error: bool = False, disabled: bool = False,
@@ -478,8 +481,11 @@ class Input(BoxWidget):
             if button.hasFocus():
                 self.field.setFocus(Qt.FocusReason.OtherFocusReason)
             self._release(button)
+            hidden = button.isHidden()
             button.hide()               # (before it has no parent: it would open as a window)
             button.setParent(None)
+            if not hidden:              # hidden by us, not by the application: it can come back
+                button.setAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide, False)
         if gone:        # a button can take itself away in its own signal: it lives until that ends
             QTimer.singleShot(0, self, partial(len, gone))
         if new and self._action_watch is None:
@@ -491,10 +497,24 @@ class Input(BoxWidget):
             button.setParent(self)
             button.installEventFilter(self._action_watch)
             button.setVisible(not hidden)
-        chain = [*new, self] if side == "left" else [self.field, *new]
-        for one, other in zip(chain, chain[1:]):
-            QWidget.setTabOrder(one, other)
+        self._order_tabs()
+        self._new_seam()
         self._actions_changed()
+
+    def _order_tabs(self) -> None:
+        """The buttons after the text, or before it on the left, at the place that the input has
+        among other widgets. ``setTabOrder`` moves a widget with a focus proxy together with the
+        proxy, so the proxy is off meanwhile. ``setFocusProxy`` then puts the input itself right
+        before the text, after the buttons on the left. In an input without a parent that cannot be:
+        a window is always the first of its chain. So this is done again when it gets a parent."""
+        if not self._actions:
+            return
+        field = self.focusProxy()
+        self.setFocusProxy(None)
+        order = [*self._actions, field] if self._action_side == "left" else [field, *self._actions]
+        for one, other in zip([self, *order], order):
+            QWidget.setTabOrder(one, other)
+        self.setFocusProxy(field)
 
     def action(self) -> Button | None:
         """The attached button (the first of several), or None."""
@@ -506,6 +526,21 @@ class Input(BoxWidget):
 
     def action_side(self) -> str:
         return self._action_side
+
+    def _seam_index(self) -> int:
+        return 3 if self._action_side == "left" else 1      # (of top, right, bottom, left)
+
+    def _new_seam(self) -> None:
+        """A button came, went or changed its side: the border there has its colour at once."""
+        if self._seam is not None:
+            self._seam.halt()
+            self._tracks = [t for t in self._tracks if t is not self._seam]
+            self._seam = None
+        if self._actions:
+            self._seam = Track(self, "border-color",
+                               self.style_now().field.border_colors[self._seam_index()],
+                               ms(_t("defaultDuration")), _t("defaultEasing"), self.update)
+            self._tracks.append(self._seam)     # (after the border's own, which _track() finds)
 
     def _shown_actions(self) -> list[Button]:
         return [b for b in self._actions if not b.isHidden()]
@@ -521,6 +556,8 @@ class Input(BoxWidget):
             self._actions = tuple(b for b in self._actions if b is not button)
             if isValid(button):
                 self._release(button)
+            if not self._actions:
+                self._new_seam()
             self._actions_changed()
 
     def _actions_changed(self) -> None:
@@ -687,6 +724,8 @@ class Input(BoxWidget):
     def _restyle(self) -> None:
         s = self.style_now()
         self._track("border-color").retarget(s.field.border_color)
+        if self._seam is not None:
+            self._seam.retarget(s.field.border_colors[self._seam_index()])
         if self.in_form:
             self._track("color").retarget(s.field.color)
         if self.icon:
@@ -898,7 +937,13 @@ class Input(BoxWidget):
             draw_text(p, QPointF(rr.left() + rb.border_width[3] + rb.padding[3],
                                  baseline(top, rb.font_px, rb.font_px, rb.font_weight)),
                       self.right_label_text)
-        paint_box(p, self.field_rect(), s.field, border=self._track("border-color").value)
+        border = self._track("border-color").value
+        if self._seam is not None and self._shown_actions():
+            # the side at the button has a transition of its own: from clear to the focus colour
+            sides = [border if c.alpha() else c for c in s.field.border_colors]
+            sides[self._seam_index()] = self._seam.value
+            s.field.side_colors, border = tuple(sides), None
+        paint_box(p, self.field_rect(), s.field, border=border)
         self._paint_decoration(p, s)
         ir = self.icon_rect()
         if ir is not None:

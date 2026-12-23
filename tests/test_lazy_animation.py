@@ -19,15 +19,20 @@ from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._alive import animation, guard, stage
+from fomantic_qt._alive import LateRun, animation, guard, stage
 from fomantic_qt._css import Track, easing_curve
 from fomantic_qt.accordion import Accordion
 from fomantic_qt.button import Button
 from fomantic_qt.checkbox import Checkbox
+from fomantic_qt.dropdown import Dropdown
+from fomantic_qt.form import FormField
 from fomantic_qt.input import Input
 from fomantic_qt.label import Label
+from fomantic_qt.menu import Menu
+from fomantic_qt.message import Message
 from fomantic_qt.progress import Progress
 from fomantic_qt.rating import Rating
+from fomantic_qt.table import Table
 from harness import paths, qt_driver
 
 RUNNING = QAbstractAnimation.State.Running
@@ -65,6 +70,50 @@ class LazyTest(unittest.TestCase):
                 w.repaint()
                 self.assertTrue(tracks_of(w))
                 self.assertEqual([t for t in tracks_of(w) if t._anim is not None], [])
+
+    def test_what_changes_at_once_makes_no_animation(self):
+        rows = [("a", "b"), ("c", "d")]
+        cases = {
+            "field": (lambda: FormField("Name"), lambda w: w.set_error(False)),
+            "message": (lambda: Message("A header", "a text"), lambda w: (w.hide_now(), w.show_now())),
+            "dropdown": (lambda: Dropdown(["a", "b"]), lambda w: w.update()),
+            "menu": (lambda: Menu(("a", "b"), "vertical", glide=True), lambda w: w.set_active_index(1)),
+            "table": (lambda: Table(("a", "b"), rows), lambda w: (w.set_rows(rows[:1]), w.set_rows(rows)))}
+        for name, (make, change) in cases.items():
+            with self.subTest(name):
+                w = self.drawn(make())
+                change(w)
+                self.assertFalse(w.grab().isNull())
+                self.assertNotIn("_fqt_stage", w.__dict__)
+
+    def test_a_run_calls_both_functions_and_a_dropped_one_is_deleted(self):
+        class Owner(QWidget):
+            def __init__(self):
+                super().__init__()
+                self.seen = []
+
+            def step(self, t):
+                self.seen.append(float(t))
+
+            def ended(self):
+                self.seen.append("done")
+
+        w = Owner()
+        run = LateRun(w, 40, easing_curve("linear"), w.step, w.ended)
+        run.drop()
+        run.halt()
+        self.assertIsNone(run._anim)
+        run.anim.start()
+        run.anim.setCurrentTime(10)
+        run.anim.setCurrentTime(40)
+        self.assertEqual(w.seen[-3:], [0.25, 1.0, "done"])
+        self.assertEqual(w.seen.count("done"), 1)
+        a = run.anim
+        a.start()
+        run.drop()
+        self.assertEqual(a.state(), STOPPED)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertFalse(shiboken6.isValid(a))
 
     def test_the_first_use_makes_it_once_and_on_the_stage(self):
         for name, make in self.MAKERS.items():
@@ -125,7 +174,7 @@ class LazyTest(unittest.TestCase):
                 self.first.setStartValue(0.0)
                 self.first.setEndValue(1.0)
                 self.first.setDuration(20)
-                self.first.valueChanged.connect(guard(self, self.frame))
+                self.first.valueChanged.connect(guard(self, self.frame, sender=self.first))
 
             def frame(self, _value):
                 self.made["frame"].retarget(1.0)

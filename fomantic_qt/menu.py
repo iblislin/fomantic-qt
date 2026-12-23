@@ -713,7 +713,7 @@ class Menu(BoxWidget):
 
     def _end_glide(self) -> None:
         if self._glide is not None:
-            self._glide.anim.stop()
+            self._glide.halt()
             self._glide.start = self._glide.value = 0.0
 
     def _update_accessible(self) -> None:
@@ -821,7 +821,7 @@ class Menu(BoxWidget):
 
     def _end_fade(self, i: int) -> None:
         if self._fading.pop(i, None) is not None:
-            self._fades[i].anim.stop()
+            self._fades[i].halt()
 
     def _update_mark(self, i: int) -> None:
         rect = self.layout().items[i].mark
@@ -878,7 +878,7 @@ class Menu(BoxWidget):
         for i in range(self.count()):
             s = self.item_style(i)
             for track, value in ((self._bg[i], s.background), (self._fg[i], s.color)):
-                track.anim.stop()
+                track.halt()
                 track.start = track.end = track.value = value
 
     # -- state ------------------------------------------------------------------

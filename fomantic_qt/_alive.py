@@ -32,7 +32,7 @@ object: a segmentation fault. Three functions prevent it, for each animation of 
   (an editor). A ``QTimer`` can stay a child of its widget: Qt does not use it again after its
   signal. Its slot is ``guard(owner, function)``.
 
-``LateAnimation``, the base of the tracks, makes such an animation at its first use.
+``LateAnimation``, the base of the tracks and of ``LateRun``, makes such an animation at its first use.
 
 ``tests/test_animation_teardown.py`` finds an animation or a timer that does not use them.
 """
@@ -92,6 +92,7 @@ class LateAnimation:
     the time to delete it)."""
 
     _anim: QVariantAnimation | None = None
+    done = None             # a function to call when the animation ends (set it before the first use)
 
     def _plan(self, owner: QObject, duration: int, curve) -> None:
         self._planned = weakref.ref(owner), duration, curve     # (weak: a track keeps no owner)
@@ -107,6 +108,12 @@ class LateAnimation:
         if self._anim is not None:
             self._anim.stop()
 
+    def drop(self) -> None:
+        """Stop and delete the animation, if there is one: nobody uses this track again."""
+        if self._anim is not None:
+            self._anim.stop()
+            self._anim.deleteLater()
+
     def _made(self) -> QVariantAnimation:
         of, duration, curve = self._planned
         owner = of()
@@ -119,6 +126,8 @@ class LateAnimation:
             made.setDuration(duration)
             made.setEasingCurve(curve)
             made.valueChanged.connect(guard(owner, self._step, sender=made))
+            if self.done is not None:
+                made.finished.connect(guard(owner, self.done, sender=made))
         except RuntimeError:                # (the collector can destroy the owner at any line)
             if isValid(owner):
                 raise
@@ -129,6 +138,15 @@ class LateAnimation:
         if home is not None and isValid(home):
             home.deleteLater()
         return _Nothing()
+
+
+class LateRun(LateAnimation):
+    """The late animation of a widget that keeps its own values (a prompt, a fade): ``step`` gets 0..1
+    for each frame. Both functions are methods of the owner."""
+
+    def __init__(self, owner: QObject, duration: int, curve, step, done):
+        self._step, self.done = step, done
+        self._plan(owner, duration, curve)
 
 
 class _Receiver(QObject):

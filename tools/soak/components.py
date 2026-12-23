@@ -165,6 +165,7 @@ def build(name, how):
                 for name in ('tracks', 'animations'):       # a track makes its animation at its first use
                     for track in getattr(part, name, tuple)():
                         getattr(track, 'anim', None)
+                getattr(part, 'prompt_animation', int)()    # (of a form field)
                 for animation in getattr(part, "_fqt_stage", tick).children():
                     if isinstance(animation, QAbstractAnimation) and animation.group() is None:
                         animation.start()

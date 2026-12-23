@@ -60,7 +60,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QTextDocument
 from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
-from fomantic_qt._alive import animation, guard
+from fomantic_qt._alive import LateRun
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
@@ -561,13 +561,8 @@ class Message(BoxWidget):
             "box-shadow": track("box-shadow", s.ring),
             "close-opacity": track("close-opacity", float(TOKENS["closeOpacity"])),
         }
-        self._fade = animation(self)
-        self._fade.setStartValue(0.0)
-        self._fade.setEndValue(1.0)
-        self._fade.setDuration(FADE["duration"])
-        self._fade.setEasingCurve(easing_curve(FADE["easing"]))
-        self._fade.valueChanged.connect(guard(self, self._fade_step, sender=self._fade))
-        self._fade.finished.connect(guard(self, self._fade_finished, sender=self._fade))
+        self._fade_run = LateRun(self, FADE["duration"], easing_curve(FADE["easing"]),
+                                 self._fade_step, self._fade_finished)
         self._resize_to_layout()
         if self.follows_layout():
             self.resize(self.sizeHint())    # a message with no layout around it has its own size
@@ -785,6 +780,11 @@ class Message(BoxWidget):
     def animations(self) -> list:
         return [t.anim for t in self._tracks.values()] + [self._fade]
 
+    @property
+    def _fade(self):
+        """The animation of the fade. (It is made at its first use: only stop it with ``halt``.)"""
+        return self._fade_run.anim
+
     def fade_opacity(self) -> float:
         return self._fade_value
 
@@ -819,7 +819,7 @@ class Message(BoxWidget):
 
     def hide_now(self) -> None:
         """`transition('hide')`: `display: none` at once, with no fade."""
-        self._fade.stop()
+        self._fade_run.halt()
         self._queued = 0
         self._phase = "hidden"
         self._fade_value = 0.0
@@ -827,7 +827,7 @@ class Message(BoxWidget):
 
     def show_now(self) -> None:
         """`transition('show')`: visible at once, with no fade."""
-        self._fade.stop()
+        self._fade_run.halt()
         self._queued = 0
         self._phase = "visible"
         self._fade_value = 1.0
@@ -835,7 +835,7 @@ class Message(BoxWidget):
         self.update()
 
     def _begin(self, direction: str) -> None:
-        self._fade.stop()
+        self._fade_run.halt()
         self._phase = direction
         self._fade_dir = direction
         self._fade_value = 1.0 if direction == "out" else 0.0

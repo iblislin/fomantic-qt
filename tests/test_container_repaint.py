@@ -13,11 +13,12 @@ import unittest
 from collections import Counter
 from datetime import datetime
 
-from PySide6.QtCore import QCoreApplication, QPointF, QRect, QVariantAnimation
+from PySide6.QtCore import QCoreApplication, QObject, QPointF, QRect, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPaintEvent, QPainter, QRegion
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import _box, _painting
+from fomantic_qt._alive import stage
 from fomantic_qt.accordion import Accordion
 from fomantic_qt.breadcrumb import Breadcrumb, Divider, Section
 from fomantic_qt.calendar import Calendar
@@ -153,9 +154,10 @@ def overlays(n: int) -> dict:
 
     def shown(p: QWidget, w: QWidget) -> QWidget:
         """Its animations are at their end."""
-        for a in p.findChildren(QVariantAnimation):
-            if a.loopCount() == 1 and a.state() == QVariantAnimation.State.Running:
-                a.setCurrentTime(a.duration())
+        for o in (p, *p.findChildren(QObject)):     # (a Transition is no widget)
+            for a in stage(o).findChildren(QVariantAnimation):
+                if a.loopCount() == 1 and a.state() == QVariantAnimation.State.Running:
+                    a.setCurrentTime(a.duration())
         w._page_for_test = p            # (keeps it alive)
         return w
 

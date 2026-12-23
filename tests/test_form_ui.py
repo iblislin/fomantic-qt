@@ -5,12 +5,13 @@
 import unittest
 from unittest import mock
 
-from PySide6.QtCore import QEvent, QObject, QPoint, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QVariantAnimation
 from PySide6.QtGui import QImage, QPainter, QRegion
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt import form_ui as F
+from fomantic_qt._alive import stage
 from fomantic_qt.form_rules import Settings
 from fomantic_qt.form_ui import Field, Fields, Form, MessageItem, Submit
 from tests.qt_cleanup import QtCleanup
@@ -154,6 +155,12 @@ class StatesTest(QtCase):
     def test_a_frame_of_the_ring_paints_the_ring_and_not_the_fields(self):
         items = tuple(Field(n, n) for n in "abcdefg")       # (the ring is over the fourth)
         f = self.shown(Form(items, state="loading"))
+        # The first field got the focus: no blinking caret and no running transition from here on.
+        if QApplication.focusWidget() is not None:
+            QApplication.focusWidget().clearFocus()
+        for w in f.field_widgets():
+            for a in stage(w).findChildren(QVariantAnimation):
+                a.setCurrentTime(a.duration())
         spin = f.spinner_animation()
         spin.pause()
         spin.setCurrentTime(100)

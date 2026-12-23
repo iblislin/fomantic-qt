@@ -32,7 +32,7 @@ from fomantic_qt.menu import Menu
 from fomantic_qt.message import Message
 from fomantic_qt.progress import Progress
 from fomantic_qt.rating import Rating
-from fomantic_qt.table import Table
+from fomantic_qt.table import RowSpec, Span, Table
 from harness import paths, qt_driver
 
 RUNNING = QAbstractAnimation.State.Running
@@ -106,14 +106,26 @@ class LazyTest(unittest.TestCase):
         run.anim.start()
         run.anim.setCurrentTime(10)
         run.anim.setCurrentTime(40)
-        self.assertEqual(w.seen[-3:], [0.25, 1.0, "done"])
-        self.assertEqual(w.seen.count("done"), 1)
+        self.assertEqual((w.seen[-1], w.seen.count("done")), ("done", 1))
+        for got, want in zip(w.seen[-3:-1], (0.25, 1.0), strict=True):
+            self.assertAlmostEqual(got, want, 3)        # (the curve is a Bezier curve)
         a = run.anim
         a.start()
         run.drop()
         self.assertEqual(a.state(), STOPPED)
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.assertFalse(shiboken6.isValid(a))
+
+    def test_new_rows_delete_the_animations_of_the_old_ones(self):
+        rows = (RowSpec((Span("t", 2),), collapsible=True), ("x", "y"))
+        table = self.drawn(Table(("a", "b"), rows))
+        groups = [*table._fade.values(), *table._turn.values()]
+        cells = [t for row in table._row_tracks for t in row.values()]
+        self.assertTrue(groups and cells)
+        old = [t.anim for t in (*groups, *cells)]
+        table.set_rows(rows)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual([a for a in old if shiboken6.isValid(a)], [])
 
     def test_the_first_use_makes_it_once_and_on_the_stage(self):
         for name, make in self.MAKERS.items():
@@ -245,12 +257,25 @@ class LazyTest(unittest.TestCase):
         i = self.drawn(Input())
         p = self.drawn(Progress(10))
         r = self.drawn(Rating())
+        f = self.drawn(FormField("Name"))
+        m = self.drawn(Message("A header", "a text"))
+        menu = self.drawn(Menu(("a", "b"), "vertical"))
+        table = self.drawn(Table(("a", "b"), (RowSpec((Span("t", 2),), collapsible=True), ("x", "y"))))
         shadow = next(t for t in i.tracks() if t.prop == "box-shadow")
+        colour = menu.tracks()[0]
         cases = (("accordion", a.tracks(), lambda: a.open(1), lambda: a.open(1, animate=False)),
                  ("input", [shadow], lambda: shadow.retarget(0.5), i.set_in_form),
                  ("progress", [p.track("width")], lambda: p.set_percent(80), p.relayout),
                  ("rating", r._anims, lambda: r.set_rating(3),
-                  lambda: [t.settle() for t in r._anims]))
+                  lambda: [t.settle() for t in r._anims]),
+                 ("prompt that comes back", [f._prompt_run],
+                  lambda: (f.show_prompt("Wrong"), f.hide_prompt()), lambda: f.show_prompt("Wrong")),
+                 ("message that hides", [m._fade_run], m.dismiss, m.hide_now),
+                 ("message that comes", [m._fade_run], m.dismiss, m.show_now),
+                 ("menu", [colour], lambda: colour.retarget(QColor("#102030")),
+                  lambda: menu.set_active_index(1)),
+                 ("table", [*table._fade.values(), *table._turn.values()], lambda: table.open_group(0),
+                  lambda: table.close_group(0, animate=False)))
         for name, tracks, start, end in cases:
             with self.subTest(name):
                 start()

@@ -287,9 +287,13 @@ class CellSizeTest(QtCleanup):
             def showEvent(self, event) -> None:  # noqa: N802
                 super().showEvent(event)
                 seen.append(t.natural_width())
-        t = self.table(Cell(65), width=None)
+        old = Cell(65)
+        t = self.table(old, width=None)
         before = t.natural_width()
-        t.set_rows([("m0", "a much longer text than before", Asks(65))])
+        with mock.patch.object(Cell, "sizeHint", autospec=True, side_effect=Cell.sizeHint) as asked:
+            t.set_rows([("m0", "a much longer text than before", Asks(65))])
+        self.assertGreater(asked.call_count, 0)
+        self.assertNotIn(mock.call(old), asked.call_args_list)
         self.assertEqual(seen, [t.natural_width()])
         self.assertGreater(seen[0], before)
 

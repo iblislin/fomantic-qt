@@ -42,7 +42,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._alive import animation, guard
+from fomantic_qt._alive import LateAnimation
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget, Exposed
 from fomantic_qt._css import (bezier_of, colour, css_colour, easing_curve, fmt_px, mix, ms,
@@ -639,7 +639,7 @@ class Rating(BoxWidget):
         self._move_to(i)
 
 
-class _IconTrack:
+class _IconTrack(LateAnimation):
     """One icon's transitioned style: `start` -> `end` over one 0..1 animation, restarted from
     the current value whenever the target changes (as CSS transitions do)."""
 
@@ -647,12 +647,8 @@ class _IconTrack:
         self.owner, self.index = owner, index
         self.start = self.end = self.current = owner.target_style(index)
         spec = _spec("color")   # one animation drives every property: they share one timing
-        self.anim = animation(owner)
-        self.anim.setStartValue(0.0)
-        self.anim.setEndValue(1.0)
-        self.anim.setDuration(round(ms(T.get(spec["duration"], spec["duration"]))))
-        self.anim.setEasingCurve(easing_curve(T.get(spec["easing"], spec["easing"])))
-        self.anim.valueChanged.connect(guard(owner, self._step))
+        self._plan(owner, round(ms(T.get(spec["duration"], spec["duration"]))),
+                   easing_curve(T.get(spec["easing"], spec["easing"])))
 
     def retarget(self, style: IconStyle) -> None:
         if style == self.end:
@@ -663,7 +659,7 @@ class _IconTrack:
         self.anim.start()
 
     def settle(self) -> None:
-        self.anim.stop()
+        self.halt()
         self.start = self.end = self.current = self.end
 
     def _step(self, t) -> None:

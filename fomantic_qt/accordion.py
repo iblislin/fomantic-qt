@@ -560,7 +560,7 @@ class Accordion(BoxWidget):
         self._slide[i].stop()
         self._phase[i] = phase
         f = self._fade[i]
-        f.anim.stop()
+        f.halt()
         f.start = f.end = f.value = 1.0 if phase == "open" else 0.0
 
     def close(self, i: int) -> None:
@@ -638,7 +638,7 @@ class Accordion(BoxWidget):
             else:
                 for track, value in ((self._tcolor[i], s.color), (self._tbg[i], s.background),
                                      (self._rot[i], turns)):
-                    track.anim.stop()
+                    track.halt()
                     track.start = track.end = track.value = value
         self._relayout()
 

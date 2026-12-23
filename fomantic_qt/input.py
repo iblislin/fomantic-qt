@@ -417,7 +417,7 @@ class Input(BoxWidget):
         self.in_form = in_form
         old, new = ("box-shadow", "color") if in_form else ("color", "box-shadow")
         index = next(i for i, t in enumerate(self._tracks) if t.prop == old)
-        self._tracks[index].anim.stop()
+        self._tracks[index].halt()
         s = self.style_now()
         self._tracks[index] = Track(
             self, new, s.field.color if new == "color" else 0.0, ms(_t("defaultDuration")),

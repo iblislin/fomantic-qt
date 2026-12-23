@@ -61,6 +61,7 @@ from PySide6.QtCore import QPointF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QHBoxLayout, QSizePolicy, QStackedLayout, QVBoxLayout, QWidget)
 
+from fomantic_qt._alive import guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import progress
 from fomantic_qt import text as _text
@@ -332,7 +333,7 @@ class DownloadRow(QWidget):
         self._line = _Line(self, centered=not compact)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
-        self._timer.timeout.connect(self._flush)
+        self._timer.timeout.connect(guard(self, self._flush))
 
         self._cancel = Button(merged["cancel"], cancel_variant, parent=self)
         self._retry = Button(merged["retry"], "primary", parent=self)

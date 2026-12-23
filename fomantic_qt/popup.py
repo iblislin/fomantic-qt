@@ -62,7 +62,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt._box import Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box
 from fomantic_qt._css import easing_curve, fmt_px, px, mark_px
 from fomantic_qt._css import colour as css
@@ -567,17 +567,17 @@ class Popup(BoxWidget):
                           not (interactive or hoverable))
         self.setMouseTracking(hoverable and not interactive)
         self.hide()
-        self._anim = QVariantAnimation(self)
+        self._anim = animation(self)
         self._anim.setStartValue(0.0)
         self._anim.setEndValue(1.0)
         self._anim.setDuration(round(SETTINGS["duration"]))
         self._anim.setEasingCurve(easing_curve(SETTINGS["easing"]))
-        self._anim.valueChanged.connect(self._step)
-        self._anim.finished.connect(self._finished)
+        self._anim.valueChanged.connect(guard(self, self._step))
+        self._anim.finished.connect(guard(self, self._finished))
         self._show_timer, self._hide_timer = QTimer(self), QTimer(self)
         for timer, fn in ((self._show_timer, self.show_popup), (self._hide_timer, self.hide_popup)):
             timer.setSingleShot(True)
-            timer.timeout.connect(fn)
+            timer.timeout.connect(guard(self, fn))
         self._hover = hover
         if hover:
             target.installEventFilter(self)

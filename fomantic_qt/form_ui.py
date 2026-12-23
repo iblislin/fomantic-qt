@@ -52,7 +52,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import alive, while_alive
+from fomantic_qt._alive import alive, guard, while_alive
 from fomantic_qt import form as _form
 from fomantic_qt import loader as _loader
 from fomantic_qt._box import Box, paint_box, text_width
@@ -330,7 +330,7 @@ class Form(QWidget):
         self.submits = self.failures = 0
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
-        self._timer.timeout.connect(self._revalidate_pending)
+        self._timer.timeout.connect(guard(self, self._revalidate_pending))
         for i, it in enumerate(self.items):
             self._build(i, it)
         self._spin = Endless(self, ms(TOKENS["loaderSpeed"]), lambda: self._overlay.update(),

@@ -23,6 +23,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, BoxWidget, Shadow, lengths_of, rounded
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
@@ -413,12 +414,12 @@ class Icon(BoxWidget):
         self.margins = (float(spill),) * 4
         self._opacity = Track(self, "opacity", s.box.opacity, ms(TOKENS["defaultDuration"]),
                               TOKENS["defaultEasing"], self.update)
-        self._spin = QVariantAnimation(self)
+        self._spin = animation(self)
         self._spin.setStartValue(0.0)
         self._spin.setEndValue(1.0)
         self._spin.setDuration(round(ms(TOKENS["loadingDuration"])))
         self._spin.setLoopCount(-1)
-        self._spin.valueChanged.connect(lambda _: self.update())
+        self._spin.valueChanged.connect(guard(self, lambda _: self.update()))
 
     # A spinning icon turns only while it is on screen: an infinite animation on a
     # widget nobody can see would keep ticking for the life of the process.

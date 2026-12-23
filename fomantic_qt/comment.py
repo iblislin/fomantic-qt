@@ -29,6 +29,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Exposed, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
@@ -533,7 +534,7 @@ class Comments(QWidget):
             if wait:
                 timer = QTimer(self)
                 timer.setSingleShot(True)
-                timer.timeout.connect(lambda t=t, v=target: t.retarget(v))
+                timer.timeout.connect(guard(self, t.retarget, target))
                 timer.start(wait)
                 self._pending[i] = timer
             else:

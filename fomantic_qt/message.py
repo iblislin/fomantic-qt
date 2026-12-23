@@ -56,10 +56,11 @@ from dataclasses import dataclass
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QTextDocument
 from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
+from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
@@ -560,13 +561,13 @@ class Message(BoxWidget):
             "box-shadow": track("box-shadow", s.ring),
             "close-opacity": track("close-opacity", float(TOKENS["closeOpacity"])),
         }
-        self._fade = QVariantAnimation(self)
+        self._fade = animation(self)
         self._fade.setStartValue(0.0)
         self._fade.setEndValue(1.0)
         self._fade.setDuration(FADE["duration"])
         self._fade.setEasingCurve(easing_curve(FADE["easing"]))
-        self._fade.valueChanged.connect(self._fade_step)
-        self._fade.finished.connect(self._fade_finished)
+        self._fade.valueChanged.connect(guard(self, self._fade_step))
+        self._fade.finished.connect(guard(self, self._fade_finished))
         self._resize_to_layout()
         if self.follows_layout():
             self.resize(self.sizeHint())    # a message with no layout around it has its own size

@@ -18,13 +18,30 @@ The third case is not an exception but a crash. A window that only a reference c
 collected **inside** a handler of one of its children, and Qt then goes on with deleted objects. A
 ``Watch`` keeps the window for the time of its handler. The other handlers cannot do that at no
 cost: an application must hold a reference to each window that it shows (docs/api.md).
+
+**Animations and timers.** Such a collection can also run at the first instruction of a Python slot
+that the animation timer of Qt called, so before any line of that slot can keep the window. An
+animation that is a child of its widget then dies inside its own tick, and Qt goes on with the deleted
+object: a segmentation fault. Three functions prevent it, for each animation of the library:
+
+- ``animation(owner)`` makes a ``QVariantAnimation`` that is no child of the widget. Its parent is
+  ``stage(owner)``, an object of the application that Qt deletes with ``deleteLater`` when the widget
+  is destroyed: at a later time, never inside a tick.
+- ``guard(owner, function)`` is the slot to connect. It does nothing for a widget that is destroyed,
+  keeps the window for the time of the call, and ignores a part that is destroyed (an editor). A
+  ``QTimer`` can stay a child of its widget: Qt does not use it again after its signal.
+
+``tests/test_animation_teardown.py`` finds an animation or a timer that does not use them.
 """
 
 from __future__ import annotations
 
 import functools
+import weakref
 
-from PySide6.QtCore import QEvent, QObject
+from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QObject,
+                            QVariantAnimation)
+from PySide6.QtWidgets import QWidget
 from shiboken6 import isValid
 
 
@@ -42,6 +59,61 @@ def while_alive(handler):
     def guarded(self, *args):
         return handler(self, *args) if self.__dict__ else ignored
     return guarded
+
+
+def stage(owner: QObject) -> QObject:
+    """The parent of the animations of ``owner`` (see the module text). No child of it may refer to
+    the owner with a strong reference: the application keeps the stage, so it would keep the owner."""
+    made = owner.__dict__.get("_fqt_stage")
+    if made is None:
+        made = owner._fqt_stage = QObject(QCoreApplication.instance())
+        owner.destroyed.connect(made.deleteLater)
+    return made
+
+
+def animation(owner: QObject) -> QVariantAnimation:
+    """A new ``QVariantAnimation`` for ``owner``; connect only a ``guard`` to it."""
+    return QVariantAnimation(stage(owner))
+
+
+def guard(owner: QObject, function, *first):
+    """The slot that calls ``function(*first, *arguments of the signal)`` for ``owner`` as long as it
+    is alive. A bound method is referred to weakly, as PySide does it for a direct connection."""
+    home, widget = owner.__dict__.get("_fqt_stage"), owner
+    while not isinstance(widget, QWidget) and widget.parent() is not None:
+        widget = widget.parent()                    # (a Transition or a State: that of its widget)
+    window_of = QWidget.window if isinstance(widget, QWidget) else QObject.parent
+    of = weakref.ref(widget)
+    if hasattr(function, "__func__") and getattr(function, "__self__", None) is not None:
+        me, function = weakref.ref(function.__self__), function.__func__
+    else:
+        me = None
+
+    def slot(*args) -> None:
+        held = of()
+        if held is None or not held.__dict__:
+            return _still(home)
+        try:           # (no isValid() before the call: the collector can run between the two)
+            window = window_of(held)        # noqa: F841 - (held until the end)
+        except RuntimeError:
+            return _still(home)
+        try:
+            if me is None:
+                function(*first, *args)
+            elif (this := me()) is not None:
+                function(this, *first, *args)
+        except RuntimeError as error:
+            if "already deleted" not in str(error):
+                raise
+    return slot
+
+
+def _still(home: QObject | None) -> None:
+    """Stop the animations of a destroyed owner: Qt deletes them only in its event loop."""
+    if home is not None and isValid(home):
+        for child in home.children():
+            if isinstance(child, QAbstractAnimation):
+                child.stop()
 
 
 class Watch(QObject):

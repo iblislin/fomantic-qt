@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch
+from fomantic_qt._alive import FOCUS, Watch, animation, guard
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, font, in_a_layout, ink_margins, paint_box, text_width)
@@ -361,13 +361,13 @@ class FormField(BoxWidget):
             self.make_height_follow_width()
         self._prompt_phase = "shown"          # 'shown', 'in' (scaling in) or 'out'
         self._prompt_scale, self._prompt_opacity = 1.0, 1.0
-        self._prompt_anim = QVariantAnimation(self)
+        self._prompt_anim = animation(self)
         self._prompt_anim.setStartValue(0.0)
         self._prompt_anim.setEndValue(1.0)
         self._prompt_anim.setDuration(PROMPT_TRANSITION["duration"])
         self._prompt_anim.setEasingCurve(easing_curve(PROMPT_TRANSITION["easing"]))
-        self._prompt_anim.valueChanged.connect(self._prompt_step)
-        self._prompt_anim.finished.connect(self._prompt_finished)
+        self._prompt_anim.valueChanged.connect(guard(self, self._prompt_step))
+        self._prompt_anim.finished.connect(guard(self, self._prompt_finished))
         if control is not None:
             self._adopt(control)
         else:

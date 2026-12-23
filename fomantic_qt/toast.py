@@ -58,6 +58,7 @@ from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box, plain_part,
@@ -423,10 +424,10 @@ class _Item:
         self.anim_wait = o._anim(SETTINGS["displayTime"], "linear", partial(o._step_wait, self))
         self.anim_collapse = o._anim(SETTINGS["closeDuration"], "easeOutCubic",
                                      partial(o._step_collapse, self))
-        self.anim_in.finished.connect(partial(o._in_done, self))
-        self.anim_out.finished.connect(partial(o._out_done, self))
-        self.anim_wait.finished.connect(partial(o._wait_done, self))
-        self.anim_collapse.finished.connect(partial(o._collapse_done, self))
+        self.anim_in.finished.connect(guard(o, o._in_done, self))
+        self.anim_out.finished.connect(guard(o, o._out_done, self))
+        self.anim_wait.finished.connect(guard(o, o._wait_done, self))
+        self.anim_collapse.finished.connect(guard(o, o._collapse_done, self))
         self.close_opacity = Track(o, "opacity", float(T["toastCloseOpacity"]),
                                    ms(T["defaultDuration"]), T["defaultEasing"], o.update)
         for a in self.cfg["actions"]:
@@ -488,14 +489,14 @@ class Toast(BoxWidget):
         self.resize(self.sizeHint())
 
     def _anim(self, duration: float, easing: str, step) -> QVariantAnimation:
-        a = QVariantAnimation(self)
+        a = animation(self)
         a.setStartValue(0.0)
         a.setEndValue(1.0)
         a.setDuration(round(duration))
         # jQuery's `easeOutCubic` (the wrapper's collapse) is not a CSS keyword
         a.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutCubic) if easing == "easeOutCubic"
                          else easing_curve(easing))
-        a.valueChanged.connect(step)
+        a.valueChanged.connect(guard(self, step))
         return a
 
     # -- the module's lifecycle ------------------------------------------------------

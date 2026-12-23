@@ -38,7 +38,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import guard, while_alive
 from fomantic_qt._box import Exposed
 from fomantic_qt._css import colour, ms, px, mark_px
 from fomantic_qt._endless import Endless
@@ -431,7 +431,7 @@ class Placeholder(QWidget):
                                 self.update, shimmer_curve())
         self._waiting = delay_ms > 0
         if self._waiting:
-            QTimer.singleShot(round(delay_ms), self._begin)
+            QTimer.singleShot(round(delay_ms), guard(self, self._begin))
         else:
             self._shimmer.start()
         self.resize(self.sizeHint())

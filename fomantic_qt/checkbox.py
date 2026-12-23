@@ -35,13 +35,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, QSizeF, Qt,
-                            QVariantAnimation, Signal)
+                            Signal)
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
                            QLinearGradient, QPainter, QPainterPath)
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt._box import ComputedMargins, Memo, _logical_dpi, take_margins_method
 from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt.button import EASINGS, _mix, colour
@@ -284,12 +284,12 @@ class _Track:
     def __init__(self, owner: QWidget, spec: dict, value):
         self.owner, self.spec = owner, spec
         self.start = self.end = self.value = value
-        self.anim = QVariantAnimation(owner)
+        self.anim = animation(owner)
         self.anim.setStartValue(0.0)
         self.anim.setEndValue(1.0)
         self.anim.setDuration(round(_ms(spec["duration"])))
         self.anim.setEasingCurve(_easing(spec["easing"]))
-        self.anim.valueChanged.connect(self._step)
+        self.anim.valueChanged.connect(guard(owner, self._step))
 
     def retarget(self, value) -> None:
         if self._equal(value, self.end):

@@ -16,9 +16,13 @@ the animation finds that out at its next tick.
 
 from __future__ import annotations
 
+import weakref
+
 from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QObject, Qt, QVariantAnimation
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
+
+from fomantic_qt._alive import guard, stage
 
 
 def reduced_motion() -> bool:
@@ -39,7 +43,8 @@ class Endless(QVariantAnimation):
 
     def __init__(self, owner: QObject, duration_ms: float, on_frame,
                  curve: QEasingCurve | None = None, interval_ms: int = 0):
-        super().__init__(owner)
+        super().__init__(stage(owner))
+        self._owner = weakref.ref(owner)
         self._on_frame, self._interval = on_frame, interval_ms
         self._frame = -1
         self._seen = False          # the widget has been shown
@@ -51,12 +56,21 @@ class Endless(QVariantAnimation):
         self.setDuration(round(duration_ms))
         if curve is not None:
             self.setEasingCurve(curve)
-        self.valueChanged.connect(self._tick)
+        self.valueChanged.connect(guard(owner, self._tick))
+
+    @property
+    def _on_frame(self):
+        """Kept in the owner, not here: ``on_frame`` refers to the owner (see ``_alive.stage``)."""
+        return self._owner().__dict__["_fqt_frames"][id(self)]
+
+    @_on_frame.setter
+    def _on_frame(self, on_frame) -> None:
+        self._owner().__dict__.setdefault("_fqt_frames", {})[id(self)] = on_frame
 
     def _behind(self) -> bool:
         """Whether the widget is on a page of a visible window that was never the current one: Qt
         sends no event for that."""
-        w = self.parent()
+        w = self._owner()
         return isinstance(w, QWidget) and not w.isVisible() and w.window().isVisible()
 
     def _tick(self, _value) -> None:

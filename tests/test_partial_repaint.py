@@ -19,6 +19,7 @@ from PySide6.QtGui import QImage, QRegion
 from PySide6.QtWidgets import QLabel, QStackedWidget, QWidget
 
 from fomantic_qt import _box, message, segment, table
+from fomantic_qt._alive import stage
 from fomantic_qt._endless import Endless
 from fomantic_qt.accordion import Accordion
 from fomantic_qt.button import Button
@@ -341,7 +342,7 @@ class ProgressRepaintsTest(Base):
 
 class OffScreenTest(Base):
     def endless(self, w) -> Endless:
-        return next(a for a in w.findChildren(Endless))
+        return next(a for o in (w, *w.findChildren(QWidget)) for a in stage(o).findChildren(Endless))
 
     def makers(self) -> dict:
         def button():

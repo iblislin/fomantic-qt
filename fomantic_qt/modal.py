@@ -49,7 +49,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QReg
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css, mark_px
 from fomantic_qt._css import easing_curve, px
@@ -424,17 +424,17 @@ class Modal(QWidget):
         self._layout = self._compute_layout()
         self._dimmer_anim = self._make_anim(self._step_dimmer)
         self._box_anim = self._make_anim(self._step_box)
-        self._box_anim.finished.connect(self._finished)
+        self._box_anim.finished.connect(guard(self, self._finished))
         parent.installEventFilter(self)
         self.hide()
 
     def _make_anim(self, step) -> QVariantAnimation:
-        a = QVariantAnimation(self)
+        a = animation(self)
         a.setStartValue(0.0)
         a.setEndValue(1.0)
         a.setDuration(round(self._duration))
         a.setEasingCurve(easing_curve(SETTINGS["easing"]))
-        a.valueChanged.connect(step)
+        a.valueChanged.connect(guard(self, step))
         return a
 
     def _make_button(self, spec: ButtonSpec) -> Button:

@@ -102,7 +102,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget, QWidgetItem
 from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import alive
+from fomantic_qt._alive import alive, animation, guard
 from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, baseline, draw_text, flat_rect,
                               font, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
@@ -855,13 +855,13 @@ class Table(BoxWidget):
             if not spec.collapsible:
                 continue
             self._phase[t] = "open" if spec.expanded else "closed"
-            a = QVariantAnimation(self)
+            a = animation(self)
             a.setStartValue(0.0)
             a.setEndValue(0.0)
             a.setDuration(acc.SETTINGS["duration"])
             a.setEasingCurve(QEasingCurve(getattr(QEasingCurve.Type, acc.SETTINGS["slide_easing"])))
-            a.valueChanged.connect(self._refold)
-            a.finished.connect(lambda t=t: self._slide_finished(t))
+            a.valueChanged.connect(guard(self, self._refold))
+            a.finished.connect(guard(self, self._slide_finished, t))
             self._slide[t] = a
             start = 1.0 if spec.expanded else 0.0
             self._fade[t] = Track(self, "opacity", start, acc.SETTINGS["duration"],

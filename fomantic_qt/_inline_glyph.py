@@ -20,6 +20,7 @@ from PySide6.QtCore import QRectF, QSize, QVariantAnimation
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, BoxWidget, font
 from fomantic_qt._css import colour, px
@@ -103,12 +104,12 @@ class GlyphBox(BoxWidget):
             half = math.hypot(s.glyph_width, s.glyph_height) / 2
             spill = math.ceil(max(half - s.width / 2, half - s.height / 2, 0.0)) + 1
         self.margins = (float(spill),) * 4
-        self._spin = QVariantAnimation(self)
+        self._spin = animation(self)
         self._spin.setStartValue(0.0)
         self._spin.setEndValue(1.0)
         self._spin.setDuration(round(self.loading_ms()))
         self._spin.setLoopCount(-1)
-        self._spin.valueChanged.connect(lambda _: self.update())
+        self._spin.valueChanged.connect(guard(self, lambda _: self.update()))
 
     # -- what a subclass supplies -------------------------------------------
     def resolve_style(self) -> GlyphStyle:

@@ -33,6 +33,7 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, Shadow, paint_box
 from fomantic_qt._css import EASINGS
@@ -255,12 +256,12 @@ class Context(QWidget):
         self._dim = _Dimmer(self, self.pusher)
         self.panel = panel
         panel.setParent(self)
-        self._anim = QVariantAnimation(self)
+        self._anim = animation(self)
         self._anim.setStartValue(0.0)
         self._anim.setEndValue(1.0)
         self._anim.setDuration(round(settings["duration"]))
-        self._anim.valueChanged.connect(self._step)
-        self._anim.finished.connect(self._finished)
+        self._anim.valueChanged.connect(guard(self, self._step))
+        self._anim.finished.connect(guard(self, self._finished))
         self.panel.hide()
         self._apply()
 

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import QAbstractButton, QMenu, QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt._box import Memo, _logical_dpi, draw_centred, font_text_width, inset_shadow
 from fomantic_qt._css import px_unit
 from fomantic_qt._endless import Endless
@@ -276,12 +276,12 @@ class _Track:
         self.owner, self.prop = owner, prop
         self.start = self.end = self.value = value
         spec = next(t for t in TRANSITIONS if t["property"] == prop)
-        self.anim = QVariantAnimation(owner)
+        self.anim = animation(owner)
         self.anim.setStartValue(0.0)
         self.anim.setEndValue(1.0)
         self.anim.setDuration(round(_ms(spec["duration"])))
         self.anim.setEasingCurve(easing_curve(spec["easing"]))
-        self.anim.valueChanged.connect(self._step)
+        self.anim.valueChanged.connect(guard(owner, self._step))
 
     def retarget(self, value) -> None:
         if self._equal(value, self.end):

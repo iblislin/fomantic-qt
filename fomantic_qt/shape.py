@@ -38,11 +38,12 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from PySide6.QtCore import (QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation,
+from PySide6.QtCore import (QPointF, QRectF, QSize, Qt, QTimer,
                             Signal)
 from PySide6.QtGui import QColor, QImage, QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
@@ -224,13 +225,13 @@ class Shape(BoxWidget):
         o = float(self.outset())
         self.margins = (o, o, o, o)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._anim = QVariantAnimation(self)
+        self._anim = animation(self)
         self._anim.setStartValue(0.0)
         self._anim.setEndValue(1.0)
         self._anim.setDuration(round(ms(T[TRANSITIONS["root"][0]["duration"]])))
         self._anim.setEasingCurve(easing_curve(T[TRANSITIONS["root"][0]["easing"]]))
-        self._anim.valueChanged.connect(self._tick)
-        self._anim.finished.connect(self._ended)
+        self._anim.valueChanged.connect(guard(self, self._tick))
+        self._anim.finished.connect(guard(self, self._ended))
         self.resize(self.sizeHint())
 
     # -- module API ------------------------------------------------------------------------------
@@ -293,7 +294,7 @@ class Shape(BoxWidget):
         self.changed.emit(self._active)
         if self._queue:
             nxt = self._queue.pop(0)
-            QTimer.singleShot(0, lambda d=nxt: self.flip(d))
+            QTimer.singleShot(0, guard(self, self.flip, nxt))
 
     def set_side_shadows(self, on: bool) -> None:
         """Paint the sides with (default) or without their `box-shadow`. The acceptance harness

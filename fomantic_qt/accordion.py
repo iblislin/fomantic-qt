@@ -58,7 +58,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font, paint_box,
                               plain_part, shared_style, text_width)
@@ -427,13 +427,13 @@ class Accordion(BoxWidget):
         self._tcolor: list[Track] = []
         self._tbg: list[Track] = []
         for i in range(n):
-            a = QVariantAnimation(self)
+            a = animation(self)
             a.setStartValue(0.0)
             a.setEndValue(0.0)
             a.setDuration(SETTINGS["duration"])
             a.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutQuad))
-            a.valueChanged.connect(self._relayout)
-            a.finished.connect(lambda i=i: self._slide_finished(i))
+            a.valueChanged.connect(guard(self, self._relayout))
+            a.finished.connect(guard(self, self._slide_finished, i))
             self._slide.append(a)
             self._fade.append(Track(self, "opacity", 1.0, SETTINGS["duration"],
                                     SETTINGS["fade_easing"], lambda i=i: self._fade_changed(i)))

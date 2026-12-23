@@ -34,7 +34,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt._box import baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import colour, easing_curve, ms, px
 from fomantic_qt.segment import TOKENS as SEGMENT_TOKENS
@@ -78,13 +78,13 @@ class Dimmer(QWidget):
         self._opacity = 0.0
         self._dimmed = False
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self._anim = QVariantAnimation(self)
+        self._anim = animation(self)
         self._anim.setStartValue(0.0)
         self._anim.setEndValue(1.0)
         self._anim.setDuration(round(ms(TOKENS["duration"])))
         self._anim.setEasingCurve(easing_curve(SETTINGS["easing"]))
-        self._anim.valueChanged.connect(self._step)
-        self._anim.finished.connect(self._finished)
+        self._anim.valueChanged.connect(guard(self, self._step))
+        self._anim.finished.connect(guard(self, self._finished))
         self._hover = False
         if on == "hover":
             host.setMouseTracking(True)

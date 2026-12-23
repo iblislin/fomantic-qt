@@ -15,6 +15,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from fomantic_qt import _box, menu
+from fomantic_qt._alive import stage
 from fomantic_qt._box import text_width
 from fomantic_qt.menu import ItemSpec, Menu
 from tests.test_partial_repaint import SCALES, Base, regions, render
@@ -509,7 +510,7 @@ class GlideTest(Base):
             Menu(("One", "Two"), "tabular", glide=True)
         m = self.menu(glide=False)
         m.set_active_index(5)
-        self.assertEqual(m.findChildren(QVariantAnimation), [t.anim for t in m.tracks()])
+        self.assertEqual(stage(m).findChildren(QVariantAnimation), [t.anim for t in m.tracks()])
         self.assertEqual(m._active_rect(m.layout()), m.item_rect(5))
 
     def test_the_box_goes_from_the_old_item_to_the_new_one(self):

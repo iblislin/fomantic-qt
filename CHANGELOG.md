@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released
+
+New:
+
+- **`contrib.file_path.FilePathField`, a field to select a file or a folder (#73).** The user selects the
+  path with the dialog of the platform and does not type it. `validate` checks a path immediately.
+  `set_problem()` shows a problem that a slow check found later, for example for a network drive.
+
 ## 0.18.0
 
 An application can now place a `Popup` itself and change the columns of a `Table` with public names only.

@@ -966,6 +966,74 @@ core never imports it. `DownloadRow` draws a download and does not run one.
   reaches a button; a `&` in a button text you give is the core `Button`'s mnemonic, as anywhere.
 - `examples/download_row.py` runs a simulated download.
 
+## `contrib.file_path.FilePathField`: a field to select a file or a folder
+
+```python
+from fomantic_qt.contrib.file_path import FilePathField
+
+field = FilePathField("folder", settings.folder, label="Recordings",
+                      default_text=lambda: f"Default (now: {default_folder()})",
+                      start_folder=default_folder)
+field.chosen.connect(lambda path: settings.save(folder=path or None))
+```
+
+The user selects the path with the dialog of the platform. The user does not type it. The user can
+select the text of the path and copy it. Fomantic has no such component, so the harness does not
+compare it with a browser.
+
+- **Modes:** `"folder"` (the default), `"open"` (a file that exists) and `"save"` (a file to write).
+- **Value:** `value()` returns the path, or `None`. `set_value(path)` changes it and sends no signal.
+- **`chosen(str)`** comes when the user selects a path, also when it is the same path again. The Clear
+  button sends `chosen("")`.
+- **Default:** `default_text` is a function that returns the text for the default. Only a field with this
+  function has a Clear button. The button is enabled when there is a path. `refresh()` calls the function
+  again.
+- **`empty`** is the text when there is no path and no default. Its colour is that of a placeholder.
+- **Label:** `label` and `required` are those of `FormField`. The field has the methods of `FormField`
+  too.
+- **Width:** the field takes the width of its layout. `width=` sets a fixed width.
+
+**Where the dialog opens** (`start_path()`):
+
+1. At the current path, if it exists.
+2. At the nearest parent that exists. A root (`/` or `D:\`) is not used here, because each path has one.
+   In the mode `"save"`, the dialog keeps the name of the file.
+3. At `start_folder`, or at its nearest parent that exists. `start_folder` is a path, or a function that
+   returns one. The field calls the function each time the dialog opens.
+4. At the home folder.
+
+The dialog never opens at the working directory. For a relative path, the field starts at step 3.
+
+**The check of a path.** A folder on a network drive that is not available can block for many seconds.
+
+- `validate(path)` returns a text for a problem, or `None`. The field calls it on the GUI thread. It must
+  return immediately.
+- `set_problem(text)` shows a problem that the application found later. `None` removes it. Call it on the
+  GUI thread.
+- A new value removes the problem. The value that the field already has does not remove it, but a
+  selection of the user does.
+- The user can select another path while a slow check runs. Compare the paths before you show the result:
+
+```python
+def on_checked(path, problem):          # a slot on the GUI thread
+    if path == field.value():
+        field.set_problem(problem)
+```
+
+- The field itself reads the disk only when the dialog opens. That can also block for a drive that is not
+  available.
+
+**The dialog.** `filters` are the file types, as in `QFileDialog`: `"Models (*.bin);;All files (*)"`.
+`caption` is the title. `picker` replaces the dialog. It is a function with the arguments
+`(parent, mode, caption, start, filters)` that returns the path, or `""` when the user cancelled. A test
+of an application gives its own function, so that no dialog opens.
+
+**Texts.** `locale` is `"en"` (default) or `"zh-TW"`. `texts` replaces any of `browse`, `clear`, `folder`,
+`open`, `save` (the three titles), `empty_folder` and `empty_file`. The path and the problem are shown
+literally, also in the tooltip.
+
+`examples/file_path_field.py` checks a folder in a thread.
+
 ## `Modal`: a content widget, rich text, changing text, scrolling and a modal that does not block
 
 ```python

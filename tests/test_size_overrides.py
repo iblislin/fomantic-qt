@@ -22,7 +22,7 @@ from fomantic_qt import (_inline_glyph, accordion, breadcrumb, button, button_gr
                          list as list_, loader, menu, message, nag, number_input, placeholder,
                          progress, rail, rating, reveal, search, segment, shape, slider, statistic,
                          step, tab, table, text, toast)
-from fomantic_qt.contrib import centered_progress, download, striped_progress
+from fomantic_qt.contrib import centered_progress, download, file_path, striped_progress
 from harness import qt_driver
 
 SIZE_NAMES = ("sizeHint", "minimumSizeHint", "hasHeightForWidth", "heightForWidth")
@@ -60,6 +60,10 @@ MAKERS = {
     "emoji": lambda t, w: emoji.Emoji(),
     "feed": lambda t, w: feed.Feed([feed.EventSpec(date=t, extra_text=t, like=t)]),
     "feed, empty": lambda t, w: feed.Feed([]),
+    "file path": lambda t, w: file_path.FilePathField(value=t, label=t, width=w, empty=t,
+                                                      validate=lambda path: path),
+    "file path, bar": lambda t, w: held(file_path.FilePathField(default_text=lambda: t))._bar,
+    "file path, line": lambda t, w: held(file_path.FilePathField(value=t))._bar.line,
     "flag": lambda t, w: flag.Flag(),
     "form": lambda t, w: form_ui.Form([form_ui.Field("a", t)]),
     "form field": lambda t, w: form.FormField(t, True, True, t, width=w),

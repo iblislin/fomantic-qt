@@ -265,7 +265,7 @@ class CellSizeTest(QtCleanup):
     def test_a_question_about_the_width_reads_the_rows_once(self):
         """The layout around a table asks for its width many times."""
         a = Cell(65)
-        t = self.table(a, Cell(30), Block(Cell(80)), width=None)
+        t = self.table(a, Cell(30), Block(Cell(50)), width=None)      # `a` is the widest
         for ask, other in ((t.natural_width, t.min_layout_width), (t.min_layout_width, t.natural_width)):
             ask(), other()
             with mock.patch.object(table, "column_widths", wraps=table.column_widths) as read:

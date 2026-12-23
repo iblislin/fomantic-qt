@@ -574,8 +574,11 @@ _inset_boxes: OrderedDict[tuple, QImage] = OrderedDict()
 
 
 def _inset_key(radius: float, sh) -> tuple:
+    """All that the picture depends on besides its size. The alpha as the render uses it:
+    ``rgba()`` has 8 bits of it and a QColor 16, so CSS ``0.05`` and ``QColor(..., 13)``
+    (0.051) have the same ``rgba()`` and pictures that differ by a level."""
     c = sh.colour
-    return (radius, sh.x, sh.y, sh.blur, sh.spread, c.rgba())
+    return (radius, sh.x, sh.y, sh.blur, sh.spread, c.rgba(), c.alphaF())
 
 
 def inset_shadow_full(w: int, h: int, radius: float, sh) -> QImage:

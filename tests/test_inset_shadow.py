@@ -112,6 +112,29 @@ class InsetShadowTest(unittest.TestCase):
         e = inset_extent(radius, sh)
         self.assertEqual(calls, [(2 * e + 1, 2 * e + 1)])
 
+    def test_a_kept_picture_is_not_given_to_a_colour_with_another_alpha(self):
+        """CSS 0.05 (a placeholder segment's) and ``QColor(..., 13)`` have the same 8-bit alpha,
+        but not the same picture. The one that is painted first must not decide the other."""
+        from fomantic_qt.segment import shadows
+        css = shadows("0px 2px 25px 0px rgba(34, 36, 38, 0.05) inset")[0]
+        ints = shadow()
+        self.assertEqual(css.colour.rgba(), ints.colour.rgba())
+        caches = (_box._inset_full_cache, _box._inset_tiles, _box._inset_boxes)
+
+        def alone(sh, w, h):
+            for cache in caches:
+                cache.clear()
+            return pixels(inset_shadow_full(w, h, 3.0, sh))
+        for w, h in ((364, 252), (60, 40)):    # made from tiles, and a whole render
+            want = {id(sh): alone(sh, w, h) for sh in (css, ints)}
+            self.assertNotEqual(want[id(css)], want[id(ints)])
+            for first, second in ((css, ints), (ints, css)):
+                for cache in caches:
+                    cache.clear()
+                inset_shadow(w, h, 3.0, first)
+                with self.subTest(size=(w, h), second=second.css()):
+                    self.assertTrue(pixels(inset_shadow(w, h, 3.0, second)) == want[id(second)])
+
     def test_the_caches_are_bounded(self):
         sh, radius = shadow(blur=7.0, colour=(5, 6, 7, 99)), 2.0
         for w in range(300, 300 + 2 * _box._INSET_BOX_CACHE_SIZE + 3):

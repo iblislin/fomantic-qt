@@ -6,6 +6,10 @@
 """Fomantic `.ui.menu`: horizontal, vertical, tabular, vertical tabular and
 secondary pointing menus whose items are text, or an icon and text.
 
+In a vertical menu the icon is at the right end of the item (`.ui.vertical.menu .item > i.icon
+{ float: right }`). ``icon_side="left"`` puts it before the text, with the margin menu.css gives an
+icon there (`.item > .label + i.icon { float: none; margin: 0 0.5em 0 0 }`).
+
 Looks follow menu.css's cascade, flattened per variant, item position
 (first / last) and item state (default, hover, pressed, active). Every visual
 value comes from ``TOKENS`` (the menu's LESS scope: site.variables then
@@ -30,8 +34,8 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
-from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
-                              plain_part, radii, text_width)
+from fomantic_qt._box import (Box, BoxWidget, Exposed, Shadow, baseline, draw_text, font,
+                              paint_box, plain_part, radii, shared_style, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
 from fomantic_qt._snap import snap
 
@@ -105,6 +109,8 @@ T = TOKENS
 # Literals in menu.less / icon.less that are not LESS variables.
 VERTICAL_WIDTH_REM = 15.0       # `.ui.vertical.menu { width: 15rem }`
 ICON_WIDTH_EM = 1.18            # icon.css `i.icon { width: 1.18em }`
+VERTICAL_ICON_GAP_EM = 0.5      # `.ui.vertical.menu .item > i.icon { margin: 0 0 0 0.5em }`
+ICON_SIDES = ("right", "left")  # of a vertical menu's items
 PAINT_OUTSET = 4                # px: the 0 1px 2px shadow (3 sigma) fits inside
 
 # Machine-readable animation table (tier 3), per variant, for every item:
@@ -338,13 +344,18 @@ def icon_box_width() -> float:
     return math.floor(ICON_WIDTH_EM * _font_px() * 64) / 64
 
 
+def _shared_item(*args, **kwargs) -> ItemStyle:
+    """``resolve_item`` for a question about the geometry: remembered, and read only."""
+    return shared_style(resolve_item, (T,), *args, **kwargs)
+
+
 def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: float,
-           margins: tuple[float, float, float, float]) -> MenuLayout:
+           margins: tuple[float, float, float, float], *, icon_side: str = "right") -> MenuLayout:
     """Where menu.css puts the root and every item (flex row or block column)."""
-    root = resolve_root(variant)
+    root = shared_style(resolve_root, (T,), variant)
     n = len(specs)
     fpx = _font_px()
-    styles = [resolve_item(variant, i, n, i == active) for i in range(n)]
+    styles = [_shared_item(variant, i, n, i == active) for i in range(n)]
     rt, rr, rb, rl = root.border
     mt, mr, mb, ml = margins
     gap = _px("relative5px")
@@ -385,15 +396,21 @@ def layout(variant: str, specs: list[ItemSpec], active: int | None, box_width: f
         return out
     inner_w = (root.fixed_width if root.fixed_width is not None else box_width) - rl - rr
     y = mt + rt
+    gap = VERTICAL_ICON_GAP_EM * fpx
     for i, s in enumerate(styles):
-        if specs[i].icon:
-            raise ValueError("an icon item is only ported for horizontal menus")
-        cw, tw = content_w(i)
+        tw = text_width(specs[i].text, fpx, s.weight)
         h = s.border[0] + s.padding[0] + fpx + s.padding[2] + s.border[2]
         w = inner_w - s.margin[3] - s.margin[1]
         rect = QRectF(ml + rl + s.margin[3], y + s.margin[0], w, h)
         top = rect.y() + s.border[0] + s.padding[0]
-        out.items.append(ItemLayout(rect, rect.x() + s.border[3] + s.padding[3], top, None, tw))
+        tx = rect.x() + s.border[3] + s.padding[3]
+        icon = None
+        if specs[i].icon and icon_side == "left":
+            icon = QRectF(tx, top, iw, fpx)
+            tx += iw + gap
+        elif specs[i].icon:
+            icon = QRectF(rect.right() - s.border[1] - s.padding[1] - iw, top, iw, fpx)
+        out.items.append(ItemLayout(rect, tx, top, icon, tw))
         y += h + s.margin[0] + s.margin[2]
     total = max(y - mt + rb, root.min_height)
     out.box = QRectF(ml, mt, inner_w + rl + rr, total)
@@ -411,11 +428,15 @@ class Menu(BoxWidget):
     clicked = Signal(int)   # same signal, the name the harness counts
 
     def __init__(self, items, variant: str = "menu", active: int | None = None,
-                 parent: QWidget | None = None, attached: bool = False):
+                 parent: QWidget | None = None, attached: bool = False, *,
+                 icon_side: str = "right"):
         super().__init__(parent)
         resolve_root(variant, **({"attached": True} if attached else {}))  # validate early
         self.variant = variant
         self.attached = attached
+        if icon_side not in ICON_SIDES:
+            raise ValueError(f"unknown icon side {icon_side!r}")
+        self._icon_side = icon_side
         self._specs = [i if isinstance(i, ItemSpec) else ItemSpec(i) for i in items]
         if not self._specs:
             raise ValueError("a menu needs at least one item")
@@ -509,17 +530,21 @@ class Menu(BoxWidget):
         return max(self.width() - m[1] - m[3], 0.0)
 
     def layout(self) -> MenuLayout:
-        return layout(self.variant, self._specs, self._active, self._box_width(), self.margins)
+        return self._layout_in(self._box_width())
+
+    def _layout_in(self, box_width: float) -> MenuLayout:
+        return layout(self.variant, self._specs, self._active, box_width, self.margins,
+                      icon_side=self._icon_side)
 
     def natural_width(self) -> float:
         """The border-box width that just fits the items (horizontal) or 15rem."""
-        root = resolve_root(self.variant)
+        root = shared_style(resolve_root, (T,), self.variant)
         if root.fixed_width is not None:
             return root.fixed_width
         n = self.count()
         total = root.border[1] + root.border[3]
         for i, spec in enumerate(self._specs):
-            s = resolve_item(self.variant, i, n, i == self._active)
+            s = _shared_item(self.variant, i, n, i == self._active)
             tw = text_width(spec.text, _font_px(), s.weight)
             if spec.icon:
                 tw += icon_box_width() + _px("relative5px")
@@ -528,7 +553,7 @@ class Menu(BoxWidget):
 
     def sizeHint(self) -> QSize:  # noqa: N802
         m = self.margins
-        lay = layout(self.variant, self._specs, self._active, self.natural_width(), m)
+        lay = self._layout_in(self.natural_width())
         return QSize(round(lay.box.width() + m[1] + m[3]), round(lay.box.height() + m[0] + m[2]))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
@@ -597,24 +622,34 @@ class Menu(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         lay = self.layout()
-        paint_box(p, lay.box, self.root_box())
-        fpx = _font_px()
-        for i, (it, spec) in enumerate(zip(lay.items, self._specs)):
-            s = self.item_style(i)
-            bg, fg = self._bg[i].value, self._fg[i].value
-            box = Box(background=bg, color=fg, border_width=s.border,
-                      side_colors=current(s.border_colors, fg), radius=s.radius,
-                      font_px=fpx, font_weight=s.weight)
-            paint_box(p, snap(it.rect), box, background=bg)
-            if s.divider:
-                self._paint_divider(p, it.rect, s)
-            if it.icon is not None:
-                self._paint_icon(p, it.icon, spec.icon, fg, s.icon_opacity)
-            y = baseline(it.text_top, fpx, fpx, s.weight)
-            p.setFont(font(fpx, s.weight))
-            p.setPen(fg)
-            draw_text(p, QPointF(it.text_x, y), spec.text)
+        exposed = Exposed(event.region())
+        paint_box(p, lay.box, self.root_box(), exposed=exposed)
+        for i, it in enumerate(lay.items):
+            if exposed.meets(it.rect, _font_px()):
+                s = self.item_style(i)
+                self._paint_item_box(p, i, it.rect, s)
+                self._paint_item_content(p, i, it, s)
         p.end()
+
+    def _paint_item_box(self, p: QPainter, i: int, rect: QRectF, s: ItemStyle) -> None:
+        """The item's background and borders at ``rect``."""
+        bg, fg = self._bg[i].value, self._fg[i].value
+        box = Box(background=bg, color=fg, border_width=s.border,
+                  side_colors=current(s.border_colors, fg), radius=s.radius,
+                  font_px=_font_px(), font_weight=s.weight)
+        paint_box(p, snap(rect), box, background=bg)
+
+    def _paint_item_content(self, p: QPainter, i: int, it: ItemLayout, s: ItemStyle) -> None:
+        """What is on the item's box: the divider, the icon and the text."""
+        spec, fg, fpx = self._specs[i], self._fg[i].value, _font_px()
+        if s.divider:
+            self._paint_divider(p, it.rect, s)
+        if it.icon is not None:
+            self._paint_icon(p, it.icon, spec.icon, fg, s.icon_opacity)
+        y = baseline(it.text_top, fpx, fpx, s.weight)
+        p.setFont(font(fpx, s.weight))
+        p.setPen(fg)
+        draw_text(p, QPointF(it.text_x, y), spec.text)
 
     def _paint_divider(self, p: QPainter, rect: QRectF, s: ItemStyle) -> None:
         d = _divider_rect(rect, s)

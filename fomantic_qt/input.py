@@ -20,7 +20,6 @@ import math
 import struct
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
@@ -29,7 +28,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QW
 from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch
+from fomantic_qt._alive import FOCUS, Watch, guard
 from fomantic_qt import form as _form
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt import icon as _icon
@@ -487,7 +486,7 @@ class Input(BoxWidget):
             if not hidden:              # hidden by us, not by the application: it can come back
                 button.setAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide, False)
         if gone:        # a button can take itself away in its own signal: it lives until that ends
-            QTimer.singleShot(0, self, partial(len, gone))
+            QTimer.singleShot(0, self, guard(self, len, gone))
         if new and self._action_watch is None:
             self._action_watch = _ActionWatch(self)
             self.installEventFilter(self._action_watch)

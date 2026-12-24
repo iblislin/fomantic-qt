@@ -137,6 +137,19 @@ class Cascade(unittest.TestCase):
 
 
 class Behaviour(QtCleanup, unittest.TestCase):
+    def test_the_results_of_the_old_terms_are_dropped(self):
+        w = make()
+        for i in range(search._CACHE_TERMS + 5):
+            w.set_value(f"ar{i}")
+            w.query()
+            w.set_value("ar")           # a term that is asked again stays
+            w.query()
+        self.assertEqual(len(w._cache), search._CACHE_TERMS)
+        self.assertIn("ar", w._cache)
+        self.assertNotIn("ar0", w._cache)
+        self.assertEqual(w.result_count(), 2)
+        w.close()
+
     def test_typing_waits_for_the_search_delay(self):
         qt_driver.app()
         w = make(search_delay=40)

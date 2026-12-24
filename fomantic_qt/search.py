@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import (QEvent, QPointF, QRectF, QSize, Qt, QTimer,
@@ -170,6 +171,9 @@ TRANSITIONS: dict[str, list[dict]] = {
 SCALE = {"animation": "scale", "duration_ms": 200.0}
 
 _WEIGHTS = {"bold": 700, "normal": 400}
+# The terms whose results a search remembers, the last asked first to stay. With no limit of results
+# one term can hold the whole source.
+_CACHE_TERMS = 100
 
 
 def length(value: str, font_px: float | None = None) -> float:
@@ -556,7 +560,7 @@ class Search(BoxWidget):
         self._focus = False
         self._dismissed = False       # `resultsDismissed`: Escape pressed since the last blur
         self._results_clicked = False
-        self._cache: dict[str, tuple[list[Entry], bool]] = {}
+        self._cache: OrderedDict[str, tuple[list[Entry], bool]] = OrderedDict()
         self._entries: list[Entry] = []
         self._empty = False
         self._active = -1
@@ -682,10 +686,13 @@ class Search(BoxWidget):
         if self._has_minimum():
             cached = self._cache.get(term)
             if cached is not None:
+                self._cache.move_to_end(term)
                 self._entries, self._empty = cached
             else:
                 self._entries, self._empty = self._search(term)
                 self._cache[term] = (self._entries, self._empty)
+                if len(self._cache) > _CACHE_TERMS:
+                    self._cache.popitem(last=False)
             self._add_results()
             self.queried.emit(term)
         else:

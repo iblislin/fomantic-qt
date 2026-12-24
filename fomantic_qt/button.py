@@ -249,7 +249,7 @@ class _Track(LateAnimation):
     """One animated property: current value plus a QVariantAnimation 0..1."""
 
     def __init__(self, owner: "Button", prop: str, value):
-        self.owner, self.prop = owner, prop
+        self.prop = prop
         self.start = self.end = self.value = value
         spec = next(t for t in TRANSITIONS if t["property"] == prop)
         duration, easing = spec["duration"], spec["easing"]     # names of tokens, or literals

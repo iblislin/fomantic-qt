@@ -206,7 +206,8 @@ class ConfiguredTest(unittest.TestCase):
             from fomantic_qt.button_group import ButtonGroup
             from fomantic_qt.checkbox import Checkbox
             from fomantic_qt._inline_glyph import italic_font
-            member = ButtonGroup(["一", "Two"]).findChildren(Button)[0]
+            group = ButtonGroup(["一", "Two"])
+            member = group.members()[0]
             print(json.dumps({{"group_member": member.font().families(),
                               "button": Button("OK").font().families(),
                               "checkbox": Checkbox("x").font().families(),

@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
+from functools import partial
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -810,7 +811,7 @@ class Menu(BoxWidget):
         if i not in self._fades:
             self._fades[i] = Track(self, "opacity", 1.0,
                                    timing("menu.mark", MARK_FADE_MS, MARK_FADE_EASING),
-                                   lambda: self._fade_frame(i))
+                                   partial(self._fade_frame, i))
         track = self._fades[i]
         track.start = track.end = track.value = 1.0
         self._fading[i] = mark

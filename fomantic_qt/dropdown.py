@@ -62,7 +62,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import holds_window, let_go_later, while_alive
+from fomantic_qt._alive import Weak, holds_window, let_go_later, weakly, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt.button import caret_polygon
@@ -478,6 +478,8 @@ def _as_item(spec) -> DropdownItem:
 class _Panel(QWidget):
     """The open menu: a child of the window, so it can overlap what is below."""
 
+    owner = Weak()
+
     def __init__(self, owner: Dropdown):
         super().__init__(owner.window())
         self.owner = owner
@@ -693,7 +695,7 @@ class _Panel(QWidget):
 
     @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        s = self.owner._slide.value
+        s = self.owner._slide.value if self.owner is not None else 0.0
         if s <= 0.0:
             return
         p = open_painter(self)
@@ -788,7 +790,7 @@ class Dropdown(BoxWidget):
         self._slide = Track(self, "slide", 0.0,
                             timing("dropdown.menu", SLIDE["duration_ms"], SLIDE["easing"]),
                             self._slide_changed)
-        self._slide.done = self._slide_finished
+        self._slide.done = weakly(self._slide_finished)
         if self.search:
             self._make_editor()
         if value is not None:

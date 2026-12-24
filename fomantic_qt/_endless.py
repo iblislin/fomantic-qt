@@ -22,7 +22,7 @@ from PySide6.QtCore import QAbstractAnimation, QObject, Qt, QVariantAnimation
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._alive import guard, stage
+from fomantic_qt._alive import guard, stage, weakly
 from fomantic_qt._timing import Timing
 
 
@@ -45,7 +45,7 @@ class Endless(QVariantAnimation):
     def __init__(self, owner: QObject, timing: Timing, on_frame, interval_ms: int = 0):
         super().__init__(stage(owner))
         self._owner = weakref.ref(owner)
-        self._on_frame, self._interval = on_frame, interval_ms
+        self._on_frame, self._interval = weakly(on_frame), interval_ms  # (a method: see _alive.stage)
         self._frame = -1
         self._seen = False          # the widget has been shown
         self._off = False           # ... and is not now
@@ -55,15 +55,6 @@ class Endless(QVariantAnimation):
         self.setLoopCount(-1)
         timing.apply(self)
         self.valueChanged.connect(guard(owner, self._tick, sender=self))
-
-    @property
-    def _on_frame(self):
-        """Kept in the owner, not here: ``on_frame`` refers to the owner (see ``_alive.stage``)."""
-        return self._owner().__dict__["_fqt_frames"][id(self)]
-
-    @_on_frame.setter
-    def _on_frame(self, on_frame) -> None:
-        self._owner().__dict__.setdefault("_fqt_frames", {})[id(self)] = on_frame
 
     def _behind(self) -> bool:
         """Whether the widget is on a page of a visible window that was never the current one: Qt

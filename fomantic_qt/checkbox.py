@@ -274,7 +274,7 @@ class _Track(LateAnimation):
     """One animated value driven by a QVariantAnimation 0..1."""
 
     def __init__(self, owner: QWidget, spec: dict, value):
-        self.owner, self.spec = owner, spec
+        self.spec = spec
         self.start = self.end = self.value = value
         duration, easing = spec["duration"], spec["easing"]     # names of tokens, or literals
         self._plan(owner, timing(_ANIMATIONS[spec["property"]], ms(T.get(duration, duration)),

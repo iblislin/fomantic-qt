@@ -34,7 +34,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import animation, guard, holds_window, let_go_later, while_alive
+from fomantic_qt._alive import Weak, animation, guard, holds_window, let_go_later, while_alive
 from fomantic_qt._box import baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import colour, ms, px
 from fomantic_qt._timing import timing
@@ -67,6 +67,7 @@ class Dimmer(QWidget):
     """The dimmer over an area of its host, with an optional centred text."""
 
     phaseChanged = Signal(str)
+    _host = Weak()
 
     def __init__(self, host: QWidget, text: str = "", inverted: bool = False,
                  radius: float = 0.0, on: str | None = None):

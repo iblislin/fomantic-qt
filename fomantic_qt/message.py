@@ -60,7 +60,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QTextDocument
 from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
-from fomantic_qt._alive import LateRun, holds_window
+from fomantic_qt._alive import LateRun, holds_window, let_go_later
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
@@ -635,6 +635,7 @@ class Message(BoxWidget):
         if self._content is not None:
             self._content.hide()
             self._content.setParent(None)
+            let_go_later(self._content)
         self._content = None
         if widget is not None:
             self._adopt(widget)

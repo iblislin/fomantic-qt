@@ -111,8 +111,8 @@ class WrappedControlTest(unittest.TestCase):
     def test_a_control_wider_than_the_field_is_held_to_it(self):
         from PySide6.QtWidgets import QCheckBox
         c = QCheckBox("a long label " * 20)
-        form.FormField("Name", width=200, control=c)
-        self.assertEqual(c.geometry().width(), 200)
+        w = form.FormField("Name", width=200, control=c)
+        self.assertEqual((c.geometry().width(), c.parentWidget()), (200, w))
 
     def test_the_prompt_sits_under_the_control(self):
         from fomantic_qt.input import Input
@@ -156,7 +156,8 @@ class WrappedControlTest(unittest.TestCase):
     def test_a_labeled_control_leaves_the_label_its_room(self):
         from fomantic_qt.number_input import NumberInput
         c = NumberInput(0, 100, 1, 30, unit="sec")
-        form.FormField("Name", width=368, control=c)
+        w = form.FormField("Name", width=368, control=c)
+        self.assertIs(c.parentWidget(), w)
         self.assertEqual(c.field_rect().width(), 368 - c.label_width())
         self.assertEqual(c.label_rect().right(), 368.0)
 

@@ -37,7 +37,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import holds_window, let_go_later, while_alive
+from fomantic_qt._alive import Weak, holds_window, let_go_later, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import popup as _popup
 from fomantic_qt import table as _table
@@ -815,6 +815,8 @@ class Calendar(QWidget):
 class CalendarPopup(_popup.Popup):
     """The calendar's `.ui.popup`: the table in a box without padding or border, an arrow, the
     module's 200 ms scale in / out."""
+
+    field = Weak()
 
     def __init__(self, field: "CalendarField", parent: QWidget | None = None):
         super().__init__(field.input, "", "", "bottom left", "medium", False, parent,

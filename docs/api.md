@@ -160,11 +160,13 @@ When more than one value applies to an animation, the library uses the first of 
 Python must refer to each top-level widget of this library as long as it is on the screen. Keep it in
 an attribute or in a list. This rule applies to all PySide applications.
 
-- Widgets of this library are parts of reference cycles. A window that has no other reference stays
-  on the screen until the garbage collector of Python runs.
-- The collector can run inside an event handler of a child of that window. Qt then continues with
-  deleted objects, and the application can crash. The focus handlers of `Input`, `Search` and
-  `FormField` prevent this. The other handlers do not.
+- A window without a reference goes at once. Before 0.21.0, most components of this library stayed on the
+  screen until the garbage collector of Python ran.
+- If a reference cycle of your application refers to a window, the window stays until the collector runs.
+  The collector can run inside an event handler of a child of that window. Qt then continues with
+  deleted objects, and the application can crash.
+- You can remove your last reference in a slot of a component in the window. The window lives until Qt
+  is through with the event.
 - To remove a window, call `close()` and `deleteLater()`. Then remove your reference.
 
 ## `width=None`: a widget that follows its layout

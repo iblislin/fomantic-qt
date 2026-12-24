@@ -599,6 +599,7 @@ class Popup(BoxWidget):
             old.removeEventFilter(self)
             old.hide()
             old.setParent(None)
+            let_go_later(old)
         self._content = widget
         if widget is not None:
             widget.setParent(self)

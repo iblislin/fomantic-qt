@@ -646,7 +646,7 @@ class _IconTrack(LateAnimation):
     the current value whenever the target changes (as CSS transitions do)."""
 
     def __init__(self, owner: Rating, index: int):
-        self.owner, self.index = owner, index
+        self.index = index
         self.start = self.end = self.current = owner.target_style(index)
         spec = _spec("color")   # one animation drives every property: they share one timing
         self._plan(owner, timing("rating.icon", ms(T.get(spec["duration"], spec["duration"])),

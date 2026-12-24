@@ -56,7 +56,19 @@ NOT_RUN = {
     ("search dropdown", "QLineEdit.returnPressed"): "the dropdown takes the key",
     ("toast", "Toast.actionTriggered"): "toast with an action",
 }
-ALONE = ("labeled button",)     # crashed as a window of its own, too
+# The same for a component that is the window itself.
+NOT_ALONE = {
+    ("flyout open", "Flyout.closeRequested"): "the cross is not on a point of the pointer",
+    ("label", "Label.deleteClicked"): "as above",
+    ("modal", "Button.clicked"): "the first event closes it: modal open",
+    ("modal", "Button.pressed"): "as above",
+    ("modal", "Button.released"): "as above",
+    ("number input", "QLineEdit.editingFinished"): "the focus has no other widget to go to",
+    ("popup on click", "Popup.phaseChanged"): "no room for it",
+    ("search dropdown", "Dropdown.changed"): "no room for the menu under it",
+    ("search dropdown", "QLineEdit.editingFinished"): "the focus has no other widget to go to",
+}
+KEPT = ("popup on click", "state", "transition")      # as a window of its own a cycle keeps it: test_last_reference.py
 
 
 def run(job: tuple[str, ...]) -> tuple[int, str, list[str]]:
@@ -78,15 +90,15 @@ class SignalTest(unittest.TestCase):
         self.assertGreater(len(jobs), 200)
         self.assertEqual(set(NOT_RUN) - set(jobs), set(), "no such signal any more")
         jobs = [job for job in jobs if job not in NOT_RUN]
-        jobs += [(name, signal, "alone") for name in ALONE for signal in table[name]
-                 if (name, signal) not in NOT_RUN]
-        jobs += [(name, signal, "keys") for name, signals in table.items() for signal in signals]
+        jobs += [(*job, "alone") for job in jobs if job not in NOT_ALONE]
+        jobs +=[(name, signal, "keys") for name, signals in table.items() for signal in signals]
         with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
             found = dict(zip(jobs, pool.map(run, jobs)))
-        # (alone, the window is the component: a reference cycle can keep it, #77. Many signals have no key.)
-        fine = {"alone": (0, "STAYS", []), "keys": (3, "NEVER", [])}
-        bad = {job: got for job, got in found.items()
-               if got != (0, "GONE", []) and not (len(job) == 3 and got == fine[job[2]])}
+        def fine(job, got) -> bool:
+            if job[-1] == "keys" and got == (3, "NEVER", []):       # (many signals have no key)
+                return True
+            return got == (0, "STAYS" if job[-1] == "alone" and job[0] in KEPT else "GONE", [])
+        bad = {job: got for job, got in found.items() if not fine(job, got)}
         self.assertEqual(bad, {})
         by_key = [job for job, got in found.items() if job[-1] == "keys" and got[0] == 0]
         self.assertGreater(len(by_key), 60, by_key)

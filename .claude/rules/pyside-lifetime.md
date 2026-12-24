@@ -123,6 +123,23 @@ you change a rule.
      `tests/dropping.py`. The scan follows calls by name in one file. It does not see a signal that a
      function of another file sends.
 
+9. **A part does not keep its owner.** A strong reference from a part to its owner makes a cycle, and the
+   collector then decides when the component dies (#77). If the application keeps the part, for example
+   an animation or a connection, the component never dies. The helpers are in `_alive.py`:
+   - An attribute that refers to the owner: `owner = Weak()` in the class. It gives `None` when the owner
+     is gone, so a handler of the part must accept that.
+   - A method that the part calls: a `Track`, a `LateRun` and an `Endless` take a method, or a `partial` of
+     one, and do not keep its object. For another place, write `weakly(method)`.
+   - **No lambda that refers to `self`**, not in `connect`, in `guard` or as `on_change`. PySide and `guard`
+     keep a lambda. They do not keep the object of a bound method.
+   - A widget that a component gives back with `setParent(None)`: call `let_go_later(widget)` after it. In its
+     own signal it dies at once otherwise. After `deleteLater()` this is not necessary (measured).
+   - Measured: 38 of 48 components stayed after their last reference, and 5 of them for ever as a window.
+     Now `State` and `Transition` keep their widget, because an application can hold only one of these, and a
+     `Popup` keeps a target that refers to it. To make 200 takes up to 1.6 % longer. `Search` (2.7 %, 25 us for each) and `Dropdown` (4.4 %, 4 us) take more.
+   - Test: `tests/test_last_reference.py`. No scan finds a new cycle: the test needs a scene for each new
+     component, in `tests/dropping.py`.
+
 ## When a test process ends with a segmentation fault
 
 Do not run the test again and call it unstable. Find the cause:

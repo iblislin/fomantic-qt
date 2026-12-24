@@ -152,7 +152,9 @@ class Track(LateAnimation):
     """
 
     def __init__(self, owner: QObject, prop: str, value, timing: Timing, on_change):
-        self.prop, self.on_change = prop, weakly(on_change)
+        self.prop = prop        # (nearly always `owner.update`: its name costs less than a function)
+        self.on_change = (on_change.__name__ if getattr(on_change, "__self__", None) is owner
+                          else weakly(on_change))
         self.start = self.end = self.value = value
         self._plan(owner, timing)
 
@@ -176,4 +178,7 @@ class Track(LateAnimation):
             self.value = mix(self.start, self.end, t)
         else:
             self.value = self.start + (self.end - self.start) * t
-        self.on_change()
+        tell = self.on_change
+        if type(tell) is str:
+            tell = getattr(self.owner, tell)
+        tell()

@@ -2,8 +2,23 @@
 
 ## 0.21.0 (not released)
 
+**To upgrade from 0.20.0:**
+
+- **A window without a reference goes at once (#77).** Before, a reference cycle kept most components on the
+  screen until the garbage collector of Python ran. If your program shows a component as a window, keep a
+  reference to it (`docs/api.md`, "Keep a reference to each window that you show").
+- **This applies to each component without a parent.** For example, a `FormField` deletes its `control` when
+  it goes. Keep the field, or put it in a layout, before you use the control.
+
 Corrected:
 
+- **Reference cycles are gone from the components (#77).** A component is deleted when its last reference
+  goes. Before, the collector deleted it later, perhaps while Qt handled an event of it, and the process
+  could crash. Three exceptions stay: a button with a `State`, a widget with a `Transition`, and a widget
+  that refers to its own `Popup`.
+- **`Icon`, `Emoji`, `Form`, `Tab` and `Toast` did not go at all when they were a window (#77).**
+- **A widget that a component gives back can ask for that in its own signal (#77).** This applies to the
+  content of `Message`, `Modal`, `Popup` and `Segment`, and to a label widget of `FormField`.
 - **An application can drop its last reference to a window inside a signal of a component in it (#79).**
   Before, the process could crash, or an exception went back into Qt. This was so for most components
   with a signal, for example `textEdited` of an `Input` and `toggled` of a `Checkbox`. The window now

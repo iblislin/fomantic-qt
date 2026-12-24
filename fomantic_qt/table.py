@@ -98,6 +98,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
+from functools import partial
 
 from PySide6.QtCore import (QEvent, QObject, QPointF, QRectF, QSize, Qt,
                             QVariantAnimation, Signal)
@@ -106,7 +107,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QToolTip, QWidget, QWidget
 from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import alive, animation, guard, holds_window
+from fomantic_qt._alive import Weak, alive, animation, guard, holds_window
 from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, baseline, draw_text, flat_rect,
                               font, plain_tooltip, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
@@ -714,12 +715,14 @@ class _CellFilter(QObject):
     anything inside one): the table gets no mouse event of its own there, but `tr:hover` is
     the row under the pointer whatever its cell holds."""
 
+    _table = Weak()
+
     def __init__(self, table: "Table"):
         super().__init__(table)
         self._table = table
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
-        if event.type() in (QEvent.Type.Enter, QEvent.Type.MouseMove):
+        if event.type() in (QEvent.Type.Enter, QEvent.Type.MouseMove) and self._table is not None:
             self._table._hover_at_global(event.globalPosition())
         return False
 
@@ -791,11 +794,6 @@ class Table(BoxWidget):
         self._clips: dict[int, _GroupClip] = {}
         self._focus = -1            # the collapsible row the keyboard is on
         self._press = -1            # the collapsible row a left button went down on
-
-        def track(part, prop, value):
-            return Track(self, prop, value, timing(f"table.{part}-{prop}", ms(TOKENS["defaultDuration"]),
-                                                   TOKENS["defaultEasing"]), self.update)
-        self._track = track
         self.rows = self._specs(rows, None)
         self._row_tracks: list[dict[str, Track]] = []
         self._measures, self._hints = TextMeasures(self.overflow_wrap), {}
@@ -808,8 +806,8 @@ class Table(BoxWidget):
         self._adopt_widgets(())     # first: a widget with no parent has no size in a layout
         self._layout = self._lay_out()
         head_fg = colour(TOKENS["headerColor"])
-        self._head_tracks = {"background": track("header", "background", self._head_bg()),
-                             "color": track("header", "color", head_fg)}
+        self._head_tracks = {"background": self._track("header", "background", self._head_bg()),
+                             "color": self._track("header", "color", head_fg)}
         self._rebuild_row_tracks()
         self._resize_to_layout()
         self._place_widgets()
@@ -873,7 +871,7 @@ class Table(BoxWidget):
             self._fade[t] = Track(self, "opacity", start,
                                   timing("table.fade", acc.SETTINGS["duration"],
                                          acc.SETTINGS["fade_easing"]),
-                                  lambda t=t: self._fade_changed(t))
+                                  partial(self._fade_changed, t))
             self._turn[t] = Track(self, "transform", start,
                                   timing("table.chevron", ms(acc.TOKENS["defaultDuration"]),
                                          acc.TOKENS["defaultEasing"]), self.update)
@@ -1175,6 +1173,10 @@ class Table(BoxWidget):
             clip.setParent(None)
             clip.deleteLater()
         self._old_clips = []
+
+    def _track(self, part: str, prop: str, value) -> Track:
+        return Track(self, prop, value, timing(f"table.{part}-{prop}", ms(TOKENS["defaultDuration"]),
+                                               TOKENS["defaultEasing"]), self.update)
 
     def _rebuild_row_tracks(self) -> None:
         for row in self._row_tracks:

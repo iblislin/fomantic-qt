@@ -52,7 +52,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import alive, guard, holds_window, let_go_later, while_alive
+from fomantic_qt._alive import Weak, alive, guard, holds_window, let_go_later, while_alive
 from fomantic_qt import form as _form
 from fomantic_qt import loader as _loader
 from fomantic_qt._box import Box, paint_box, text_width
@@ -181,6 +181,8 @@ class InlineFormField(_form.FormField):
 class _FieldWatch(QObject):
     """What form.js binds on a field: blur, Enter / Escape, and the input event."""
 
+    form = Weak()
+
     def __init__(self, form: "Form", name: str, edit):
         super().__init__(edit)
         self.form, self.name = form, name
@@ -188,11 +190,14 @@ class _FieldWatch(QObject):
         edit.textChanged.connect(self._changed)
 
     def _changed(self, _text: str) -> None:
-        self.form._on_change(self.name)
+        if self.form is not None:
+            self.form._on_change(self.name)
 
     @while_alive
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         t = event.type()
+        if self.form is None:           # it is being destroyed, and its fields after it
+            return False
         if t == QEvent.Type.FocusOut:
             if (event.reason() != Qt.FocusReason.ActiveWindowFocusReason
                     and self.form._whole()):
@@ -211,6 +216,8 @@ class _FieldWatch(QObject):
 
 class _Overlay(QWidget):
     """`.ui.loading.form::before` (the dimmer) and `::after` (the ring), above every child."""
+
+    form = Weak()
 
     def __init__(self, form: "Form"):
         super().__init__(form)
@@ -249,6 +256,8 @@ class _Overlay(QWidget):
 
 class _Ctx:
     """The ``form_rules.Context`` of a form: its fields' values, labels and enabled state."""
+
+    form = Weak()
 
     def __init__(self, form: "Form"):
         self.form = form
@@ -344,10 +353,13 @@ class Form(QWidget):
         for i, it in enumerate(self.items):
             self._build(i, it)
         self._spin = Endless(self, timing("form_ui.loading", ms(TOKENS["loaderSpeed"]), SPIN_EASING),
-                             lambda: self._overlay.turn())
+                             self._turn)
         self._overlay = _Overlay(self)
         self._overlay.hide()
         self._apply_states()
+
+    def _turn(self) -> None:
+        self._overlay.turn()
 
     # -- construction -----------------------------------------------------------------------
     def _make_field(self, f: Field, width: float, inline: bool) -> _form.FormField:

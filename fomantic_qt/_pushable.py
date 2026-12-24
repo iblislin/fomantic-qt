@@ -33,7 +33,7 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
-from fomantic_qt._alive import animation, guard, holds_window
+from fomantic_qt._alive import Weak, animation, guard, holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, Shadow, paint_box
 
@@ -197,6 +197,8 @@ class _Pusher(QWidget):
 class _Dimmer(QWidget):
     """`.pusher::after`: covers the pusher in `dimmerColor` at the dimmer's opacity, and a click
     on it is a click on the pusher."""
+
+    _ctx = Weak()
 
     def __init__(self, ctx: "Context", pusher: QWidget):
         super().__init__(pusher)

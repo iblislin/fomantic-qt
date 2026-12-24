@@ -49,7 +49,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch, guard, holds_window, let_go_later, while_alive
+from fomantic_qt._alive import FOCUS, Watch, Weak, guard, holds_window, let_go_later, weakly, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt import transition as _transition
@@ -438,6 +438,8 @@ class _Results(QWidget):
     """The `.results` box: a child of the window so it can overlap what is below, painted
     inside ``PAINT_OUTSET`` px of room for its shadow."""
 
+    owner = Weak()
+
     def __init__(self, owner: "Search"):
         super().__init__(owner.window())
         self.owner = owner
@@ -502,7 +504,7 @@ class _Results(QWidget):
 
     @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        if self.layout_ is None:
+        if self.layout_ is None or self.owner is None:
             return
         p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -577,7 +579,7 @@ class Search(BoxWidget):
         self.field.textEdited.connect(self._input)
         self._panel = _Results(self)
         self._scale = _transition.Transition(self._panel, "hidden", timing_name="search.results")
-        self._scale._origin_override = self._results_origin
+        self._scale._origin_override = weakly(self._results_origin)
         s = resolve_prompt()
         self._border = Track(self, "border-color", s.border_color,
                              timing("search.border-color", ms(T["defaultDuration"]),

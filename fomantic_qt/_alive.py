@@ -128,7 +128,10 @@ def _top(widget: QWidget) -> QWidget:
 
 def let_go_later(widget: QWidget) -> None:
     """Keep the window of ``widget`` until the event loop runs again. For a signal in an event filter:
-    Qt gives the event to the filtered widget after the filter."""
+    Qt gives the event to the filtered widget after the filter. And for a widget that a component takes
+    out and hands back with ``setParent(None)`` (call it after that): Python owns the widget then, so
+    without another reference it dies at once, also inside its own signal (#77). After ``deleteLater``
+    there is no need: the widget lives until the event loop deletes it."""
     window = _top(widget)
     QTimer.singleShot(0, guard(window, len, (window,)))
 
@@ -161,10 +164,14 @@ class LateAnimation:
     the time to delete it)."""
 
     _anim: QVariantAnimation | None = None
-    done = None             # a function to call when the animation ends (set it before the first use)
+    done = None             # what to call when the animation ends: ``weakly(...)``, before the first use
 
     def _plan(self, owner: QObject, timing) -> None:
         self._planned = weakref.ref(owner), timing      # (weak: a track keeps no owner)
+
+    @property
+    def owner(self) -> QObject | None:
+        return self._planned[0]()
 
     @property
     def anim(self) -> QVariantAnimation:
@@ -213,7 +220,7 @@ class LateRun(LateAnimation):
     for each frame. Both functions are methods of the owner."""
 
     def __init__(self, owner: QObject, timing, step, done):
-        self._step, self.done = step, done
+        self._step, self.done = weakly(step), weakly(done)
         self._plan(owner, timing)
 
 
@@ -281,6 +288,7 @@ class Watch(QObject):
     events of ``TYPES`` as long as the owner and its ``field`` (if it has one) are alive."""
 
     TYPES: frozenset = frozenset()
+    owner = Weak()
 
     def __init__(self, owner):
         super().__init__(owner)
@@ -289,7 +297,7 @@ class Watch(QObject):
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if event.type() not in self.TYPES:
             return False
-        owner = self.__dict__.get("owner")
+        owner = self.owner
         if owner is None or not alive(owner):
             return False
         field = owner.__dict__.get("field")

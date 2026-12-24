@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, LateRun, Watch, holds_window
+from fomantic_qt._alive import FOCUS, LateRun, Watch, holds_window, let_go_later
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, font, in_a_layout, ink_margins, paint_box, text_width)
@@ -727,6 +727,7 @@ class FormField(BoxWidget):
             widget.setGraphicsEffect(None)
         widget.hide()
         widget.setParent(None)
+        let_go_later(widget)
         self.updateGeometry()
         self._place_field()
         self.update()

@@ -52,13 +52,14 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import partial
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import animation, guard, holds_window, while_alive
+from fomantic_qt._alive import Weak, animation, guard, holds_window, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
                               paint_box, plain_part, shared_style, text_width)
@@ -336,6 +337,8 @@ class _Clip(QWidget):
     the fade, and tells the accordion when the widget's size hint changed or the pointer came
     onto the content."""
 
+    _owner = Weak()
+
     def __init__(self, owner: "Accordion", widget: QWidget):
         super().__init__(owner)
         self._owner = owner
@@ -439,7 +442,7 @@ class Accordion(BoxWidget):
             a.finished.connect(guard(self, self._slide_finished, i, sender=a))
             self._slide.append(a)
             self._fade.append(Track(self, "opacity", 1.0, fade,
-                                    lambda i=i: self._fade_changed(i)))
+                                    partial(self._fade_changed, i)))
             self._rot.append(Track(self, "transform", 0.0, of("chevron"), self.update))
             s = resolve_title(variant, i, False, False)
             self._tcolor.append(Track(self, "color", s.color, of("color"), self.update))

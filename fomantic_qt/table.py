@@ -99,7 +99,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 
-from PySide6.QtCore import (QEvent,QObject, QPointF, QRectF, QSize, Qt,
+from PySide6.QtCore import (QEvent, QObject, QPointF, QRectF, QSize, Qt,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QToolTip, QWidget, QWidgetItem

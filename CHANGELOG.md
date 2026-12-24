@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.20.0 (not released)
+## 0.20.0
 
 An application can now give all the animations its own curve, and change the curve and the duration of
 single animations.

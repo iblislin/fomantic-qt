@@ -36,6 +36,10 @@ Changed:
 - **To delete many animated widgets takes much less time (#69).** Before, the time for each deleted
   animation increased with the number of animations in the program. Measured: to delete 20,000
   animations takes 0.2 s (before: 7.5 s).
+- **A `Table` with widget cells reads its rows less often (#76).** The layout around a table asks for its width
+  many times. The table now asks its widget cells each time, and reads all its rows again only when a
+  widget cell gives another width. A cell that changes its size hint and sends no event has the correct
+  width, as before.
 
 Repaired:
 

@@ -798,6 +798,8 @@ class Table(BoxWidget):
         self.rows = self._specs(rows, None)
         self._row_tracks: list[dict[str, Track]] = []
         self._measures, self._hints = TextMeasures(self.overflow_wrap), {}
+        self._hints_for = None      # the rows and the widths of their widgets that _hints is for
+        self._width_cells: tuple = (None, [])       # see _cell_widths
         self._natural: Layout | None = None
         self._asked: list[tuple[QWidget, float | None]] = []    # see _cells_to_ask
         self._sizes: list[tuple[float, ...]] = []   # see _cell_sizes
@@ -1247,6 +1249,7 @@ class Table(BoxWidget):
     def _reflow(self) -> None:
         """New content: lay the table out again (its width, if it has one, is kept)."""
         self._measures, self._hints = TextMeasures(self.overflow_wrap), {}
+        self._hints_for, self._width_cells = None, (None, [])   # (they hold the rows, so the old widgets)
         self._layout = self._lay_out()
         self._resize_to_layout()
         self._place_widgets()
@@ -1361,18 +1364,45 @@ class Table(BoxWidget):
         finally:
             self._fixing = False
 
+    def _cell_widths(self) -> list[tuple[float, ...]]:
+        """What the widget cells of the shown rows ask of the columns now, from the widgets
+        themselves. Only which widgets there are is kept, as long as the rows are the same."""
+        rows, cells = self._width_cells
+        if rows is not self.rows:
+            cells = []
+            for c in (c for r in self.rows if not r.hidden for c in r.cells):
+                if isinstance(c, Block):
+                    cells.append((block_widths, c.widget))
+                elif isinstance(w := content_of(c), QWidget):
+                    cells.append((widget_size, w))
+            self._width_cells = self.rows, cells
+        return [self._measures.widget(ask, w) for ask, w in cells]
+
     def _content_width(self, wraps: bool) -> float:
-        """The table's min-content width (``wraps``) or its max-content width; asked for at
-        every resize, so kept until the content changes. With a widget cell it is computed each
-        time: a layout may ask before the table has seen that the cell changed (its
-        LayoutRequest is still posted, or the table is hidden and gets none)."""
-        if wraps not in self._hints or self._widgets():
-            widths = column_widths(self.headers, self.rows, self.celled, self.compact,
-                                   self.very_basic, self._measures, wraps,
-                                   collapsing=self.collapsing, widths=self._widths)
-            borders = 0.0 if self.very_basic else 2 * px(TOKENS["borderWidth"])
-            self._hints[wraps] = sum(widths[0]) + borders
-        return self._hints[wraps]
+        """The table's min-content width (``wraps``) or its max-content width. A layout asks for it
+        many times, so it is kept until the content changes. A widget cell can change and the table
+        does not know it yet (its LayoutRequest is still posted, or the table is hidden and gets
+        none): so each question asks the widgets, and reads all the rows again only after another
+        answer."""
+        measures = self._measures
+        alone = measures.widgets is None        # (else a layout is made, and has its answers)
+        if alone:
+            measures.widgets = {}
+        try:
+            asked = self._cell_widths()
+            rows, before = self._hints_for or (None, None)
+            if rows is not self.rows or before != asked:
+                self._hints, self._hints_for = {}, (self.rows, asked)
+            if wraps not in self._hints:
+                widths = column_widths(self.headers, self.rows, self.celled, self.compact,
+                                       self.very_basic, measures, wraps,
+                                       collapsing=self.collapsing, widths=self._widths)
+                borders = 0.0 if self.very_basic else 2 * px(TOKENS["borderWidth"])
+                self._hints[wraps] = sum(widths[0]) + borders
+            return self._hints[wraps]
+        finally:
+            if alone:
+                measures.widgets = None
 
     def natural_width(self) -> float:
         return self._content_width(False)

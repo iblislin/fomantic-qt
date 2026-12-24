@@ -3,9 +3,10 @@
 """An application drops its last reference to a window inside a signal of a component in it (#79).
 
 Without a hold, Qt goes on with a deleted widget (a segmentation fault), or a handler reads a deleted
-``self`` (an exception that goes back into Qt). ``SignalTest`` does it in each signal of each component,
-one process for each (``tests/dropping.py``). ``ScanTest`` reads the source: a handler that can send a
-signal holds its window.
+``self`` (an exception that goes back into Qt). ``SignalTest`` does it in each signal of each component
+(``tests/dropping.py``): all signals of a component in one process, and when that one fails, each signal in
+a process of its own, so that the message names the signal. ``ScanTest`` reads the source: a handler that
+can send a signal holds its window.
 """
 
 from __future__ import annotations
@@ -71,12 +72,34 @@ NOT_ALONE = {
 KEPT = ("popup on click", "state", "transition")      # as a window of its own a cycle keeps it: test_last_reference.py
 
 
-def run(job: tuple[str, ...]) -> tuple[int, str, list[str]]:
-    """(exit status, the last word, the errors that went back into Qt)."""
+def run(*job: str) -> tuple[int, str, list[str]]:
+    """(exit status, the output, the errors that went back into Qt)."""
     done = subprocess.run([sys.executable, str(SCRIPT), *job], env=ENV, capture_output=True, text=True,
                           timeout=300)
     errors = [line for line in done.stderr.splitlines() if "Error" in line]
-    return done.returncode, (done.stdout.split() or [""])[-1], errors
+    return done.returncode, done.stdout.strip(), errors
+
+
+def expected(name: str, way: str) -> tuple[str, ...]:
+    """The words of tests/dropping.py that are right (many signals have no key)."""
+    word = "STAYS" if way == "alone" and name in KEPT else "GONE"
+    return (word, "NEVER") if way == "keys" else (word,)
+
+
+def examine(task: tuple[str, str, list[str]]) -> tuple[dict, int]:
+    """({(component, way, signal): what is wrong}, how many signals came)."""
+    name, way, signals = task
+    status, said, errors = run(name, "each", way, *signals)
+    words = dict(line.rsplit(" ", 1) for line in said.splitlines() if " " in line)
+    right = expected(name, way)
+    if (status, errors, list(words)) == (0, [], signals) and all(w in right for w in words.values()):
+        return {}, sum(w != "NEVER" for w in words.values())
+    bad = {}
+    for signal in signals:          # which one: each in a process of its own
+        got = run(name, signal, *([way] if way else []))
+        if got not in [(3 if word == "NEVER" else 0, word, []) for word in right]:
+            bad[name, way, signal] = got
+    return bad or {(name, way, "all in one process, but no signal alone"): (status, said, errors)}, 0
 
 
 class SignalTest(unittest.TestCase):
@@ -89,25 +112,26 @@ class SignalTest(unittest.TestCase):
         jobs = [(name, signal) for name, signals in table.items() for signal in signals]
         self.assertGreater(len(jobs), 200)
         self.assertEqual(set(NOT_RUN) - set(jobs), set(), "no such signal any more")
-        jobs = [job for job in jobs if job not in NOT_RUN]
-        jobs += [(*job, "alone") for job in jobs if job not in NOT_ALONE]
-        jobs +=[(name, signal, "keys") for name, signals in table.items() for signal in signals]
+        left_out = {"": NOT_RUN, "alone": {**NOT_RUN, **NOT_ALONE}, "keys": {}}
+        tasks = [(name, way, [s for s in signals if (name, s) not in left_out[way]])
+                 for name, signals in table.items() for way in left_out]
+        tasks = sorted((task for task in tasks if task[2]), key=lambda task: -len(task[2]))   # (the long ones first)
         with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
-            found = dict(zip(jobs, pool.map(run, jobs)))
-        def fine(job, got) -> bool:
-            if job[-1] == "keys" and got == (3, "NEVER", []):       # (many signals have no key)
-                return True
-            return got == (0, "STAYS" if job[-1] == "alone" and job[0] in KEPT else "GONE", [])
-        bad = {job: got for job, got in found.items() if not fine(job, got)}
-        self.assertEqual(bad, {})
-        by_key = [job for job, got in found.items() if job[-1] == "keys" and got[0] == 0]
-        self.assertGreater(len(by_key), 60, by_key)
+            found = list(pool.map(examine, tasks))
+        self.assertEqual({job: got for bad, _ in found for job, got in bad.items()}, {})
+        came = {way: sum(n for (_, w, _), (_, n) in zip(tasks, found) if w == way) for way in left_out}
+        self.assertEqual(came[""], len(jobs) - len(NOT_RUN))
+        self.assertGreater(came["keys"], 60, came)
 
     def test_the_controls_break(self):
-        for job, crash in ((("control editor", "QLineEdit.textEdited"), True),
-                           (("control handler", "NoHold.clicked"), False)):
-            with self.subTest(job):
-                status, _, errors = run(job)
+        """And the signal has its name, although all of them ran in one process first."""
+        for name, signals, wanted, crash in (
+                ("control editor", ["QLineEdit.selectionChanged", "QLineEdit.textEdited"], "QLineEdit.textEdited", True),
+                ("control handler", ["NoHold.clicked"], "NoHold.clicked", False)):
+            with self.subTest(name):
+                bad, _ = examine((name, "", signals))
+                self.assertIn((name, "", wanted), bad)
+                status, _, errors = bad[name, "", wanted]
                 self.assertTrue(status < 0 if crash else errors, (status, errors))
 
 

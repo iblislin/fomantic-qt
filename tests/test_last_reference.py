@@ -12,6 +12,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = pathlib.Path(__file__).with_name("last_reference.py")
@@ -33,11 +34,18 @@ class LastReferenceTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        done = subprocess.run([sys.executable, str(SCRIPT)], env=ENV, capture_output=True, text=True, timeout=600)
-        if done.returncode:
-            raise AssertionError(f"exit status {done.returncode}: {done.stderr[-3000:]}")
-        cls.errors = [line for line in done.stderr.splitlines() if "Error" in line]
-        cls.found = json.loads(done.stdout.splitlines()[-1])
+        def part(i: int):
+            return subprocess.run([sys.executable, str(SCRIPT), "part", str(i), "6"], env=ENV, capture_output=True,
+                                  text=True, timeout=600)
+        with ThreadPoolExecutor(min(6, os.cpu_count() or 1)) as pool:
+            done = list(pool.map(part, range(6)))
+        for one in done:
+            if one.returncode:
+                raise AssertionError(f"exit status {one.returncode}: {one.stderr[-3000:]}")
+        cls.errors = [line for one in done for line in one.stderr.splitlines() if "Error" in line]
+        found = [json.loads(one.stdout.splitlines()[-1]) for one in done]
+        cls.found = {"scenes": sum(f["scenes"] for f in found),
+                     **{kind: [n for f in found for n in f[kind]] for kind in ("stay", "leak")}}
 
     def of(self, kind: str) -> tuple[set[str], set[str]]:
         """(the components, the controls)."""
@@ -188,11 +196,12 @@ class TakenAwayTest(unittest.TestCase):
             line for line in done.stderr.splitlines() if "propagateSizeHints" not in line)[-1500:]
 
     def test_a_part_can_ask_for_its_own_removal_in_its_signal(self):
-        for place in self.PLACES:
-            for kind, way in (("switch", "pointer"), ("switch", "key"), ("button", "pointer"),
-                              ("button", "key"), ("editor", "key")):
-                with self.subTest(place=place, kind=kind, way=way):
-                    self.assertEqual(self.take(place, kind, way), (0, ["done"], ""))
+        jobs = [(place, kind, way) for place in self.PLACES
+                for kind, way in (("switch", "pointer"), ("switch", "key"), ("button", "pointer"),
+                                  ("button", "key"), ("editor", "key"))]
+        with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+            found = dict(zip(jobs, pool.map(lambda job: self.take(*job), jobs)))
+        self.assertEqual({job: got for job, got in found.items() if got != (0, ["done"], "")}, {})
 
     def test_the_control_without_a_hold_breaks(self):
         """An editor of Qt. (A switch does not break: ``self`` in the frame of its handler keeps it.)"""

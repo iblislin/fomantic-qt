@@ -4,6 +4,7 @@
 
     python tests/last_reference.py                  # all scenes of tests/dropping.py, twice: see WAYS
     python tests/last_reference.py <component> ...  # some of them
+    python tests/last_reference.py part 0 6         # the first of six parts
 
 ``tests/test_last_reference.py`` runs it. The last line is JSON: ``stay`` are the scenes that are still
 there after the event loop ran (a reference cycle keeps them, and the collector deletes them later, perhaps
@@ -64,7 +65,7 @@ def shown(name: str, way: str) -> list:
     window.show()
     QTest.qWait(2)
     if name in dropping.START:
-        dropping.START[name][0](component)
+        dropping.START[name](component)
     QTest.qWait(20)
     if name not in ("shape", "transition"):     # (their queue is what START filled)
         move(component)
@@ -86,6 +87,8 @@ def main() -> None:
     app = QApplication([])
     app.setQuitOnLastWindowClosed(False)
     names = sys.argv[1:] or [*CONTROLS, *dropping.makers()]
+    if names[0] == "part":
+        names = [*CONTROLS, *dropping.makers()][int(names[1])::int(names[2])]
     found = {"scenes": 0, "stay": [], "leak": []}
     for name in names:
         for way in WAYS:

@@ -5,9 +5,11 @@
     python tests/dropping.py list                          # JSON: component -> its signals
     python tests/dropping.py <component> <signal> [alone]  # one of them: exit status 0 when nothing broke
     python tests/dropping.py <component> <signal> keys     # the same, with the keyboard only
+    python tests/dropping.py <component> each <way> <signal> ...    # one after the other, <way> as above or ""
 
-``tests/test_drop_in_event.py`` runs each in a process of its own: a use of a deleted widget ends the
-process, or PySide prints an exception that left an override. The component is in the layout of a plain
+``tests/test_drop_in_event.py`` runs the signals of one component in one process, and each in a process of
+its own when that one fails: a use of a deleted widget ends the process, or PySide prints an exception
+that left an override. The component is in the layout of a plain
 window (``alone``: it is the window itself). The program gives it the events of a user, through
 the window as the pointer and the keyboard do, until the signal comes; the slot then drops the window.
 The collector is off, so nothing but that decides when the window goes.
@@ -27,7 +29,8 @@ import weakref
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "soak")]
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, QSize, Qt, Signal  # noqa: E402
+from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QObject, QPoint,  # noqa: E402
+                            QPointF, QSize, Qt, Signal)
 from PySide6.QtGui import QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QLineEdit,  # noqa: E402
@@ -152,32 +155,51 @@ def _prompt_goes(field) -> None:
     field.hide_prompt()
 
 
-# What the program does before the user acts, and the time that this takes to come to rest. After 0 ms the
-# signal comes from the animation or the timer; after its end, from the event of the user that closes it.
+# What the program does before the user acts. The signal then comes from the animation or the timer. For a
+# scene in OPENED the animation is over first, and the signal comes from the event of the user that closes it.
 START = {
-    "calendar open": (lambda c: c.show_popup(), 400),
-    "dimmer": (lambda c: c.kept.show_dimmer(), 0),
-    "download": (lambda c: c.set_waiting(), 0),
-    "download failed": (lambda c: c.set_failed("no network"), 0),
-    "file path": (_prompt_goes, 0),
-    "flyout": (lambda c: c.show_flyout(), 0),
-    "flyout open": (lambda c: c.show_flyout(), 900),
-    "form": (lambda c: _prompt_goes(c.field("a")), 0),
-    "form field": (_prompt_goes, 0),
-    "form field wrapped": (_prompt_goes, 0),
-    "modal": (lambda c: c.kept.show_modal(), 0),
-    "modal open": (lambda c: c.kept.show_modal(), 900),
-    "modal with a link": (lambda c: c.kept.show_modal(), 900),
-    "nag": (lambda c: (c.show_nag(), c.hide_nag()), 0),
-    "nag open": (lambda c: c.show_nag(), 900),
-    "popup": (lambda c: c.kept.show_popup(), 0),
-    "popup on click": (lambda c: None, 0),
-    "search with results": (_results, 400),
-    "shape": (_flip_twice, 0),
-    "sidebar": (lambda c: c.show_sidebar(), 0),
-    "sidebar open": (lambda c: c.show_sidebar(), 900),
-    "transition": (_fade_twice, 0),
+    "calendar open": lambda c: c.show_popup(),
+    "dimmer": lambda c: c.kept.show_dimmer(),
+    "download": lambda c: c.set_waiting(),
+    "download failed": lambda c: c.set_failed("no network"),
+    "file path": _prompt_goes,
+    "flyout": lambda c: c.show_flyout(),
+    "flyout open": lambda c: c.show_flyout(),
+    "form": lambda c: _prompt_goes(c.field("a")),
+    "form field": _prompt_goes,
+    "form field wrapped": _prompt_goes,
+    "modal": lambda c: c.kept.show_modal(),
+    "modal open": lambda c: c.kept.show_modal(),
+    "modal with a link": lambda c: c.kept.show_modal(),
+    "nag": lambda c: (c.show_nag(), c.hide_nag()),
+    "nag open": lambda c: c.show_nag(),
+    "popup": lambda c: c.kept.show_popup(),
+    "search with results": _results,
+    "shape": _flip_twice,
+    "sidebar": lambda c: c.show_sidebar(),
+    "sidebar open": lambda c: c.show_sidebar(),
+    "transition": _fade_twice,
 }
+OPENED = {"calendar open", "flyout open", "modal open", "modal with a link", "nag open", "search with results",
+          "sidebar open"}
+
+
+def settle(window: QWidget) -> None:
+    """Take each animation that has an end to it, and wait until none runs."""
+    for _ in range(100):
+        stages = [o.__dict__["_fqt_stage"] for o in (window, *window.findChildren(QObject))
+                  if "_fqt_stage" in getattr(o, "__dict__", ())]
+        running = [a for stage in stages for a in stage.children() if isinstance(a, QAbstractAnimation)
+                   and a.totalDuration() > 0 and a.state() == QAbstractAnimation.State.Running]
+        if not running:
+            return
+        for animation in running:
+            if isValid(animation):          # (the end of one can delete another)
+                animation.setCurrentTime(animation.totalDuration())
+        QTest.qWait(1)
+    raise RuntimeError("the animations do not come to an end")
+
+
 SIZE = {"calendar open": (460, 520)}        # (the popup needs room below its field)
 
 
@@ -302,18 +324,19 @@ def user(window_of, stop) -> None:
                 return
 
 
-def drop(name: str, signal: str, alone: bool, keys: bool) -> int:
-    window, component = build(name, alone)
+def drop(name: str, signal: str, way: str) -> str:
+    """GONE, STAYS (something refers to the window still), or NEVER: the signal did not come."""
+    keys = way == "keys"
+    window, component = build(name, way == "alone")
     part, which = signals_of(component)[signal]
     window.resize(window.sizeHint().expandedTo(QSize(*SIZE.get(name, (420, 260)))))
     window.show()
     window.activateWindow()
     QTest.qWait(5)
     if name in START:
-        start, rest = START[name]
-        start(component)
-        if rest:
-            QTest.qWait(rest)
+        START[name](component)
+        if name in OPENED:
+            settle(window)
     if keys and QApplication.focusWidget() in (None, window):
         component.setFocus(Qt.FocusReason.TabFocusReason)
     holder, came = [window], []
@@ -326,12 +349,23 @@ def drop(name: str, signal: str, alone: bool, keys: bool) -> int:
     del window, component, part
     (typist if keys else user)(lambda: holder[0] if holder else None, lambda: bool(came))
     if not came:
-        print("NEVER")
-        return 3
+        return "NEVER"
     QTest.qWait(5)
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    print("GONE" if gone() is None else "STAYS")
-    return 0
+    return "GONE" if gone() is None else "STAYS"
+
+
+def each(name: str, way: str, signals: list[str]) -> None:
+    """All of them in this process. Between two, what a dropped window leaves behind goes: a button that is
+    still down (the window went in the press), and a window that a reference cycle keeps."""
+    rest = QWidget()
+    rest.show()
+    for signal in signals:
+        print(signal, drop(name, signal, way), flush=True)
+        QTest.mouseRelease(rest.windowHandle(), LEFT)
+        gc.collect()
+        QTest.qWait(1)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def main() -> int:
@@ -341,7 +375,13 @@ def main() -> int:
         print(json.dumps({name: sorted(signals_of(make())) for name, make in makers().items()}))
         return 0
     gc.disable()
-    return drop(sys.argv[1], sys.argv[2], "alone" in sys.argv[3:], "keys" in sys.argv[3:])
+    name, signal, *more = sys.argv[1:]
+    if signal == "each":
+        each(name, more[0], more[1:])
+        return 0
+    word = drop(name, signal, more[0] if more else "")
+    print(word)
+    return 3 if word == "NEVER" else 0
 
 
 if __name__ == "__main__":

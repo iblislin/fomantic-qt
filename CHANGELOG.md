@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.19.0 (not released)
+## 0.19.0
+
+An `Input` can now have a button that is attached to it, and there is a field to select a file or a folder.
 
 **To upgrade from 0.18.0:**
 

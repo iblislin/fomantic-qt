@@ -1,10 +1,10 @@
 # API
 
-## `fomantic_qt.configure(em_px: float = 14.0, family: str | None = None, families: Sequence[str] | None = None, variables: Mapping[str, str] | None = None) -> None`
+## `fomantic_qt.configure(em_px: float = 14.0, family: str | None = None, families: Sequence[str] | None = None, variables: Mapping[str, str] | None = None, easing: str | None = None, animations: Mapping[str, str] | None = None) -> None`
 
 Sets the root em size in px (Fomantic's `@emSize`, 14 px by default), the text font family
-(`None`: the bundled Lato, registered as the family "FQT Latin") and the theme variables for the
-whole process:
+(`None`: the bundled Lato, registered as the family "FQT Latin"), the theme variables and the timing
+of the animations for the whole process:
 
 ```python
 import fomantic_qt
@@ -61,16 +61,99 @@ fomantic_qt.configure(families=["FQT Latin", "Noto Sans CJK TC", "Noto Sans TC",
   `<component>.<variable>`: the component is the module name (`progress`, `button`, `modal`) and
   the variable is a key of that module's `TOKENS` table. The new value must have the form of the
   default: a weight stays `bold` or `normal`, a length stays a length (`7px`, `0.5em`), a colour
-  stays a colour. An unknown component, an unknown variable or a value of another form raises
-  `ValueError` (a value that is not a string raises `TypeError`). The call applies nothing when
-  one name is wrong.
+  stays a colour, an easing stays an easing. A duration is in `ms` or in `s`. An unknown component,
+  an unknown variable or a value of another form raises `ValueError` (a value that is not a string
+  raises `TypeError`). The call applies nothing when one name is wrong.
 - `variables` is the whole set in force. A variable that an earlier call set and a later call
   leaves out has Fomantic's value again. The values apply to every widget created after the
   call, and the call must come before the first widget, as for `em_px`. One table can copy a
   variable from another table when the module loads (the text colours in the progress table);
   `variables` does not change the copy.
+- `easing` and `animations` change the curve and the duration of the animations. See the next
+  section.
 - **Pixel comparisons against Fomantic hold only at the defaults.** The acceptance harness
   never calls `configure()`.
+
+## `configure(easing=..., animations=...)`: the curve and the duration of the animations
+
+Without these arguments, each animation has the curve and the duration of Fomantic.
+
+```python
+fomantic_qt.configure(
+    easing="ease-in-out",                       # the default curve of your application
+    animations={"popup": "ease-out",            # all the animations of a component
+                "modal.box": "300ms ease",      # one animation: a duration, an easing or both
+                "progress.width": "ease"})
+```
+
+- **An easing** is `ease`, `ease-in`, `ease-out`, `ease-in-out`, `linear` or
+  `cubic-bezier(x1, y1, x2, y2)`. `x1` and `x2` are from 0 to 1, as in CSS.
+- **A duration** is in `ms` or in `s`. The minimum is 1 ms.
+- **`easing`** changes each animation of the first table. It does not change a duration.
+- **`animations`** maps a name to a value. The name is `<component>.<animation>`, or only
+  `<component>` for all its animations in the first table.
+- An unknown name or a wrong value raises `ValueError`. A value that is not a string raises
+  `TypeError`. The call then changes nothing.
+- Each argument is the whole set in force, as for `variables`. Call `configure` before the first
+  widget. The first animation that a widget prepares also freezes the configuration.
+
+When more than one value applies to an animation, the library uses the first of these:
+
+1. A duration that an argument gives: `Modal(duration=...)`, a `speed` that is not `default`.
+2. The animation in `animations`.
+3. The component in `animations`.
+4. A variable in `variables`, for example `menu.defaultEasing`.
+5. `easing`.
+6. The value of Fomantic.
+
+**The animations that `easing` changes:**
+
+| Component | Animations |
+|---|---|
+| `accordion` | `slide`, `fade`, `chevron`, `color`, `background` |
+| `button` | `background-color`, `color`, `box-shadow`, `opacity` |
+| `card` | `lift`, `header` |
+| `checkbox` | `color`, `border`, `toggle` |
+| `comment` | `actions` |
+| `dimmer` | `fade` |
+| `dropdown` | `box-shadow`, `caret`, `clear`, `menu` |
+| `feed` | `like` |
+| `flyout` | `panel` |
+| `form` | `color`, `border-color`, `prompt` |
+| `icon` | `opacity` |
+| `input` | `border-color`, `box-shadow`, `color`, `icon`, `seam` |
+| `item` | `header` |
+| `label` | `background` |
+| `list` | `color`, `padding-left`, `background-color` |
+| `menu` | `background`, `color`, `glide`, `mark` |
+| `message` | `opacity`, `color`, `background`, `box-shadow`, `close`, `fade` |
+| `modal` | `dimmer`, `box` |
+| `nag` | `slide`, `close` |
+| `popup` | `scale` |
+| `progress` | `width`, `background-color`, `sheen`, `runner` (the block of an indeterminate bar) |
+| `rating` | `icon` |
+| `reveal` | `content` |
+| `search` | `border-color`, `icon`, `results` |
+| `shape` | `flip` |
+| `sidebar` | `panel` |
+| `slider` | `thumb` |
+| `step` | `background-color`, `color`, `opacity`, `box-shadow` |
+| `table` | `header-background`, `header-color`, `row-background`, `row-color`, `slide`, `fade`, `chevron` |
+| `toast` | `in`, `out`, `collapse`, `close` |
+| `transition` | `presets`, `fly` |
+
+**The animations that change only when you name them:**
+
+| Animation | Reason |
+|---|---|
+| `button.loading`, `form_ui.loading`, `search.loading`, `loader.turn`, `icon.loading`, `emoji.loading` | A turn without an end. With another curve it stops and starts in each round. |
+| `placeholder.shimmer`, `striped_progress.stripes` | An even movement without an end. |
+| `transition.drop`, `reveal.move` | The curve is the effect. `drop` goes past its end and comes back. |
+
+- **A bar that follows a value.** Each new value starts `progress.width` again. With `ease-in-out`, a
+  start is slow. Measured with a new value each 25 ms: the bar is 214 ms late, and 67 ms with `ease`.
+  With a new value each 100 ms, the difference is 17 ms.
+- The time that a toast stays on the screen is not an animation. Use `display_time`.
 
 ## Keep a reference to each window that you show
 

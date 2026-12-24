@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.20.0 (not released)
+
+An application can now give all the animations its own curve, and change the curve and the duration of
+single animations.
+
+**To upgrade from 0.19.0:**
+
+- **`configure(variables=...)` examines an easing.** Before, it accepted each text, and the first widget
+  raised a `KeyError`. Now a text that is not an easing raises a `ValueError` in `configure`.
+- `accordion.SETTINGS["slide_easing"]` is `"easeOutQuad"` (before: `"OutQuad"`), and
+  `nag.SLIDE["easing"]` is `"easeOutQuad"` (before: a value of `QEasingCurve.Type`). The curves are the
+  same.
+- `button.easing_curve`, `button.EASINGS`, `reveal.curve` and `placeholder.shimmer_curve` are gone. They
+  were copies of one function.
+
+New:
+
+- **`configure(easing="ease-in-out")` sets the default curve of the application.** It changes each
+  animation of the library, except the movements that have no end and the two whose curve is the effect.
+- **`configure(animations={"modal.box": "300ms ease"})` changes one animation, or all those of a
+  component.** The value is a duration, an easing or both. `docs/api.md` lists the names of the 90
+  animations.
+- An easing in `variables` can be a `cubic-bezier(x1, y1, x2, y2)`. A duration can be in `ms` or in `s`.
+- `variables` accepts the name `button`, for example `button.defaultEasing`. Before, only the name
+  `tokens` had an effect.
+
+Corrected:
+
+- **Four animations did not follow their settings.** These are the slide of an accordion, the like link of
+  a feed, the end of a toast (`toast.SETTINGS["closeEasing"]` is new), and the block of an indeterminate
+  bar, which did not follow `progress.defaultEasing`.
+- The variables `duration` and `easing` of `sidebar` and `flyout` have an effect now.
+
+Not changed: without the new arguments, each animation has the curve and the duration that it had in
+0.19.0. A test compares all 90.
+
 ## 0.19.0
 
 An `Input` can now have a button that is attached to it, and there is a field to select a file or a folder.

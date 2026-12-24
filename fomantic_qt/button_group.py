@@ -27,6 +27,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
+from fomantic_qt._alive import guard, holds_window
 from fomantic_qt.button import Button
 
 ATTACHED = (None, "top")
@@ -73,7 +74,7 @@ class ButtonGroup(QWidget):
                 b.set_corners((i == 0, i == last, False, False))
             else:
                 b.set_corners((i == 0, i == last, i == last, i == 0))
-            b.clicked.connect(lambda *_, i=i: self._member_clicked(i))
+            b.clicked.connect(guard(self, self._member_clicked, i))    # (it sends three signals)
             lay.addWidget(b, 1 if attached else 0)     # `ui two buttons > .button { width: 50% }`
             self._members.append(b)
         self._active = -1
@@ -106,11 +107,12 @@ class ButtonGroup(QWidget):
         self.activeChanged.emit(index)
         self.valueChanged.emit(self._values[index])
 
-    def _member_clicked(self, index: int) -> None:
+    def _member_clicked(self, index: int, *_checked) -> None:
         self.set_active_index(index)
         self.setFocus(Qt.FocusReason.MouseFocusReason)
         self.clicked.emit(index)
 
+    @holds_window
     def keyPressEvent(self, event) -> None:  # noqa: N802
         key, n = event.key(), len(self._members)
         if key == Qt.Key.Key_Right:

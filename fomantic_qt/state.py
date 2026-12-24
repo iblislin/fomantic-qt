@@ -45,7 +45,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QTimer, Signal
 
-from fomantic_qt._alive import guard, while_alive
+from fomantic_qt._alive import guard, let_go_later, while_alive
 from fomantic_qt._renamed import renamed
 from fomantic_qt import tokens as _tokens
 from fomantic_qt.button import Button, Style, colour
@@ -107,7 +107,7 @@ class State(QObject):
         self._stored_text: str | None = stored_text
         self._allowed = {"active": True, "disabled": True}
         button.state_module = self
-        button.clicked.connect(self._on_clicked)
+        button.clicked.connect(guard(self, self._on_clicked))      # (it sends up to three signals)
         button.installEventFilter(self)
 
     # -- events (initialize(): mouseenter / mouseleave / click) ---------------
@@ -115,8 +115,10 @@ class State(QObject):
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if obj is self.button:
             if event.type() == QEvent.Type.Enter:
+                let_go_later(obj)
                 self.change_text()
             elif event.type() == QEvent.Type.Leave:
+                let_go_later(obj)
                 self.reset_text()
         return False
 

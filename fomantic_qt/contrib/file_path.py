@@ -302,6 +302,7 @@ class FilePathField(FormField):
         self._choose(None)
 
     def _choose(self, value: str | None) -> None:
+        window = self.window()      # noqa: F841 - (held: a slot of the line's text can drop it)
         self._take(_path(value))
         self.chosen.emit(self._value or "")
 

@@ -43,7 +43,8 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import baseline, draw_text, font, text_width
-from fomantic_qt._css import colour, easing_curve, ms, px
+from fomantic_qt._css import colour, ms, px
+from fomantic_qt._timing import timing
 from fomantic_qt._endless import Endless
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import lu_round
@@ -193,7 +194,8 @@ class Loader(QWidget):
         self._layout = layout(size, text, line_height)
         self._pos = (0.0, 0.0)               # the box's laid-out position in the parent, float
         self._paint = (0.0, 0.0)             # where it is painted (see ``origin``)
-        self._turn = Endless(self, ms(TOKENS["loaderSpeed"]), self.update, easing_curve("linear"))
+        self._turn = Endless(self, timing("loader.turn", ms(TOKENS["loaderSpeed"]), "linear"),
+                             self.update)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self._active = active
         if parent is not None:

@@ -24,6 +24,7 @@ from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, BoxWidget, font
 from fomantic_qt._css import colour, px
+from fomantic_qt._timing import timing
 from fomantic_qt._len import computed, length
 from fomantic_qt.config import is_default
 from fomantic_qt.fonts import load_italic
@@ -107,7 +108,7 @@ class GlyphBox(BoxWidget):
         self._spin = animation(self)
         self._spin.setStartValue(0.0)
         self._spin.setEndValue(1.0)
-        self._spin.setDuration(round(self.loading_ms()))
+        timing("emoji.loading", self.loading_ms(), "straight").apply(self._spin)
         self._spin.setLoopCount(-1)
         self._spin.valueChanged.connect(guard(self, lambda _: self.update(), sender=self._spin))
 

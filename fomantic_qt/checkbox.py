@@ -34,8 +34,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, QSizeF, Qt,
-                            Signal)
+from PySide6.QtCore import QPointF, QRectF, QSize, QSizeF, Qt, Signal
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
                            QLinearGradient, QPainter, QPainterPath)
 from PySide6.QtWidgets import QAbstractButton, QWidget
@@ -44,7 +43,8 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import LateAnimation, while_alive
 from fomantic_qt._box import ComputedMargins, Memo, _logical_dpi, take_margins_method
 from fomantic_qt._css import mark_px, px_unit
-from fomantic_qt.button import EASINGS, _mix, colour
+from fomantic_qt._timing import easing_curve, ms, timing
+from fomantic_qt.button import _mix, colour
 from fomantic_qt.config import state_key, text_font
 
 CheckState = Qt.CheckState
@@ -156,16 +156,8 @@ def _px(name: str) -> float:
     return float(v[:-2]) * px_unit(v)
 
 
-def _ms(name: str) -> float:
-    v = T.get(name, name)
-    return float(v[:-2]) if v.endswith("ms") else float(v[:-1]) * 1000.0
-
-
-def _easing(name_or_token: str) -> QEasingCurve:
-    x1, y1, x2, y2 = EASINGS[T.get(name_or_token, name_or_token)]
-    curve = QEasingCurve(QEasingCurve.Type.BezierSpline)
-    curve.addCubicBezierSegment(QPointF(x1, y1), QPointF(x2, y2), QPointF(1.0, 1.0))
-    return curve
+# The property of a track -> its animation (the handle takes the lane's colour with it).
+_ANIMATIONS = {"color": "checkbox.color", "border": "checkbox.border", "left": "checkbox.toggle"}
 
 
 def _css(c: QColor) -> str:
@@ -284,7 +276,9 @@ class _Track(LateAnimation):
     def __init__(self, owner: QWidget, spec: dict, value):
         self.owner, self.spec = owner, spec
         self.start = self.end = self.value = value
-        self._plan(owner, round(_ms(spec["duration"])), _easing(spec["easing"]))
+        duration, easing = spec["duration"], spec["easing"]     # names of tokens, or literals
+        self._plan(owner, timing(_ANIMATIONS[spec["property"]], ms(T.get(duration, duration)),
+                                 T.get(easing, easing)))
 
     def retarget(self, value) -> None:
         if self._equal(value, self.end):
@@ -932,8 +926,8 @@ def declared_transitions(widget: Checkbox) -> list[dict]:
             curve = track.anim.easingCurve()
             duration = float(track.anim.duration())
         else:
-            curve = _easing(spec["easing"])
-            duration = float(round(_ms(spec["duration"])))
+            curve = easing_curve(T.get(spec["easing"], spec["easing"]))
+            duration = float(round(ms(T.get(spec["duration"], spec["duration"]))))
         pts = curve.toCubicSpline()
         bez = (pts[0].x(), pts[0].y(), pts[1].x(), pts[1].y()) if len(pts) >= 2 else None
         out.append({"part": spec["part"], "property": spec["property"],

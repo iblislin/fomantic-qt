@@ -44,6 +44,7 @@ from fomantic_qt._alive import while_alive
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text,
                               exposed_now, font, paint_box, plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
+from fomantic_qt._timing import timing
 from fomantic_qt.config import css_px
 from fomantic_qt._snap import snap
 
@@ -236,8 +237,9 @@ class Slider(BoxWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         # A press does not focus it (the module's mousedown preventDefault), Tab does.
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self._thumb = Track(self, "background", self._thumb_background(), ms(T["thumbTransitionDuration"]),
-                            T["defaultEasing"], self.update)
+        self._thumb = Track(self, "background", self._thumb_background(),
+                            timing("slider.thumb", ms(T["thumbTransitionDuration"]),
+                                   T["defaultEasing"]), self.update)
         self.resize(self.sizeHint())
 
     # -- value ---------------------------------------------------------------------

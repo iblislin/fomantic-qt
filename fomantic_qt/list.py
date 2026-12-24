@@ -31,6 +31,7 @@ from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box,
                               shared_style)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
+from fomantic_qt._timing import timing
 from fomantic_qt._textflow import kept_lines, lu_floor, lu_round, max_content, min_content
 
 __all__ = ["List", "ItemSpec", "TOKENS", "TRANSITIONS", "VARIANTS", "resolve_root",
@@ -368,12 +369,13 @@ class List(BoxWidget):
 
     # -- transitions ----------------------------------------------------------
     def _build_tracks(self) -> None:
-        d, e = ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"]
+        fg, pl, bg = (timing(name, ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"])
+                      for name in ("list.color", "list.padding-left", "list.background-color"))
         for i in range(self.count()):
             s = self.item_style(i)
-            self._fg.append(Track(self, "color", s.color, d, e, self.update))
-            self._pl.append(Track(self, "padding-left", s.padding[3], d, e, self.update))
-            self._bg.append(Track(self, "background-color", s.background, d, e, self.update))
+            self._fg.append(Track(self, "color", s.color, fg, self.update))
+            self._pl.append(Track(self, "padding-left", s.padding[3], pl, self.update))
+            self._bg.append(Track(self, "background-color", s.background, bg, self.update))
 
     def tracks(self) -> list[Track]:
         return [t for triple in zip(self._fg, self._pl, self._bg) for t in triple]

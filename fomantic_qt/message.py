@@ -66,7 +66,8 @@ from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, flat_rect, font, font_key, in_a_layout, rounded,
                               text_width)
-from fomantic_qt._css import CssPx, Track, bezier_of, colour, easing_curve, ms, px, mark_px
+from fomantic_qt._css import CssPx, Track, bezier_of, colour, ms, px, mark_px
+from fomantic_qt._timing import timing
 from fomantic_qt._richtext import (LINK_COLOUR, check_text_format, label_html, make_label,
                                    plain_text, set_label_colour)
 from fomantic_qt._snap import snap_edge
@@ -552,8 +553,9 @@ class Message(BoxWidget):
         self.setMouseTracking(True)
 
         def track(prop, value):
-            return Track(self, prop, value, ms(TOKENS["defaultDuration"]),
-                         TOKENS["defaultEasing"], self.update)
+            name = "message.close" if prop == "close-opacity" else f"message.{prop}"
+            return Track(self, prop, value, timing(name, ms(TOKENS["defaultDuration"]),
+                                                   TOKENS["defaultEasing"]), self.update)
         self._tracks = {
             "opacity": track("opacity", 1.0),
             "color": track("color", s.color),
@@ -561,7 +563,7 @@ class Message(BoxWidget):
             "box-shadow": track("box-shadow", s.ring),
             "close-opacity": track("close-opacity", float(TOKENS["closeOpacity"])),
         }
-        self._fade_run = LateRun(self, FADE["duration"], easing_curve(FADE["easing"]),
+        self._fade_run = LateRun(self, timing("message.fade", FADE["duration"], FADE["easing"]),
                                  self._fade_step, self._fade_finished)
         self._resize_to_layout()
         if self.follows_layout():

@@ -67,6 +67,7 @@ from fomantic_qt._alive import while_alive
 from fomantic_qt._box import (Box, BoxWidget, Exposed, Shadow, baseline, draw_text, font,
                               paint_box, plain_part, radii, shared_style, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
+from fomantic_qt._timing import easing_curve, timing
 from fomantic_qt._snap import snap
 
 __all__ = ["Menu", "ItemSpec", "TOKENS", "TRANSITIONS", "VARIANTS", "declared_transitions",
@@ -579,7 +580,7 @@ class Menu(BoxWidget):
         if glide and root.fixed_width is None:
             raise ValueError("only the active box of a vertical menu glides")
         # how far the painted active box is from the active item (px, down)
-        self._glide = Track(self, "top", 0.0, GLIDE_MS, GLIDE_EASING,
+        self._glide = Track(self, "top", 0.0, timing("menu.glide", GLIDE_MS, GLIDE_EASING),
                             self._glide_frame) if glide else None
         self._glide_drawn = QRectF()
         if width is None:
@@ -807,7 +808,8 @@ class Menu(BoxWidget):
 
     def _start_fade(self, i: int, mark: str) -> None:
         if i not in self._fades:
-            self._fades[i] = Track(self, "opacity", 1.0, MARK_FADE_MS, MARK_FADE_EASING,
+            self._fades[i] = Track(self, "opacity", 1.0,
+                                   timing("menu.mark", MARK_FADE_MS, MARK_FADE_EASING),
                                    lambda: self._fade_frame(i))
         track = self._fades[i]
         track.start = track.end = track.value = 1.0
@@ -855,13 +857,12 @@ class Menu(BoxWidget):
 
     # -- transitions ----------------------------------------------------------
     def _build_tracks(self) -> None:
-        dur = ms(T["defaultDuration"])
+        duration, easing = ms(T["defaultDuration"]), T["defaultEasing"]
+        bg, fg = timing("menu.background", duration, easing), timing("menu.color", duration, easing)
         for i in range(self.count()):
             s = self.item_style(i)
-            self._bg.append(Track(self, "background", s.background, dur, T["defaultEasing"],
-                                  self.update))
-            self._fg.append(Track(self, "color", s.color, dur, T["defaultEasing"],
-                                  self.update))
+            self._bg.append(Track(self, "background", s.background, bg, self.update))
+            self._fg.append(Track(self, "color", s.color, fg, self.update))
 
     def tracks(self) -> list[Track]:
         return [t for pair in zip(self._bg, self._fg) for t in pair]
@@ -1177,7 +1178,6 @@ def declared_transitions(widget: Menu) -> list[dict]:
                 curve = track.anim.easingCurve()
                 duration = float(track.anim.duration())
             else:
-                from fomantic_qt._css import easing_curve
                 curve = easing_curve(T[spec["easing"]])
                 duration = float(round(ms(T[spec["duration"]])))
             out.append({"part": f"m{i + 1}", "property": spec["property"],

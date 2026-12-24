@@ -303,9 +303,8 @@ def _scale_start() -> str:
 def _timer_not_linear() -> str:
     """The display timer's `progressWait` runs with `ease`, not linear."""
     from fomantic_qt import toast
-    original = toast.easing_curve
-    toast.easing_curve = lambda keyword: original("ease" if keyword == "linear" else keyword)
-    return "toast.easing_curve: the display timer is eased, not linear"
+    toast.WAIT_EASING = "ease"
+    return "toast.WAIT_EASING: the display timer is eased, not linear"
 
 
 def _close_fade_duration() -> str:

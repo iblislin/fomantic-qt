@@ -36,7 +36,8 @@ from PySide6.QtWidgets import QApplication, QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, Exposed, baseline, draw_text, font, plain_part
-from fomantic_qt._css import bezier_of, colour, css_colour, easing_curve, fmt_px, px, mark_px
+from fomantic_qt._css import bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
+from fomantic_qt._timing import Chosen, Timing, timing
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._pushable import (DIRECTIONS, OUTSET, Context, Panel, paint_panel, parse_shadow,
                                    snap_px)
@@ -118,6 +119,16 @@ mark_px(TOKENS, "actionBorder", "blurredEndFilter", "boxShadow", "headerBorder",
 # `transition: transform 500ms ease`).
 SETTINGS: dict = {"duration": 500, "easing": "ease", "closable": True, "autofocus": True,
                   "restoreFocus": True, "keyboardShortcuts": True}
+
+
+def panel_timing() -> Timing:
+    """How the panel, the page and the dimmer move: ``SETTINGS``, or the theme variables
+    `flyout.duration` and `flyout.easing` of the application."""
+    duration, easing = TOKENS["duration"], TOKENS["easing"]
+    return timing("flyout.panel",
+                  ms(duration) if isinstance(duration, Chosen) else float(SETTINGS["duration"]),
+                  easing if isinstance(easing, Chosen) else SETTINGS["easing"])
+
 
 WIDTHS = {"": "width", "thin": "thinWidth", "very thin": "veryThinWidth",
           "wide": "wideWidth", "very wide": "veryWideWidth"}
@@ -338,7 +349,8 @@ class FlyoutContext(Context):
             raise ValueError(f"unknown direction {direction!r}; known: {DIRECTIONS}")
         self.flyout = Flyout(None, title, text, buttons, close_icon, width)
         self._prev_focus: QWidget | None = None
-        super().__init__(parent, direction, "overlay", self.flyout, SETTINGS, QColor(background),
+        super().__init__(parent, direction, "overlay", self.flyout, SETTINGS, panel_timing,
+                         QColor(background),
                          colour(TOKENS["dimmerColor"]))
         self.flyout.closeRequested.connect(self.hide_flyout)
         self.phaseChanged.connect(self._phase_changed)
@@ -412,9 +424,10 @@ def declared_transitions(widget: FlyoutContext) -> list[dict]:
     `all 500ms`. The flyout's own `transition: transform` comes with the `overlay` class the
     module adds when it shows, so a hidden flyout declares none; the close icon has no
     transition (its hover is immediate)."""
-    curve = easing_curve(SETTINGS["easing"])
+    now = panel_timing()
+    curve = now.curve
     common = {"delay_ms": 0.0, "easing_type": curve.type().name, "bezier": bezier_of(curve),
-              "duration_ms": float(SETTINGS["duration"])}
+              "duration_ms": float(round(now.ms))}
     return [{"part": "pusher", "property": "transform", **common},
             {"part": "dimmer", "property": "all", **common}]
 

@@ -23,6 +23,7 @@ from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, shared_style,
                               text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
+from fomantic_qt._timing import easing_curve, timing
 
 __all__ = ["Label", "DeleteLayout", "delete_layout", "TOKENS", "TRANSITIONS", "COLOURS", "SIZES", "resolve", "colour"]
 
@@ -238,8 +239,9 @@ class Label(BoxWidget):
         s = self.style_now()
         self.margins = tuple(float(round(m)) for m in s.margins)
         spec = TRANSITIONS[0]
-        self._bg = Track(self, spec["property"], s.box.background, ms(TOKENS[spec["duration"]]),
-                         TOKENS[spec["easing"]], self.update)
+        self._bg = Track(self, spec["property"], s.box.background,
+                         timing("label.background", ms(TOKENS[spec["duration"]]),
+                                TOKENS[spec["easing"]]), self.update)
 
     def text(self) -> str:
         return self._text
@@ -450,7 +452,6 @@ def declared_transitions(widget: Label) -> list[dict]:
                     "delay_ms": spec["delay_ms"], "easing_type": curve.type().name,
                     "bezier": bezier_of(curve)})
     if widget._delete:
-        from fomantic_qt._css import easing_curve
         spec = DELETE_TRANSITION
         curve = easing_curve(TOKENS[spec["easing"]])
         out.append({"part": spec["part"], "property": spec["property"],

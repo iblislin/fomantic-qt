@@ -38,6 +38,7 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import BoxWidget, draw_text, exposed_now, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px
+from fomantic_qt._timing import timing
 from fomantic_qt.config import root_px
 from fomantic_qt._len import length
 from fomantic_qt._snap import snap, snap_edge
@@ -573,20 +574,17 @@ class Steps(BoxWidget):
         self._layout = layout(self.specs, **self.opts)
         self.margins = (float(OUTSET),) * 4
         self._tracks: list[dict] = []
-        dur = ms(TOKENS["defaultDuration"])
+        of = {prop: timing(f"step.{prop}", ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"])
+              for prop in TRANSITION_PROPS}
         for i, spec in enumerate(self.specs):
             cols = resolve_colours(spec)
             per = {}
             for part in ("step", "arrow"):
                 per[part] = {
-                    "background-color": Track(self, "background-color", cols.background, dur,
-                                              TOKENS["defaultEasing"], self.update),
-                    "color": Track(self, "color", cols.colour, dur, TOKENS["defaultEasing"],
-                                   self.update),
-                    "opacity": Track(self, "opacity", 1.0, dur, TOKENS["defaultEasing"],
-                                     self.update),
-                    "box-shadow": Track(self, "box-shadow", 0.0, dur, TOKENS["defaultEasing"],
-                                        self.update)}
+                    prop: Track(self, prop, value, of[prop], self.update)
+                    for prop, value in (("background-color", cols.background),
+                                        ("color", cols.colour), ("opacity", 1.0),
+                                        ("box-shadow", 0.0))}
             self._tracks.append(per)
         self.setMouseTracking(True)
         b = self._layout.box

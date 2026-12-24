@@ -315,9 +315,9 @@ def _reverse() -> str:
 
 def _ease() -> str:
     """The shimmer eases instead of running linearly: only the frames see it."""
-    from fomantic_qt import _css, placeholder
-    placeholder.shimmer_curve = lambda: _css.easing_curve("ease")
-    return "shimmer_curve: the shimmer is `ease`"
+    from fomantic_qt import placeholder
+    placeholder.SHIMMER_EASING = "ease"
+    return "SHIMMER_EASING: the shimmer is `ease`"
 
 
 def _hold_phase() -> str:

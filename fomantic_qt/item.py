@@ -33,6 +33,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Exposed, draw_text, font, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
+from fomantic_qt._timing import easing_curve, timing
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round, wrap
 from fomantic_qt.text import inline_box
@@ -454,9 +455,9 @@ class Items(QWidget):
         self._hover_item: int | None = None
         self._hover_header: int | None = None
         self._tracks: list[Track | None] = []
+        fade = timing("item.header", ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"])
         for i, s in enumerate(specs):
-            self._tracks.append(Track(self, "header-colour", self._header_target(i),
-                                      ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"],
+            self._tracks.append(Track(self, "header-colour", self._header_target(i), fade,
                                       self.update) if s.header_link else None)
         self.setMouseTracking(True)
         self.resize(round(width), round(self._height))
@@ -596,7 +597,6 @@ def declared_transitions(widget: Items) -> list[dict]:
                 continue
             if spec["part"] == "extra" and not widget.specs[i].extra:
                 continue
-            from fomantic_qt._css import easing_curve
             curve = easing_curve(TOKENS[spec["easing"]])
             out.append({"part": f"{spec['part']}{i + 1}", "property": spec["property"],
                         "duration_ms": ms(TOKENS[spec["duration"]]),

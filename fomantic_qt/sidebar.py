@@ -30,7 +30,8 @@ from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Shadow
-from fomantic_qt._css import colour, css_colour, fmt_px, px, mark_px
+from fomantic_qt._css import bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
+from fomantic_qt._timing import Chosen, Timing, timing
 from fomantic_qt.config import root_px
 from fomantic_qt._pushable import (DIRECTIONS, OUTSET, SCALE_DOWN, TRANSITIONS, Context, Panel,
                                    paint_panel, parse_shadow)
@@ -74,6 +75,16 @@ SETTINGS: dict = {"duration": 500, "easing": "ease", "closable": True}
 
 # `defaultTransition` of the module's settings, computer and mobile alike.
 DEFAULT_TRANSITION = {"left": "uncover", "right": "uncover", "top": "overlay", "bottom": "overlay"}
+
+
+def panel_timing() -> Timing:
+    """How the panel, the page and the dimmer move: ``SETTINGS``, or the theme variables
+    `sidebar.duration` and `sidebar.easing` of the application."""
+    duration, easing = TOKENS["duration"], TOKENS["easing"]
+    return timing("sidebar.panel",
+                  ms(duration) if isinstance(duration, Chosen) else float(SETTINGS["duration"]),
+                  easing if isinstance(easing, Chosen) else SETTINGS["easing"])
+
 
 WIDTHS = {"": "width", "thin": "thinWidth", "very thin": "veryThinWidth",
           "wide": "wideWidth", "very wide": "veryWideWidth"}
@@ -123,7 +134,7 @@ class Pushable(Context):
             transition = DEFAULT_TRANSITION[direction]
         self.sidebar = Sidebar(None, sidebar_background, width, extent)
         super().__init__(parent, direction, transition, self.sidebar, SETTINGS,
-                         QColor(background), colour(TOKENS["dimmerColor"]))
+                         panel_timing, QColor(background), colour(TOKENS["dimmerColor"]))
 
     def show_sidebar(self) -> None:
         self.show_panel()
@@ -140,9 +151,9 @@ def declared_transitions(widget: Context) -> list[dict]:
     the pusher's `transform 500ms ease` and the dimmer's `all 500ms`. The sidebar's own
     `transition: transform` comes with the `push` / `overlay` / ... class the module adds when
     it shows, so a hidden sidebar declares none; the sampled frames cover it."""
-    from fomantic_qt._css import bezier_of, easing_curve
-    curve = easing_curve(SETTINGS["easing"])
-    common = {"duration_ms": float(SETTINGS["duration"]), "delay_ms": 0.0,
+    now = panel_timing()
+    curve = now.curve
+    common = {"duration_ms": float(round(now.ms)), "delay_ms": 0.0,
               "easing_type": curve.type().name, "bezier": bezier_of(curve)}
     return [{"part": "pusher", "property": "transform", **common},
             {"part": "dimmer", "property": "all", **common}]

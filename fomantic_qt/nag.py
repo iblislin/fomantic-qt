@@ -41,8 +41,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, replace
 
-from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer,
-                            Signal)
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
@@ -54,6 +53,7 @@ from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font,
                               plain_part, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               mark_px, px_unit)
+from fomantic_qt._timing import timing
 from fomantic_qt.config import root_px
 from fomantic_qt._snap import snap
 
@@ -152,7 +152,7 @@ TRANSITIONS: dict[str, list[dict]] = {
     "close": [{"property": "opacity", "duration": "0.2s", "easing": "ease", "delay_ms": 0.0}],
 }
 # jQuery's `slideDown` / `fadeIn` defaults of the module (settings.duration, settings.easing).
-SLIDE = {"duration_ms": 500.0, "easing": QEasingCurve.Type.OutQuad}
+SLIDE = {"duration_ms": 500.0, "easing": "easeOutQuad"}
 
 
 def length(value: str, font_px: float | None = None) -> float:
@@ -291,13 +291,13 @@ class Nag(BoxWidget):
         self._anim = _alive.animation(self)
         self._anim.setStartValue(0.0)
         self._anim.setEndValue(1.0)
-        self._anim.setDuration(round(SLIDE["duration_ms"]))
-        self._anim.setEasingCurve(QEasingCurve(SLIDE["easing"]))
+        timing("nag.slide", SLIDE["duration_ms"], SLIDE["easing"]).apply(self._anim)
         self._anim.valueChanged.connect(guard(self, self._eased, sender=self._anim))
         self._anim.finished.connect(guard(self, self._ended, sender=self._anim))
+        close = TRANSITIONS["close"][0]
         self._opacity_close = Track(self, "opacity", float(T["closeOpacity"]),
-                                    ms(TRANSITIONS["close"][0]["duration"]),
-                                    TRANSITIONS["close"][0]["easing"], self.update)
+                                    timing("nag.close", ms(close["duration"]), close["easing"]),
+                                    self.update)
         self.resize(self.sizeHint())
         if display_time > 0:
             QTimer.singleShot(int(display_time), guard(self, self.hide_nag))

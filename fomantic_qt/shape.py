@@ -48,6 +48,7 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
 from fomantic_qt._css import bezier_of, colour, easing_curve, fmt_px, ms, mark_px, px_unit
+from fomantic_qt._timing import timing
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
 
@@ -228,8 +229,8 @@ class Shape(BoxWidget):
         self._anim = animation(self)
         self._anim.setStartValue(0.0)
         self._anim.setEndValue(1.0)
-        self._anim.setDuration(round(ms(T[TRANSITIONS["root"][0]["duration"]])))
-        self._anim.setEasingCurve(easing_curve(T[TRANSITIONS["root"][0]["easing"]]))
+        spec = TRANSITIONS["root"][0]
+        timing("shape.flip", ms(T[spec["duration"]]), T[spec["easing"]]).apply(self._anim)
         self._anim.valueChanged.connect(guard(self, self._tick, sender=self._anim))
         self._anim.finished.connect(guard(self, self._ended, sender=self._anim))
         self.resize(self.sizeHint())

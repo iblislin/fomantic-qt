@@ -14,8 +14,7 @@ import math
 import time
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import (QEasingCurve, QPoint, QPointF, QRectF, QSize, Qt,
-                            QVariantAnimation, Signal)
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import (QColor, QFont, QPainter, QPainterPath,
                            QPolygonF, QTransform)
 from PySide6.QtWidgets import QAbstractButton, QMenu, QWidget
@@ -25,7 +24,8 @@ from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
 from fomantic_qt._alive import LateAnimation, while_alive
 from fomantic_qt._box import Memo, _logical_dpi, draw_centred, font_text_width, inset_shadow
-from fomantic_qt._css import px_unit
+from fomantic_qt._css import ms, px_unit
+from fomantic_qt._timing import timing
 from fomantic_qt._endless import Endless
 from fomantic_qt._snap import snap_edge
 from fomantic_qt.config import state_key, text_font
@@ -71,15 +71,6 @@ EXTRA_TOKENS: dict[str, str] = {
     "menuIconOpacity": "0.8",
 }
 
-# CSS easing keywords -> cubic-bezier control points (CSS Easing Level 1).
-EASINGS = {
-    "linear": (0.0, 0.0, 1.0, 1.0),
-    "ease": (0.25, 0.1, 0.25, 1.0),
-    "ease-in": (0.42, 0.0, 1.0, 1.0),
-    "ease-out": (0.0, 0.0, 0.58, 1.0),
-    "ease-in-out": (0.42, 0.0, 0.58, 1.0),
-}
-
 # Machine-readable animation table (Tier 3 "declared timing"). Mirrors the CSS
 # `transition` list of `.ui.button`. `background` is the shorthand Fomantic
 # lists next to `background-color`; in Qt both drive the same fill.
@@ -103,12 +94,6 @@ def _ex(name: str) -> float:
     return float(v[:-2]) * px_unit(v)
 
 
-def _ms(name: str) -> float:
-    """Duration of a token name, or of a literal such as '150ms'."""
-    v = T.get(name, name)
-    return float(v[:-2]) if v.endswith("ms") else float(v[:-1]) * 1000.0
-
-
 def colour(value: str) -> QColor:
     """Parse '#rrggbb' or 'rgba(r, g, b, a)' into a QColor."""
     s = value.strip()
@@ -118,15 +103,6 @@ def colour(value: str) -> QColor:
         c.setAlphaF(float(a))
         return c
     return QColor(s)
-
-
-def easing_curve(name_or_token: str) -> QEasingCurve:
-    """QEasingCurve with the exact CSS cubic-bezier control points."""
-    keyword = T.get(name_or_token, name_or_token)
-    x1, y1, x2, y2 = EASINGS[keyword]
-    curve = QEasingCurve(QEasingCurve.Type.BezierSpline)
-    curve.addCubicBezierSegment(QPointF(x1, y1), QPointF(x2, y2), QPointF(1.0, 1.0))
-    return curve
 
 
 @dataclass
@@ -276,7 +252,9 @@ class _Track(LateAnimation):
         self.owner, self.prop = owner, prop
         self.start = self.end = self.value = value
         spec = next(t for t in TRANSITIONS if t["property"] == prop)
-        self._plan(owner, round(_ms(spec["duration"])), easing_curve(spec["easing"]))
+        duration, easing = spec["duration"], spec["easing"]     # names of tokens, or literals
+        self._plan(owner, timing(f"button.{prop}", ms(T.get(duration, duration)),
+                                 T.get(easing, easing)))
 
     def retarget(self, value) -> None:
         if self._equal(value, self.end):
@@ -757,8 +735,8 @@ class Button(QAbstractButton):
         if loading:
             if self._spinner is None:
                 # `animation: loader ... linear`
-                self._spinner = Endless(self, self.spinner_duration_ms(), self.update,
-                                        QEasingCurve(QEasingCurve.Type.Linear))
+                self._spinner = Endless(self, timing("button.loading", self.spinner_duration_ms(),
+                                                     "straight"), self.update)
                 if self._shown is not None:     # tell it what the events so far said
                     self._spinner.off_screen(False)
                     self._spinner.off_screen(not self._shown)

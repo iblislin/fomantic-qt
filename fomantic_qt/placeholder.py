@@ -33,7 +33,7 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
-from PySide6.QtCore import QEasingCurve, QRectF, QSize, QTimer, QVariantAnimation
+from PySide6.QtCore import QRectF, QSize, QTimer, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
@@ -41,6 +41,7 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import guard, while_alive
 from fomantic_qt._box import Exposed
 from fomantic_qt._css import colour, ms, px, mark_px
+from fomantic_qt._timing import timing
 from fomantic_qt._endless import Endless
 from fomantic_qt.config import root_px
 
@@ -405,10 +406,9 @@ def gradient_stops(inverted: bool) -> list[tuple[float, QColor]]:
     return out
 
 
-def shimmer_curve() -> QEasingCurve:
-    """`linear`: the exact identity curve (a cubic Bezier with the keyword's control points
-    only approximates it)."""
-    return QEasingCurve(QEasingCurve.Type.Linear)
+# `linear`: the exact identity curve (a cubic Bezier with the keyword's control points only
+# approximates it).
+SHIMMER_EASING = "straight"
 
 
 def background_position(progress: float) -> float:
@@ -427,8 +427,9 @@ class Placeholder(QWidget):
         self.nodes, self.fluid, self.inverted = nodes, fluid, inverted
         self.available_width, self.max_width, self.delay_ms = available_width, max_width, delay_ms
         self._layout = layout(nodes, available_width, fluid, max_width)
-        self._shimmer = Endless(self, ms(TOKENS["placeholderLoadingAnimationDuration"]),
-                                self.update, shimmer_curve())
+        self._shimmer = Endless(self, timing("placeholder.shimmer",
+                                             ms(TOKENS["placeholderLoadingAnimationDuration"]),
+                                             SHIMMER_EASING), self.update)
         self._waiting = delay_ms > 0
         if self._waiting:
             QTimer.singleShot(round(delay_ms), guard(self, self._begin))

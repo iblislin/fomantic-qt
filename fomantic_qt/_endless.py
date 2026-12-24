@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import weakref
 
-from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QObject, Qt, QVariantAnimation
+from PySide6.QtCore import QAbstractAnimation, QObject, Qt, QVariantAnimation
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._alive import guard, stage
+from fomantic_qt._timing import Timing
 
 
 def reduced_motion() -> bool:
@@ -38,11 +39,10 @@ def on_motion_change(slot) -> None:
 
 
 class Endless(QVariantAnimation):
-    """0..1 in ``duration_ms``, for ever. ``on_frame()`` is called when a new frame is due: at each
+    """0..1 with a ``timing``, for ever. ``on_frame()`` is called when a new frame is due: at each
     tick of Qt's animation timer, or at most once in ``interval_ms`` of the animation's own time."""
 
-    def __init__(self, owner: QObject, duration_ms: float, on_frame,
-                 curve: QEasingCurve | None = None, interval_ms: int = 0):
+    def __init__(self, owner: QObject, timing: Timing, on_frame, interval_ms: int = 0):
         super().__init__(stage(owner))
         self._owner = weakref.ref(owner)
         self._on_frame, self._interval = on_frame, interval_ms
@@ -53,9 +53,7 @@ class Endless(QVariantAnimation):
         self.setStartValue(0.0)
         self.setEndValue(1.0)
         self.setLoopCount(-1)
-        self.setDuration(round(duration_ms))
-        if curve is not None:
-            self.setEasingCurve(curve)
+        timing.apply(self)
         self.valueChanged.connect(guard(owner, self._tick, sender=self))
 
     @property

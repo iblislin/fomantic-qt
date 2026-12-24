@@ -20,7 +20,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._alive import LateRun, animation, guard, stage
-from fomantic_qt._css import Track, easing_curve
+from fomantic_qt._css import Track
+from fomantic_qt._timing import Timing, easing_curve
 from fomantic_qt.accordion import Accordion
 from fomantic_qt.button import Button
 from fomantic_qt.checkbox import Checkbox
@@ -104,7 +105,7 @@ class LazyTest(unittest.TestCase):
                 self.seen.append("done")
 
         w = Owner()
-        run = LateRun(w, 40, easing_curve("linear"), w.step, w.ended)
+        run = LateRun(w, Timing("a test", 40, "linear"), w.step, w.ended)
         run.drop()
         run.halt()
         self.assertIsNone(run._anim)
@@ -146,7 +147,7 @@ class LazyTest(unittest.TestCase):
     def test_it_has_the_time_and_the_curve_that_the_track_was_made_with(self):
         w = QWidget()
         for ms, easing in ((1234, "ease-in"), (77, "linear")):
-            t = Track(w, "x", 2.0, ms, easing, lambda: None)
+            t = Track(w, "x", 2.0, Timing("a test", ms, easing), lambda: None)
             t.retarget(4.0)
             self.assertEqual((t.anim.duration(), t.anim.easingCurve()), (ms, easing_curve(easing)))
             for at in (0.0, 0.3, 1.0):
@@ -156,7 +157,7 @@ class LazyTest(unittest.TestCase):
 
     def test_an_error_while_the_owner_lives_is_not_hidden(self):
         w = QWidget()
-        t = Track(w, "x", 0.0, 30, "ease", lambda: None)
+        t = Track(w, "x", 0.0, Timing("a test", 30, "ease"), lambda: None)
         with mock.patch("fomantic_qt._alive.animation", side_effect=RuntimeError("something else")):
             with self.assertRaisesRegex(RuntimeError, "something else"):
                 t.retarget(1.0)
@@ -185,7 +186,7 @@ class LazyTest(unittest.TestCase):
         class Box(QWidget):
             def __init__(self):
                 super().__init__()
-                self.made = {n: Track(self, n, 0.0, 30, "ease", lambda: None)
+                self.made = {n: Track(self, n, 0.0, Timing("a test", 30, "ease"), lambda: None)
                              for n in ("paint", "event", "frame")}
                 self.first = animation(self)
                 self.first.setStartValue(0.0)
@@ -232,7 +233,7 @@ class LazyTest(unittest.TestCase):
         for play in (False, True):
             with self.subTest(play):
                 w = QWidget()
-                t = Track(w, "x", 0.0, 30, "ease", lambda: None)
+                t = Track(w, "x", 0.0, Timing("a test", 30, "ease"), lambda: None)
                 if play:
                     t.retarget(1.0)
                 ref = weakref.ref(w)
@@ -243,14 +244,14 @@ class LazyTest(unittest.TestCase):
 
     def test_an_owner_that_is_no_widget(self):
         o = QObject()
-        t = Track(o, "x", 0.0, 30, "ease", lambda: None)
+        t = Track(o, "x", 0.0, Timing("a test", 30, "ease"), lambda: None)
         t.retarget(1.0)
         t.anim.setCurrentTime(30)
         self.assertEqual(t.value, 1.0)
 
     def test_halt_makes_none_and_stops_one_that_runs(self):
         w = QWidget()
-        t = Track(w, "x", 0.0, 1000, "ease", lambda: None)
+        t = Track(w, "x", 0.0, Timing("a test", 1000, "ease"), lambda: None)
         t.halt()
         self.assertIsNone(t._anim)
         t.retarget(1.0)

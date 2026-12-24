@@ -50,7 +50,7 @@ from PySide6.QtWidgets import QGraphicsEffect, QWidget
 
 from fomantic_qt import _alive
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._css import EASINGS, ms
+from fomantic_qt._timing import EASINGS, CubicBezier, bezier, ms, timing    # noqa: F401
 
 __all__ = ["Transition", "TransitionBox", "TOKENS", "PRESETS", "Xform", "Keyframe", "Variant",
            "Animation", "sample", "css_matrix", "parse_animation"]
@@ -115,13 +115,13 @@ class Variant:
 class Animation:
     """A preset: both directions share the duration, easing and ``transform-origin``.
 
-    ``duration`` (ms) and ``easing`` (a CSS keyword or four cubic-bezier numbers) default to
+    ``duration`` (ms) and ``easing`` (a CSS keyword or `cubic-bezier(...)`) default to
     the module's ``@transitionDefaultDuration`` / ``@transitionDefaultEasing``.
     ``origin`` is ``transform-origin`` as fractions of the box (x, y)."""
     inward: Variant
     outward: Variant
     duration: float | None = None
-    easing: str | tuple[float, float, float, float] | None = None
+    easing: str | None = None
     origin: tuple[float, float] = (0.5, 0.5)
 
     def variant(self, direction: str) -> Variant:
@@ -187,7 +187,7 @@ PRESETS: dict[str, Animation] = {
     "drop": Animation(
         Variant("dropIn", (Keyframe(0.0, 0.0, _s(0.0)), Keyframe(1.0, 1.0, _s(1.0)))),
         Variant("dropOut", (Keyframe(0.0, 1.0, _s(1.0)), Keyframe(1.0, 0.0, _s(0.0)))),
-        duration=400.0, easing=(0.34, 1.61, 0.7, 1.0), origin=(0.5, 0.0)),
+        duration=400.0, easing="cubic-bezier(0.34, 1.61, 0.7, 1)", origin=(0.5, 0.0)),
     "slide": _slide("Y", (0.5, 0.0)),
     "slide down": _slide("Y", (0.5, 0.0)),
     "slide up": _slide("Y", (0.5, 1.0)),
@@ -234,54 +234,9 @@ def parse_animation(animation: str) -> tuple[str, str | None]:
 
 # -- evaluating keyframes -----------------------------------------------------------------
 
-class CubicBezier:
-    """CSS ``cubic-bezier(x1, y1, x2, y2)``, solved to double precision.
-
-    QEasingCurve's BezierSpline is not used for the keyframe animations: measured against a
-    bisection solver, its value is off by 1.8e-05 for ``ease`` and 1.2e-03 for the
-    overshooting ``drop`` curve, and a ``fly`` keyframe spans 1500 px."""
-
-    def __init__(self, x1: float, y1: float, x2: float, y2: float) -> None:
-        self.x1, self.y1, self.x2, self.y2 = x1, y1, x2, y2
-
-    @staticmethod
-    def _at(t: float, p1: float, p2: float) -> float:
-        u = 1.0 - t
-        return 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t
-
-    def _slope(self, t: float) -> float:
-        u = 1.0 - t
-        return (3.0 * u * u * self.x1 + 6.0 * u * t * (self.x2 - self.x1)
-                + 3.0 * t * t * (1.0 - self.x2))
-
-    def __call__(self, x: float) -> float:
-        if x <= 0.0:
-            return 0.0
-        if x >= 1.0:
-            return 1.0
-        t = x
-        for _ in range(8):                       # Newton
-            err = self._at(t, self.x1, self.x2) - x
-            if abs(err) < 1e-12:
-                return self._at(t, self.y1, self.y2)
-            slope = self._slope(t)
-            if abs(slope) < 1e-9:
-                break
-            t -= err / slope
-        lo, hi = 0.0, 1.0                        # bisection (x(t) is monotonic for CSS)
-        t = x
-        for _ in range(80):
-            if self._at(t, self.x1, self.x2) < x:
-                lo = t
-            else:
-                hi = t
-            t = (lo + hi) / 2.0
-        return self._at(t, self.y1, self.y2)
-
-
 def _curve(spec) -> CubicBezier:
-    """The curve of a CSS easing keyword or four cubic-bezier numbers."""
-    return CubicBezier(*(EASINGS[spec] if isinstance(spec, str) else spec))
+    """The curve of a CSS easing or of four cubic-bezier numbers."""
+    return CubicBezier(*(bezier(spec) if isinstance(spec, str) else spec))
 
 
 def _property_value(points: list[tuple[float, object]], progress: float, curve: CubicBezier,
@@ -401,9 +356,10 @@ class Transition(QObject):
     started = Signal(str)
     completed = Signal()
 
-    def __init__(self, widget: QWidget, classes: str = "") -> None:
+    def __init__(self, widget: QWidget, classes: str = "", timing_name: str | None = None) -> None:
         super().__init__(widget)
         self._w = widget
+        self._timing_name = timing_name     # of a component that gives its own ``duration``
         self._classes: set[str] = set(classes.split())
         self._run: _Run | None = None
         self._queue: list[tuple[str, float | None, Callable[[], None] | None]] = []
@@ -516,9 +472,14 @@ class Transition(QObject):
         a = _alive.animation(self)
         a.setStartValue(0.0)
         a.setEndValue(1.0)
-        a.setDuration(round(preset.duration_ms() if duration is None else duration))
+        name = self._timing_name or {"drop": "transition.drop", "fly": "transition.fly"}.get(
+            key.split()[0], "transition.presets")
+        t = timing(name, preset.duration_ms() if duration is None else duration,
+                   preset.easing_spec(),
+                   given=duration is not None and self._timing_name is None)
+        t.clock(a)                          # (``values()`` applies the curve)
         run = _Run(animation, key, direction, preset.variant(direction), preset,
-                   _curve(preset.easing_spec()), a, duration, on_complete, cache=added)
+                   t.solver(), a, duration, on_complete, cache=added)
         a.valueChanged.connect(_alive.guard(self, self._tick, run, sender=a))
         self._force_visible()
         self._classes -= {"hidden", "in", "out"}

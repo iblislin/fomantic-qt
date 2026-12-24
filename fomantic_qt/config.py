@@ -28,6 +28,13 @@ a key of the ``TOKENS`` table of that module. The new value must have the form o
 a weight stays a weight (``bold`` or ``normal``), a length stays a length (``7px``, ``0.5em``),
 and so on. An unknown component, an unknown variable or a value of another form raises an error.
 A variable that one table copies from another at import time is not changed in the copy.
+``button`` is a second name for the table ``tokens``, which holds the variables of the button.
+
+``easing`` is the default curve of the application for the animations of this library, and
+``animations`` changes single ones. ``fomantic_qt._timing`` has their names, and says which value
+wins::
+
+    fomantic_qt.configure(easing="ease-in-out", animations={"modal.box": "300ms ease"})
 
 The configuration is frozen by its first read: ``configure`` called after a widget exists
 raises ``RuntimeError`` (a widget laid out at one root and painted at another would be
@@ -54,24 +61,27 @@ _frozen = False
 _load_fonts = None   # fonts.load_fonts, imported at the first question
 _version = 0           # counts the changes that configure() made; see state_key()
 _variables: dict[str, str] = {}                 # "component.variable" -> the value in force
+_easing: str | None = None                      # the default curve; None: Fomantic's own curves
+_animations: dict[str, tuple] = {}              # animation or component -> (ms, easing), or None
 _defaults: dict[str, str] = {}                  # "component.variable" -> Fomantic's value
 
 _FORMS = (
     ("weight", re.compile(r"(bold|normal)")),
     ("length", re.compile(r"-?\d+(\.\d+)?(px|em|rem)")),
-    ("duration", re.compile(r"\d+(\.\d+)?ms")),
+    ("duration", re.compile(r"\d+(\.\d+)?(ms|s)")),
     ("colour", re.compile(r"(#[0-9a-fA-F]{6}|rgba?\([^()]*\))")),
     ("number", re.compile(r"-?\d+(\.\d+)?")),
 )
 
 
 def _form(value: str) -> str:
-    """The form of a token value: ``weight``, ``length``, ``duration``, ``colour``, ``number``
-    or ``other`` (an easing, a gradient, a keyword)."""
+    """The form of a token value: ``weight``, ``length``, ``duration``, ``colour``, ``number``,
+    ``easing`` or ``other`` (a gradient, a keyword)."""
+    from fomantic_qt._timing import is_easing
     for name, pattern in _FORMS:
         if pattern.fullmatch(value):
             return name
-    return "other"
+    return "easing" if is_easing(value) else "other"
 
 
 def _table_of(component: str) -> dict[str, str]:
@@ -90,6 +100,9 @@ def _table_of(component: str) -> dict[str, str]:
     return table
 
 
+_TABLES = {"button": "tokens"}      # a component whose ``TOKENS`` are in another module
+
+
 def _checked_variables(variables: Mapping[str, str] | None) -> dict[str, str]:
     """``variables`` validated and copied: every name known, every value of the default's form."""
     wanted: dict[str, str] = {}
@@ -97,21 +110,26 @@ def _checked_variables(variables: Mapping[str, str] | None) -> dict[str, str]:
         component, dot, variable = str(name).partition(".")
         if not dot or not variable:
             raise ValueError(f"a variable is named '<component>.<variable>', got {name!r}")
-        table = _table_of(component)
+        given, component = name, _TABLES.get(component, component)
+        table, name = _table_of(component), f"{component}.{variable}"
         if variable not in table:
-            raise ValueError(f"unknown variable {variable!r} of component {component!r}")
+            raise ValueError(f"unknown variable {given!r}: component {component!r} has none")
         if not isinstance(value, str):
-            raise TypeError(f"the value of {name!r} must be a string, got {value!r}")
+            raise TypeError(f"the value of {given!r} must be a string, got {value!r}")
         default = _defaults.get(name, table[variable])
         if _form(value) != _form(default):
-            raise ValueError(f"the value of {name!r} must be a {_form(default)} like "
-                             f"{default!r}, got {value!r}")
+            form = _form(default)
+            raise ValueError(f"the value of {given!r} must be {'an' if form[0] in 'aeiou' else 'a'} "
+                             f"{form} like {default!r}, got {value!r}")
+        if wanted.get(name, value) != value:
+            raise ValueError(f"{given!r} and {name!r} are one variable, with two values")
         wanted[name] = value
     return wanted
 
 
 def _apply_variables(wanted: dict[str, str]) -> None:
     """Put Fomantic's values back, then the ``wanted`` ones, into the component tables."""
+    from fomantic_qt._timing import Chosen
     for name, default in _defaults.items():
         component, _dot, variable = name.partition(".")
         _table_of(component)[variable] = default
@@ -119,14 +137,16 @@ def _apply_variables(wanted: dict[str, str]) -> None:
         component, _dot, variable = name.partition(".")
         table = _table_of(component)
         _defaults.setdefault(name, table[variable])
-        table[variable] = value
+        timed = _form(_defaults[name]) in ("duration", "easing")
+        table[variable] = Chosen(value) if timed else value
     _variables.clear()
     _variables.update(wanted)
 
 
 def configure(em_px: float = FOMANTIC_EM_PX, family: str | None = None,
               families: Sequence[str] | None = None,
-              variables: Mapping[str, str] | None = None) -> None:
+              variables: Mapping[str, str] | None = None, easing: str | None = None,
+              animations: Mapping[str, str] | None = None) -> None:
     """Set the root em size in px and the text font family (None: the bundled Lato).
 
     ``families`` is a list or tuple of family names in priority order: the first is the primary
@@ -140,11 +160,20 @@ def configure(em_px: float = FOMANTIC_EM_PX, family: str | None = None,
     leaves out has Fomantic's value again. A variable change reaches every widget that reads the
     table after the call, and the call must come before the first widget, as for the em size.
 
+    ``easing`` is the curve of each animation that has no own answer below: a CSS keyword (`ease`,
+    `ease-in`, `ease-out`, `ease-in-out`, `linear`) or `cubic-bezier(x1, y1, x2, y2)`. None: each
+    has Fomantic's curve. ``animations`` gives one animation (``"modal.box"``) or all those of a
+    component (``"modal"``) a duration, an easing or both: ``"300ms ease"``. Endless turns, and the
+    two animations whose curve is the effect, change only when they are named themselves. A variable
+    of a curve wins over ``easing``, and ``animations`` over both. A duration that an argument of a
+    widget gives wins over ``animations``. Like ``variables``, each is the whole set in force.
+
     Must be called before the first fomantic_qt widget is created; afterwards it raises
     ``RuntimeError`` unless the values are the ones already in force. Pixel comparisons
     against Fomantic (the acceptance harness) hold only at the defaults.
     """
-    global _em_px, _families, _version
+    global _em_px, _families, _version, _easing, _animations
+    from fomantic_qt import _timing
     em_px = float(em_px)
     if not em_px > 0:
         raise ValueError(f"em_px must be positive, got {em_px!r}")
@@ -160,15 +189,42 @@ def configure(em_px: float = FOMANTIC_EM_PX, family: str | None = None,
     else:
         wanted = None if family is None else (family,)
     new_variables = _checked_variables(variables)
-    if (em_px, wanted, new_variables) == (_em_px, _families, _variables):
+    if easing is not None and not isinstance(easing, str):
+        raise TypeError(f"easing must be a string, got {easing!r}")
+    if easing is not None and not _timing.is_easing(easing):
+        raise ValueError(f"easing must be a CSS easing like 'ease-in-out' or "
+                         f"'cubic-bezier(0.42, 0, 0.58, 1)', got {easing!r}")
+    new_animations = {name: _timing.parse_animation(name, value)
+                      for name, value in (animations or {}).items()}
+    if (em_px, wanted, new_variables, easing, new_animations) == (
+            _em_px, _families, _variables, _easing, _animations):
         return
     if _frozen:
         raise RuntimeError(
             "fomantic_qt.configure() must be called before the first widget is created "
-            f"(in force: em_px={_em_px!r}, families={_families!r}, variables={_variables!r})")
+            f"(in force: em_px={_em_px!r}, families={_families!r}, variables={_variables!r}, "
+            f"easing={_easing!r}, animations={_animations!r})")
     _em_px, _families = em_px, wanted
+    _easing, _animations = easing, new_animations
     _version += 1
     _apply_variables(new_variables)
+    _timing.forget()
+
+
+def freeze() -> None:
+    """Something read the configuration: from now on ``configure()`` cannot change it."""
+    global _frozen
+    _frozen = True
+
+
+def easing() -> str | None:
+    """The default curve of the application, or None."""
+    return _easing
+
+
+def animations() -> dict[str, tuple[float | None, str | None]]:
+    """What ``configure(animations=...)`` set: a name -> (ms or None, easing or None)."""
+    return _animations
 
 
 def state_key() -> tuple:

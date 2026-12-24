@@ -36,7 +36,8 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._renamed import renamed
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Exposed, draw_text, font, rounded, text_width
-from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
+from fomantic_qt._css import Track, bezier_of, colour, mark_px, px_unit
+from fomantic_qt._timing import timing
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.statistic import icon_baseline
@@ -502,9 +503,11 @@ class Feed(QWidget):
         self._events, self._height = layout_feed(specs, width, size=size)
         self._hover: int | None = None
         self._like: list[Track | None] = []
+        spec = TRANSITIONS[0]       # (its duration is in seconds)
+        fade = timing("feed.like", spec["duration"] * 1000.0, spec["easing"])
         for ev in self._events:
             self._like.append(Track(self, "like-colour", colour(TOKENS["metadataActionColor"]),
-                                    ms("0.2s"), "ease", self.update)
+                                    fade, self.update)
                               if ev.spec.like is not None else None)
         self.setMouseTracking(True)
         self.resize(round(width), round(self._height))

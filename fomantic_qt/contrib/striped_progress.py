@@ -31,6 +31,7 @@ from fomantic_qt._painting import open_painter
 from fomantic_qt._box import rounded
 from fomantic_qt._css import colour, ms, px
 from fomantic_qt._endless import on_motion_change, reduced_motion
+from fomantic_qt._timing import Timing, timing
 from fomantic_qt.progress import SPEEDS, TOKENS, Progress
 
 __all__ = ["StripedProgress", "STRIPE_EM", "ROUND_PERIODS"]
@@ -102,7 +103,13 @@ class StripedProgress(Progress):
 
     def _offset_at(self, clock_ms: int, ratio: float | None = None) -> int:
         duration, period = self._loop.duration(), self.stripe_period(ratio)
-        return int(clock_ms % duration / duration * ROUND_PERIODS * period) % period
+        at = self._stripes().curve.valueForProgress(clock_ms % duration / duration)
+        return int(at * ROUND_PERIODS * period) % period
+
+    def _stripes(self) -> Timing:
+        """One round of the stripes. (A speed that the caller asked for is not configurable.)"""
+        return timing("striped_progress.stripes", ms(TOKENS[SPEEDS[self._speed]]), "straight",
+                      given=self._speed != "default")
 
     # -- the core's hooks -------------------------------------------------------------
     def _variant(self) -> str | None:
@@ -127,11 +134,11 @@ class StripedProgress(Progress):
         at = self._loop.currentTime() % self._loop.duration() / self._loop.duration()
         self._loop_runs = runs
         self._loop.stop()
-        duration = round(ms(TOKENS[SPEEDS[self._speed]]))
-        self._loop.setDuration(duration)
+        self._stripes().clock(self._loop)       # (_offset_at applies the curve)
         if runs is not None:
             self._loop.start()
-        self._loop.setCurrentTime(round(at * duration))     # no jump: they go on where they were
+        # no jump: they go on where they were
+        self._loop.setCurrentTime(round(at * self._loop.duration()))
         self._runner_ms = self._loop.currentTime()
 
     def _loop_frame(self) -> None:

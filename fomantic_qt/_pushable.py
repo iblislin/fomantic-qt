@@ -36,8 +36,6 @@ from PySide6.QtWidgets import QApplication, QWidget
 from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, Shadow, paint_box
-from fomantic_qt._css import EASINGS
-from fomantic_qt.transition import CubicBezier
 
 __all__ = ["Context", "Panel", "DIRECTIONS", "TRANSITIONS", "OUTSET", "SCALE_DOWN",
            "hidden_fraction", "pusher_end", "panel_above_page", "transform_css", "snap_px",
@@ -233,7 +231,7 @@ class Context(QWidget):
     phaseChanged = Signal(str)
 
     def __init__(self, parent: QWidget | None, direction: str, transition: str, panel: Panel,
-                 settings: dict, background: QColor, dim_colour: QColor):
+                 settings: dict, timing, background: QColor, dim_colour: QColor):
         super().__init__(parent)
         if direction not in DIRECTIONS:
             raise ValueError(f"unknown direction {direction!r}; known: {DIRECTIONS}")
@@ -241,13 +239,14 @@ class Context(QWidget):
             raise ValueError(f"unknown transition {transition!r}; known: {TRANSITIONS}")
         self.direction, self.transition = direction, transition
         self.settings = settings
+        self.timing = timing            # () -> the Timing of the panel now
         self.background, self.dim_colour = background, dim_colour
         self._down_on_page = False
         self._down_on_context = False
         # progress q (0 hidden, 1 shown) and the CSS classes it implies
         self._q = 0.0
         self._from = self._to = 0.0
-        self._ease = CubicBezier(*EASINGS["ease"])
+        self._ease = timing().solver()
         self._visible = False
         self._animating = False
         self._dimmed = False
@@ -259,7 +258,7 @@ class Context(QWidget):
         self._anim = animation(self)
         self._anim.setStartValue(0.0)
         self._anim.setEndValue(1.0)
-        self._anim.setDuration(round(settings["duration"]))
+        timing().clock(self._anim)      # (_step applies the curve)
         self._anim.valueChanged.connect(guard(self, self._step, sender=self._anim))
         self._anim.finished.connect(guard(self, self._finished, sender=self._anim))
         self.panel.hide()
@@ -364,13 +363,13 @@ class Context(QWidget):
         (self.hide_panel if self._visible else self.show_panel)()
 
     def _start(self, target: float) -> None:
-        d = float(self.settings["duration"])
+        timing = self.timing()
         # A transition reversed in flight is shortened in proportion to the distance left.
         dist = abs(target - self._q)
         self._from, self._to = self._q, target
-        self._ease = CubicBezier(*EASINGS[self.settings["easing"]])
+        self._ease = timing.solver()
         self._anim.stop()
-        self._anim.setDuration(max(1, round(d * dist)) if dist else 1)
+        timing.clock(self._anim, dist)
         self._anim.setCurrentTime(0)
         self.panel.set_visible_class(self._visible)
         self._apply()

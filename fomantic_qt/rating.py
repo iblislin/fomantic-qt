@@ -47,6 +47,7 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget, Exposed
 from fomantic_qt._css import (bezier_of, colour, css_colour, easing_curve, fmt_px, mix, ms,
                               mark_px, px_unit)
+from fomantic_qt._timing import timing
 from fomantic_qt.config import root_px
 
 __all__ = ["Rating", "TOKENS", "TRANSITIONS", "COLOURS", "SIZES", "RULES", "IconStyle",
@@ -647,8 +648,8 @@ class _IconTrack(LateAnimation):
         self.owner, self.index = owner, index
         self.start = self.end = self.current = owner.target_style(index)
         spec = _spec("color")   # one animation drives every property: they share one timing
-        self._plan(owner, round(ms(T.get(spec["duration"], spec["duration"]))),
-                   easing_curve(T.get(spec["easing"], spec["easing"])))
+        self._plan(owner, timing("rating.icon", ms(T.get(spec["duration"], spec["duration"])),
+                                 T.get(spec["easing"], spec["easing"])))
 
     def retarget(self, style: IconStyle) -> None:
         if style == self.end:

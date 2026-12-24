@@ -65,7 +65,8 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, exposed_now, font,
                               paint_box)
-from fomantic_qt._css import easing_curve, fmt_px, px, mark_px
+from fomantic_qt._css import fmt_px, px, mark_px
+from fomantic_qt._timing import timing
 from fomantic_qt._css import colour as css
 from fomantic_qt._textflow import (check_overflow_wrap, lu_floor, lu_round, max_content,
                                    min_content, wrap)
@@ -571,8 +572,7 @@ class Popup(BoxWidget):
         self._anim = animation(self)
         self._anim.setStartValue(0.0)
         self._anim.setEndValue(1.0)
-        self._anim.setDuration(round(SETTINGS["duration"]))
-        self._anim.setEasingCurve(easing_curve(SETTINGS["easing"]))
+        timing("popup.scale", SETTINGS["duration"], SETTINGS["easing"]).apply(self._anim)
         self._anim.valueChanged.connect(guard(self, self._step, sender=self._anim))
         self._anim.finished.connect(guard(self, self._finished, sender=self._anim))
         self._show_timer, self._hide_timer = QTimer(self), QTimer(self)

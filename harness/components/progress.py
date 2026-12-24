@@ -205,11 +205,12 @@ def _runner_eases_over_the_round() -> str:
     linear = progress.QEasingCurve(progress.QEasingCurve.Type.Linear)
 
     def runner_values(name, at):
-        ease, progress._EASE = progress._EASE, linear
+        between = progress._between
+        ease, progress._between = between(), lambda: linear
         try:
             return original(name, ease.valueForProgress(at))
         finally:
-            progress._EASE = ease
+            progress._between = between
     progress.runner_values = runner_values
     return "runner_values: one easing over the whole round, not one between each two keyframes"
 

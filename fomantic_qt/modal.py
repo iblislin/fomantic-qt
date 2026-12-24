@@ -52,7 +52,8 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import animation, guard, while_alive
 from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css, mark_px
-from fomantic_qt._css import easing_curve, px
+from fomantic_qt._css import px
+from fomantic_qt._timing import timing
 from fomantic_qt._richtext import LINK_COLOUR, check_text_format, label_html, make_label
 from fomantic_qt.config import css_px
 from fomantic_qt import dimmer as _dimmer
@@ -399,7 +400,7 @@ class Modal(QWidget):
         self._dimmer = dimmer and blocking      # a modal that blocks nothing dims nothing
         self._hard_breaks, self._overflow_wrap = hard_breaks, overflow_wrap
         self._follows_em = width_follows_em
-        self._duration = SETTINGS["duration"] if duration is None else duration
+        self._duration = duration
         self._phase = "hidden"
         self._dim, self._scale, self._opacity = 0.0, 1.0, 1.0
         self._snapshot: QImage | None = None
@@ -422,18 +423,18 @@ class Modal(QWidget):
         if content is not None:
             self.set_content(content)
         self._layout = self._compute_layout()
-        self._dimmer_anim = self._make_anim(self._step_dimmer)
-        self._box_anim = self._make_anim(self._step_box)
+        self._dimmer_anim = self._make_anim("modal.dimmer", self._step_dimmer)
+        self._box_anim = self._make_anim("modal.box", self._step_box)
         self._box_anim.finished.connect(guard(self, self._finished, sender=self._box_anim))
         parent.installEventFilter(self)
         self.hide()
 
-    def _make_anim(self, step) -> QVariantAnimation:
+    def _make_anim(self, name: str, step) -> QVariantAnimation:
         a = animation(self)
         a.setStartValue(0.0)
         a.setEndValue(1.0)
-        a.setDuration(round(self._duration))
-        a.setEasingCurve(easing_curve(SETTINGS["easing"]))
+        duration = SETTINGS["duration"] if self._duration is None else self._duration
+        timing(name, duration, SETTINGS["easing"], given=self._duration is not None).apply(a)
         a.valueChanged.connect(guard(self, step, sender=a))
         return a
 

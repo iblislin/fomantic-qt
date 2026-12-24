@@ -27,10 +27,9 @@ around a zero-size font, reaches 10 px below the image's baseline: the root is 8
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass
 
-from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QPauseAnimation, QPointF, QRectF,
+from PySide6.QtCore import (QAbstractAnimation, QPauseAnimation, QPointF, QRectF,
                             QSequentialAnimationGroup, QSize, Qt, Signal)
 from PySide6.QtGui import QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
@@ -38,7 +37,8 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._alive import animation, guard, stage
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget
-from fomantic_qt._css import easing_curve, ms
+from fomantic_qt._css import ms
+from fomantic_qt._timing import timing
 
 from fomantic_qt.config import css_px
 __all__ = ["Reveal", "TOKENS", "KINDS", "resolve", "pose", "declared_transitions",
@@ -80,23 +80,6 @@ class RevealStyle:
     hidden_display: str         # one is blockified)
     transitions: list[dict]     # [{part, property, duration_ms, delay_ms, easing}]
     degrees: float
-
-
-def _bezier(text: str) -> tuple[float, float, float, float]:
-    m = re.fullmatch(r"cubic-bezier\(([^)]*)\)", text.strip())
-    nums = [float(v) for v in m.group(1).split(",")]
-    return nums[0], nums[1], nums[2], nums[3]
-
-
-def curve(token: str) -> QEasingCurve:
-    """A CSS easing (a keyword or a `cubic-bezier(...)`) as the exact bezier spline."""
-    t = TOKENS[token]
-    if t.startswith("cubic-bezier"):
-        x1, y1, x2, y2 = _bezier(t)
-        c = QEasingCurve(QEasingCurve.Type.BezierSpline)
-        c.addCubicBezierSegment(QPointF(x1, y1), QPointF(x2, y2), QPointF(1.0, 1.0))
-        return c
-    return easing_curve(t)
 
 
 def resolve(kind: str = "fade", direction: str | None = None, instant: bool = False
@@ -217,8 +200,8 @@ class Reveal(BoxWidget):
                                       # to the end of a transition never started moves nothing
         self.anim.stateChanged.connect(guard(self, self._idle, sender=self.anim))
         t = self._style.transitions[0]
-        self.anim.setDuration(round(t["duration_ms"]))
-        self.anim.setEasingCurve(curve(t["easing"]))
+        timing("reveal.move" if kind == "move" else "reveal.content", t["duration_ms"],
+               TOKENS[t["easing"]]).apply(self.anim)
         self.anim.valueChanged.connect(guard(self, self._step, sender=self.anim))
         self.pause = QPauseAnimation(round(t["delay_ms"]), stage(self))
         self.group = QSequentialAnimationGroup(stage(self))

@@ -34,6 +34,7 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._renamed import renamed
 from fomantic_qt._box import Exposed, draw_text, font, rounded, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, mark_px, px_unit
+from fomantic_qt._timing import timing
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.text import inline_box
@@ -470,10 +471,10 @@ class Comments(QWidget):
         self._hover: tuple[int, str, int] | None = None     # comment, part, action link
         self._opacity: list[Track | None] = []
         self._pending: dict[int, QTimer] = {}
-        dur = ms(TOKENS["minimalDuration"])
+        fade = timing("comment.actions", ms(TOKENS["minimalDuration"]), TOKENS["minimalEasing"])
         for lay in self._flat:
-            self._opacity.append(Track(self, "opacity", 0.0, dur, TOKENS["minimalEasing"],
-                                       self.update) if minimal and lay.spec.actions else None)
+            self._opacity.append(Track(self, "opacity", 0.0, fade, self.update)
+                                 if minimal and lay.spec.actions else None)
         self.setMouseTracking(True)
         self.resize(round(self._width), round(self._height))
 

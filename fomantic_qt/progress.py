@@ -34,7 +34,8 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import while_alive
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
                               lengths_of, paint_box, rounded, text_width)
-from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
+from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt._timing import Timing, timing
 from fomantic_qt._endless import Endless, on_motion_change, reduced_motion
 from fomantic_qt.text import COLOURS, TOKENS as _TEXT_TOKENS, colour_token
 
@@ -118,7 +119,13 @@ KEYFRAMES: dict[str, dict[str, tuple[tuple[float, float], ...]]] = {
                 "opacity": ((0.0, 1.0), (0.8, 1.0), (1.0, 0.0))},
 }
 _REST = {"left": 0.0, "width": 1.0, "scale": 1.0, "opacity": 1.0}
-_EASE = easing_curve(TOKENS["defaultEasing"])       # the timing function between two keyframes
+
+
+def _between() -> QEasingCurve:
+    """The timing function between two keyframes (`2s ease infinite`)."""
+    return timing("progress.runner", ms(TOKENS["indeterminatePulseDuration"]),
+                  TOKENS["defaultEasing"]).curve
+
 
 # With reduced motion every variant is this one still picture: `filling` where its block is half
 # grown. The block is in the middle and touches neither end, so it cannot be read as a percentage
@@ -129,11 +136,11 @@ STILL_VARIANT, STILL_VALUES = "filling", {**_REST, "scale": 0.5}
 def runner_values(name: str, at: float) -> dict[str, float]:
     """``left``, ``width``, ``scale`` and ``opacity`` of the runner of the animation ``name`` at
     ``at`` (0..1) of one round. CSS eases between each two keyframes of a property."""
-    out = dict(_REST)
+    out, ease = dict(_REST), _between()
     for prop, frames in KEYFRAMES[name].items():
         for (t0, v0), (t1, v1) in zip(frames, frames[1:]):
             if at <= t1:
-                out[prop] = v0 + (v1 - v0) * _EASE.valueForProgress((at - t0) / (t1 - t0))
+                out[prop] = v0 + (v1 - v0) * ease.valueForProgress((at - t0) / (t1 - t0))
                 break
     return out
 
@@ -142,7 +149,11 @@ def runner_values(name: str, at: float) -> dict[str, float]:
 class Runner:
     """What moves in an indeterminate bar (`.bar::before`)."""
     colour: QColor
-    duration_ms: float
+    timing: Timing
+
+    @property
+    def duration_ms(self) -> float:
+        return self.timing.ms
 
 
 @dataclass(frozen=True)
@@ -165,8 +176,15 @@ class RunnerPose:
 class Sheen:
     colour: QColor
     max_opacity: float
-    duration_ms: float
-    easing: str
+    timing: Timing
+
+    @property
+    def duration_ms(self) -> float:
+        return self.timing.ms
+
+    @property
+    def easing(self) -> str:
+        return self.timing.easing
 
     def at(self, eased: float) -> tuple[float, float]:
         """(opacity, horizontal scale) at an eased keyframe progress 0..1."""
@@ -239,10 +257,13 @@ def resolve(state: str = "default", active: bool = False, size: str = "default",
     bar_bg = {"default": plain, "success": T["successColor"], "error": T["errorColor"]}[state]
     runner = None
     percent_color = T["progressColor"]
+    # (a speed that the caller asked for is not configurable: `slow` stays slower than the default)
+    round_timing = timing("progress.runner", ms(T[SPEEDS[speed]]), T["defaultEasing"],
+                          given=speed != "default")
     if indeterminate == "pulsating":
-        runner = Runner(colour(T["indeterminatePulseColor"]), ms(T[SPEEDS[speed]]))
+        runner = Runner(colour(T["indeterminatePulseColor"]), round_timing)
     elif indeterminate is not None:
-        runner = Runner(colour(plain), ms(T[SPEEDS[speed]]))
+        runner = Runner(colour(plain), round_timing)
         bar_bg = T["background"]
         if indeterminate != "filling":
             percent_color = T["invertedProgressColor"]
@@ -257,7 +278,7 @@ def resolve(state: str = "default", active: bool = False, size: str = "default",
     sheen = None
     if active and state == "default":
         sheen = Sheen(colour(T["activePulseColor"]), float(T["activePulseMaxOpacity"]),
-                      ms(T["activePulseDuration"]), T[SHEEN_EASING])
+                      timing("progress.sheen", ms(T["activePulseDuration"]), T[SHEEN_EASING]))
     return ProgressStyle(track, bar, bar_height, px(T["barMinWidth"]) * k, pfont,
                          _WEIGHTS[T["progressFontWeight"]], colour(percent_color),
                          px(T["progressRight"]) * pfont / design_em, label,
@@ -357,15 +378,16 @@ class Progress(BoxWidget):
         below = s.label_offset + round(s.line_height) if label else 0.0
         self.margins = (0.0, 0.0, float(math.ceil(below)), 0.0)
         self._tracks = {
-            "width": Track(self, "width", self._target_width(), ms(TOKENS[TRANSITIONS[0]["duration"]]),
-                           TOKENS[TRANSITIONS[0]["easing"]], self._update_if_changed),
-            "background-color": Track(self, "background-color", s.bar.background,
-                                      ms(TOKENS[TRANSITIONS[1]["duration"]]),
-                                      TOKENS[TRANSITIONS[1]["easing"]], self.update),
+            t["property"]: Track(self, t["property"], value,
+                                 timing(f"progress.{t['property']}", ms(TOKENS[t["duration"]]),
+                                        TOKENS[t["easing"]]), changed)
+            for t, value, changed in ((TRANSITIONS[0], self._target_width(), self._update_if_changed),
+                                      (TRANSITIONS[1], s.bar.background, self.update))
         }
         self._shown_look: tuple | None = None
         # One clock for the sheen and the runner: a bar with both has one frame for both.
-        self._loop = Endless(self, ms(TOKENS["activePulseDuration"]), self._loop_frame,
+        self._loop = Endless(self, timing("progress.sheen", ms(TOKENS["activePulseDuration"]),
+                                          TOKENS[SHEEN_EASING]), self._loop_frame,
                              interval_ms=SHEEN_FRAME_MS)
         self._loop_runs: tuple | None = None    # what the clock is set for
         self._runner_ms = 0                     # the clock's time in the frame last asked for
@@ -518,10 +540,10 @@ class Progress(BoxWidget):
                 self._watches_motion = True
                 on_motion_change(self._motion_changed)
             runs = None if self._still else (self._indeterminate, self._speed)
-            duration, curve = s.runner.duration_ms, QEasingCurve(QEasingCurve.Type.Linear)
+            give = s.runner.timing.clock            # (runner_values() applies the curve)
         elif s.sheen is not None:
             runs = ("sheen",)
-            duration, curve = s.sheen.duration_ms, easing_curve(s.sheen.easing)
+            give = s.sheen.timing.apply
         else:
             runs = None
         if runs != self._loop_runs or runs is None:
@@ -530,8 +552,7 @@ class Progress(BoxWidget):
             self._runner_ms = 0
         if runs is None:
             return
-        self._loop.setDuration(round(duration))
-        self._loop.setEasingCurve(curve)
+        give(self._loop)
         if self._loop.state() == QVariantAnimation.State.Stopped:
             self._loop.start()
 
@@ -582,7 +603,7 @@ class Progress(BoxWidget):
             return None
         if self._indeterminate is not None:         # the clock has the runner's duration
             at = self._shown_ms() % sh.duration_ms / sh.duration_ms
-            return sh.at(easing_curve(sh.easing).valueForProgress(at))
+            return sh.at(sh.timing.curve.valueForProgress(at))
         v = self._loop.currentValue()
         return sh.at(float(v) if v is not None else 0.0)
 

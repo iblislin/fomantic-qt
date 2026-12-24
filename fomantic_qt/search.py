@@ -57,6 +57,7 @@ from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, expos
                               paint_box, plain_part, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               mark_px, px_unit)
+from fomantic_qt._timing import timing
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._endless import Endless
 from fomantic_qt.config import css_px, root_px
@@ -572,14 +573,17 @@ class Search(BoxWidget):
         self.field.installEventFilter(_FocusWatch(self))
         self.field.textEdited.connect(self._input)
         self._panel = _Results(self)
-        self._scale = _transition.Transition(self._panel, "hidden")
+        self._scale = _transition.Transition(self._panel, "hidden", timing_name="search.results")
         self._scale._origin_override = self._results_origin
         s = resolve_prompt()
-        self._border = Track(self, "border-color", s.border_color, ms(T["defaultDuration"]),
-                             T["defaultEasing"], self.update)
-        self._icon = Track(self, "opacity", s.icon_opacity, ms(TRANSITIONS["icon"][0]["duration"]),
-                           T["defaultEasing"], self.update)
-        self._spin = Endless(self, SPIN["duration_ms"], self.update, easing_curve(SPIN["easing"]))
+        self._border = Track(self, "border-color", s.border_color,
+                             timing("search.border-color", ms(T["defaultDuration"]),
+                                    T["defaultEasing"]), self.update)
+        self._icon = Track(self, "opacity", s.icon_opacity,
+                           timing("search.icon", ms(TRANSITIONS["icon"][0]["duration"]),
+                                  T["defaultEasing"]), self.update)
+        self._spin = Endless(self, timing("search.loading", SPIN["duration_ms"], SPIN["easing"]),
+                             self.update)
         if loading:
             self._spin.start()
         self._apply()

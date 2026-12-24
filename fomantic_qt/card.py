@@ -41,6 +41,7 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import (Box, Exposed, Shadow, draw_text, font, paint_box, rounded, shadow_pad,
                               text_width)
 from fomantic_qt._css import Track, bezier_of, colour, mix, ms, px, mark_px, px_unit
+from fomantic_qt._timing import timing
 from fomantic_qt.config import root_px
 from fomantic_qt._textflow import lu_round
 from fomantic_qt.text import inline_box
@@ -881,11 +882,12 @@ class Cards(QWidget):
         self._hover_header: int | None = None
         self._lift: list[Track] = []
         self._header: list[Track | None] = []
-        dur = ms(TOKENS["defaultDuration"])
+        duration, easing = ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"]
+        lift = timing("card.lift", duration, easing)
+        header = timing("card.header", duration, easing)
         for p in self._arr.cards:
-            self._lift.append(Track(self, "lift", 0.0, dur, TOKENS["defaultEasing"], self.update))
-            self._header.append(Track(self, "header-colour", p.style.header, dur,
-                                      TOKENS["defaultEasing"], self.update)
+            self._lift.append(Track(self, "lift", 0.0, lift, self.update))
+            self._header.append(Track(self, "header-colour", p.style.header, header, self.update)
                                 if p.spec.header_link else None)
         self.setMouseTracking(True)
         o = PAINT_OUTSET

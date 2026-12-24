@@ -53,7 +53,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Callable, Sequence
 
-from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QRectF, QSize, Qt,
+from PySide6.QtCore import (QEvent,QPoint, QPointF, QRectF, QSize, Qt,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
@@ -63,8 +63,9 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box,
                               plain_part, rounded, shadow_pad)
-from fomantic_qt._css import (CssPx, Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
-                              px, mark_px)
+from fomantic_qt._css import (CssPx, Track, bezier_of, colour, css_colour, fmt_px, ms, px,
+                              mark_px)
+from fomantic_qt._timing import timing
 from fomantic_qt._snap import snap, snap_edge
 from fomantic_qt._textflow import wrap
 from fomantic_qt.button import VARIANTS as BUTTON_VARIANTS, Button
@@ -111,13 +112,16 @@ SETTINGS: dict = {
     "displayTime": 3000,
     "showDuration": 500,
     "hideDuration": 500,
-    "closeDuration": 500,       # the wrapper's collapse, `closeEasing: 'easeOutCubic'`
+    "closeDuration": 500,       # the wrapper's collapse
+    "closeEasing": "easeOutCubic",
     "easing": "ease",           # transition.css `.transition { animation-timing-function }`
     "scale_in": 0.8,
     "scale_out": 0.9,
     "pauseOnHover": True,
     "closeOnClick": True,
 }
+
+WAIT_EASING = "linear"      # toast.css: the display timer's `animation-timing-function`
 
 # Literals of toast.css / header.css / icon.css that are not LESS variables.
 BORDER_COLOUR = "rgba(34, 36, 38, 0.12)"   # `@toastBoxBorder`
@@ -417,20 +421,22 @@ class _Item:
 
     def __post_init__(self) -> None:
         o = self.owner
-        self.anim_in = o._anim(SETTINGS["showDuration"], SETTINGS["easing"],
+        self.anim_in = o._anim("toast.in", SETTINGS["showDuration"], SETTINGS["easing"],
                                partial(o._step_in, self))
-        self.anim_out = o._anim(SETTINGS["hideDuration"], SETTINGS["easing"],
+        self.anim_out = o._anim("toast.out", SETTINGS["hideDuration"], SETTINGS["easing"],
                                 partial(o._step_out, self))
-        self.anim_wait = o._anim(SETTINGS["displayTime"], "linear", partial(o._step_wait, self))
-        self.anim_collapse = o._anim(SETTINGS["closeDuration"], "easeOutCubic",
-                                     partial(o._step_collapse, self))
+        self.anim_wait = o._anim("toast.wait", SETTINGS["displayTime"], WAIT_EASING,
+                                 partial(o._step_wait, self))
+        self.anim_collapse = o._anim("toast.collapse", SETTINGS["closeDuration"],
+                                     SETTINGS["closeEasing"], partial(o._step_collapse, self))
         self.anim_in.finished.connect(guard(o, o._in_done, self, sender=self.anim_in))
         self.anim_out.finished.connect(guard(o, o._out_done, self, sender=self.anim_out))
         self.anim_wait.finished.connect(guard(o, o._wait_done, self, sender=self.anim_wait))
         self.anim_collapse.finished.connect(
             guard(o, o._collapse_done, self, sender=self.anim_collapse))
         self.close_opacity = Track(o, "opacity", float(T["toastCloseOpacity"]),
-                                   ms(T["defaultDuration"]), T["defaultEasing"], o.update)
+                                   timing("toast.close", ms(T["defaultDuration"]),
+                                          T["defaultEasing"]), o.update)
         for a in self.cfg["actions"]:
             button = Button(a.text, a.variant)
             button.resize(button.sizeHint())
@@ -489,14 +495,11 @@ class Toast(BoxWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the close icon's tabindex is not ported
         self.resize(self.sizeHint())
 
-    def _anim(self, duration: float, easing: str, step) -> QVariantAnimation:
+    def _anim(self, name: str, duration: float, easing: str, step) -> QVariantAnimation:
         a = animation(self)
         a.setStartValue(0.0)
         a.setEndValue(1.0)
-        a.setDuration(round(duration))
-        # jQuery's `easeOutCubic` (the wrapper's collapse) is not a CSS keyword
-        a.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutCubic) if easing == "easeOutCubic"
-                         else easing_curve(easing))
+        timing(name, duration, easing).apply(a)
         a.valueChanged.connect(guard(self, step, sender=a))
         return a
 
@@ -527,7 +530,7 @@ class Toast(BoxWidget):
         self._items.append(item)
         item.anim_in.start()
         if dt > 0:
-            item.anim_wait.setDuration(round(dt))
+            timing("toast.wait", dt, WAIT_EASING).apply(item.anim_wait)
             item.anim_wait.start()
         self._sync_pause(item)
         self.update()

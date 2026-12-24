@@ -56,7 +56,8 @@ from fomantic_qt._alive import alive, guard, while_alive
 from fomantic_qt import form as _form
 from fomantic_qt import loader as _loader
 from fomantic_qt._box import Box, paint_box, text_width
-from fomantic_qt._css import colour, easing_curve, ms, px
+from fomantic_qt._css import colour, ms, px
+from fomantic_qt._timing import timing
 from fomantic_qt._endless import Endless
 from fomantic_qt.button import Button
 from fomantic_qt.form_rules import Settings, Validator
@@ -338,8 +339,8 @@ class Form(QWidget):
         self._timer.timeout.connect(guard(self, self._revalidate_pending))
         for i, it in enumerate(self.items):
             self._build(i, it)
-        self._spin = Endless(self, ms(TOKENS["loaderSpeed"]), lambda: self._overlay.turn(),
-                             easing_curve(SPIN_EASING))
+        self._spin = Endless(self, timing("form_ui.loading", ms(TOKENS["loaderSpeed"]), SPIN_EASING),
+                             lambda: self._overlay.turn())
         self._overlay = _Overlay(self)
         self._overlay.hide()
         self._apply_states()

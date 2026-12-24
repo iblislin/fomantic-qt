@@ -36,6 +36,7 @@ from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Memo, baseline, draw_text, font, font_key, paint_box,
                               shared_style, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
+from fomantic_qt._timing import timing
 
 if TYPE_CHECKING:
     from fomantic_qt.button import Button
@@ -362,12 +363,13 @@ class Input(BoxWidget):
         s = self.style_now()
         self._tracks = [
             Track(self, t["property"], s.field.border_color if t["property"] == "border-color"
-                  else 0.0, ms(_t(t["duration"])), _t(t["easing"]), self.update)
+                  else 0.0, timing(f"input.{t['property']}", ms(_t(t["duration"])), _t(t["easing"])),
+                  self.update)
             for t in TRANSITIONS]
         if icon:
             self._tracks.append(Track(self, "opacity", s.icon_opacity,
-                                      ms(ICON_TRANSITION["duration"]),
-                                      _t(ICON_TRANSITION["easing"]), self.update))
+                                      timing("input.icon", ms(ICON_TRANSITION["duration"]),
+                                             _t(ICON_TRANSITION["easing"])), self.update))
         if disabled:
             self.setEnabled(False)
         self.set_placeholder(placeholder)
@@ -538,7 +540,8 @@ class Input(BoxWidget):
         if self._actions:
             self._seam = Track(self, "border-color",
                                self.style_now().field.border_colors[self._seam_index()],
-                               ms(_t("defaultDuration")), _t("defaultEasing"), self.update)
+                               timing("input.seam", ms(_t("defaultDuration")), _t("defaultEasing")),
+                               self.update)
             self._tracks.append(self._seam)     # (after the border's own, which _track() finds)
 
     def _shown_actions(self) -> list[Button]:
@@ -669,8 +672,9 @@ class Input(BoxWidget):
         self._tracks[index].halt()
         s = self.style_now()
         self._tracks[index] = Track(
-            self, new, s.field.color if new == "color" else 0.0, ms(_t("defaultDuration")),
-            _t("defaultEasing"), self._apply if new == "color" else self.update)
+            self, new, s.field.color if new == "color" else 0.0,
+            timing(f"input.{new}", ms(_t("defaultDuration")), _t("defaultEasing")),
+            self._apply if new == "color" else self.update)
         self._restyle()
 
     def _text_colour(self, style: InputStyle) -> QColor:

@@ -53,7 +53,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
@@ -64,6 +64,7 @@ from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, dr
                               paint_box, plain_part, shared_style, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               px, mark_px)
+from fomantic_qt._timing import timing
 from fomantic_qt._len import length
 from fomantic_qt.config import css_px
 from fomantic_qt.segment import shadows as parse_shadows
@@ -112,7 +113,7 @@ T = TOKENS
 # The module's JS defaults: `duration: 350`, `easing: 'easeOutQuad'` for the
 # jQuery slide, and the children's `fade` over the same duration
 # (transition.css: `animation-timing-function: ease`).
-SETTINGS: dict = {"duration": 350, "slide_easing": "OutQuad", "fade_easing": "ease"}
+SETTINGS: dict = {"duration": 350, "slide_easing": "easeOutQuad", "fade_easing": "ease"}
 
 # Literals in accordion.css / accordion.less that are not LESS variables.
 # em values at the 14 px font size.
@@ -420,7 +421,10 @@ class Accordion(BoxWidget):
         # a `div.title`: not focusable (opt in with `focusable_titles`; a click never focuses)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus if self.focusable_titles
                             else Qt.FocusPolicy.NoFocus)
-        dur = ms(T["defaultDuration"])
+        def of(name):
+            return timing(f"accordion.{name}", ms(T["defaultDuration"]), T["defaultEasing"])
+        slide = timing("accordion.slide", SETTINGS["duration"], SETTINGS["slide_easing"])
+        fade = timing("accordion.fade", SETTINGS["duration"], SETTINGS["fade_easing"])
         self._slide: list[QVariantAnimation] = []
         self._fade: list[Track] = []
         self._rot: list[Track] = []
@@ -430,20 +434,16 @@ class Accordion(BoxWidget):
             a = animation(self)
             a.setStartValue(0.0)
             a.setEndValue(0.0)
-            a.setDuration(SETTINGS["duration"])
-            a.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutQuad))
+            slide.apply(a)
             a.valueChanged.connect(guard(self, self._relayout, sender=a))
             a.finished.connect(guard(self, self._slide_finished, i, sender=a))
             self._slide.append(a)
-            self._fade.append(Track(self, "opacity", 1.0, SETTINGS["duration"],
-                                    SETTINGS["fade_easing"], lambda i=i: self._fade_changed(i)))
-            self._rot.append(Track(self, "transform", 0.0, ms(T["defaultDuration"]),
-                                   T["defaultEasing"], self.update))
+            self._fade.append(Track(self, "opacity", 1.0, fade,
+                                    lambda i=i: self._fade_changed(i)))
+            self._rot.append(Track(self, "transform", 0.0, of("chevron"), self.update))
             s = resolve_title(variant, i, False, False)
-            self._tcolor.append(Track(self, "color", s.color, dur, T["defaultEasing"],
-                                      self.update))
-            self._tbg.append(Track(self, "background", s.background, dur, T["defaultEasing"],
-                                   self.update))
+            self._tcolor.append(Track(self, "color", s.color, of("color"), self.update))
+            self._tbg.append(Track(self, "background", s.background, of("background"), self.update))
         self._clips = [_Clip(self, x) if x is not None else None for x in self._widgets]
         self._relayout()
 

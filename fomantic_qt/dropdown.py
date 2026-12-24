@@ -69,6 +69,7 @@ from fomantic_qt.button import caret_polygon
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._css import (px_unit, mark_px, Track, bezier_of, colour, css_colour,
                               easing_curve, fmt_px, ms)
+from fomantic_qt._timing import timing
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, exposed_now, font,
                               paint_box, plain_part, shared_style, text_width)
 from fomantic_qt.config import css_px, root_px
@@ -223,12 +224,13 @@ SLIDE = {"duration_ms": 200.0, "easing": "ease"}
 _WEIGHTS = {"bold": 700, "normal": 400}
 
 
-def _track(owner, part: str, prop: str, value, on_change) -> Track:
-    """A `Track` built from the TRANSITIONS table row of ``part`` / ``prop``
-    (a duration or easing names a token, or is a literal)."""
+def _track(owner, name: str, part: str, prop: str, value, on_change) -> Track:
+    """A `Track` for the animation ``name``, built from the TRANSITIONS table row of ``part`` /
+    ``prop`` (a duration or easing names a token, or is a literal)."""
     spec = next(t for t in TRANSITIONS[part] if t["property"] == prop)
-    return Track(owner, prop, value, ms(T.get(spec["duration"], spec["duration"])),
-                 T.get(spec["easing"], spec["easing"]), on_change)
+    return Track(owner, prop, value,
+                 timing(name, ms(T.get(spec["duration"], spec["duration"])),
+                        T.get(spec["easing"], spec["easing"])), on_change)
 
 
 def _c(name: str) -> QColor:
@@ -777,12 +779,13 @@ class Dropdown(BoxWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         s = self._root_style()
-        self._shadow = _track(self, "root", "box-shadow", 0.0, self.update)
-        self._icon = _track(self, "icon", "opacity", s.icon_opacity, self.update)
-        self._clear = _track(self, "icon", "opacity", float(EXTRA_TOKENS["clearOpacity"]),
-                             self.update)
+        self._shadow = _track(self, "dropdown.box-shadow", "root", "box-shadow", 0.0, self.update)
+        self._icon = _track(self, "dropdown.caret", "icon", "opacity", s.icon_opacity, self.update)
+        self._clear = _track(self, "dropdown.clear", "icon", "opacity",
+                             float(EXTRA_TOKENS["clearOpacity"]), self.update)
         self.setMouseTracking(True)
-        self._slide = Track(self, "slide", 0.0, SLIDE["duration_ms"], SLIDE["easing"],
+        self._slide = Track(self, "slide", 0.0,
+                            timing("dropdown.menu", SLIDE["duration_ms"], SLIDE["easing"]),
                             self._slide_changed)
         self._slide.done = self._slide_finished
         if self.search:

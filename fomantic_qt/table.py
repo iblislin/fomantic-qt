@@ -99,7 +99,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 
-from PySide6.QtCore import (QEasingCurve, QEvent, QObject, QPointF, QRectF, QSize, Qt,
+from PySide6.QtCore import (QEvent,QObject, QPointF, QRectF, QSize, Qt,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QToolTip, QWidget, QWidgetItem
@@ -110,6 +110,7 @@ from fomantic_qt._alive import alive, animation, guard
 from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, baseline, draw_text, flat_rect,
                               font, plain_tooltip, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
+from fomantic_qt._timing import timing
 from fomantic_qt._len import length
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import check_overflow_wrap, lu_floor, lu_round, min_content, wrap
@@ -791,9 +792,9 @@ class Table(BoxWidget):
         self._focus = -1            # the collapsible row the keyboard is on
         self._press = -1            # the collapsible row a left button went down on
 
-        def track(prop, value):
-            return Track(self, prop, value, ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"],
-                         self.update)
+        def track(part, prop, value):
+            return Track(self, prop, value, timing(f"table.{part}-{prop}", ms(TOKENS["defaultDuration"]),
+                                                   TOKENS["defaultEasing"]), self.update)
         self._track = track
         self.rows = self._specs(rows, None)
         self._row_tracks: list[dict[str, Track]] = []
@@ -807,8 +808,8 @@ class Table(BoxWidget):
         self._adopt_widgets(())     # first: a widget with no parent has no size in a layout
         self._layout = self._lay_out()
         head_fg = colour(TOKENS["headerColor"])
-        self._head_tracks = {"background": track("background", self._head_bg()),
-                             "color": track("color", head_fg)}
+        self._head_tracks = {"background": track("header", "background", self._head_bg()),
+                             "color": track("header", "color", head_fg)}
         self._rebuild_row_tracks()
         self._resize_to_layout()
         self._place_widgets()
@@ -864,16 +865,18 @@ class Table(BoxWidget):
             a = animation(self)
             a.setStartValue(0.0)
             a.setEndValue(0.0)
-            a.setDuration(acc.SETTINGS["duration"])
-            a.setEasingCurve(QEasingCurve(getattr(QEasingCurve.Type, acc.SETTINGS["slide_easing"])))
+            timing("table.slide", acc.SETTINGS["duration"], acc.SETTINGS["slide_easing"]).apply(a)
             a.valueChanged.connect(guard(self, self._refold, sender=a))
             a.finished.connect(guard(self, self._slide_finished, t, sender=a))
             self._slide[t] = a
             start = 1.0 if spec.expanded else 0.0
-            self._fade[t] = Track(self, "opacity", start, acc.SETTINGS["duration"],
-                                  acc.SETTINGS["fade_easing"], lambda t=t: self._fade_changed(t))
-            self._turn[t] = Track(self, "transform", start, ms(acc.TOKENS["defaultDuration"]),
-                                  acc.TOKENS["defaultEasing"], self.update)
+            self._fade[t] = Track(self, "opacity", start,
+                                  timing("table.fade", acc.SETTINGS["duration"],
+                                         acc.SETTINGS["fade_easing"]),
+                                  lambda t=t: self._fade_changed(t))
+            self._turn[t] = Track(self, "transform", start,
+                                  timing("table.chevron", ms(acc.TOKENS["defaultDuration"]),
+                                         acc.TOKENS["defaultEasing"]), self.update)
             self._clips[t] = _GroupClip(self)
         if self._focus not in self._phase:
             self._focus = -1
@@ -1180,8 +1183,8 @@ class Table(BoxWidget):
         self._row_tracks = []
         for i in range(len(self.rows)):
             st = self._row_style(i)
-            self._row_tracks.append({"background": self._track("background", TRANSPARENT),
-                                     "color": self._track("color", self._cell_color(i, st))})
+            self._row_tracks.append({"background": self._track("row", "background", TRANSPARENT),
+                                     "color": self._track("row", "color", self._cell_color(i, st))})
 
     def set_rows(self, rows, indents=None) -> None:
         """Replace the body. A row is a sequence of one value per column (a string, or a widget

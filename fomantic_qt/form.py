@@ -33,7 +33,8 @@ from fomantic_qt._alive import FOCUS, LateRun, Watch
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, font, in_a_layout, ink_margins, paint_box, text_width)
-from fomantic_qt._css import Track, bezier_of, colour, easing_curve, ms, px
+from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt._timing import timing
 from fomantic_qt._editor import neutralise as _neutralise
 from fomantic_qt._textflow import fit_lines, min_content
 from fomantic_qt.config import state_key
@@ -361,8 +362,8 @@ class FormField(BoxWidget):
             self.make_height_follow_width()
         self._prompt_phase = "shown"          # 'shown', 'in' (scaling in) or 'out'
         self._prompt_scale, self._prompt_opacity = 1.0, 1.0
-        self._prompt_run = LateRun(self, PROMPT_TRANSITION["duration"],
-                                   easing_curve(PROMPT_TRANSITION["easing"]), self._prompt_step,
+        self._prompt_run = LateRun(self, timing("form.prompt", PROMPT_TRANSITION["duration"],
+                                                PROMPT_TRANSITION["easing"]), self._prompt_step,
                                    self._prompt_finished)
         if control is not None:
             self._adopt(control)
@@ -375,10 +376,11 @@ class FormField(BoxWidget):
             self.field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # ... so set it after
             self.field.installEventFilter(_FocusWatch(self))
         s = self.style_now()
-        self._color = Track(self, "color", s.input.color, ms(TOKENS["defaultDuration"]),
-                            TOKENS["defaultEasing"], self._apply)
+        duration, easing = ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"]
+        self._color = Track(self, "color", s.input.color, timing("form.color", duration, easing),
+                            self._apply)
         self._border = Track(self, "border-color", s.input.border_color,
-                             ms(TOKENS["defaultDuration"]), TOKENS["defaultEasing"], self.update)
+                             timing("form.border-color", duration, easing), self.update)
         self._apply()
 
     def _adopt(self, control: QWidget) -> None:

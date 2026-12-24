@@ -94,8 +94,8 @@ class LateAnimation:
     _anim: QVariantAnimation | None = None
     done = None             # a function to call when the animation ends (set it before the first use)
 
-    def _plan(self, owner: QObject, duration: int, curve) -> None:
-        self._planned = weakref.ref(owner), duration, curve     # (weak: a track keeps no owner)
+    def _plan(self, owner: QObject, timing) -> None:
+        self._planned = weakref.ref(owner), timing      # (weak: a track keeps no owner)
 
     @property
     def anim(self) -> QVariantAnimation:
@@ -115,7 +115,7 @@ class LateAnimation:
             self._anim.deleteLater()
 
     def _made(self) -> QVariantAnimation:
-        of, duration, curve = self._planned
+        of, timing = self._planned
         owner = of()
         if owner is None or not alive(owner):
             return _Nothing()
@@ -123,8 +123,7 @@ class LateAnimation:
             made = animation(owner)
             made.setStartValue(0.0)
             made.setEndValue(1.0)
-            made.setDuration(duration)
-            made.setEasingCurve(curve)
+            timing.apply(made)
             made.valueChanged.connect(guard(owner, self._step, sender=made))
             if self.done is not None:
                 made.finished.connect(guard(owner, self.done, sender=made))
@@ -144,9 +143,9 @@ class LateRun(LateAnimation):
     """The late animation of a widget that keeps its own values (a prompt, a fade): ``step`` gets 0..1
     for each frame. Both functions are methods of the owner."""
 
-    def __init__(self, owner: QObject, duration: int, curve, step, done):
+    def __init__(self, owner: QObject, timing, step, done):
         self._step, self.done = step, done
-        self._plan(owner, duration, curve)
+        self._plan(owner, timing)
 
 
 class _Receiver(QObject):

@@ -27,6 +27,7 @@ from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, BoxWidget, Shadow, lengths_of, rounded
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
+from fomantic_qt._timing import timing
 from fomantic_qt._textflow import lu_floor
 
 ICON_DIR = Path(__file__).resolve().parent / "icons" / "phosphor"
@@ -412,12 +413,13 @@ class Icon(BoxWidget):
         spill = (math.ceil(math.hypot(s.width, s.height) / 2 - min(s.width, s.height) / 2)
                  if loading else 0)
         self.margins = (float(spill),) * 4
-        self._opacity = Track(self, "opacity", s.box.opacity, ms(TOKENS["defaultDuration"]),
-                              TOKENS["defaultEasing"], self.update)
+        self._opacity = Track(self, "opacity", s.box.opacity,
+                              timing("icon.opacity", ms(TOKENS["defaultDuration"]),
+                                     TOKENS["defaultEasing"]), self.update)
         self._spin = animation(self)
         self._spin.setStartValue(0.0)
         self._spin.setEndValue(1.0)
-        self._spin.setDuration(round(ms(TOKENS["loadingDuration"])))
+        timing("icon.loading", ms(TOKENS["loadingDuration"]), "straight").apply(self._spin)
         self._spin.setLoopCount(-1)
         self._spin.valueChanged.connect(guard(self, lambda _: self.update(), sender=self._spin))
 

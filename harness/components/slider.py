@@ -132,10 +132,9 @@ def _thumb_duration() -> str:
 def _thumb_easing() -> str:
     """The thumb fade is linear instead of `ease` (the table still says `ease`)."""
     from fomantic_qt import slider
-    original = slider.Track
-    slider.Track = lambda owner, prop, value, duration, easing, on_change: original(
-        owner, prop, value, duration, "linear", on_change)
-    return "slider.Track: the thumb's background fade is built linear"
+    original = slider.timing
+    slider.timing = lambda name, duration, easing: original(name, duration, "linear")
+    return "slider.timing: the thumb's background fade is built linear"
 
 
 def _page_step() -> str:

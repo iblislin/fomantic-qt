@@ -104,8 +104,8 @@ def _bottom_attached_rounds_the_top() -> str:
     from fomantic_qt import segment
     original = segment.resolve
 
-    def resolve(variant="default", first=True, attached=None, follows_attached=False):
-        s = original(variant, first, attached, follows_attached)
+    def resolve(variant="default", first=True, attached=None, *a, **kw):
+        s = original(variant, first, attached, *a, **kw)
         if attached == "bottom":
             r = segment.px(segment.TOKENS["borderRadius"])
             s.box.radius = (r, r, r, r)

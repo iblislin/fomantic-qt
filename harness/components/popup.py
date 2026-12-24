@@ -254,10 +254,8 @@ def _newline_folded() -> str:
     """A newline is white space again: the paragraphs of a popup's text run together."""
     from fomantic_qt import _textflow, popup
     wrap, max_content = _textflow.wrap, _textflow.max_content
-    popup.wrap = lambda text, width, px_size, weight, hard_breaks=False: wrap(
-        text, width, px_size, weight)
-    popup.max_content = lambda text, px_size, weight, hard_breaks=False: max_content(
-        text, px_size, weight)
+    popup.wrap = lambda *a, **kw: wrap(*a, **{**kw, "hard_breaks": False})
+    popup.max_content = lambda *a, **kw: max_content(*a, **{**kw, "hard_breaks": False})
     return "popup.layout: a newline is a space"
 
 

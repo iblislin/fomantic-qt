@@ -24,6 +24,11 @@ in a fresh process and checks that the mutation's target tier FAILS. It prints
 `N/N mutations caught` and exits non-zero if any mutation survives, crashes instead of failing, or
 targets a tier whose baseline is not PASS.
 
+A mutation that stops with an error of its own prints `BROKEN` with that error, and is not caught. The
+usual reason: the function that it replaces has new parameters. Give the replacement `*args, **kw`, and
+pass them on. This also applies when the tier fails: Qt only prints an error in a `paintEvent`, and the
+picture is wrong because nothing was painted.
+
 Reports: `report/<component>/index.html` (browser | Qt | diff per state and per transition
 frame, with every compared row), `report/<component>/mutation-<name>/` for mutation runs, and
 `report/index.html` after `--all`.

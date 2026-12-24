@@ -24,6 +24,11 @@ Corrected:
   with a signal, for example `textEdited` of an `Input` and `toggled` of a `Checkbox`. The window now
   lives until Qt is through with the event. Then it goes, as before.
 
+For developers of this library:
+
+- **Twelve mutations of the harness work again (#81).** A mutation that stops with an error of its own now
+  prints `BROKEN` and the error. Before, it printed `SURVIVED`, or it was counted as caught.
+
 ## 0.20.1
 
 This release puts a limit on the memory that the shadows use. The API does not change.

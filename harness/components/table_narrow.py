@@ -95,7 +95,7 @@ def _shrink_in_proportion() -> str:
     same part of the way from its min-content."""
     from fomantic_qt import table
 
-    def share_out(target, lo, hi):
+    def share_out(target, lo, hi, *_fixed):
         most = sum(hi)
         return [b * target / most if most else target / len(hi) for b in hi]
     table.share_out = share_out

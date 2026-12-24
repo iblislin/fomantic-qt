@@ -120,11 +120,11 @@ def _ring_not_painted() -> str:
     from fomantic_qt import message
     original = message.Message._paint_message
 
-    def paint(self, p):
+    def paint(self, *args):
         tr = self._tracks["box-shadow"]
         tr.value = tr.end = tr.start = message.QColor(0, 0, 0, 0) if self.kind != "default" \
             else tr.value
-        original(self, p)
+        original(self, *args)
     message.Message._paint_message = paint
     return "Message._paint_message: a typed message's ring is transparent"
 

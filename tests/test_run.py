@@ -65,6 +65,25 @@ class MutationVerdictTest(unittest.TestCase):
         self.assertEqual(run.mutation_line("button", "padding", 2, True, "FAIL"),
                          "caught    button/padding (tier 2): TIER 2: FAIL")
 
+    def test_a_mutation_that_stops_with_an_error_is_broken(self):
+        old = ("Error calling Python override of QWidget::paintEvent(): Traceback (most recent call last):\n"
+               '  File "fomantic_qt/message.py", line 1058, in paintEvent\n'
+               "TypeError: _ring.<locals>.paint() takes 2 positional arguments but 3 were given\n")
+        # the tier failed, but only because nothing was painted
+        error = run.own_error("FAIL", "message  TIER 2: FAIL\n" + old)
+        self.assertIn("takes 2 positional arguments but 3", error)
+        line = run.mutation_line("message", "ring", 2, False, "FAIL", error)
+        self.assertTrue(line.startswith("BROKEN    message/ring (tier 2): the mutation stopped with an error"))
+        self.assertIn(error, line)
+        index = 'Traceback (most recent call last):\n  File "harness/run.py", line 1, in _guard\nIndexError: list\n'
+        self.assertEqual(run.own_error("ERROR", index), "IndexError: list")
+        self.assertEqual(run.own_error(None, "killed"), "no result (the process ended)")
+
+    def test_a_fault_of_the_component_is_no_error_of_the_mutation(self):
+        self.assertIsNone(run.own_error("FAIL", "message  TIER 2: FAIL\n"))
+        other = 'Traceback (most recent call last):\n  File "fomantic_qt/x.py", line 1, in f\nKeyError: 1\n'
+        self.assertIsNone(run.own_error("PASS", other))
+
 
 class ContractTest(unittest.TestCase):
     def _comp(self, tiers):

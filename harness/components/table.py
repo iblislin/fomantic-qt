@@ -182,8 +182,8 @@ def _very_basic_ignored() -> str:
     from fomantic_qt import table
     original = table._cell_box
 
-    def cell_box(header, col, ncols, body_row, compact, celled, very_basic):
-        return original(header, col, ncols, body_row, compact, celled, False)
+    def cell_box(header, col, ncols, body_row, compact, celled, very_basic, *a, **kw):
+        return original(header, col, ncols, body_row, compact, celled, False, *a, **kw)
     table._cell_box = cell_box
     return "table._cell_box: `very basic` paddings are not applied"
 

@@ -187,9 +187,10 @@ def wants(expect: dict) -> dict[str, tuple[str, ...] | None]:
 
 # -- running --------------------------------------------------------------
 
-def run_steps(driver, steps: list[Step]) -> list[dict]:
-    """Drive one side; return the observed state at every checkpoint."""
-    observed = []
+def run_steps(driver, steps: list[Step], observed: list[dict] | None = None) -> list[dict]:
+    """Drive one side; return the observed state at every checkpoint. They are added to ``observed``, so
+    a caller has those before a step that raises."""
+    observed = [] if observed is None else observed
     for st in steps:
         if st.op == "press":
             driver.press(st.arg)
@@ -342,7 +343,22 @@ def run_file(component, path: Path, browser_factory, devs=None) -> dict:
         b_obs = run_steps(_BrowserAdapter(drv, fixture, component), steps)
     qpage = qt_driver.ScenarioPage(component, fixture)
     try:
-        q_obs = run_steps(qpage, steps)
+        return run_qt(path.name, bool(sc.get("exploratory")), steps, skips, b_obs, qpage)
     finally:
         qpage.close()
-    return evaluate(path.name, bool(sc.get("exploratory")), steps, skips, b_obs, q_obs)
+
+
+def run_qt(file: str, exploratory: bool, steps: list[Step], skips: dict[int, frozenset],
+           b_obs: list[dict], qpage) -> dict:
+    """Drive the Qt side and compare. After a checkpoint that differs, a later step can be impossible
+    (a click on a toast that is gone): the scenario then stops there and has failed. An error with no
+    difference before it is an error."""
+    q_obs: list[dict] = []
+    try:
+        run_steps(qpage, steps, q_obs)
+    except Exception as error:  # noqa: BLE001 - raised again, or in the result
+        done = evaluate(file, exploratory, steps, skips, b_obs[:len(q_obs)], q_obs)
+        if done["pass"]:
+            raise
+        return {**done, "stopped": repr(error)}
+    return evaluate(file, exploratory, steps, skips, b_obs, q_obs)

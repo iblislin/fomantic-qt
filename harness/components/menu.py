@@ -177,10 +177,10 @@ def _active_bg_unpainted() -> str:
     from fomantic_qt import menu
     original = menu.paint_box
 
-    def paint_box(p, rect, box, background=None, border=None):
+    def paint_box(p, rect, box, background=None, **kw):
         if box.background.alpha() and box.background.alpha() < 255:
             background = menu.CLEAR  # the translucent active / hover fills vanish
-        return original(p, rect, box, background, border)
+        return original(p, rect, box, background, **kw)
     menu.paint_box = paint_box
     return "paint_box: a translucent item background is not painted (declared values unchanged)"
 

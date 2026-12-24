@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -65,8 +66,26 @@ def caught(tier: int, statuses: dict[int, str] | None) -> bool:
     return statuses is not None and statuses.get(tier) == "FAIL"
 
 
+def own_error(status: str | None, log: str) -> str | None:
+    """The error that a mutation stopped with, else None. Its fault is then not in the component, so it
+    tests nothing, also when the tier fails: an error in a ``paintEvent`` of Qt is only printed, and
+    the picture is wrong. ``log`` is the output of the run (``cmd_components`` prints the error of the
+    tier in it). An error that Qt printed counts when it comes from the function of a mutation."""
+    blocks = log.split("Traceback (most recent call last)")[1:]
+    if status in ("PASS", "FAIL"):
+        blocks = [b for b in blocks if "harness/components/" in b or ".<locals>." in b]
+        if not blocks:
+            return None
+    lines = [line.strip() for b in blocks for line in b.splitlines()
+             if re.match(r"[\w.]*(Error|Exception)\b", line)]
+    return lines[-1] if lines else f"no result ({status or 'the process ended'})"
+
+
 def mutation_line(component: str, name: str, tier: int, was_caught: bool,
-                  status: str | None) -> str:
+                  status: str | None, error: str | None = None) -> str:
+    if error is not None:
+        return (f"BROKEN    {component}/{name} (tier {tier}): the mutation stopped with an error of its "
+                f"own, so it tests nothing: {error}")
     verdict = "caught  " if was_caught else "SURVIVED"
     return f"{verdict}  {component}/{name} (tier {tier}): TIER {tier}: {status or 'no result'}"
 
@@ -375,6 +394,8 @@ def cmd_components(names: list[str] | None, mutate: str | None, json_out: Path |
         r = run_component(comps[n], cov.rows[n], paths.REPORT / sub, applied)
         results.append(r)
         print(format_line(n, _statuses(r)))
+        if mutate and (error := r["tiers"][m.tier].get("error")):
+            print(error)            # (cmd_mutations reads it)
     passed = sum(component_passes(_statuses(r)) for r in results)
     summary = [f"components: {len(results)} run - {passed} pass, {len(results) - passed} fail",
                *_coverage_summary(cov)]
@@ -407,7 +428,7 @@ def cmd_mutations(jobs: int) -> int:
         for p in problems:
             print(f"CONTRACT: {p}")
         return 2
-    total, n_caught, void = 0, 0, 0
+    total, n_caught, void, broken = 0, 0, 0, 0
     for name in sorted(comps):
         comp = comps[name]
         base, log = _run_child(["--component", name])
@@ -425,12 +446,15 @@ def cmd_mutations(jobs: int) -> int:
                 print(f"VOID      {name}/{m.name} (tier {m.tier}): baseline tier {m.tier} "
                       f"is {base_st.get(m.tier)}, so a failure proves nothing")
                 continue
-            ok = caught(m.tier, st)
+            status = st.get(m.tier) if st else None
+            error = own_error(status, log)
+            ok = error is None and caught(m.tier, st)
             n_caught += ok
-            print(mutation_line(name, m.name, m.tier, ok, st.get(m.tier) if st else None))
-            if st is None:
+            broken += error is not None
+            print(mutation_line(name, m.name, m.tier, ok, status, error))
+            if error is not None:
                 print("  " + "\n  ".join(log.strip().splitlines()[-5:]))
-    print(f"{n_caught}/{total} mutations caught")
+    print(f"{n_caught}/{total} mutations caught" + (f", {broken} broken" if broken else ""))
     return 0 if n_caught == total and void == 0 else 1
 
 

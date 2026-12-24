@@ -167,6 +167,27 @@ class RunStepsTest(unittest.TestCase):
         self.assertEqual(obs, [{"step": 6, "state": {"checked": {"c": True}}}])
 
 
+class StoppedTest(unittest.TestCase):
+    """A step that raises on the Qt side."""
+
+    def _run(self, value):
+        class Gone(FakeDriver):
+            def click(self, name, part=None):
+                raise IndexError("the toast is gone")
+        steps = _prep([{"expect": {"value": {"t": "ab"}}}, {"click": "c"}, {"expect": {"value": {"t": "ab"}}}])
+        browser = t4.run_steps(FakeDriver({"value": {"t": "ab"}}), steps)
+        return t4.run_qt("f.yaml", False, steps, {}, browser, Gone({"value": {"t": value}}))
+
+    def test_after_a_difference_the_scenario_has_failed(self):
+        r = self._run("a")
+        self.assertFalse(r["pass"])
+        self.assertEqual((len(r["rows"]), r["stopped"]), (1, "IndexError('the toast is gone')"))
+
+    def test_without_a_difference_it_is_an_error(self):
+        with self.assertRaises(IndexError):
+            self._run("ab")
+
+
 class EvaluateTest(unittest.TestCase):
     """prepare -> run_steps on both fake drivers -> evaluate, as run_file does."""
 

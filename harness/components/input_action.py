@@ -99,10 +99,15 @@ def _text_not_lowered() -> str:
 
 def _faded_twice() -> str:
     """A disabled input fades its button, and the button fades itself once more."""
-    from fomantic_qt.button import Button
-    original = Button.state
-    Button.state = lambda self: original(self) if self.isEnabled() else "disabled"
-    return "Button.state: the button of a disabled input is `.disabled` too"
+    from dataclasses import replace
+    from fomantic_qt import button
+    original = button.Button.style_now
+
+    def style_now(self):        # (not ``state``: the harness reads that to know what it looks at)
+        s = original(self)
+        return s if self.isEnabled() else replace(s, opacity=float(button.T["disabledOpacity"]))
+    button.Button.style_now = style_now
+    return "Button.style_now: the button of a disabled input has the opacity of a disabled one, too"
 
 
 def _no_error_border() -> str:

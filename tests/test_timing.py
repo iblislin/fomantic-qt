@@ -294,6 +294,22 @@ class ConfigureTest(unittest.TestCase):
         """)
         self.assertEqual(res, ["refused", "refused"])
 
+    def test_no_answer_outlives_a_configuration_that_a_test_puts_back(self):
+        """The tests of an application run in one process, and unfreeze the configuration."""
+        res = _run("""
+            import fomantic_qt
+            from fomantic_qt import _timing, config
+            out = []
+            for configured in ({}, dict(easing="ease-in", animations={"popup": "1s"}), {}):
+                config._frozen = False
+                fomantic_qt.configure(**configured)
+                t = [_timing.timing(name, 200, "ease") for name in ("modal.box", "popup.scale")]
+                out.append([[x.ms, x.easing] for x in t])
+            print(json.dumps(out))
+        """)
+        fomantics = [[200, "ease"], [200, "ease"]]
+        self.assertEqual(res, [fomantics, [[200, "ease-in"], [1000.0, "ease-in"]], fomantics])
+
     def test_a_second_call_replaces_the_first(self):
         res = _run("""
             import fomantic_qt

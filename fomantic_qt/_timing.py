@@ -225,24 +225,27 @@ def timing(name: str, duration: float, easing: str, given: bool = False) -> Timi
     ``given``: the caller of the widget asked for this duration, so ``configure()`` does not
     change it."""
     config.freeze()
-    return _timing(name, duration, easing, given)
+    if name not in WAITS:
+        motion, animations = NAMES[name] == MOTION, config.animations()
+        for key in (name, name.partition(".")[0]) if animations and motion else (name,):
+            own_duration, own_easing = animations.get(key, (None, None))
+            if own_duration is not None and not given:
+                duration, given = own_duration, True
+            if own_easing is not None and type(easing) is not _Named:
+                easing = _Named(own_easing)
+        if motion and config.easing() is not None and not isinstance(easing, (Chosen, _Named)):
+            easing = config.easing()
+    return _timing(name, duration, str(easing))
 
 
-# (typed: a Chosen equals the same text that nobody chose. An answer stays right: the first question
-# froze the configuration.)
-@lru_cache(maxsize=1024, typed=True)
-def _timing(name: str, duration: float, easing: str, given: bool) -> Timing:
-    if name in WAITS:
-        return Timing(name, duration, easing)
-    kind = NAMES[name]
-    entries = [config.animations().get(key, (None, None))
-               for key in ((name, name.partition(".")[0]) if kind == MOTION else (name,))]
-    if not given:
-        duration = next((d for d, _easing in entries if d is not None), duration)
-    chosen = next((e for _duration, e in entries if e is not None), None)
-    if chosen is None and kind == MOTION and not isinstance(easing, Chosen):
-        chosen = config.easing()
-    return Timing(name, duration, str(easing) if chosen is None else chosen)
+class _Named(str):
+    """An easing that ``configure(animations=...)`` gives: nothing replaces it."""
+
+
+# (The configuration is no part of an answer that is kept: an application's tests can put it back.)
+@lru_cache(maxsize=1024)
+def _timing(name: str, duration: float, easing: str) -> Timing:
+    return Timing(name, duration, easing)
 
 
 def parse_animation(name: str, value: str) -> tuple[float | None, str | None]:

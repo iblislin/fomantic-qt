@@ -110,7 +110,10 @@ class GlyphBox(BoxWidget):
         self._spin.setEndValue(1.0)
         timing("emoji.loading", self.loading_ms(), "straight").apply(self._spin)
         self._spin.setLoopCount(-1)
-        self._spin.valueChanged.connect(guard(self, lambda _: self.update(), sender=self._spin))
+        self._spin.valueChanged.connect(guard(self, self._turned, sender=self._spin))
+
+    def _turned(self, _value) -> None:
+        self.update()
 
     # -- what a subclass supplies -------------------------------------------
     def resolve_style(self) -> GlyphStyle:

@@ -185,7 +185,10 @@ class _FieldWatch(QObject):
         super().__init__(edit)
         self.form, self.name = form, name
         edit.installEventFilter(self)
-        edit.textChanged.connect(lambda *_: form._on_change(name))
+        edit.textChanged.connect(self._changed)
+
+    def _changed(self, _text: str) -> None:
+        self.form._on_change(self.name)
 
     @while_alive
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
@@ -353,7 +356,7 @@ class Form(QWidget):
         w.setObjectName(f"field-{f.name}")
         self._fields[f.name] = w
         _FieldWatch(self, f.name, w.field)
-        w.prompt_gone.connect(lambda n=f.name: self._prompt_gone(n))
+        w.prompt_gone.connect(guard(self, self._prompt_gone, f.name))
         return w
 
     def _build(self, i: int, it) -> None:

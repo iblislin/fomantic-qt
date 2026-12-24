@@ -11,7 +11,7 @@ from functools import lru_cache
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QColor
 
-from fomantic_qt._alive import LateAnimation
+from fomantic_qt._alive import LateAnimation, weakly
 from fomantic_qt._timing import Timing, bezier_of, easing_curve, ms    # noqa: F401 (for the others)
 from fomantic_qt.config import css_px
 
@@ -147,11 +147,12 @@ class Track(LateAnimation):
     """One transitioned value: its current value plus a 0..1 QVariantAnimation.
 
     ``retarget`` starts a transition from the current value, as a CSS
-    transition does when the computed value changes mid-flight.
+    transition does when the computed value changes mid-flight. ``on_change`` is a method of the
+    owner (or a ``partial`` of one), which the track does not keep: a lambda would keep the owner.
     """
 
     def __init__(self, owner: QObject, prop: str, value, timing: Timing, on_change):
-        self.prop, self.on_change = prop, on_change
+        self.prop, self.on_change = prop, weakly(on_change)
         self.start = self.end = self.value = value
         self._plan(owner, timing)
 

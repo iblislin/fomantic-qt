@@ -421,7 +421,10 @@ class Icon(BoxWidget):
         self._spin.setEndValue(1.0)
         timing("icon.loading", ms(TOKENS["loadingDuration"]), "straight").apply(self._spin)
         self._spin.setLoopCount(-1)
-        self._spin.valueChanged.connect(guard(self, lambda _: self.update(), sender=self._spin))
+        self._spin.valueChanged.connect(guard(self, self._turned, sender=self._spin))
+
+    def _turned(self, _value) -> None:
+        self.update()
 
     # A spinning icon turns only while it is on screen: an infinite animation on a
     # widget nobody can see would keep ticking for the life of the process.

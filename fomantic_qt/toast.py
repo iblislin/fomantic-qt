@@ -58,7 +58,7 @@ from PySide6.QtCore import (QEvent,QPoint, QPointF, QRectF, QSize, Qt,
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
-from fomantic_qt._alive import animation, guard, holds_window
+from fomantic_qt._alive import Weak, animation, guard, holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box,
@@ -403,7 +403,7 @@ class ToastAction:
 @dataclass(eq=False)
 class _Item:
     """One `.toast-box` of the container: its lifecycle state, animations and buttons."""
-    owner: "Toast"
+    owner: "Toast" = Weak()     # (its animations refer to it, and the application keeps those)
     id: int
     cfg: dict
     title_lines: list[str]

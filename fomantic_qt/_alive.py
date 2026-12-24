@@ -52,6 +52,40 @@ from PySide6.QtWidgets import QWidget
 from shiboken6 import isValid
 
 
+class Weak:
+    """An attribute for a QObject that this object must not keep, for example the widget that owns it
+    (#77). It gives None when that is gone. ``owner = Weak()`` in the class, then as each attribute."""
+
+    def __set_name__(self, _cls, name: str) -> None:
+        self._key = f"_weak_{name}"
+
+    def __set__(self, obj, value) -> None:
+        obj.__dict__[self._key] = weakref.ref(value)
+
+    def __get__(self, obj, _cls=None):
+        if obj is None:
+            raise AttributeError(self._key)     # (a dataclass: a field without a default)
+        of = obj.__dict__.get(self._key)
+        return of and of()
+
+
+def weakly(function):
+    """A method of a QObject, or a ``partial`` of one, as a function that does not keep the object: it does
+    nothing when that is gone. Any other function comes back as it is."""
+    if isinstance(function, functools.partial):
+        return functools.partial(weakly(function.func), *function.args, **function.keywords)
+    me = getattr(function, "__self__", None)
+    if not isinstance(me, QObject):
+        return function
+    of, method, name = weakref.ref(me), getattr(function, "__func__", None), function.__name__
+
+    def call(*args):
+        this = of()
+        if this is not None:
+            return getattr(this, name)(*args) if method is None else method(this, *args)
+    return call
+
+
 def alive(obj: QObject) -> bool:
     """Whether both halves of ``obj`` are there: its Python attributes and its C++ object."""
     return bool(obj.__dict__) and isValid(obj)
@@ -199,7 +233,8 @@ class _Receiver(QObject):
 
 def guard(owner: QObject, function, *first, sender: QAbstractAnimation | None = None):
     """The slot that calls ``function(*first, *arguments of the signal)`` for ``owner`` as long as it
-    is alive. A bound method is referred to weakly, as PySide does it for a direct connection.
+    is alive. A bound method is referred to weakly, as PySide does it for a direct connection, also the
+    one in a ``partial``. A lambda is kept: one that refers to the owner keeps the owner for ever (#77).
     ``sender`` is the animation that it is connected to. A timer gives none: it is a child of its
     widget, so a receiver below it could be deleted while its own slot runs."""
     home, widget = owner.__dict__.get("_fqt_stage"), owner
@@ -207,6 +242,8 @@ def guard(owner: QObject, function, *first, sender: QAbstractAnimation | None = 
         widget = widget.parent()                    # (a Transition or a State: that of its widget)
     window_of = QWidget.window if isinstance(widget, QWidget) else QObject.parent
     of = weakref.ref(widget)
+    if isinstance(function, functools.partial):
+        first, function = (*function.args, *first), function.func
     if hasattr(function, "__func__") and getattr(function, "__self__", None) is not None:
         me, function = weakref.ref(function.__self__), function.__func__
     else:

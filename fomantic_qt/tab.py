@@ -119,8 +119,11 @@ class Tab(BoxWidget):
         self.menu = _menu.Menu([_menu.ItemSpec(label) for label, _ in tabs], "tabular",
                                active=active, parent=self, attached=True)
         self.menu.itemClicked.connect(self.set_active)
-        self.menu.clicked.connect(lambda *_: self.clicked.emit())
+        self.menu.clicked.connect(self._menu_clicked)
         self._relayout()
+
+    def _menu_clicked(self, *_index) -> None:
+        self.clicked.emit()
 
     # -- state ----------------------------------------------------------------
     def count(self) -> int:

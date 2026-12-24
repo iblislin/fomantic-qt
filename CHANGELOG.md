@@ -2,6 +2,8 @@
 
 ## 0.20.1
 
+This release puts a limit on the memory that the shadows use. The API does not change.
+
 Corrected:
 
 - **The transitions of a shadow no longer use more and more memory.** The library kept the image of each
@@ -9,6 +11,12 @@ Corrected:
   had no end. In a long test of an application, a dropdown added about 250 KB at each opening. The images
   now have a limit of 32 MB, or three times the size of the largest image if this is more. The library
   removes the image that it did not use for the longest time. A shadow that it paints again stays.
+
+For developers of this library:
+
+- **A busy machine does not change the Qt frames of tier 3 (#78).** The harness now stops the animations
+  of a Qt component before it handles an event. Before, an animation could end in real time before the
+  harness measured it. The component then failed, although it had no fault.
 
 ## 0.20.0
 

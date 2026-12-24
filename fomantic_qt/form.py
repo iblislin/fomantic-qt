@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPalette
-from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QWidget
+from PySide6.QtWidgets import QGraphicsOpacityEffect, QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import FOCUS, LateRun, Watch
@@ -35,7 +35,7 @@ from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow
                               draw_text, font, in_a_layout, ink_margins, paint_box, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._timing import timing
-from fomantic_qt._editor import neutralise as _neutralise
+from fomantic_qt._editor import LineEditor, neutralise as _neutralise
 from fomantic_qt._textflow import fit_lines, min_content
 from fomantic_qt.config import state_key
 
@@ -368,7 +368,7 @@ class FormField(BoxWidget):
         if control is not None:
             self._adopt(control)
         else:
-            self.field = QLineEdit(self)
+            self.field = LineEditor(self)
             self.field.setFrame(False)
             self.field.setFont(font(px(TOKENS["emSize"]), 400))
             self.setFocusProxy(self.field)

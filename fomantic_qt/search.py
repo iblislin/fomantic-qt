@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from PySide6.QtCore import (QEvent, QPointF, QRectF, QSize, Qt, QTimer,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QPainter, QPainterPath
-from PySide6.QtWidgets import QLineEdit, QWidget
+from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import FOCUS, Watch, guard, while_alive
@@ -58,7 +58,7 @@ from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, expos
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               mark_px, px_unit)
 from fomantic_qt._timing import timing
-from fomantic_qt._editor import neutralise as _neutralise
+from fomantic_qt._editor import LineEditor, neutralise as _neutralise
 from fomantic_qt._endless import Endless
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._snap import snap
@@ -563,7 +563,7 @@ class Search(BoxWidget):
         self._hide_timer.timeout.connect(guard(self, self.hide_results))
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setMouseTracking(True)
-        self.field = QLineEdit(self)
+        self.field = LineEditor(self)
         self.field.setFrame(False)
         self.field.setFont(font(length(T["emSize"]), 400))
         self.field.setPlaceholderText(placeholder)

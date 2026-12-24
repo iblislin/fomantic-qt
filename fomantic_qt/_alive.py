@@ -64,6 +64,17 @@ def while_alive(handler):
     return guarded
 
 
+def holds_window(handler):
+    """For an event handler that emits a signal, itself or through Qt's own handler: a slot of the
+    application can drop the last reference to the window (#79). The window lives until the handler is
+    over, so the lines after the signal still have their widget; it goes then."""
+    @functools.wraps(handler)
+    def holding(self, *args):
+        window = self.window()      # noqa: F841 - (held until the end)
+        return handler(self, *args)
+    return holding
+
+
 def stage(owner: QObject) -> QObject:
     """The parent of the animations of ``owner`` (see the module text). No child of it may refer to
     the owner with a strong reference: the application keeps the stage, so it would keep the owner."""

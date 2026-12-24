@@ -40,7 +40,7 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import LateAnimation, while_alive
+from fomantic_qt._alive import LateAnimation, holds_window, while_alive
 from fomantic_qt._box import ComputedMargins, Memo, _logical_dpi, take_margins_method
 from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt._timing import easing_curve, ms, timing
@@ -445,6 +445,7 @@ class Checkbox(QAbstractButton):
         if event.type() == event.Type.EnabledChange:
             self._restyle()
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         was_down = self.isDown()
         super().mouseReleaseEvent(event)
@@ -452,6 +453,7 @@ class Checkbox(QAbstractButton):
             # The module focuses the input after toggling on a click.
             self.setFocus(Qt.FocusReason.MouseFocusReason)
 
+    @holds_window
     def keyPressEvent(self, event) -> None:  # noqa: N802
         key = event.key()
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:

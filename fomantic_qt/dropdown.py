@@ -66,7 +66,7 @@ from fomantic_qt._alive import while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt.button import caret_polygon
-from fomantic_qt._editor import neutralise as _neutralise
+from fomantic_qt._editor import LineEditor, neutralise as _neutralise
 from fomantic_qt._css import (px_unit, mark_px, Track, bezier_of, colour, css_colour,
                               easing_curve, fmt_px, ms)
 from fomantic_qt._timing import timing
@@ -970,7 +970,7 @@ class Dropdown(BoxWidget):
     def _make_editor(self) -> None:
         """The editor over the text area: frameless, transparent, with a stylesheet of its own
         (see ``_editor``), and the focus proxy of the box."""
-        edit = QLineEdit(self)
+        edit = LineEditor(self)
         edit.setFrame(False)
         edit.setFont(font(_len("emSize"), 400))
         text = colour(EXTRA_TOKENS["searchEditorColor"])

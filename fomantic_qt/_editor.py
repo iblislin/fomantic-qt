@@ -14,14 +14,31 @@ The colours in it are written out. ``palette(text)`` is not the editor's own pal
 the application's when it polishes the editor, so from the first show on the text was painted black
 and the placeholder lost its colour (#66). The sheet holds the colours with and without the focus:
 a new sheet polishes the editor and lays out its window again, and a focus change must do neither.
+
+The editor is a ``LineEditor``, or a spin box with the same ``HoldsWindow``.
 """
 
 from __future__ import annotations
 
 from PySide6.QtGui import QColor, QFont
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QLineEdit, QWidget
 
 Colours = tuple[QColor, QColor]     # the text and the placeholder
+
+
+class HoldsWindow:
+    """Mixin for an editor of Qt: its window lives until Qt has handled the event (#79).
+
+    A slot of ``textEdited`` can drop the last reference to the window. Qt's editor goes on after its
+    signal, with a deleted widget then: the process crashes (a plain ``QLineEdit`` too)."""
+
+    def event(self, event) -> bool:
+        window = self.window()      # noqa: F841 - (held until Qt is through with the event)
+        return super().event(event)
+
+
+class LineEditor(HoldsWindow, QLineEdit):
+    pass
 
 
 def _colours(colours: Colours) -> str:

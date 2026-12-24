@@ -24,6 +24,7 @@ from PySide6.QtCore import QEvent, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QAbstractSpinBox, QDoubleSpinBox, QSpinBox, QWidget
 
+from fomantic_qt._editor import HoldsWindow
 from fomantic_qt.input import Input, InputStyle
 
 __all__ = ["NumberInput", "SPIN_BUTTON"]
@@ -54,11 +55,11 @@ class _WheelWhenFocused:
         super().wheelEvent(event)
 
 
-class _IntEditor(_WheelWhenFocused, QSpinBox):
+class _IntEditor(HoldsWindow, _WheelWhenFocused, QSpinBox):
     pass
 
 
-class _DoubleEditor(_WheelWhenFocused, QDoubleSpinBox):
+class _DoubleEditor(HoldsWindow, _WheelWhenFocused, QDoubleSpinBox):
     pass
 
 

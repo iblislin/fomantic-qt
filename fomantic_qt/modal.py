@@ -49,7 +49,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QReg
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import animation, guard, while_alive
+from fomantic_qt._alive import animation, guard, holds_window, while_alive
 from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css, mark_px
 from fomantic_qt._css import px
@@ -804,6 +804,7 @@ class Modal(QWidget):
         return stops[0] if stops else None
 
     # -- input -------------------------------------------------------------------------
+    @holds_window
     def keyPressEvent(self, event) -> None:
         if event.key() == Qt.Key.Key_Escape and self._phase == "shown":
             self.hide_modal()   # the keyboard shortcut exists once the box has scaled in
@@ -833,8 +834,9 @@ class Modal(QWidget):
         _blur()
         event.accept()
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:
-        down, self._down_in_dimmer = self._down_in_dimmer, False
+        down,self._down_in_dimmer = self._down_in_dimmer, False
         if down and self._phase == "shown" and self._closable:
             self.hide_modal()          # modal.js event.mouseup on the dimmer
         event.accept()

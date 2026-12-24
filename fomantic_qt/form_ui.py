@@ -52,7 +52,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import alive, guard, while_alive
+from fomantic_qt._alive import alive, guard, holds_window, let_go_later, while_alive
 from fomantic_qt import form as _form
 from fomantic_qt import loader as _loader
 from fomantic_qt._box import Box, paint_box, text_width
@@ -197,6 +197,7 @@ class _FieldWatch(QObject):
         elif t == QEvent.Type.KeyPress and not event.isAutoRepeat():
             if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not (
                     event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+                let_go_later(self.form)
                 self.form.submit()
                 return True
             if event.key() == Qt.Key.Key_Escape:
@@ -598,6 +599,7 @@ class Form(QWidget):
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if self.rect().contains(event.position().toPoint()):
             self.clicked.emit()

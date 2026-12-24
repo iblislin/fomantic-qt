@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QAbstractButton, QMenu, QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
-from fomantic_qt._alive import LateAnimation, while_alive
+from fomantic_qt._alive import LateAnimation, holds_window, let_go_later, while_alive
 from fomantic_qt._box import Memo, _logical_dpi, draw_centred, font_text_width, inset_shadow
 from fomantic_qt._css import ms, px_unit
 from fomantic_qt._timing import timing
@@ -544,6 +544,7 @@ class Button(QAbstractButton):
         if event.type() == event.Type.EnabledChange:
             self._restyle()
 
+    @holds_window
     def keyPressEvent(self, event) -> None:
         # An HTML <button> activates on Enter (keydown) as well as Space
         # (keyup); QAbstractButton only handles Space.
@@ -1038,6 +1039,7 @@ class LabeledButton(QWidget):
         if (obj is self.label_widget and event.type() == event.Type.MouseButtonRelease
                 and event.button() == Qt.MouseButton.LeftButton
                 and obj.rect().contains(event.position().toPoint())):
+            let_go_later(self)
             self.clicked.emit()
         return False
 

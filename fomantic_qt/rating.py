@@ -42,7 +42,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._alive import LateAnimation
+from fomantic_qt._alive import LateAnimation, holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget, Exposed
 from fomantic_qt._css import (bezier_of, colour, css_colour, easing_curve, fmt_px, mix, ms,
@@ -489,6 +489,7 @@ class Rating(BoxWidget):
             return
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and not self.is_disabled():
             pressed, self._pressed = self._pressed, -1

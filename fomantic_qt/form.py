@@ -675,7 +675,6 @@ class FormField(BoxWidget):
             self._place_field()
         return super().event(event)
 
-    @holds_window
     def mousePressEvent(self, event) -> None:
         # A press on the input's padding focuses it (the editor covers only
         # the text); the label has no `for`, so a press on it does not. A wrapped control

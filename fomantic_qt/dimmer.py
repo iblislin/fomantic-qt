@@ -34,7 +34,7 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import animation, guard, while_alive
+from fomantic_qt._alive import animation, guard, holds_window, let_go_later, while_alive
 from fomantic_qt._box import baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import colour, ms, px
 from fomantic_qt._timing import timing
@@ -214,9 +214,11 @@ class Dimmer(QWidget):
                 inside = self._inside(pos)
                 if inside != self._hover:
                     self._hover = inside
+                    let_go_later(self)
                     (self.show_dimmer if inside else self.hide_dimmer)()
             elif t == QEvent.Type.Leave and self._hover:
                 self._hover = False
+                let_go_later(self)
                 self.hide_dimmer()
         return False
 
@@ -271,6 +273,7 @@ class DimmableSegment(Segment):
         super().resizeEvent(event)
         self._place()
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and \
                 self.box_rect().contains(event.position()):

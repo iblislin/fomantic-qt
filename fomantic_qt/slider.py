@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication
                                QWidget)
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import holds_window, let_go_later, while_alive
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text,
                               exposed_now, font, paint_box, plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
@@ -337,6 +337,7 @@ class Slider(BoxWidget):
         QApplication.instance().removeEventFilter(self)
         super().hideEvent(event)
 
+    @holds_window
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         over = self.isEnabled() and self._over_thumb(event.position())
         if over != self._hover_thumb:
@@ -353,6 +354,7 @@ class Slider(BoxWidget):
             return
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
             if self._dragging and self.isEnabled():
@@ -390,6 +392,7 @@ class Slider(BoxWidget):
             return float(SETTINGS["pageMultiplier"])
         return None
 
+    @holds_window
     def keyPressEvent(self, event) -> None:  # noqa: N802
         steps = self._key_steps(event.key())
         if steps is None or not self.isEnabled():
@@ -407,6 +410,7 @@ class Slider(BoxWidget):
                 and not self.hasFocus() and self.underMouse()
                 and self._key_steps(event.key()) is not None
                 and not _owns_arrow_keys(QApplication.focusWidget())):
+            let_go_later(self)
             self._jump(self._key_steps(event.key()))
             self.setFocus(Qt.FocusReason.OtherFocusReason)
             return True

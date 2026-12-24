@@ -106,7 +106,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QToolTip, QWidget, QWidget
 from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import alive, animation, guard
+from fomantic_qt._alive import alive, animation, guard, holds_window
 from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, baseline, draw_text, flat_rect,
                               font, plain_tooltip, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
@@ -1510,6 +1510,7 @@ class Table(BoxWidget):
             self._press = row if row in self._phase else -1
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton \
                 and QRectF(self.rect()).contains(event.position()):
@@ -1550,6 +1551,7 @@ class Table(BoxWidget):
                 return True
         return super().focusNextPrevChild(next_)
 
+    @holds_window
     def keyPressEvent(self, event) -> None:  # noqa: N802
         keys = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
         if self._focus in self._phase and event.key() in keys:

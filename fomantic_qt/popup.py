@@ -62,7 +62,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import animation, guard, while_alive
+from fomantic_qt._alive import animation, guard, holds_window, let_go_later, while_alive
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, exposed_now, font,
                               paint_box)
 from fomantic_qt._css import fmt_px, px, mark_px
@@ -689,6 +689,7 @@ class Popup(BoxWidget):
             elif (kind == QEvent.Type.MouseButtonRelease
                   and event.button() == Qt.MouseButton.LeftButton
                   and self._target.rect().contains(event.position().toPoint())):
+                let_go_later(self._target)
                 self.toggle()   # popup.js binds `click` on the target to `toggle`
         if obj is self._content and kind == QEvent.Type.LayoutRequest:
             self.relayout_popup()
@@ -697,6 +698,7 @@ class Popup(BoxWidget):
             # (the target's own click toggles it).
             where = event.globalPosition().toPoint()
             if not self._box_contains(where) and not self._target_contains(where):
+                let_go_later(self._target)
                 self.hide_popup()
         return False
 
@@ -739,6 +741,7 @@ class Popup(BoxWidget):
                 self._start() if inside else self._end()
         super().mouseMoveEvent(event)
 
+    @holds_window
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if self._on == "click" and not self.box_rect().contains(event.position()):
             self.hide_popup()   # the shadow margin (over the target too): outside the box
@@ -750,6 +753,7 @@ class Popup(BoxWidget):
         finally:
             self._in_press = False
 
+    @holds_window
     def keyPressEvent(self, event) -> None:  # noqa: N802
         if self._on == "click" and event.key() == Qt.Key.Key_Escape \
                 and self._phase in ("in", "shown"):
@@ -759,6 +763,7 @@ class Popup(BoxWidget):
             return
         super().keyPressEvent(event)
 
+    @holds_window
     def closeEvent(self, event) -> None:  # noqa: N802
         # Always accepted, with no fade-out: QApplication.quit() gives up at the first window
         # that refuses (#68). The event does not tell a close of quit() from one of

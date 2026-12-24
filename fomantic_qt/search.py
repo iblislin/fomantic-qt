@@ -520,6 +520,7 @@ class _FocusWatch(Watch):
 
     def act(self, owner, obj, event) -> bool | None:
         t = event.type()
+        let_go_later(owner)             # (a focus event and a key can start a query, too)
         if t == QEvent.Type.FocusIn:
             owner._prompt_focus()
         elif t == QEvent.Type.FocusOut:
@@ -527,7 +528,6 @@ class _FocusWatch(Watch):
         elif t == QEvent.Type.KeyPress:
             return owner._key(event)
         else:
-            let_go_later(owner)
             owner.clicked.emit()
 
 

@@ -60,7 +60,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QTextDocument
 from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
-from fomantic_qt._alive import LateRun
+from fomantic_qt._alive import LateRun, holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
@@ -980,6 +980,7 @@ class Message(BoxWidget):
         self._set_close_hover(False)
         super().leaveEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         box = QRectF(0, 0, snap(self._layout.width), snap(self._layout.height))
         if event.button() == Qt.MouseButton.LeftButton and box.contains(event.position()):

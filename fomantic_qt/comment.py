@@ -29,7 +29,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._alive import guard
+from fomantic_qt._alive import guard, holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._renamed import renamed
 from fomantic_qt._box import Exposed, draw_text, font, rounded, text_width
@@ -570,6 +570,7 @@ class Comments(QWidget):
             self.set_hover(None)
         return super().event(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         hit = self._hit(event.position())
         self.activated.emit(-1 if hit is None else hit[0])

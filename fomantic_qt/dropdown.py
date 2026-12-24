@@ -62,7 +62,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import holds_window, let_go_later, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt.button import caret_polygon
@@ -597,6 +597,7 @@ class _Panel(QWidget):
             return
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
             if self._drag is not None:
@@ -1064,6 +1065,7 @@ class Dropdown(BoxWidget):
         self._hl = row
         self._reveal_row(row)
         if rows[row] != ADDITION:
+            let_go_later(self)
             self._choose(rows[row])
             self._edit.blockSignals(True)
             self._edit.clear()
@@ -1104,6 +1106,7 @@ class Dropdown(BoxWidget):
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 rows = self._rows()
                 if self._open and 0 <= self._hl < len(rows):
+                    let_go_later(self)
                     self._item_clicked(rows[self._hl])
                 return True
             if key == Qt.Key.Key_Escape and self._open:
@@ -1128,6 +1131,7 @@ class Dropdown(BoxWidget):
         typed text is the value instead: the item that has it, or a new item."""
         typed = self.search_text().strip()
         if typed and self.add_on_blur and self.allow_additions:
+            let_go_later(self)
             self._choose(self.add_item(typed))
             self._clear_search()
         elif not self.allow_additions:
@@ -1440,6 +1444,7 @@ class Dropdown(BoxWidget):
             return
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and self.has_clear() \
                 and self.clear_rect().contains(QPointF(event.position())):
@@ -1495,6 +1500,7 @@ class Dropdown(BoxWidget):
         self._choose(target)
         return True
 
+    @holds_window
     def keyPressEvent(self, event) -> None:  # noqa: N802
         key = event.key()
         if key == Qt.Key.Key_Down:

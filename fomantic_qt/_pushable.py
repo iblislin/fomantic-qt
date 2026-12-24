@@ -33,7 +33,7 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
-from fomantic_qt._alive import animation, guard
+from fomantic_qt._alive import animation, guard, holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Box, Shadow, paint_box
 
@@ -218,6 +218,7 @@ class _Dimmer(QWidget):
         blur()
         event.accept()
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:
         down, self._ctx._down_on_page = self._ctx._down_on_page, False
         if down:
@@ -458,6 +459,7 @@ class Context(QWidget):
         blur()
         event.accept()
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:
         down, self._down_on_context = self._down_on_context, False
         if down:

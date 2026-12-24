@@ -37,6 +37,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import (Box, Exposed, Shadow, draw_text, font, paint_box, rounded, shadow_pad,
                               text_width)
@@ -980,6 +981,7 @@ class Cards(QWidget):
             self.set_hover(None)
         return super().event(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         i = self._card_at(event.position())
         if self.link and i is not None:

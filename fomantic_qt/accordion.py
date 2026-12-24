@@ -58,7 +58,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import animation, guard, while_alive
+from fomantic_qt._alive import animation, guard, holds_window, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
                               paint_box, plain_part, shared_style, text_width)
@@ -823,6 +823,7 @@ class Accordion(BoxWidget):
             return
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
             pressed, self._press = self._press, -1
@@ -868,6 +869,7 @@ class Accordion(BoxWidget):
                 return True
         return super().focusNextPrevChild(next_)
 
+    @holds_window
     def keyPressEvent(self, event) -> None:  # noqa: N802
         keys = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
         if self.focusable_titles and 0 <= self._focus and event.key() in keys:

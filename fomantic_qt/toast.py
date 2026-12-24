@@ -58,7 +58,7 @@ from PySide6.QtCore import (QEvent,QPoint, QPointF, QRectF, QSize, Qt,
 from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
-from fomantic_qt._alive import animation, guard
+from fomantic_qt._alive import animation, guard, holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box,
@@ -787,6 +787,7 @@ class Toast(BoxWidget):
         button.setDown(down)
         (button.pressed if down else button.released).emit()
 
+    @holds_window
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
             self._pressed = self._hit(event.position())
@@ -797,6 +798,7 @@ class Toast(BoxWidget):
             return
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
             pressed, self._pressed = self._pressed, None

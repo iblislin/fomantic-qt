@@ -30,6 +30,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import draw_text, exposed_now, font, text_width
@@ -307,6 +308,7 @@ class Breadcrumb(QWidget):
             self.set_hover(None)
         return super().event(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         i = self._child_at(event.position())
         self.activated.emit(-1 if i is None else i)

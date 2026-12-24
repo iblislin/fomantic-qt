@@ -63,7 +63,7 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt import label as _label
 from fomantic_qt._endless import reduced_motion
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import holds_window, while_alive
 from fomantic_qt._box import (Box, BoxWidget, Exposed, Shadow, baseline, draw_text, font,
                               paint_box, plain_part, radii, shared_style, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
@@ -1002,6 +1002,7 @@ class Menu(BoxWidget):
             return
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
             pressed, self._pressed = self._pressed, -1
@@ -1017,6 +1018,7 @@ class Menu(BoxWidget):
             return
         super().mouseReleaseEvent(event)
 
+    @holds_window
     def keyPressEvent(self, event) -> None:  # noqa: N802
         vertical = self.variant.startswith("vertical")
         back, forward = ((Qt.Key.Key_Up, Qt.Key.Key_Down) if vertical

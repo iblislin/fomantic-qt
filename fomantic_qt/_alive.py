@@ -19,6 +19,10 @@ collected **inside** a handler of one of its children, and Qt then goes on with 
 ``Watch`` keeps the window for the time of its handler. The other handlers cannot do that at no
 cost: an application must hold a reference to each window that it shows (docs/api.md).
 
+**A signal (#79).** An application can drop its last reference to a window inside a signal of a
+component in it. ``holds_window`` is for a handler that can send a signal, ``let_go_later`` for an
+event filter that can. ``tests/test_drop_in_event.py`` finds one that has neither.
+
 **Animations and timers.** Such a collection can also run at the first instruction of a Python slot
 that the animation timer of Qt called, so before any line of that slot can keep the window. An
 animation that is a child of its widget then dies inside its own tick, and Qt goes on with the deleted
@@ -71,7 +75,7 @@ def holds_window(handler):
     handler ignores to the parent of the widget, so the window lives until the event loop runs again."""
     @functools.wraps(handler)
     def holding(self, event):
-        window = self.window()
+        window = _top(self)
         try:
             return handler(self, event)
         finally:
@@ -80,10 +84,18 @@ def holds_window(handler):
     return holding
 
 
+def _top(widget: QWidget) -> QWidget:
+    """The window of ``widget``; for a window that has a parent (a popup), the window of that."""
+    window = widget.window()
+    while (parent := window.parentWidget()) is not None:
+        window = parent.window()
+    return window
+
+
 def let_go_later(widget: QWidget) -> None:
     """Keep the window of ``widget`` until the event loop runs again. For a signal in an event filter:
     Qt gives the event to the filtered widget after the filter."""
-    window = widget.window()
+    window = _top(widget)
     QTimer.singleShot(0, guard(window, len, (window,)))
 
 

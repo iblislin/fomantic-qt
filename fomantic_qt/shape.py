@@ -43,7 +43,7 @@ from PySide6.QtCore import (QPointF, QRectF, QSize, Qt, QTimer,
 from PySide6.QtGui import QColor, QImage, QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._alive import animation, guard
+from fomantic_qt._alive import animation, guard, holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
@@ -457,6 +457,7 @@ class Shape(BoxWidget):
             p.restore()
         p.end()
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and self.box_rect().contains(
                 QPointF(event.position())):

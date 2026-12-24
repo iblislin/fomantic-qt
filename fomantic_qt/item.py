@@ -30,6 +30,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import Exposed, draw_text, font, text_width
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
@@ -530,6 +531,7 @@ class Items(QWidget):
             self.set_hover(None)
         return super().event(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         i = self._item_at(event.position())
         if self.link and i is not None:

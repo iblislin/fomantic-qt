@@ -34,7 +34,7 @@ from PySide6.QtCore import (QAbstractAnimation, QPauseAnimation, QPointF, QRectF
 from PySide6.QtGui import QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._alive import animation, guard, stage
+from fomantic_qt._alive import animation, guard, holds_window, stage
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget
 from fomantic_qt._css import ms
@@ -299,6 +299,7 @@ class Reveal(BoxWidget):
     def leaveEvent(self, event) -> None:  # noqa: N802
         self.set_hover(False)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if self._hit(event.position()):
             self.activated.emit()

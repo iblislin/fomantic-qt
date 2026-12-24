@@ -27,6 +27,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import menu as _menu
 from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, plain_part,
@@ -168,6 +169,7 @@ class Tab(BoxWidget):
         return self.sizeHint()
 
     # -- events ---------------------------------------------------------------------
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if (event.button() == Qt.MouseButton.LeftButton
                 and self.pane_rect().contains(event.position())):

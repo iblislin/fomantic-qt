@@ -18,6 +18,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._alive import holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, baseline, draw_text, font, paint_box, shared_style,
@@ -349,6 +350,7 @@ class Label(BoxWidget):
                                 and self._over_delete(event.position()))
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         pressed, self._delete_pressed = self._delete_pressed, False
         if (pressed and event.button() == Qt.MouseButton.LeftButton

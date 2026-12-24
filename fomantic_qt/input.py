@@ -719,7 +719,6 @@ class Input(BoxWidget):
         if event.type() == QEvent.Type.EnabledChange:
             self._restyle()
 
-    @holds_window
     def mousePressEvent(self, event) -> None:
         # The editor covers only the text area: a press on the <input>'s
         # padding or border focuses it too, as in the browser. A press on the

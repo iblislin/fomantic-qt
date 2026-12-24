@@ -33,6 +33,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
+from fomantic_qt._alive import holds_window
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, Exposed, baseline, draw_text, font, plain_part
@@ -284,6 +285,7 @@ class Flyout(Panel):
         self._close_down = bool(r) and r.contains(event.position())
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:
         r = self._layout and self.close_rect()
         down, self._close_down = self._close_down, False
@@ -389,6 +391,7 @@ class FlyoutContext(Context):
             if prev is not None and SETTINGS["restoreFocus"]:
                 prev.setFocus(Qt.FocusReason.OtherFocusReason)              # restore.focus
 
+    @holds_window
     def keyPressEvent(self, event) -> None:
         if (event.key() == Qt.Key.Key_Escape and self.phase() == "shown"
                 and SETTINGS["keyboardShortcuts"]):

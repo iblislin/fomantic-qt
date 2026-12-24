@@ -37,7 +37,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import while_alive
+from fomantic_qt._alive import holds_window, let_go_later, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import popup as _popup
 from fomantic_qt import table as _table
@@ -770,6 +770,7 @@ class Calendar(QWidget):
         self.setFocus(Qt.FocusReason.MouseFocusReason)
         event.accept()
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:
         self.click_at(event.position())
         event.accept()
@@ -797,6 +798,7 @@ class Calendar(QWidget):
         return done
 
     # -- keyboard ---------------------------------------------------------------------------
+    @holds_window
     def keyPressEvent(self, event) -> None:
         name = _Keys.MAP.get(event.key())
         if name in ("Left", "Right", "Up", "Down", "Enter"):
@@ -878,6 +880,7 @@ class CalendarPopup(_popup.Popup):
             self.update()
         event.accept()       # mousedown is default-prevented: the input keeps its focus
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:
         self.field.click_popup(self._hit(event.position()))
         event.accept()
@@ -987,11 +990,13 @@ class CalendarField(QWidget):
                     self._write_input()
                 self.popup.update()
             elif t == QEvent.Type.KeyPress:
+                let_go_later(self)
                 return self._key(event)
         elif t == QEvent.Type.MouseButtonRelease and self.is_open() and isinstance(obj, QWidget):
             inside = obj is self._popup or self._popup.isAncestorOf(obj)
             if not inside:
-                self.hide_popup()          # `hideGracefully`: a click outside the popup
+                let_go_later(self)
+                self.hide_popup()         # `hideGracefully`: a click outside the popup
         return False
 
     def _key(self, event) -> bool:

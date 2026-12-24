@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.0 (not released)
+
+Corrected:
+
+- **An application can drop its last reference to a window inside a signal of a component in it (#79).**
+  Before, the process could crash, or an exception went back into Qt. This was so for most components
+  with a signal, for example `textEdited` of an `Input` and `toggled` of a `Checkbox`. The window now
+  lives until Qt is through with the event. Then it goes, as before.
+
 ## 0.20.1
 
 This release puts a limit on the memory that the shadows use. The API does not change.

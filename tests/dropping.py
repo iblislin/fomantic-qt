@@ -4,6 +4,7 @@
 
     python tests/dropping.py list                          # JSON: component -> its signals
     python tests/dropping.py <component> <signal> [alone]  # one of them: exit status 0 when nothing broke
+    python tests/dropping.py <component> <signal> keys     # the same, with the keyboard only
 
 ``tests/test_drop_in_event.py`` runs each in a process of its own: a use of a deleted widget ends the
 process, or PySide prints an exception that left an override. The component is in the layout of a plain
@@ -26,11 +27,11 @@ import weakref
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "soak")]
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt, Signal  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, QSize, Qt, Signal  # noqa: E402
 from PySide6.QtGui import QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QLineEdit,  # noqa: E402
-                               QVBoxLayout, QWidget)
+                               QPushButton, QVBoxLayout, QWidget)
 from shiboken6 import isValid  # noqa: E402
 
 import components as soak  # noqa: E402
@@ -50,22 +51,65 @@ LEFT = Qt.MouseButton.LeftButton
 
 def makers() -> dict:
     """The components of the memory test, with a filled one where an empty one has no signal."""
-    from fomantic_qt import card, comment, feed, item, step
+    from fomantic_qt import card, comment, feed, form_ui, item, nag, step
     from fomantic_qt.breadcrumb import Breadcrumb, Divider, Section
     from fomantic_qt.button import Button
     from fomantic_qt.button_group import ButtonGroup
+    from fomantic_qt.calendar import Calendar, CalendarField
+    from fomantic_qt.contrib.download import DownloadRow
     from fomantic_qt.contrib.file_path import FilePathField
     from fomantic_qt.dimmer import DimmableSegment
     from fomantic_qt.dropdown import Dropdown
+    from fomantic_qt.flyout import FlyoutContext
     from fomantic_qt.form import FormField
     from fomantic_qt.input import Input
     from fomantic_qt.label import Label
+    from fomantic_qt.menu import Menu
     from fomantic_qt.message import Message
+    from fomantic_qt.modal import Modal
     from fomantic_qt.number_input import NumberInput
+    from fomantic_qt.popup import Popup
     from fomantic_qt.search import Search
+    from fomantic_qt.sidebar import Pushable
+    from fomantic_qt.state import State
+    from fomantic_qt.toast import Toast, ToastAction
     spec = comment.CommentSpec("A name", text="a text", actions=("Reply",))
+    link = "<a href='#here'>a link in a text that is long</a>"
+
+    def toast():
+        toast = Toast()
+        toast.show_toast("A message", "A title", display_time=0, actions=(ToastAction("Undo"),))
+        return toast
+
+    def state():
+        button = Button("Save")
+        State(button, {"inactive": "Save", "active": "Saved", "hover": "Do it"})
+        return button
+
+    def popup():
+        target = Button("Target")
+        target.kept = Popup(target, "Tip", on="click")
+        return target
+
     return {
         **soak.components(),
+        # (the same component again, open before the user acts: see START)
+        "calendar open": CalendarField,
+        "calendar page": Calendar,
+        "download failed": DownloadRow,
+        "flyout open": lambda: FlyoutContext(None, "left", "A title", "a text", close_icon=True),
+        "form with rules": lambda: form_ui.Form((form_ui.Field("a", "A"), form_ui.Submit()), rules={"a": ["notEmpty"]}),
+        "menu to select": lambda: Menu(("a", "b", "c"), "vertical", active=0, selectable=True),
+        "message with a link": lambda: Message("A header", link, text_format="rich", open_links=False),
+        "modal open": lambda: soak.hosted(lambda host: Modal(host, "A title", "a text", (("OK", "primary"),))),
+        "modal with a link": lambda: soak.hosted(
+            lambda host: Modal(host, "A title", link, (("OK", "primary"),), text_format="rich", open_links=False)),
+        "nag open": nag.Nag,
+        "popup on click": popup,
+        "search with results": lambda: Search([{"title": "a1 apple"}, {"title": "a1 pear"}], search_delay=0),
+        "sidebar open": Pushable,
+        "state": state,
+        "toast with an action": toast,
         "breadcrumb": lambda: Breadcrumb([Section("Home", link=True), Divider(), Section("Here")]),
         "button group": lambda: ButtonGroup(["One", "Two"], active=0),
         "cards": lambda: card.Cards([card.CardSpec(header="A card")], link=True),
@@ -76,7 +120,7 @@ def makers() -> dict:
         "form field": lambda: FormField("Name"),
         "input": Input,
         "input action": lambda: Input(action=Button("Add")),
-        "items": lambda: item.Items([item.ItemSpec("A header", header_link=True)]),
+        "items": lambda: item.Items([item.ItemSpec("A header", header_link=True)], link=True),
         "label": lambda: Label("A label", delete=True),
         "message": lambda: Message("A header", "a text", closable=True),
         "number input": lambda: NumberInput(0, 100, 1),
@@ -86,6 +130,73 @@ def makers() -> dict:
     }
 
 
+def _results(search) -> None:
+    search.field.setFocus()
+    search.set_value("a1")
+    search.query()
+    search.show_results()
+
+
+def _fade_twice(box) -> None:
+    box.transition.animate("fade out")
+    box.transition.animate("fade in")       # it starts when the first ends
+
+
+def _flip_twice(shape) -> None:
+    shape.flip("up")
+    shape.flip("up")            # it waits for the first: a timer starts it
+
+
+def _prompt_goes(field) -> None:
+    field.set_error(True, "Wrong")
+    field.hide_prompt()
+
+
+# What the program does before the user acts, and the time that this takes to come to rest. After 0 ms the
+# signal comes from the animation or the timer; after its end, from the event of the user that closes it.
+START = {
+    "calendar open": (lambda c: c.show_popup(), 400),
+    "dimmer": (lambda c: c.kept.show_dimmer(), 0),
+    "download": (lambda c: c.set_waiting(), 0),
+    "download failed": (lambda c: c.set_failed("no network"), 0),
+    "file path": (_prompt_goes, 0),
+    "flyout": (lambda c: c.show_flyout(), 0),
+    "flyout open": (lambda c: c.show_flyout(), 900),
+    "form": (lambda c: _prompt_goes(c.field("a")), 0),
+    "form field": (_prompt_goes, 0),
+    "form field wrapped": (_prompt_goes, 0),
+    "modal": (lambda c: c.kept.show_modal(), 0),
+    "modal open": (lambda c: c.kept.show_modal(), 900),
+    "modal with a link": (lambda c: c.kept.show_modal(), 900),
+    "nag": (lambda c: (c.show_nag(), c.hide_nag()), 0),
+    "nag open": (lambda c: c.show_nag(), 900),
+    "popup": (lambda c: c.kept.show_popup(), 0),
+    "popup on click": (lambda c: None, 0),
+    "search with results": (_results, 400),
+    "shape": (_flip_twice, 0),
+    "sidebar": (lambda c: c.show_sidebar(), 0),
+    "sidebar open": (lambda c: c.show_sidebar(), 900),
+    "transition": (_fade_twice, 0),
+}
+SIZE = {"calendar open": (460, 520)}        # (the popup needs room below its field)
+
+
+class NoHold(QWidget):
+    """A control: it reads itself after its signal and does not hold its window."""
+
+    clicked = Signal()
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(200, 100)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        self.clicked.emit()
+        self.update()
+
+
+CONTROLS = {"control editor": QLineEdit, "control handler": NoHold}
+
+
 def parts(window: QWidget) -> list[QWidget]:
     return [w for w in (window, *window.findChildren(QWidget)) if isValid(w)]
 
@@ -93,10 +204,13 @@ def parts(window: QWidget) -> list[QWidget]:
 def signals_of(widget: QWidget) -> dict[str, tuple]:
     """``Class.name`` -> (part, name) for each signal in the component."""
     found = {}
-    for part in parts(widget):
+    inside = parts(widget)
+    inside += [getattr(p, name) for p in inside for name in ("state_module", "transition")
+               if isinstance(getattr(p, name, None), QObject)]
+    for part in inside:
         cls = type(part)
         for base in cls.__mro__:
-            if base.__module__.startswith("fomantic_qt"):
+            if base.__module__.startswith("fomantic_qt") or base is NoHold:
                 for name, value in vars(base).items():
                     if isinstance(value, Signal):
                         found.setdefault(f"{cls.__name__}.{name}", (part, name))
@@ -110,12 +224,25 @@ def signals_of(widget: QWidget) -> dict[str, tuple]:
 
 def build(name: str, alone: bool) -> tuple[QWidget, QWidget]:
     """(the window, the component)."""
-    component = makers()[name]()
+    component = {**makers(), **CONTROLS}[name]()
     if alone:
         return component, component
     window = QWidget()
-    QVBoxLayout(window).addWidget(component)
+    layout = QVBoxLayout(window)
+    layout.addWidget(component)
+    layout.addWidget(QPushButton("Another widget"))     # (the focus can go to it)
     return window, component
+
+
+def typist(window_of, stop) -> None:
+    """Keys only, as the pointer comes first in ``user``: the same signal can have two ways."""
+    handle = window_of().windowHandle()
+    for key in (*KEYS[4:], *KEYS, *KEYS[4:], *KEYS) * 2:
+        QTest.keyClick(handle, key)
+        if not stop():
+            QTest.qWait(1)
+        if stop():                  # (a timer can send it, too)
+            return
 
 
 def user(window_of, stop) -> None:
@@ -123,6 +250,7 @@ def user(window_of, stop) -> None:
     gone; no reference to it is kept over an event."""
     handle = window_of().windowHandle()
     size = window_of().size()
+    grid = [QPoint(x, y) for y in range(8, size.height(), 14) for x in range(8, size.width(), 14)]
 
     def places():
         """The middle and the ends of each visible part, the smallest part first."""
@@ -167,16 +295,27 @@ def user(window_of, stop) -> None:
         for _ in range(60):             # what an animation or a timer sends
             if step(lambda: QTest.qWait(10)):
                 return
-    del size
+        for at in grid if turn == 0 else ():            # (a link, a small cross)
+            if step(lambda: QTest.mouseMove(handle, at)) or \
+                    step(lambda: QTest.mousePress(handle, LEFT, NONE, at)) or \
+                    step(lambda: QTest.mouseRelease(handle, LEFT, NONE, at)):
+                return
 
 
-def drop(name: str, signal: str, alone: bool) -> int:
+def drop(name: str, signal: str, alone: bool, keys: bool) -> int:
     window, component = build(name, alone)
     part, which = signals_of(component)[signal]
-    window.resize(max(window.sizeHint().width(), 420), max(window.sizeHint().height(), 260))
+    window.resize(window.sizeHint().expandedTo(QSize(*SIZE.get(name, (420, 260)))))
     window.show()
     window.activateWindow()
     QTest.qWait(5)
+    if name in START:
+        start, rest = START[name]
+        start(component)
+        if rest:
+            QTest.qWait(rest)
+    if keys and QApplication.focusWidget() in (None, window):
+        component.setFocus(Qt.FocusReason.TabFocusReason)
     holder, came = [window], []
 
     def slot(*_args) -> None:
@@ -185,7 +324,7 @@ def drop(name: str, signal: str, alone: bool) -> int:
     getattr(part, which).connect(slot)
     gone = weakref.ref(window)
     del window, component, part
-    user(lambda: holder[0] if holder else None, lambda: bool(came))
+    (typist if keys else user)(lambda: holder[0] if holder else None, lambda: bool(came))
     if not came:
         print("NEVER")
         return 3
@@ -202,7 +341,7 @@ def main() -> int:
         print(json.dumps({name: sorted(signals_of(make())) for name, make in makers().items()}))
         return 0
     gc.disable()
-    return drop(sys.argv[1], sys.argv[2], "alone" in sys.argv[3:])
+    return drop(sys.argv[1], sys.argv[2], "alone" in sys.argv[3:], "keys" in sys.argv[3:])
 
 
 if __name__ == "__main__":

@@ -108,6 +108,21 @@ you change a rule.
    - Test: `tests/test_application_subclasses.py`. Add each private name that an application uses.
    - No scan can know each application. Do the application check in `docs/releasing.md` before each release.
 
+8. **A handler that can send a signal holds its window.** An application can drop its last reference to the
+   window in a slot. If no reference cycle refers to the window, it dies there, and Qt and the handler
+   continue with deleted widgets (#79). The helpers are in `_alive.py`:
+   - A mouse, key, focus or close handler: write `@holds_window` on it. Do not write it on a handler that
+     only calls a base class handler that has it.
+   - An event filter: call `let_go_later(widget)` before the signal. Qt gives the event to the filtered
+     widget after the filter, so a local variable is not sufficient.
+   - An editor of Qt: use `LineEditor`, or `HoldsWindow` with a spin box (`_editor.py`).
+   - A slot that sends more than one signal, or reads `self` after one: connect `guard(self, function)`.
+   - Measured with 0.20.0, 227 signals, each in a process of its own: 95 crashed and 27 raised. After the
+     repair: 0 and 0. An `Input` takes 19 us more for a click and 60 us (3 %) more for a key.
+   - Test and scan: `tests/test_drop_in_event.py`. A new component with a signal needs a line in
+     `tests/dropping.py`. The scan follows calls by name in one file. It does not see a signal that a
+     function of another file sends.
+
 ## When a test process ends with a segmentation fault
 
 Do not run the test again and call it unstable. Find the cause:

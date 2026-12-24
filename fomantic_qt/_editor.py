@@ -23,6 +23,8 @@ from __future__ import annotations
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QLineEdit, QWidget
 
+from fomantic_qt._alive import FOCUS, let_go_later
+
 Colours = tuple[QColor, QColor]     # the text and the placeholder
 
 
@@ -30,11 +32,18 @@ class HoldsWindow:
     """Mixin for an editor of Qt: its window lives until Qt has handled the event (#79).
 
     A slot of ``textEdited`` can drop the last reference to the window. Qt's editor goes on after its
-    signal, with a deleted widget then: the process crashes (a plain ``QLineEdit`` too)."""
+    signal, with a deleted widget then: the process crashes (a plain ``QLineEdit`` too).
+
+    Two kinds of event need the window for longer. A press on another widget moves the focus first, and
+    Qt gives the press to that widget after the focus event of the editor. An event that the editor
+    ignores goes to its parent."""
 
     def event(self, event) -> bool:
-        window = self.window()      # noqa: F841 - (held until Qt is through with the event)
-        return super().event(event)
+        window = self.window()
+        done = super().event(event)
+        if event.type() in FOCUS or not event.isAccepted():
+            let_go_later(window)
+        return done
 
 
 class LineEditor(HoldsWindow, QLineEdit):

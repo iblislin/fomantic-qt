@@ -49,7 +49,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch, guard, while_alive
+from fomantic_qt._alive import FOCUS, Watch, guard, holds_window, let_go_later, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt import transition as _transition
@@ -480,6 +480,7 @@ class _Results(QWidget):
         self.update()
         super().leaveEvent(event)
 
+    @holds_window
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
             self.owner._results_pressed()
@@ -488,6 +489,7 @@ class _Results(QWidget):
             return
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
             i = self.row_at(event.position())
@@ -525,6 +527,7 @@ class _FocusWatch(Watch):
         elif t == QEvent.Type.KeyPress:
             return owner._key(event)
         else:
+            let_go_later(owner)
             owner.clicked.emit()
 
 

@@ -24,7 +24,8 @@ from PySide6.QtCore import QEvent, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QAbstractSpinBox, QDoubleSpinBox, QSpinBox, QWidget
 
-from fomantic_qt._editor import HoldsWindow
+from fomantic_qt._alive import holds_window
+from fomantic_qt._editor import HoldsWindow, LineEditor
 from fomantic_qt.input import Input, InputStyle
 
 __all__ = ["NumberInput", "SPIN_BUTTON"]
@@ -94,6 +95,9 @@ class NumberInput(Input):
             editor.setDecimals(decimals)
         else:
             editor = _IntEditor(self)
+        line = LineEditor(editor)                   # (the one of Qt does not hold the window)
+        line.setObjectName(editor.lineEdit().objectName())      # (stylesheets see it as the inner one)
+        editor.setLineEdit(line)
         editor.setRange(minimum, maximum)
         editor.setSingleStep(step)
         editor.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
@@ -153,6 +157,7 @@ class NumberInput(Input):
         super().leaveEvent(event)
         self.update()
 
+    @holds_window
     def mousePressEvent(self, event) -> None:  # noqa: N802
         # a press on the spin button focuses the input and steps the value: up in the top
         # half, down in the bottom one

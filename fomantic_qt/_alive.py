@@ -42,7 +42,7 @@ from __future__ import annotations
 import functools
 import weakref
 
-from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QObject,
+from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QObject, QTimer,
                             QVariantAnimation)
 from PySide6.QtWidgets import QWidget
 from shiboken6 import isValid
@@ -67,12 +67,24 @@ def while_alive(handler):
 def holds_window(handler):
     """For an event handler that emits a signal, itself or through Qt's own handler: a slot of the
     application can drop the last reference to the window (#79). The window lives until the handler is
-    over, so the lines after the signal still have their widget; it goes then."""
+    over, so the lines after the signal still have their widget; it goes then. Qt gives an event that the
+    handler ignores to the parent of the widget, so the window lives until the event loop runs again."""
     @functools.wraps(handler)
-    def holding(self, *args):
-        window = self.window()      # noqa: F841 - (held until the end)
-        return handler(self, *args)
+    def holding(self, event):
+        window = self.window()
+        try:
+            return handler(self, event)
+        finally:
+            if not event.isAccepted():
+                let_go_later(window)
     return holding
+
+
+def let_go_later(widget: QWidget) -> None:
+    """Keep the window of ``widget`` until the event loop runs again. For a signal in an event filter:
+    Qt gives the event to the filtered widget after the filter."""
+    window = widget.window()
+    QTimer.singleShot(0, guard(window, len, (window,)))
 
 
 def stage(owner: QObject) -> QObject:

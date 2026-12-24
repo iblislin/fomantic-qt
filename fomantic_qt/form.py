@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QSizePolicy, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, LateRun, Watch
+from fomantic_qt._alive import FOCUS, LateRun, Watch, holds_window
 from fomantic_qt import label as _label
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, font, in_a_layout, ink_margins, paint_box, text_width)
@@ -675,6 +675,7 @@ class FormField(BoxWidget):
             self._place_field()
         return super().event(event)
 
+    @holds_window
     def mousePressEvent(self, event) -> None:
         # A press on the input's padding focuses it (the editor covers only
         # the text); the label has no `for`, so a press on it does not. A wrapped control
@@ -683,6 +684,7 @@ class FormField(BoxWidget):
             self.field.setFocus(Qt.FocusReason.MouseFocusReason)
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:
         if self.box_rect().toRect().contains(event.position().toPoint()):   # (not the ink margin)
             self.clicked.emit()

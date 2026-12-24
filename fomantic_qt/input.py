@@ -28,7 +28,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QW
 from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch, guard
+from fomantic_qt._alive import FOCUS, Watch, guard, holds_window, let_go_later
 from fomantic_qt import form as _form
 from fomantic_qt._editor import LineEditor, neutralise as _neutralise
 from fomantic_qt import icon as _icon
@@ -259,6 +259,7 @@ class _FocusWatch(Watch):
         if event.type() in FOCUS:
             owner._restyle()
         else:
+            let_go_later(owner)
             owner.clicked.emit()
 
 
@@ -718,6 +719,7 @@ class Input(BoxWidget):
         if event.type() == QEvent.Type.EnabledChange:
             self._restyle()
 
+    @holds_window
     def mousePressEvent(self, event) -> None:
         # The editor covers only the text area: a press on the <input>'s
         # padding or border focuses it too, as in the browser. A press on the
@@ -726,6 +728,7 @@ class Input(BoxWidget):
             self.field.setFocus(Qt.FocusReason.MouseFocusReason)
         super().mousePressEvent(event)
 
+    @holds_window
     def mouseReleaseEvent(self, event) -> None:
         if self.rect().contains(event.position().toPoint()):
             self.clicked.emit()

@@ -208,7 +208,6 @@ def configure(em_px: float = FOMANTIC_EM_PX, family: str | None = None,
     _easing, _animations = easing, new_animations
     _version += 1
     _apply_variables(new_variables)
-    _timing.forget()
 
 
 def freeze() -> None:

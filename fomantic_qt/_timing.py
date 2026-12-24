@@ -228,7 +228,9 @@ def timing(name: str, duration: float, easing: str, given: bool = False) -> Timi
     return _timing(name, duration, easing, given)
 
 
-@lru_cache(maxsize=1024, typed=True)    # (typed: a Chosen equals the same text that nobody chose)
+# (typed: a Chosen equals the same text that nobody chose. An answer stays right: the first question
+# froze the configuration.)
+@lru_cache(maxsize=1024, typed=True)
 def _timing(name: str, duration: float, easing: str, given: bool) -> Timing:
     if name in WAITS:
         return Timing(name, duration, easing)
@@ -271,8 +273,3 @@ def parse_animation(name: str, value: str) -> tuple[float | None, str | None]:
     if duration is not None and duration < 1.0:
         raise ValueError(f"the duration of {name!r} must be 1ms or more, got {value!r}")
     return duration, easing
-
-
-def forget() -> None:
-    """``configure()`` changed something: no remembered answer counts."""
-    _timing.cache_clear()

@@ -493,7 +493,13 @@ def paint_box(p: QPainter, rect: QRectF, box: Box, background: QColor | None = N
         p.fillPath(ring.intersected(region), c)
 
 
-_SHADOW_CACHE: dict[tuple, tuple[QImage, int]] = {}
+# The outer shadows that were painted, the last used last. A transition mixes a shadow for each
+# frame, and the size of the box is in the key, so the number of keys has no end: the images have a
+# limit in bytes. Bytes and not a number of images, because one image can be 20 MB: a window with
+# all its pages keeps 9 MB at 760 x 710 and 37 MB at 2560 x 1440, in two images. A window that is
+# larger still must not lose those two, so the limit is never below three of the largest image.
+_SHADOW_CACHE_BYTES = 32 * 1024 * 1024
+_SHADOW_CACHE: OrderedDict[tuple, tuple[QImage, int]] = OrderedDict()
 
 
 def shadow_pad(sh: Shadow) -> int:
@@ -525,6 +531,7 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
         return QImage(), shadow_pad(sh)
     key = (w, h, radius, sh.css())
     if key in _SHADOW_CACHE:
+        _SHADOW_CACHE.move_to_end(key)
         return _SHADOW_CACHE[key]
     import numpy as np
 
@@ -559,6 +566,11 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
     bgra[..., 3] = np.round(255 * alpha)
     img = QImage(bgra.tobytes(), W, H, 4 * W, QImage.Format.Format_ARGB32_Premultiplied).copy()
     _SHADOW_CACHE[key] = (img, pad)
+    # A sum for each new image: it costs far less than the blur.
+    sizes = [i.sizeInBytes() for i, _ in _SHADOW_CACHE.values()]
+    held, limit = sum(sizes), max(_SHADOW_CACHE_BYTES, 3 * max(sizes))
+    while held > limit:
+        held -= _SHADOW_CACHE.popitem(last=False)[1][0].sizeInBytes()
     return img, pad
 
 

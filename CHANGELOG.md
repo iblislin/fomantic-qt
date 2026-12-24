@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.1
+
+Corrected:
+
+- **The transitions of a shadow no longer use more and more memory.** The library kept the image of each
+  outer shadow that it painted. A transition mixes a new shadow for each frame, so the number of images
+  had no end. In a long test of an application, a dropdown added about 250 KB at each opening. The images
+  now have a limit of 32 MB, or three times the size of the largest image if this is more. The library
+  removes the image that it did not use for the longest time. A shadow that it paints again stays.
+
 ## 0.20.0
 
 An application can now give all the animations its own curve, and change the curve and the duration of

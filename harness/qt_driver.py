@@ -158,7 +158,16 @@ def settle(component, widget) -> None:
 
 
 def _set_state(component, widget, state: str) -> None:
+    """Enter ``state``; the animations this starts are paused at their start.
+
+    They are paused before any event is handled, as the browser side holds its timeline: a thread
+    that got no CPU in processEvents() let them end in real time (#78). The state was wrong then
+    (`hiding` was over), or it was right and tier 3 did not seek what had ended.
+    """
     component.qt_set_state(widget, state)
+    for a in component.qt_animations(widget):
+        if a.state() == QAbstractAnimation.State.Running:
+            a.pause()
     app().processEvents()
     got = component.qt_state(widget)
     if got != state:
@@ -252,10 +261,14 @@ def capture_transition(component, element_id: str, to_state: str,
         page = Page(component, specs, only=element_id if component.lazy_page else None)
         w = page.widgets[element_id]
         settle(component, w)
-        _set_state(component, w, to_state)  # starts the animations
+        _set_state(component, w, to_state)  # starts the animations and pauses them
+        if any(a.state() == QAbstractAnimation.State.Running for a in component.qt_animations(w)):
+            raise RuntimeError(f"{component.name}: an animation of {element_id!r} started "
+                               f"after the state change to {to_state!r}; real time moves it")
         for a in component.qt_animations(w):
-            # Running: started by the state change. Paused: an infinite
-            # animation settle() holds at 0, sought like the browser's.
+            # Paused: started by the state change, or an infinite animation settle() holds at 0,
+            # sought like the browser's. Running: the end of one before it in this loop started it
+            # (a toast collapses when it has scaled out).
             if a.state() != QAbstractAnimation.State.Stopped:
                 if a.state() == QAbstractAnimation.State.Running:
                     a.pause()

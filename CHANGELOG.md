@@ -29,6 +29,11 @@ Corrected:
   each new size. An animation of the height of a large box was thus slow. Now the library blurs a small
   box and repeats its edges. The pixels do not change.
 
+Documents:
+
+- **The first fade can stop a window that has many hidden pages (#83).** The cause is in Qt. `docs/api.md`,
+  "Hidden pages: the first fade can stop the window", tells you how to prevent it.
+
 For developers of this library:
 
 - **Twelve mutations of the harness work again (#81).** A mutation that stops with an error of its own now

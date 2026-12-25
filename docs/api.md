@@ -169,6 +169,32 @@ an attribute or in a list. This rule applies to all PySide applications.
   is through with the event.
 - To remove a window, call `close()` and `deleteLater()`. Then remove your reference.
 
+## Hidden pages: the first fade can stop the window
+
+The first fade in a window can stop the window for a moment if the window has many hidden widgets, for
+example the pages of a `QStackedWidget` that nobody opened. The library cannot prevent this.
+
+The cause is in Qt. A fade uses a `QGraphicsEffect`, which asks Qt for a picture of the widget. Before Qt
+makes this picture, it sends all the resize events that wait in the window. Hidden widgets also have such
+events. `QWidget.grab()` and `QWidget.render()` of a visible widget do the same. Each event comes one time
+only, so the subsequent fades are fast.
+
+There are two ways to prevent the stop:
+
+- **Make a page when the user opens it.** This is the best way, because hidden widgets then do not exist.
+- **Prepare each page before you add it to the window.** The page must not have a parent. Set the margins of
+  its layout, because Qt has other default margins for a window than for a page:
+
+```python
+page.layout().setContentsMargins(9, 9, 9, 9)
+page.grab(QRect(0, 0, 1, 1))    # Qt sends the resize events of this page now
+stack.addWidget(page)
+```
+
+The work is then in small steps, one for each page. Measured with 6 pages of 100 labels: the first fade sent
+606 resize events before, and none after. To call `grab()` on the full window before you show it does not
+help.
+
 ## `width=None`: a widget that follows its layout
 
 `Progress`, `Message`, `Table`, `Header`, `Slider`, `FormField`, `Segment` and `Accordion` take

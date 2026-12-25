@@ -10,6 +10,13 @@
 - **This applies to each component without a parent.** For example, a `FormField` deletes its `control` when
   it goes. Keep the field, or put it in a layout, before you use the control.
 
+New:
+
+- **`fomantic_qt.testing` counts the work of an interaction (#84).** `WorkCounter` counts paints, painted
+  pixels, layouts, resizes and calls of your methods. `FrameClock` moves each animation one frame at a
+  time. A test then gets the same counts on a slow computer. The module uses only PySide6 and the standard
+  library, and `import fomantic_qt` does not load it. See `docs/testing.md`.
+
 Corrected:
 
 - **Reference cycles are gone from the components (#77).** A component is deleted when its last reference

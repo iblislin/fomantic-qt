@@ -170,6 +170,11 @@ def empty_caches():
                 obj.cache_clear()
         elif type(obj).__name__ == 'Memo' and type(obj).__module__ == 'fomantic_qt._box':
             obj._values.clear()
+    box = sys.modules.get('fomantic_qt._box')
+    for name in ('_SHADOW_CACHE', '_inset_full_cache', '_inset_boxes'):
+        images = getattr(box, name, None)       # a nag that slides in has a new height in each frame
+        if isinstance(images, collections.OrderedDict):     # (a plain dict, before 0.20.1, had no limit)
+            images.clear()
     bold = sys.modules.get('fomantic_qt._synth_bold')
     if bold is not None:
         bold.clear()

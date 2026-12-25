@@ -83,6 +83,25 @@ os._exit(0)
 """
 
 
+class EmptyCachesTest(unittest.TestCase):
+    def test_the_images_of_the_shadows_are_not_counted(self):
+        """The height of a nag that slides in is another one in each frame, and each is a key of the shadow
+        cache. How many new ones a round had depended on the time of the frames: "nag: drop" failed at
+        times with an image and its key more for each round (#85)."""
+        code = ("import sys; sys.path[:0] = [%r, %r]\n" % (str(SOAK), str(paths.ROOT)) +
+                "import measure\nfrom PySide6.QtGui import QColor, QGuiApplication\nfrom fomantic_qt import _box\n"
+                "app = QGuiApplication([])\n"
+                "stores = _box._SHADOW_CACHE, _box._inset_full_cache, _box._inset_boxes\n"
+                "for inset, draw in ((False, _box.outer_shadow), (True, _box.inset_shadow)):\n"
+                "    for size in (9, 90):\n"
+                "        draw(size, size, 4.0, _box.Shadow(0, 1, 2, 0, QColor(0, 0, 0, 99), inset))\n"
+                "before = [len(s) for s in stores]\nmeasure.empty_caches()\n"
+                "print(min(before) > 0, [len(s) for s in stores])")
+        done = subprocess.run([sys.executable, "-c", code], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.stdout.strip(), "True [0, 0, 0]", done.stderr[-2000:])
+
+
 @unittest.skipUnless(sys.platform.startswith("linux"), "the hooks are built for Linux")
 class DestroyedTest(unittest.TestCase):
     def check(self, way: str) -> None:

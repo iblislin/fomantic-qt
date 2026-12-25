@@ -20,6 +20,7 @@ editor or a button.
 
 from __future__ import annotations
 
+import functools
 import gc
 import json
 import pathlib
@@ -200,6 +201,16 @@ def settle(window: QWidget) -> None:
     raise RuntimeError("the animations do not come to an end")
 
 
+def _open_calendar(window: QWidget) -> None:
+    settle(window)
+    next(p for p in parts(window) if type(p).__name__ == "CalendarField").show_popup()
+    settle(window)
+
+
+# What is so before each event of the pointer and the keyboard. A click on a day selects it only while the
+# popup is open, and a click next to the popup closes it: without this, the speed of the computer decided
+# whether a later click found it open.
+BEFORE = {("calendar open", "CalendarField.changed"): _open_calendar}
 SIZE = {"calendar open": (460, 520)}        # (the popup needs room below its field)
 
 
@@ -267,9 +278,9 @@ def typist(window_of, stop) -> None:
             return
 
 
-def user(window_of, stop) -> None:
+def user(window_of, stop, before=None) -> None:
     """The events of a user, until ``stop()``. ``window_of()`` gives the window, or None when it has
-    gone; no reference to it is kept over an event."""
+    gone; no reference to it is kept over an event. ``before(window)`` runs before each event."""
     handle = window_of().windowHandle()
     size = window_of().size()
     grid = [QPoint(x, y) for y in range(8, size.height(), 14) for x in range(8, size.width(), 14)]
@@ -288,6 +299,8 @@ def user(window_of, stop) -> None:
         return [QPoint(x, y) for _, x, y in sorted(set(out))]
 
     def step(act) -> bool:
+        if before:
+            before(window_of())
         act()
         if not stop():
             QTest.qWait(1)
@@ -347,7 +360,8 @@ def drop(name: str, signal: str, way: str) -> str:
     getattr(part, which).connect(slot)
     gone = weakref.ref(window)
     del window, component, part
-    (typist if keys else user)(lambda: holder[0] if holder else None, lambda: bool(came))
+    events = typist if keys else functools.partial(user, before=BEFORE.get((name, signal)))
+    events(lambda: holder[0] if holder else None, lambda: bool(came))
     if not came:
         return "NEVER"
     QTest.qWait(5)

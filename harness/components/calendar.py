@@ -282,7 +282,7 @@ class CalendarComponent(Component):
             return BrowserState()
         frames = """const frames = () => new Promise(
             r => requestAnimationFrame(() => requestAnimationFrame(r)));"""
-        # Tier 3 holds the timeline before this runs (transition_hold), so it waits on
+        # Tier 3 holds the timeline before this runs (BrowserDriver.enter), so it waits on
         # tasks, not frames: the transition module starts the scale-in in a
         # setTimeout(0) after `popup show`, and that task is all the entry needs.
         # Two real frames were waited here before (issue #1): at load ~40 they took
@@ -577,7 +577,6 @@ COMPONENT = CalendarComponent(
                     "next": ".ui.table .next", "backdrop": "[data-part='backdrop']",
                     **CELL_PARTS},
     transitions=(TransitionSample("cal-popup", "open"),),
-    transition_hold="before_enter",  # see browser_state: the popup's 200 ms scale-in
     timing_specimen="cal-popup",
     timing_parts=("field",),
     observables=(

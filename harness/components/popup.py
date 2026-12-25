@@ -495,7 +495,7 @@ COMPONENT = PopupComponent(
     wanted={s.classes: s.classes for s in _EXTRACTED.values()},
     css=("reset", "site", "popup", "transition"),
     scripts=("transition", "popup"),
-    init_js="\n".join(
+    init_js="$.fn.transition.settings.useFailSafe = false;\n" + "\n".join(
         f"$('#{s.id}-target').popup({{popup: '#{s.id}-popup', position: '{s.position}'}});"
         for s in SCENES),
     viewport=(2 * PAD + SCENE_W + 8, 2 * PAD + CELL * len(SCENES)),

@@ -225,7 +225,6 @@ class TransitionSample:
 
 
 FRAME_KINDS = ("alpha", "colour", "px")
-TRANSITION_HOLDS = ("after_enter", "before_enter")  # Component.transition_hold
 
 
 @dataclass(frozen=True)
@@ -255,11 +254,15 @@ class BrowserState:
     ``force``: (selector relative to the specimen root, or None for the
     root itself; pseudo-classes forced through CDP). ``enter_js`` /
     ``leave_js``: JavaScript statements over ``el`` (the specimen root) for
-    a state no pseudo-class reaches, such as a checked input.
+    a state no pseudo-class reaches, such as a checked input. ``settle_js``:
+    statements that run before ``enter_js`` and may wait for an animation in
+    real time. Tier 3 holds the page's timeline before ``enter_js``, so
+    ``enter_js`` must not wait on it (BrowserDriver.enter).
     """
     force: tuple[tuple[str | None, tuple[str, ...]], ...] = ()
     enter_js: str = ""
     leave_js: str = ""
+    settle_js: str = ""
 
 
 @dataclass(frozen=True)
@@ -342,16 +345,6 @@ class Component:
     # paint outside the box (outer shadows, a pointing label's arrow). A Qt
     # widget larger than its box reports the box through qt_measure()["box"].
     capture_outset: int = 0
-    # Tier 3: when the reference page's document timeline is held still while a
-    # transition is entered (BrowserDriver.enter, hold=True). "after_enter" (the
-    # default): after the state's enter_js resolves, so an enter_js that settles on
-    # the real clock (toast's close-hover) still settles.
-    # "before_enter": before enter_js runs, for an entry whose animation starts
-    # inside enter_js and could end on the wall clock before an after-enter hold
-    # (calendar's 200 ms popup, issue #1; accordion's and dropdown's slides, issue
-    # #2); its enter_js must not wait on the timeline, which does not move: it
-    # finishes what it needs settled, or waits on tasks and events.
-    transition_hold: str = "after_enter"
     # Build only the specimen a Qt capture is about (at its own cell's position) instead of
     # every specimen of the page. For a component with many specimens whose widgets do not
     # depend on each other (the responsive ones: one per variant x width).
@@ -376,11 +369,6 @@ class Component:
     def has_widths(self) -> bool:
         """Whether any specimen is captured at a viewport width of its own."""
         return any(s.viewport_w is not None for s in self.specimens())
-
-    def __post_init__(self):
-        if self.transition_hold not in TRANSITION_HOLDS:
-            raise ValueError(f"component {self.name!r}: transition_hold must be one of "
-                             f"{TRANSITION_HOLDS}")
 
     # -- gallery ----------------------------------------------------------
     def extract(self):

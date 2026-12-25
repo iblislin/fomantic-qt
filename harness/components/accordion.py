@@ -274,7 +274,7 @@ class AccordionComponent(Component):
             return BrowserState(enter_js="window.__fqtClock.freeze(); "
                                          "$(el).accordion('open', 0);", leave_js=_CLOSE_ALL)
         if state == "closing":  # open and settled, then sliding up, frozen
-            # Tier 3 holds the timeline before this runs (transition_hold), so the open
+            # Tier 3 holds the timeline before this runs (BrowserDriver.enter), so the open
             # is settled by finishing its animations (the children's fade, the icon's
             # turn), not by waiting for them: a frame then dispatches the `animationend`
             # that completes the fade in the transition module. A real 500 ms wait was
@@ -422,7 +422,6 @@ COMPONENT = AccordionComponent(
                  TransitionSample("ac-accordion", "closing"),
                  TransitionSample("ac-styled", "opening"),
                  TransitionSample("ac-styled", "hover")),
-    transition_hold="before_enter",  # see browser_state: "closing" settles without the clock
     timing_specimen="ac-styled",
     timing_parts=("t1", "i1", "t2", "i2"),
     frame_values=(FrameValue("t1-color", "t1", "color", "colour"),

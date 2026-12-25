@@ -239,42 +239,41 @@ class BrowserDriver:
     def enter(self, element_id: str, state: str, hold: bool = False) -> None:
         """Put a specimen in a tier 2/3 state (component.browser_state).
 
-        ``hold`` (tier 3): the transitions the entry starts may not run on the wall
-        clock before the seek sets their time; ``release`` undoes it. An entry can
-        be more than one change in more than one round trip (state's ``on-hover``:
-        a click adds ``active``, then CDP forces ``:hover``), and every round trip
-        is time a starved machine can stretch:
-        - a transition left running between two changes advanced for as long as
-          the round trip took, and the next change's transition started from
-          there (measured: with 100 ms between the two calls the 0 % frame of
-          st-toggle on-hover was the full resting green, not the default grey;
-          at load ~20 part of the way there);
-        - a transition left running until the seek could end before it, and the
-          seek found nothing to seek (measured at load ~40: the 0 % frames of
-          button-group, checkbox and dropdown hover / focus were their end state).
-        So the enter_js's transitions are paused in the task that made them (after
-        it resolves: an enter_js that settles its own animations on the real clock
-        first, toast's ``close-hover``, still does), and the document timeline is
-        held still (CDP ``Animation.setPlaybackRate`` 0) before any pseudo-class is
-        forced. Every transition then starts where it would if the changes had
-        landed in one frame, and is there when the seek sets its time.
-
-        A component whose ``transition_hold`` is ``"before_enter"`` has the timeline
-        held before its enter_js runs instead: its animation starts inside enter_js,
-        and a stall there longer than the animation ended it before an after-enter
-        hold (calendar's 200 ms popup at load ~40, issue #1).
+        ``hold`` (tier 3): no animation may run on the wall clock before the seek sets
+        its time; ``release`` undoes it. The document timeline is held still (CDP
+        ``Animation.setPlaybackRate`` 0) BEFORE ``enter_js`` runs. A hold after it is
+        late: an entry can be more than one change in more than one round trip, a
+        jQuery module often starts its animation in a ``requestAnimationFrame`` after
+        ``enter_js`` returned, and every round trip is time a starved machine can
+        stretch:
+        - a transition left running between two changes advanced for as long as the
+          round trip took, and the next change's transition started from there (state's
+          ``on-hover``: with 100 ms between the two calls the 0 % frame of st-toggle was
+          the full resting green, not the default grey);
+        - a transition left running until the seek could end before it, and the seek
+          found nothing to seek (measured at load ~40: the 0 % frames of button-group,
+          checkbox and dropdown hover / focus were their end state; calendar's 200 ms
+          popup, issue #1);
+        - a module's animation that started after ``enter_js`` returned ran until the
+          hold arrived, and could end there (flyout ``sliding``, popup-content
+          ``visible``, issue #80).
+        With the timeline held first, every animation starts where it would if the
+        changes had landed in one frame, and is there when the seek sets its time.
+        ``enter_js`` therefore must not wait on the timeline, which does not move. An
+        entry that must first settle in real time does that in ``settle_js``, which
+        runs before the hold (toast's ``close-hover``).
         """
         bs = self.component.browser_state(state)
-        early = hold and self.component.transition_hold == "before_enter"
-        if early:
+        if bs.settle_js:
+            self.page.locator(f"#{element_id}").evaluate(f"(el) => {{ {bs.settle_js} }}")
+            self._forget_nodes(element_id)
+        if hold:
             self._hold_timeline()
         if bs.enter_js:
             js = (f"async (el) => {{ await (async () => {{ {bs.enter_js} }})(); {_HOLD_JS} }}"
                   if hold else f"(el) => {{ {bs.enter_js} }}")
             self.page.locator(f"#{element_id}").evaluate(js)
             self._forget_nodes(element_id)
-        if hold and not early:
-            self._hold_timeline()
         for selector, pseudo in bs.force:
             self.force(element_id, list(pseudo), selector)
 

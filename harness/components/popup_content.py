@@ -359,7 +359,7 @@ class _Scene(QWidget):
 
 
 def _init_js() -> str:
-    out = []
+    out = ["$.fn.transition.settings.useFailSafe = false;"]
     for s in SCENES:
         extra = f", {s.settings}" if s.settings else ""
         out.append(f"$('#{s.id}-target').popup({{popup: '#{s.id}-popup', "

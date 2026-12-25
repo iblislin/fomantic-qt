@@ -447,15 +447,15 @@ class ToastComponent(Component):
             return BrowserState(enter_js="window.__fqtToast(el);", leave_js=_CLEAR)
         if state == "close-hover":  # shown and settled in real time, then the pointer arrives
             return BrowserState(force=((".close.icon", ("hover",)),),
-                                enter_js=show + settled, leave_js=_CLEAR)
+                                settle_js=show + settled, leave_js=_CLEAR)
         if state == "action-hover":
             return BrowserState(force=((".actions .button", ("hover",)),),
-                                enter_js=show + settled, leave_js=_CLEAR)
+                                settle_js=show + settled, leave_js=_CLEAR)
         if state == "hiding":  # shown, settled in real time, then closed: the scale out
             # `close` starts the scale out a task later; wait until it exists to be sampled.
             return BrowserState(
-                enter_js=show + " return new Promise(async r => { "
-                         "await new Promise(x => setTimeout(x, 700)); "
+                settle_js=show + settled,
+                enter_js="return new Promise(async r => { "
                          "$(el).find('.ui.toast').toast('close'); "
                          "while (!el.querySelector('.toast-box.animating')) "
                          "await new Promise(x => setTimeout(x, 5)); r(); });",

@@ -30,6 +30,9 @@ Corrected:
   Before, the process could crash, or an exception went back into Qt. This was so for most components
   with a signal, for example `textEdited` of an `Input` and `toggled` of a `Checkbox`. The window now
   lives until Qt is through with the event. Then it goes, as before.
+  There is one exception (#86). A slot can run an event loop, for example a dialog, before it drops the
+  window. The process can then still crash for five signals: `LabeledButton.clicked`, `State.textChanged`,
+  `Popup.phaseChanged`, `Search.queried` and `Dimmer.phaseChanged`. The text editors are safe there.
 - **A `Search` keeps the results of 100 terms.** Before, it kept the results of each term that the user
   typed, for as long as the widget existed. With `max_results=0` one term can hold the whole source.
 - **The outer shadow of a large box costs less time (#82).** Before, the library blurred the full box for

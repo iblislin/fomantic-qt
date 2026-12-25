@@ -210,6 +210,21 @@ READY_FLAG = "__fqtReady"
 READY_ERROR = "__fqtInitError"
 JQUERY = "jquery/dist/jquery.js"  # relative to reference/node_modules (MIT)
 
+# The transition module completes an animation with a fail-safe timer (duration +
+# 100 ms, wall clock). The timer does not stop with the held timeline, so it ended
+# animations behind the seek of tier 3 (issues #1, #2, #80). It is turned off in
+# the defaults, and in the settings of each call, because modules ask for it
+# (dimmer, modal and accordion pass `useFailSafe: true`, and a call's settings
+# override the defaults). `animationend` still fires when an animation is finished.
+NO_FAIL_SAFE_JS = """(function () {
+  const transition = $.fn.transition;
+  transition.settings.useFailSafe = false;
+  $.fn.transition = Object.assign(function (...args) {
+    return transition.apply(this, args.map(a => ($.isPlainObject(a)
+      ? Object.assign({}, a, {useFailSafe: false}) : a)));
+  }, transition);
+})();"""
+
 
 def script_sources(component) -> list[str]:
     """Page-relative script URLs: jQuery, then each declared Fomantic module.
@@ -235,6 +250,8 @@ def _script_block(component) -> str:
     if not component.scripts:
         return ""
     tags = "\n".join(f'<script src="{s}"></script>' for s in _srcs(component.scripts))
+    if "transition" in component.scripts:
+        tags += f"\n<script>\n{NO_FAIL_SAFE_JS}\n</script>"
     # init_js runs synchronously at the end of <body> (the DOM above exists);
     # an exception is recorded rather than lost, so the driver can fail.
     return f"""{tags}

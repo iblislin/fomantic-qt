@@ -78,22 +78,8 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = tuple(TokenSpec(n, k) for n, k in (
 
 # The reference page's clock: jQuery reads Date.now() for every effect, so a
 # frozen Date.now freezes a slide, and `window.__fqtSeek(ms)` moves it to
-# ``ms`` after the freeze. The transition module's fail-safe timer (duration +
-# 100 ms, wall clock) would complete a paused animation behind the seek, so it is
-# turned off: in the defaults, and in each call's settings, because the accordion
-# module asks for it explicitly (`useFailSafe: true` on its children's fade) and a
-# call's settings override the defaults. A 400 ms stall after the entry let the
-# timer complete the held fade (issue #2); `animationend` still fires when an
-# animation is finished, so only the timer is turned off.
-INIT_JS = """$.fn.transition.settings.useFailSafe = false;
-(function () {
-  const transition = $.fn.transition;
-  $.fn.transition = Object.assign(function (...args) {
-    return transition.apply(this, args.map(a => ($.isPlainObject(a)
-      ? Object.assign({}, a, {useFailSafe: false}) : a)));
-  }, transition);
-})();
-(function () {
+# ``ms`` after the freeze.
+INIT_JS = """(function () {
   const real = Date.now.bind(Date);
   let frozen = null, base = 0;
   Date.now = () => (frozen === null ? real() : frozen);

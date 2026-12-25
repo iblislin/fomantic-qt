@@ -380,7 +380,7 @@ COMPONENT = ModalComponent(
     wanted={s.size: f"ui {s.size} modal" for s in SCENES},
     css=("reset", "site", "button", "dimmer", "modal", "transition"),
     scripts=("transition", "dimmer", "modal"),
-    init_js="$.fn.transition.settings.useFailSafe = false;\n" + "\n".join(
+    init_js="\n".join(
         f"$('#{s.id}-modal').modal({{context: '#{s.id}'}})"
         f".modal('attach events', '#{s.id}-open', 'show');" for s in SCENES),
     viewport=VIEWPORT,

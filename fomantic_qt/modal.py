@@ -839,7 +839,7 @@ class Modal(QWidget):
 
     @holds_window
     def mouseReleaseEvent(self, event) -> None:
-        down,self._down_in_dimmer = self._down_in_dimmer, False
+        down, self._down_in_dimmer = self._down_in_dimmer, False
         if down and self._phase == "shown" and self._closable:
             self.hide_modal()          # modal.js event.mouseup on the dimmer
         event.accept()

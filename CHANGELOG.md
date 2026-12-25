@@ -45,6 +45,9 @@ For developers of this library:
 
 - **Twelve mutations of the harness work again (#81).** A mutation that stops with an error of its own now
   prints `BROKEN` and the error. Before, it printed `SURVIVED`, or it was counted as caught.
+- **The memory test does not fail by chance (#85).** The test reported a leak of a `Nag` or a `Shape` in some
+  runs. No widget stayed in memory. The test counted two things that have a limit: the images of the
+  shadows, and the threads that Qt uses to paint. It now removes both before it counts.
 
 ## 0.20.1
 

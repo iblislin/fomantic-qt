@@ -17,6 +17,12 @@ or a deleted object that Qt uses. This page describes the tools that find them (
 After each round the test counts all living QObjects and all container objects of Python. The two numbers must
 not increase. A widget that leaks on purpose is the control, and the test must find it.
 
+Two things increase up to a limit, and the clock controls how fast: the caches of images, and the threads that Qt
+uses to paint. They are not a leak. The test empties the caches and ends the threads before it counts. Two more
+actions of the test make new images and new threads in each round, and the counts must stay the same.
+If you add a cache with a limit, add it to `empty_caches` in `tools/soak/measure.py`. A `Memo` and an `lru_cache`
+are already there.
+
 The test needs Linux and a C compiler. Without a compiler it fails and gives the reason. It takes less than one minute.
 
 ## The tool

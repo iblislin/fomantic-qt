@@ -6,7 +6,9 @@ Each component is made, shown, animated and destroyed 12 times, in three ways: `
 last reference dropped, and the garbage collector while Qt's animation timer runs. The living
 QObjects of the process (Qt's own hooks count them) and Python's container objects must be the same
 in number after it. Both counts are exact, so this needs no slope: tools/soak has that, and memory in
-bytes. Each way runs in a process of its own, because a use after free ends the process.
+bytes. They are exact only without what grows up to a limit at a pace that the clock decides: the
+caches, and the threads on which Qt paints. ``count`` removes both, and two actions force them (#85).
+Each way runs in a process of its own, because a use after free ends the process.
 """
 
 from __future__ import annotations
@@ -24,15 +26,17 @@ SOAK = paths.ROOT / "tools" / "soak"
 REPEATS = 4             # in each of the two rounds that count
 
 SCRIPT = """
-import faulthandler, json, sys
+import faulthandler, itertools, json, sys, threading
 faulthandler.enable()
 sys.path[:0] = [SOAK, ROOT]
 import measure
 live = measure.LiveQObjects()
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QWidget
 app = QApplication([])
 app.setQuitOnLastWindowClosed(False)
 import components
+from fomantic_qt import _box
 
 class Program:
     loop = measure.Loop()
@@ -44,6 +48,31 @@ def leak(_program):
     def once(_i):
         widget = Leaky()
         app.aboutToQuit.connect(lambda: widget.hide())      # the application keeps the slot
+    return once
+
+def shadows(_program):
+    sizes = itertools.count(40)
+    def once(_i):                       # an animation of the size, painted at a new moment each time
+        size, shadow = next(sizes), _box.Shadow(0.0, 2.0, 3.0, 0.0, QColor(0, 0, 0, 40))
+        _box.outer_shadow(size, 20, 4.0, shadow)
+        _box.inset_shadow(size, 5, 4.0, shadow)         # smaller than a tile: rendered whole
+        _box.inset_shadow(size, 100, 4.0, shadow)       # put together from a tile
+        for name in measure.SHADOW_CACHES:
+            if not getattr(_box, name, None):
+                raise SystemExit(f"measure.SHADOW_CACHES: _box.{name} is not a cache of shadows now, "
+                                 "so nothing empties the one that took its place")
+    return once
+
+def threads(_program):
+    pool = measure.gui_pool()
+    calls, most = itertools.count(), pool.maxThreadCount()
+    def once(_i):                       # one thread more in each round, all of them at work at once
+        n = most + 1 + next(calls) // REPEATS
+        pool.setMaxThreadCount(n)
+        together = threading.Barrier(n + 1)
+        for _ in range(n):
+            pool.start(together.wait)
+        together.wait()
     return once
 
 import gc
@@ -60,12 +89,15 @@ def count():
         elif cache.cache_parameters()["maxsize"] is not None:
             cache.cache_clear()
     measure.empty_caches()
+    measure.end_pool_threads()
     for _ in range(3):
         gc.collect()
     return live.count(), len(gc.get_objects())
 
 actions = {name: make for name, (make, _n) in components.ACTIONS.items() if name.endswith(": " + WAY)}
 actions["control: a leak"] = leak
+actions["limited: images of shadows"] = shadows
+actions["limited: threads of Qt"] = threads
 found = {}
 for name, make in actions.items():
     once = make(Program)
@@ -81,25 +113,6 @@ print(json.dumps(found), flush=True)
 import os
 os._exit(0)
 """
-
-
-class EmptyCachesTest(unittest.TestCase):
-    def test_the_images_of_the_shadows_are_not_counted(self):
-        """The height of a nag that slides in is another one in each frame, and each is a key of the shadow
-        cache. How many new ones a round had depended on the time of the frames: "nag: drop" failed at
-        times with an image and its key more for each round (#85)."""
-        code = ("import sys; sys.path[:0] = [%r, %r]\n" % (str(SOAK), str(paths.ROOT)) +
-                "import measure\nfrom PySide6.QtGui import QColor, QGuiApplication\nfrom fomantic_qt import _box\n"
-                "app = QGuiApplication([])\n"
-                "stores = _box._SHADOW_CACHE, _box._inset_full_cache, _box._inset_boxes\n"
-                "for inset, draw in ((False, _box.outer_shadow), (True, _box.inset_shadow)):\n"
-                "    for size in (9, 90):\n"
-                "        draw(size, size, 4.0, _box.Shadow(0, 1, 2, 0, QColor(0, 0, 0, 99), inset))\n"
-                "before = [len(s) for s in stores]\nmeasure.empty_caches()\n"
-                "print(min(before) > 0, [len(s) for s in stores])")
-        done = subprocess.run([sys.executable, "-c", code], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
-                              capture_output=True, text=True, timeout=120)
-        self.assertEqual(done.stdout.strip(), "True [0, 0, 0]", done.stderr[-2000:])
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "the hooks are built for Linux")
@@ -119,7 +132,7 @@ class DestroyedTest(unittest.TestCase):
         for qobjects, objects in control:
             self.assertEqual(qobjects, REPEATS, "the control leaks one QObject each time")
             self.assertGreaterEqual(objects, REPEATS)
-        self.assertGreaterEqual(len(found), 48)
+        self.assertGreaterEqual(len(found), 48 + 2)     # (the two limited ones must not grow either)
         # one round may load something late; what leaks, if only every other time, grows in both
         some = REPEATS // 2
         leaks = {name: rounds for name, rounds in found.items()

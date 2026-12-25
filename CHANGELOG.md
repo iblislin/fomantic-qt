@@ -25,6 +25,9 @@ Corrected:
   lives until Qt is through with the event. Then it goes, as before.
 - **A `Search` keeps the results of 100 terms.** Before, it kept the results of each term that the user
   typed, for as long as the widget existed. With `max_results=0` one term can hold the whole source.
+- **The outer shadow of a large box costs less time (#82).** Before, the library blurred the full box for
+  each new size. An animation of the height of a large box was thus slow. Now the library blurs a small
+  box and repeats its edges. The pixels do not change.
 
 For developers of this library:
 

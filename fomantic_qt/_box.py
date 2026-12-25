@@ -519,13 +519,18 @@ def _paint_outer_shadow(p: QPainter, rect: QRectF, radius: float, sh: Shadow) ->
     p.restore()
 
 
-def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int]:
+def outer_shadow(w: int, h: int, radius: Radius, sh: Shadow) -> tuple[QImage, int]:
     """An outer box-shadow of a w x h box, per CSS Backgrounds 3: the
     spread-grown, offset box shape, Gaussian-blurred with sigma = blur / 2.
 
     Returns (image, pad): the image's top-left is (-pad, -pad) from the box. A box of negative
     size (a widget that no layout has sized yet, less its margins) has a null image; a paintEvent
     asks for it, so this must not raise.
+
+    Only a small box is blurred. Farther than ``outer_extent`` from the corners, the image is the
+    same all along an edge. So where a box is longer than ``2 * outer_extent + 1`` px, its image is
+    the one of a box of that length, with the middle column (or row) repeated. The pixels are those
+    of ``outer_shadow_full`` (tests/test_outer_shadow.py compares them).
     """
     if w < 0 or h < 0:
         return QImage(), shadow_pad(sh)
@@ -533,6 +538,55 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
     if key in _SHADOW_CACHE:
         _SHADOW_CACHE.move_to_end(key)
         return _SHADOW_CACHE[key]
+    pad, e = shadow_pad(sh), outer_extent(radius, sh)
+    size = min(w, 2 * e + 1), min(h, 2 * e + 1)
+    if size == (w, h):
+        img = outer_shadow_full(w, h, radius, sh)
+    else:
+        small_key = size + key[2:]
+        small = _SHADOW_CACHE.pop(small_key, None) or (outer_shadow_full(*size, radius, sh), pad)
+        _SHADOW_CACHE[small_key] = small        # the last used, as each size of the box needs it
+        img = _stretched(small[0], w + 2 * pad, h + 2 * pad, pad + e)
+    _SHADOW_CACHE[key] = (img, pad)
+    # A sum for each new image: it costs far less than the blur.
+    sizes = [i.sizeInBytes() for i, _ in _SHADOW_CACHE.values()]
+    held, limit = sum(sizes), max(_SHADOW_CACHE_BYTES, 3 * max(sizes))
+    while held > limit:
+        held -= _SHADOW_CACHE.popitem(last=False)[1][0].sizeInBytes()
+    return img, pad
+
+
+def outer_extent(radius: Radius, sh: Shadow) -> int:
+    """How far from a corner of the box, along its edges, the image of an outer shadow still
+    depends on the corner: the reach of the blur, the rounded corner of the grown shape, its
+    offset and spread, and two more px for the anti-aliased edge."""
+    reach = math.ceil(3 * sh.blur / 2.0) + max(max(radii(radius)) + sh.spread, 0.0)
+    return int(math.ceil(reach + abs(sh.x) + abs(sh.y) + abs(sh.spread))) + 2
+
+
+def _stretched(small: QImage, W: int, H: int, edge: int) -> QImage:
+    """``small`` made W x H: in a direction where it is smaller, the column (or row) ``edge`` is
+    repeated and all that is after it moves to the end."""
+    import numpy as np
+
+    def spans(n: int, m: int) -> list[tuple[slice, slice]]:  # (from, to) of each part
+        if n == m:
+            return [(slice(0, n), slice(0, n))]
+        after = n - edge - 1
+        return [(slice(0, edge), slice(0, edge)), (slice(edge, edge + 1), slice(edge, m - after)),
+                (slice(n - after, n), slice(m - after, m))]
+
+    img = QImage(W, H, small.format())
+    src = np.frombuffer(small.constBits(), dtype=np.uint32).reshape(small.height(), small.width())
+    out = np.frombuffer(img.bits(), dtype=np.uint32).reshape(H, W)
+    for from_y, to_y in spans(small.height(), H):
+        for from_x, to_x in spans(small.width(), W):
+            out[to_y, to_x] = src[from_y, from_x]
+    return img
+
+
+def outer_shadow_full(w: int, h: int, radius: Radius, sh: Shadow) -> QImage:
+    """The image of ``outer_shadow`` with every pixel blurred: its cost grows with the area."""
     import numpy as np
 
     sigma = sh.blur / 2.0
@@ -564,14 +618,7 @@ def outer_shadow(w: int, h: int, radius: float, sh: Shadow) -> tuple[QImage, int
     bgra[..., 1] = np.round(sh.colour.green() * alpha)
     bgra[..., 2] = np.round(sh.colour.red() * alpha)
     bgra[..., 3] = np.round(255 * alpha)
-    img = QImage(bgra.tobytes(), W, H, 4 * W, QImage.Format.Format_ARGB32_Premultiplied).copy()
-    _SHADOW_CACHE[key] = (img, pad)
-    # A sum for each new image: it costs far less than the blur.
-    sizes = [i.sizeInBytes() for i, _ in _SHADOW_CACHE.values()]
-    held, limit = sum(sizes), max(_SHADOW_CACHE_BYTES, 3 * max(sizes))
-    while held > limit:
-        held -= _SHADOW_CACHE.popitem(last=False)[1][0].sizeInBytes()
-    return img, pad
+    return QImage(bgra.tobytes(), W, H, 4 * W, QImage.Format.Format_ARGB32_Premultiplied).copy()
 
 
 # -- inset shadows ----------------------------------------------------------------------------

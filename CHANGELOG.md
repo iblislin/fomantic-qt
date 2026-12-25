@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.21.0 (not released)
+## 0.21.0
 
 **To upgrade from 0.20.0:**
 

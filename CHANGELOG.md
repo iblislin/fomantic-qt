@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.0 (not released)
+
+New:
+
+- **`fomantic_qt.testing` counts the work of an interaction (#84).** `WorkCounter` counts paints, painted
+  pixels, layouts, resizes and calls of your methods. `FrameClock` moves each animation one frame at a
+  time. A test then gets the same counts on a slow computer. The module uses only PySide6 and the standard
+  library, and `import fomantic_qt` does not load it. See `docs/testing.md`.
+
 ## 0.20.1
 
 This release puts a limit on the memory that the shadows use. The API does not change.

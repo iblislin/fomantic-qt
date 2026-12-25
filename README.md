@@ -96,6 +96,8 @@ The rules of the layer are in [docs/contrib.md](docs/contrib.md).
 - [API and installation details](docs/api.md): `configure()`, `width=None`, and `Popup`, a tip
   or click popup holding text or any widget (`Popup(target, widget=w, on="click")`), and the
   contrib `DownloadRow`, `StripedProgress` and `FilePathField`
+- [Count the work of an interaction](docs/testing.md): `fomantic_qt.testing`, for the tests of your
+  application
 - [How each widget is verified](docs/harness.md): the four tiers, the harness, adding a component
 - [Acceptance specification](docs/acceptance-spec.md): what "one-to-one" means
 - [Spike report](docs/spike-report.md): what the first (button) spike proved

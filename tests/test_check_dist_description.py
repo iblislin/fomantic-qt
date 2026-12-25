@@ -119,7 +119,8 @@ class ReadmeRewrite(unittest.TestCase):
 
     def test_files_are_blob_links_pinned_to_the_release_tag(self):
         for target in ("docs/api.md", "docs/harness.md", "docs/acceptance-spec.md",
-                       "docs/spike-report.md", "docs/releasing.md", "examples/quickstart.py",
+                       "docs/spike-report.md", "docs/releasing.md", "docs/testing.md",
+                       "examples/quickstart.py",
                        "LICENSE"):
             self.assertIn("](" + BASE + target + ")", self.text)
 

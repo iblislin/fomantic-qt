@@ -115,7 +115,13 @@ you change a rule.
      only calls a base class handler that has it.
    - An event filter: call `let_go_later(widget)` before the signal. Qt gives the event to the filtered
      widget after the filter, so a local variable is not sufficient.
-   - An editor of Qt: use `LineEditor`, or `HoldsWindow` with a spin box (`_editor.py`).
+   - An editor of Qt: use `LineEditor`, or `HoldsWindow` with a spin box (`_editor.py`). They hold the window
+     from an event filter, with `let_go_after_event`. The hold continues when a slot runs an event loop.
+   - **Do not write a Python handler round the handler of Qt in a text widget** (`event`, `keyPressEvent`,
+     `contextMenuEvent`). PySide keeps the GIL during `super()`. Qt can wait for the owner of the clipboard
+     there. If a Python thread of the same process serves that owner, both wait for each other. Measured for
+     0.4 s in a copy: another thread got 1 turn, and about 75 with the filter. Test and scan:
+     `tests/test_editor_gil.py`.
    - A slot that sends more than one signal, or reads `self` after one: connect `guard(self, function)`.
    - Measured with 0.20.0, 227 signals, each in a process of its own: 95 crashed and 27 raised. After the
      repair: 0 and 0. An `Input` takes 19 us more for a click and 60 us (3 %) more for a key.

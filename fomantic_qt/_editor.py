@@ -20,12 +20,31 @@ The editor is a ``LineEditor``, or a spin box with the same ``HoldsWindow``.
 
 from __future__ import annotations
 
+from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QLineEdit, QWidget
+from shiboken6 import isValid
 
-from fomantic_qt._alive import FOCUS, let_go_later
+from fomantic_qt._alive import FOCUS, let_go_after_event
 
 Colours = tuple[QColor, QColor]     # the text and the placeholder
+
+
+# The events in which an editor can send a signal. (Timer: a spin box steps while a key is down. Hide: it
+# sends a value that it kept back.)
+SENDING = FOCUS | {QEvent.Type.KeyPress, QEvent.Type.KeyRelease, QEvent.Type.InputMethod,
+                   QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
+                   QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseMove, QEvent.Type.Wheel,
+                   QEvent.Type.ContextMenu, QEvent.Type.Drop, QEvent.Type.Timer, QEvent.Type.Hide}
+
+
+class _Holder(QObject):
+    """The event filter of ``HoldsWindow``."""
+
+    def eventFilter(self, editor, event) -> bool:  # noqa: N802
+        if event.type() in SENDING and isValid(editor):
+            let_go_after_event(editor)
+        return False
 
 
 class HoldsWindow:
@@ -36,14 +55,17 @@ class HoldsWindow:
 
     Two kinds of event need the window for longer. A press on another widget moves the focus first, and
     Qt gives the press to that widget after the focus event of the editor. An event that the editor
-    ignores goes to its parent."""
+    ignores goes to its parent.
 
-    def event(self, event) -> bool:
-        window = self.window()
-        done = super().event(event)
-        if event.type() in FOCUS or not event.isAccepted():
-            let_go_later(window)
-        return done
+    **An event filter, and no Python handler round the one of Qt.** PySide keeps the GIL while Python
+    calls ``super().event(event)`` or ``super().keyPressEvent(event)``. For a copy, a paste and the
+    context menu Qt can wait for the window that owns the clipboard. If a Python thread of the same
+    process serves that window, both wait for each other. ``tests/test_editor_gil.py`` measures it and
+    finds such a handler."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.installEventFilter(_Holder(self))
 
 
 class LineEditor(HoldsWindow, QLineEdit):

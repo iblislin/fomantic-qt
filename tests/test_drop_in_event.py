@@ -123,6 +123,17 @@ class SignalTest(unittest.TestCase):
         self.assertEqual(came[""], len(jobs) - len(NOT_RUN))
         self.assertGreater(came["keys"], 60, came)
 
+    def test_an_editor_lives_when_the_slot_asks_a_question_before_it_drops_the_window(self):
+        """The loop of a dialog runs in the slot. What ends in that loop is no hold (a timer)."""
+        signals = ["QLineEdit.cursorPositionChanged", "QLineEdit.editingFinished", "QLineEdit.selectionChanged",
+                   "QLineEdit.textChanged", "QLineEdit.textEdited"]
+        tasks = [(name, "asks", signals) for name in ("input", "form field", "search", "search dropdown")]
+        tasks.append(("number input", "asks", [*signals, "_IntEditor.valueChanged"]))
+        with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+            found = list(pool.map(examine, tasks))
+        self.assertEqual({job: got for bad, _ in found for job, got in bad.items()}, {})
+        self.assertEqual(sum(n for _, n in found), 26)
+
     def test_the_controls_break(self):
         """And the signal has its name, although all of them ran in one process first."""
         for name, signals, wanted, crash in (

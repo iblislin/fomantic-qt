@@ -136,6 +136,23 @@ def let_go_later(widget: QWidget) -> None:
     QTimer.singleShot(0, guard(window, len, (window,)))
 
 
+class _Hold(QObject):
+    """See ``let_go_after_event``. Its parent keeps the Python half until Qt deletes it."""
+
+    def __init__(self, window: QWidget):
+        super().__init__(QCoreApplication.instance())
+        self.window = window
+        self.deleteLater()
+
+
+def let_go_after_event(widget: QWidget) -> None:
+    """Keep the window of ``widget`` until Qt has handled the event that it sends now, also when a slot
+    runs an event loop meanwhile (a dialog that asks a question): Qt does what ``deleteLater`` asks for
+    only after the event in which it was called. A timer (``let_go_later``) ends in the loop of the slot.
+    (In a script that does not run ``exec()``, a loop of the slot is the outermost one and ends this too.)"""
+    _Hold(_top(widget))
+
+
 def stage(owner: QObject) -> QObject:
     """The parent of the animations of ``owner`` (see the module text). No child of it may refer to
     the owner with a strong reference: the application keeps the stage, so it would keep the owner."""

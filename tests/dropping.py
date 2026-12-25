@@ -5,6 +5,7 @@
     python tests/dropping.py list                          # JSON: component -> its signals
     python tests/dropping.py <component> <signal> [alone]  # one of them: exit status 0 when nothing broke
     python tests/dropping.py <component> <signal> keys     # the same, with the keyboard only
+    python tests/dropping.py <component> <signal> asks     # the slot runs an event loop first, as a dialog does
     python tests/dropping.py <component> each <way> <signal> ...    # one after the other, <way> as above or ""
 
 ``tests/test_drop_in_event.py`` runs the signals of one component in one process, and each in a process of
@@ -30,8 +31,8 @@ import weakref
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "soak")]
 
-from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QObject, QPoint,  # noqa: E402
-                            QPointF, QSize, Qt, Signal)
+from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QEventLoop, QObject,  # noqa: E402
+                            QPoint, QPointF, QSize, Qt, QTimer, Signal)
 from PySide6.QtGui import QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QLineEdit,  # noqa: E402
@@ -356,6 +357,10 @@ def drop(name: str, signal: str, way: str) -> str:
 
     def slot(*_args) -> None:
         came.append(1)
+        if way == "asks":
+            loop = QEventLoop()
+            QTimer.singleShot(5, loop.quit)
+            loop.exec()
         holder.clear()
     getattr(part, which).connect(slot)
     gone = weakref.ref(window)
@@ -390,12 +395,23 @@ def main() -> int:
         return 0
     gc.disable()
     name, signal, *more = sys.argv[1:]
-    if signal == "each":
-        each(name, more[0], more[1:])
-        return 0
-    word = drop(name, signal, more[0] if more else "")
-    print(word)
-    return 3 if word == "NEVER" else 0
+    done = []
+
+    def work() -> None:
+        if signal == "each":
+            each(name, more[0], more[1:])
+            done.append(0)
+        else:
+            word = drop(name, signal, more[0] if more else "")
+            print(word)
+            done.append(3 if word == "NEVER" else 0)
+        app.quit()
+    if "asks" in more[:1]:      # (in the loop of a program: without it, the loop of the slot is the outermost
+        QTimer.singleShot(0, work)      # one, and Qt deletes in that what waits for the end of an event)
+        app.exec()
+    else:
+        work()
+    return done[0] if done else 4       # (4: ``work`` raised)
 
 
 if __name__ == "__main__":

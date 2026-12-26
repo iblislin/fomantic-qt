@@ -5,6 +5,7 @@
 time, for a drop zone that turns blue while a file is over it."""
 
 import unittest
+from collections import Counter as Counts
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRectF
 from PySide6.QtGui import QColor, QImage
@@ -109,6 +110,22 @@ class IconHeaderTest(Base):
         full = self.strongest(self.picture(self.make()), parts["sub"])
         faded = self.strongest(img, parts["sub"])
         self.assertAlmostEqual(255 - faded.red(), 0.45 * (255 - full.red()), delta=3)
+
+    def test_the_opacity_is_that_of_the_whole_header(self):
+        """`opacity` is on the header, not on each colour: the browser paints the text first, and then takes
+        0.45 of its alpha, cut to a whole step of 255. On the placeholder's background Chromium's ink is
+        (152, 153, 153). Its blend of the blue is 153.55, which Chromium cuts and Qt rounds."""
+        w = self.make(disabled=True)
+        img = QImage(w.size() * 4, QImage.Format.Format_RGB32)
+        img.setDevicePixelRatio(4)
+        img.fill(QColor("#f9fafb"))
+        w.render(img, QPoint(0, 0), renderFlags=QWidget.RenderFlag.DrawChildren)
+        seen = Counts((img.pixelColor(x, y).name() for y in range(0, img.height(), 3)
+                       for x in range(0, img.width(), 3)))
+        ground, ink = (QColor(name) for name, _ in seen.most_common(2))
+        self.assertEqual(ground.name(), "#f9fafb")
+        self.assertEqual((ink.red(), ink.green()), (152, 153))
+        self.assertIn(ink.blue(), (153, 154))
 
     def test_a_change_at_run_time_is_the_same_as_a_new_header(self):
         w = self.make()

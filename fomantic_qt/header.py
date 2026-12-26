@@ -480,6 +480,15 @@ def icon_header_widths(text: str, icon: str | None, sub_text: str | None) -> tup
     return lo, hi
 
 
+def _faded(c: QColor, opacity: float) -> QColor:
+    """``c`` in an element with this `opacity`. The browser paints the element and then takes this part
+    of its alpha, cut to a whole step of 255 (measured: 222 x 0.45 = 99.9 is 99). The parts of a header
+    do not overlap, so each can have it on its own. ``QPainter.setOpacity`` gives one step more."""
+    faded = QColor(c)
+    faded.setAlpha(math.floor(c.alpha() * opacity))
+    return faded
+
+
 class IconHeader(BoxWidget):
     """`.ui.icon.header`: ``icon`` (a Fomantic icon name) stacked over ``text``, both centred,
     and the optional ``sub_text`` (a `.sub.header` in `.content`) under it. The text wraps.
@@ -647,21 +656,22 @@ class IconHeader(BoxWidget):
         p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-        p.setOpacity(float(TOKENS["iconHeaderOpacity"]) * s.box.opacity)
+        opacity = float(TOKENS["iconHeaderOpacity"]) * s.box.opacity
+        main, sub = _faded(s.box.color, opacity), _faded(s.sub_color, opacity)
         if lay.icon is not None:
             size = max(round(lay.icon.height()), 1)
-            img = _icon.render(self._icon_name, size, s.box.color)
+            img = _icon.render(self._icon_name, size, main)
             c = lay.icon.center()
             p.drawImage(QPointF(c.x() - size / 2, lay.icon.y()), img)
         p.setFont(font(s.font_px, s.box.font_weight))
-        p.setPen(s.box.color)
+        p.setPen(main)
         exposed = Exposed(event.region())
         for line, r in lay.lines:
             y = baseline(r.y(), s.line_height, s.font_px, s.box.font_weight)
             if exposed.meets_text(r.x(), y, line, s.font_px, s.box.font_weight):
                 draw_text(p, QPointF(r.x(), y), line)
         p.setFont(font(sub_fs, 400))
-        p.setPen(s.sub_color)
+        p.setPen(sub)
         sub_lh = _icon_header_fonts()[3]
         for line, r in lay.sub_lines:
             y = baseline(r.y(), sub_lh, sub_fs, 400)

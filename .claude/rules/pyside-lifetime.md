@@ -157,7 +157,9 @@ you change a rule.
       take something out: `takeAt()` or `removeWidget()`, which are safe (0 of 48 processes each).
     - Incident of 2026-12-26: a test of #87 crashed in 4 of 50 runs on a busy computer.
     - Measured, PySide 6.12.1 without this library: 48 of 48 processes crashed with `itemAt()`, 0 of 48
-      without. A program with an `Accordion` in a layout in a layout: 48 of 48 before the repair, 0 of 48 after.
+      without. A program with an `Accordion`, or a `FormField` with margins, in a layout in a layout: 48 of 48
+      before the repair, 0 of 48 after (#91). A first scene for `FormField` showed 0 of 48 before the repair,
+      because the field never asked. Count the calls before you believe such a zero.
     - Test: `tests/test_layout_items.py`. Scan: `tests/test_lifetime_scan.py` (`itemAt`), for the library only.
 
 ## When a test process ends with a segmentation fault

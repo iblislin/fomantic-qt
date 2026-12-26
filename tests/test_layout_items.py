@@ -29,6 +29,7 @@ from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 from fomantic_qt.accordion import Accordion
 from fomantic_qt.checkbox import Checkbox
+from fomantic_qt.form import FormField
 app = QApplication([])
 gc.disable()
 
@@ -39,15 +40,23 @@ def loop(ms):
 
 window = QWidget()
 outer, inner = QVBoxLayout(window), QHBoxLayout()
-part = Accordion((("A", "a"), ("B", "b")))
+if sys.argv[1] == "field":
+    part = FormField("Name")
+    part.margins = (1, 1, 1, 1)
+else:
+    part = Accordion((("A", "a"), ("B", "b")))
 outer.addLayout(inner)
 inner.addWidget(part)
 window.show()
-for _ in range(80):
+for i in range(80):
     row = Checkbox("x", "toggle")
     outer.insertWidget(0, row)
     loop(1)
-    part.relayout()
+    if sys.argv[1] == "field":          # (here each asks for its layout)
+        window.resize(400 + i % 2 * 40, 300)
+        part.sizeHint()
+    else:
+        part.relayout()
     if sys.argv[1] == "control":
         outer.itemAt(0)
     row.setChecked(True)
@@ -69,7 +78,9 @@ class RowsThatGoTest(unittest.TestCase):
                                capture_output=True, timeout=120).returncode for _ in range(3)]
 
     def test_rows_beside_a_component_come_and_go(self):
-        self.assertEqual(self.statuses("library"), [0, 0, 0])
+        for part in ("accordion", "field"):
+            with self.subTest(part):
+                self.assertEqual(self.statuses(part), [0, 0, 0])
 
     @unittest.skipUnless(sys.platform == "linux", "it needs the settings of glibc for freed memory")
     def test_the_control_with_item_at_crashes(self):

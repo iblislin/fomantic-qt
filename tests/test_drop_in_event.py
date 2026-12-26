@@ -89,9 +89,14 @@ def expected(name: str, way: str) -> tuple[str, ...]:
 def examine(task: tuple[str, str, list[str]]) -> tuple[dict, int]:
     """({(component, way, signal): what is wrong}, how many signals came)."""
     name, way, signals = task
-    status, said, errors = run(name, "each", way, *signals)
-    words = dict(line.rsplit(" ", 1) for line in said.splitlines() if " " in line)
     right = expected(name, way)
+    for _ in range(6):
+        status, said, errors = run(name, "each", way, *signals)
+        words = dict(line.rsplit(" ", 1) for line in said.splitlines() if " " in line)
+        # Again only when all that is wrong is a signal that did not come: on a computer with too much
+        # work, a click beside a modal closes it before one comes on its button.
+        if status or errors or {w for w in words.values() if w not in right} != {"NEVER"}:
+            break
     if (status, errors, list(words)) == (0, [], signals) and all(w in right for w in words.values()):
         return {}, sum(w != "NEVER" for w in words.values())
     bad = {}

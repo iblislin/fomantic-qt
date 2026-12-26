@@ -140,7 +140,8 @@ elif place == "popup":
     def put(made):
         host.set_widget(made)
         host.show_popup()
-        QTest.qWait(400)
+        while host.phase() != "shown":      # (a fixed time is too short on a busy computer)
+            QTest.qWait(10)
     away = lambda: host.set_widget(None)
 else:                                   # without a hold: the control, and "deleteLater"
     put = lambda made: box.addWidget(made)

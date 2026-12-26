@@ -4,8 +4,11 @@
 
 The SVG files under ``fomantic_qt/icons/phosphor/<weight>/`` are copied
 unmodified from the package's ``assets/`` folder; its licence is
-``fomantic_qt/icons/phosphor/LICENSE``. Weight rule: Thin at 24 physical
-pixels and above, Regular below (thin strokes vanish at small sizes).
+``fomantic_qt/icons/phosphor/LICENSE``. Weight rule: Thin at 24 CSS px and
+above, Regular below (thin strokes vanish at small sizes), on every screen.
+
+A component draws its icon with ``draw()``: it makes the glyph for the pixels of the
+painter's device, so an icon is as sharp as the text beside it at every scale (#101).
 
 An application adds icons of its own with ``register(name, regular=path, thin=None)``; every
 component that takes an icon name then accepts that name, with the same weight rule.
@@ -19,19 +22,20 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter, QTransform
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._alive import animation, guard
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._box import Box, BoxWidget, Shadow, lengths_of, rounded
+from fomantic_qt._box import Box, BoxWidget, Memo, Shadow, lengths_of, rounded
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._timing import timing
 from fomantic_qt._textflow import lu_floor
 
 ICON_DIR = Path(__file__).resolve().parent / "icons" / "phosphor"
 THIN_FROM_PX = 24.0
+_glyphs = Memo(64)      # (name, size, colour, ratio): the image that draw() paints
 
 # Fomantic icon name -> Phosphor icon name.
 PHOSPHOR: dict[str, str] = {
@@ -129,7 +133,7 @@ def _load(path, what: str) -> tuple[Path, bytes]:
 
 def register(name: str, regular, thin=None) -> None:
     """Make ``name`` an icon name every component accepts, drawn from the SVG file ``regular``
-    (a ``str`` or a ``Path``) and, from 24 physical pixels up, from ``thin`` when one is given
+    (a ``str`` or a ``Path``) and, from 24 CSS px up, from ``thin`` when one is given
     (``weight_for``'s rule, as for the built-in icons; without a thin file the regular one is
     used at every size).
 
@@ -169,6 +173,7 @@ def registered() -> tuple[str, ...]:
 def _forget(name: str) -> None:
     """Undo a registration (for tests; the library itself never unregisters)."""
     del _REGISTRY[name]
+    Memo.clear_all()
 
 
 def is_known(name) -> bool:
@@ -197,7 +202,9 @@ def advance_em(name: str, missing: float | None = None) -> float:
 
 
 def weight_for(size_px: float, device_pixel_ratio: float = 1.0) -> str:
-    return "thin" if size_px * device_pixel_ratio >= THIN_FROM_PX else "regular"
+    """The weight of the glyph for a size in CSS px. The ratio changes nothing (#101): an icon has
+    the same look on every screen, as a glyph of a font has."""
+    return "thin" if size_px >= THIN_FROM_PX else "regular"
 
 
 def svg_path(name: str, weight: str) -> Path:
@@ -225,7 +232,7 @@ def render(name: str, size_px: int, colour: QColor, device_pixel_ratio: float = 
     rendered the same way.
     """
     phys = round(size_px * device_pixel_ratio)
-    renderer = _renderer(name, weight_for(size_px, device_pixel_ratio))
+    renderer = _renderer(name, weight_for(size_px))
     img = QImage(phys, phys, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(QColor(0, 0, 0, 0))
     p = open_painter(img)
@@ -236,6 +243,42 @@ def render(name: str, size_px: int, colour: QColor, device_pixel_ratio: float = 
     p.end()
     img.setDevicePixelRatio(device_pixel_ratio)
     return img
+
+
+def _device_ratio(p: QPainter) -> float:
+    """The device pixels of one CSS px where ``p`` paints: what its device adds to its own
+    transform. (Not ``devicePixelRatioF()`` of the device: that is the widget's screen, also while
+    the widget is rendered into an image with another ratio. And without the painter's own scale: a
+    popup that grows would ask for another image in each frame.)"""
+    def scale(t: QTransform) -> float:
+        return math.hypot(t.m11(), t.m12())
+    own = scale(p.worldTransform()) if p.worldMatrixEnabled() else 1.0
+    return round(scale(p.deviceTransform()) / own, 4) if own else 1.0
+
+
+def draw(p: QPainter, pos: QPointF, name: str, size_px: int, colour: QColor) -> None:
+    """The glyph ``size_px`` CSS px wide with its top left corner at ``pos``, sharp on the painter's
+    device.
+
+    At the ratio 1 this is ``p.drawImage(pos, render(...))``. At another ratio the image has the
+    device's pixels, and it is drawn pixel for pixel at the nearest whole one: without smoothing, or
+    each pixel is a mixture of two. A painter that is turned by an angle that is not a quarter turn,
+    or that scales, draws it smoothly at its exact place."""
+    ratio = _device_ratio(p)
+    img = _glyphs.get((name, size_px, colour.getRgbF(), ratio),
+                      lambda: render(name, size_px, colour, ratio))
+    if ratio == 1.0:
+        p.drawImage(pos, img)
+        return
+    centre = pos + QPointF(size_px / 2, size_px / 2)
+    to_device = p.deviceTransform()
+    turned = min(abs(to_device.m11()), abs(to_device.m12())) > 1e-6
+    scaled = abs(math.hypot(to_device.m11(), to_device.m12()) - ratio) > 1e-3
+    side = float(size_px) if turned or scaled else img.width() / ratio
+    smooth = p.testRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, turned or scaled)
+    p.drawImage(QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side), img)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, smooth)
 
 
 # -- the `i.icon` element -------------------------------------------------------
@@ -498,11 +541,10 @@ class Icon(BoxWidget):
             if sh.inset:
                 p.fillPath(inset_ring(rect, radius, sh.spread), sh.colour)
         size = max(round(b.font_px), 1)
-        img = render(self.name, size, b.color)
         p.save()
         p.translate(rect.center())
         p.rotate(self.angle())
-        p.drawImage(QPointF(-size / 2, -size / 2), img)
+        draw(p, QPointF(-size / 2, -size / 2), self.name, size, b.color)
         p.restore()
         p.end()
 

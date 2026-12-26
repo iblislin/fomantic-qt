@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.25.0 (not released)
+
+New:
+
+- **`icon.draw(painter, position, name, size, colour)` paints an icon that is sharp at each scale of the
+  screen (#101).** Use it in a `paintEvent` of your own.
+
+Corrected:
+
+- **Icons are sharp on a screen with a scale of more than 100 % (#101).** Before, each component made the
+  image of its icon for 100 %, and Qt enlarged it. This was so in 20 modules, for example `Button`, `Menu`,
+  `Input`, `Message` and `IconHeader`. The place and the size of the icons did not change.
+
+Changed:
+
+- **`icon.weight_for()` and `icon.render()` select the thin or the regular glyph by the size in CSS px
+  (#101).** Before, they used the physical pixels: an icon of 14 px was thin at 200 %. Now an icon has the
+  same weight on each screen. At 100 % nothing changed.
+
 ## 0.24.0
 
 New:

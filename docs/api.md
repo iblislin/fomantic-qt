@@ -296,10 +296,13 @@ component taking one accepts: `Icon`, `Button` (its icon-only, inline and labele
 `Header`, `Input` (`icon` and `label_icon`), `List` and `Menu` items, `Message`, `Statistic`
 values, `Steps`, `Feed` events and a `Breadcrumb` icon `Divider`.
 
-- **Weight, as for the built-in icons.** The thin file is used from 24 physical pixels
-  (`size * device_pixel_ratio >= 24`) and the regular one below; without a thin file the regular
-  one is used at every size. `icon.render(name, size, colour, device_pixel_ratio)` applies the
-  rule, and `icon.svg_path(name, weight)` answers with the file.
+- **Weight, as for the built-in icons.** The thin file is used from 24 CSS px and the
+  regular one below, at every scale of the screen; without a thin file the regular one is used at
+  every size. `icon.render(name, size, colour, device_pixel_ratio)` applies the rule, and
+  `icon.svg_path(name, weight)` answers with the file.
+- **Sharp at each scale of the screen.** `icon.draw(painter, position, name, size, colour)` paints
+  the icon with the pixels of the painter's device. The components use it. Use it also in a
+  `paintEvent` of your own: `render()` alone does not know the scale.
 - **Tinted with the component's colour.** The SVG is rendered as a mask and tinted, as the
   built-in glyphs are, so only its *shape* counts: a `currentColor`, black or green fill all
   give the same glyph, and a background rectangle would give a solid square. Draw it as a glyph

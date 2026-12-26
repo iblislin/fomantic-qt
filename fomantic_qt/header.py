@@ -393,9 +393,9 @@ class Header(BoxWidget):
             draw_text(p, QPointF(lay.text.x(), math.floor(y + 0.5)), line)
         if lay.icon is not None:
             size = max(round(s.icon_font_px), 1)
-            img = _icon.render(self.icon_name, size, b.color)
             ir = lay.icon
-            p.drawImage(QPointF(ir.center().x() - size / 2, ir.center().y() - size / 2), img)
+            _icon.draw(p, QPointF(ir.center().x() - size / 2, ir.center().y() - size / 2),
+                       self.icon_name, size, b.color)
         if lay.sub is not None:
             sr = lay.sub
             p.setFont(font(s.sub_font_px, 400))
@@ -660,9 +660,8 @@ class IconHeader(BoxWidget):
         main, sub = _faded(s.box.color, opacity), _faded(s.sub_color, opacity)
         if lay.icon is not None:
             size = max(round(lay.icon.height()), 1)
-            img = _icon.render(self._icon_name, size, main)
             c = lay.icon.center()
-            p.drawImage(QPointF(c.x() - size / 2, lay.icon.y()), img)
+            _icon.draw(p, QPointF(c.x() - size / 2, lay.icon.y()), self._icon_name, size, main)
         p.setFont(font(s.font_px, s.box.font_weight))
         p.setPen(main)
         exposed = Exposed(event.region())

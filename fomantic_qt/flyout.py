@@ -335,9 +335,9 @@ class Flyout(Panel):
         if lay.close is not None:
             size = round(_px("closeSize"))
             c = lay.close
-            img = _icon.render("close", size, _c("closeColor"))
             p.setOpacity(self.close_opacity())
-            p.drawImage(QPointF(x0 + c.right() - size, y0 + c.top()), img)
+            _icon.draw(p, QPointF(x0 + c.right() - size, y0 + c.top()), "close", size,
+                       _c("closeColor"))
         p.end()
 
 

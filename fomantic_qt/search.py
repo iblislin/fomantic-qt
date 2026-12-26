@@ -976,10 +976,9 @@ class Search(BoxWidget):
             p.setOpacity(1.0)
         else:
             size = round(self.font_px())
-            img = _icon.render("search", size, _c("promptColor"))
             p.setOpacity(self._icon.value)
-            p.drawImage(QPointF(round(ir.center().x() - size / 2), round(ir.center().y() - size / 2)),
-                        img)
+            _icon.draw(p, QPointF(round(ir.center().x() - size / 2), round(ir.center().y() - size / 2)),
+                       "search", size, _c("promptColor"))
             p.setOpacity(1.0)
         p.end()
 

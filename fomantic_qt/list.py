@@ -485,7 +485,7 @@ class List(BoxWidget):
             ic = it.icon.translated(ml, 0.0)
             size = max(round(fs), 1)
             cx = ic.x() + (ic.width() - _len("iconDistance", fs)) / 2
-            p.drawImage(QPointF(cx - size / 2, ic.y()), _icon.render(spec.icon, size, fg))
+            _icon.draw(p, QPointF(cx - size / 2, ic.y()), spec.icon, size, fg)
             hd = it.header.translated(ml, 0.0)
             p.setFont(font(fs, _WEIGHTS[TOKENS["itemHeaderFontWeight"]]))
             p.setPen(colour(TOKENS["itemHeaderColor"]))

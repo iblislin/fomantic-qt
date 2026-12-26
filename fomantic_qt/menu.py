@@ -1146,10 +1146,9 @@ class Menu(BoxWidget):
     def _paint_icon(self, p: QPainter, box: QRectF, name: str, fg: QColor,
                     opacity: float) -> None:
         size = round(_font_px())
-        img = _icon.render(name, size, fg)
         p.save()
         p.setOpacity(opacity)
-        p.drawImage(QPointF(box.x() + (box.width() - size) / 2, box.y()), img)
+        _icon.draw(p, QPointF(box.x() + (box.width() - size) / 2, box.y()), name, size, fg)
         p.restore()
 
 

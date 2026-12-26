@@ -662,8 +662,7 @@ class CalendarView:
                                           (lay.next_box, lay.next_icon, "chevron right",
                                            g.next_disabled)):
             c = _tbl("disabledTextColor") if off else _tbl("headerColor")
-            img = _icon.render(name, round(em), c)
-            p.drawImage(QPointF(icon_rect.center().x() - em / 2, icon_rect.y()), img)
+            _icon.draw(p, QPointF(icon_rect.center().x() - em / 2, icon_rect.y()), name, round(em), c)
         if lay.days is not None:
             d = lay.days
             p.fillRect(QRectF(d.x(), sn(d.y()), d.width(), sn(d.bottom()) - sn(d.y())), head_bg)

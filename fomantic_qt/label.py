@@ -412,10 +412,9 @@ class Label(BoxWidget):
         if d is not None:
             size = round(d.icon_em)
             r_icon = self.delete_rect()
-            img = _icon.render("delete", size, b.color)
             p.setOpacity(self.delete_opacity())
-            p.drawImage(QPointF(round(r_icon.center().x() - size / 2),
-                                round(r_icon.center().y() - size / 2)), img)
+            _icon.draw(p, QPointF(round(r_icon.center().x() - size / 2),
+                                  round(r_icon.center().y() - size / 2)), "delete", size, b.color)
         p.end()
 
 

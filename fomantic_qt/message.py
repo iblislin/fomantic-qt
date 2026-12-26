@@ -1037,17 +1037,16 @@ class Message(BoxWidget):
         p.setOpacity(1.0)
         if lay.icon is not None:
             size = round(lay.icon_font)
-            img = _icon.render(self._args["icon"], size, fg)
             p.setOpacity(float(T["iconOpacity"]))
-            p.drawImage(QPointF(round(lay.icon.center().x() - size / 2),
-                                round(lay.icon.center().y() - size / 2)), img)
+            _icon.draw(p, QPointF(round(lay.icon.center().x() - size / 2),
+                                  round(lay.icon.center().y() - size / 2)),
+                       self._args["icon"], size, fg)
             p.setOpacity(1.0)
         if lay.close is not None:
             size = round(f)
-            img = _icon.render("close", size, fg)
             p.setOpacity(self._tracks["close-opacity"].value)
-            p.drawImage(QPointF(round(lay.close.center().x() - size / 2),
-                                round(lay.close.center().y() - size / 2)), img)
+            _icon.draw(p, QPointF(round(lay.close.center().x() - size / 2),
+                                  round(lay.close.center().y() - size / 2)), "close", size, fg)
             p.setOpacity(1.0)
 
     @paints

@@ -527,8 +527,8 @@ def paint_statistic(p: QPainter, s: Style, lay: Layout, value: Value, origin: QP
         draw_text(p, QPointF(run.x, run.baseline), run.text)
     if lay.icon is not None:
         size = max(round(s.value_px), 1)
-        img = _icon.render(value.icon, size, s.value_colour)
-        p.drawImage(QPointF(lay.icon.center().x() - size / 2, lay.icon.y()), img)
+        _icon.draw(p, QPointF(lay.icon.center().x() - size / 2, lay.icon.y()), value.icon, size,
+                   s.value_colour)
     if lay.image is not None:
         p.drawImage(lay.image.topLeft(), value.image)
     p.setFont(font(s.label_px, s.label_weight))

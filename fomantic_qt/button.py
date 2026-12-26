@@ -876,12 +876,12 @@ class Button(QAbstractButton):
             draw_centred(p, text_rect, self.text())
         if lay.icon is not None:
             size = round(_px("medium"))
-            img = _icon.render(self._icon_name, size, self._fg.value)
             # a whole-pixel glyph centred in the icon's box
             cx, cy = lay.icon.center().x(), lay.icon.center().y()
             p.save()
             p.setOpacity(p.opacity() * self.icon_opacity())
-            p.drawImage(QPointF(round(cx - size / 2), round(cy - size / 2)), img)
+            _icon.draw(p, QPointF(round(cx - size / 2), round(cy - size / 2)), self._icon_name, size,
+                       self._fg.value)
             p.restore()
         if lay.menu is not None:
             p.save()

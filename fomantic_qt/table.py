@@ -1821,11 +1821,10 @@ class Table(BoxWidget):
         box = QRectF(content.left() - icon_w - gap, content.top() + (line - icon_h) / 2,
                      icon_w, icon_h)
         size = round(px(acc.TOKENS["titleFontSize"]))
-        img = _icon.render("accordion-arrow", size, fg)
         p.save()
         p.translate(box.center())
         p.rotate(90.0 * self._turn[i].value)
-        p.drawImage(QPointF(-size / 2, -size / 2), img)
+        _icon.draw(p, QPointF(-size / 2, -size / 2), "accordion-arrow", size, fg)
         p.restore()
         summary = self.rows[i].summary
         lines = lay.lines[i][0]

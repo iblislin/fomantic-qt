@@ -902,13 +902,12 @@ class Accordion(BoxWidget):
                 draw_text(p, QPointF(self.summary_x(i, it, s), it.text_baseline), shown)
             # the icon: a right caret, turned 90 degrees about the icon box's centre
             size = round(fpx)
-            img = _icon.render(self._icon, size, fg)
             p.save()
             c = it.icon.center()
             p.translate(c)
             p.rotate(90.0 * self._rot[i].value)
             p.setOpacity(float(T["iconOpacity"]))
-            p.drawImage(QPointF(-size / 2, -size / 2), img)
+            _icon.draw(p, QPointF(-size / 2, -size / 2), self._icon, size, fg)
             p.restore()
             if it.content is not None and self._widgets[i] is None:
                 p.save()

@@ -349,6 +349,6 @@ def paint_breadcrumb(p: QPainter, style: Style, lay: Layout, items, hover: int |
         else:
             p.setOpacity(style.divider_opacity)
             size = max(round(b.font_px), 1)
-            img = _icon.render(it.icon, size, style.divider_colour)
-            p.drawImage(QPointF(b.rect.center().x() - size / 2, b.rect.y()), img)
+            _icon.draw(p, QPointF(b.rect.center().x() - size / 2, b.rect.y()), it.icon, size,
+                       style.divider_colour)
     p.setOpacity(1.0)

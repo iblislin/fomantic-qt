@@ -15,11 +15,11 @@ class IconTest(unittest.TestCase):
         from harness import qt_driver
         qt_driver.app()
 
-    def test_weight_by_physical_size(self):
+    def test_weight_by_css_size(self):
         self.assertEqual(icon.weight_for(14), "regular")
         self.assertEqual(icon.weight_for(23.9), "regular")
         self.assertEqual(icon.weight_for(24), "thin")
-        self.assertEqual(icon.weight_for(12, device_pixel_ratio=2), "thin")
+        self.assertEqual(icon.weight_for(12, device_pixel_ratio=2), "regular")      # (#101)
 
     def test_files_exist_for_every_mapped_name_and_weight(self):
         for name in icon.PHOSPHOR:

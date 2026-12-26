@@ -719,8 +719,8 @@ def paint_steps(p: QPainter, lay: StepsLayout, specs, origin: float,
         if st.icon is not None:
             size = max(round(st.icon.height()), 1)
             glyph = col if (not spec.completed and cols.glyph == cols.colour) else cols.glyph
-            img = _icon.render(COMPLETED_ICON if spec.completed else spec.icon, size, glyph)
-            p.drawImage(QPointF(st.icon.center().x() - size / 2, st.icon.y()), img)
+            _icon.draw(p, QPointF(st.icon.center().x() - size / 2, st.icon.y()),
+                       COMPLETED_ICON if spec.completed else spec.icon, size, glyph)
     # the arrows (z-index 2) over every step
     for i, (st, spec) in enumerate(zip(lay.steps, specs, strict=True)):
         if st.arrow is None:

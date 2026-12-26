@@ -180,11 +180,11 @@ class WeightRuleTest(RegisterCase):
         finally:
             icon._forget(name)
 
-    def test_thin_from_24_physical_px_else_regular(self):
+    def test_thin_from_24_css_px_else_regular(self):
         self.register("camera", self.svg("r.svg", FILLED), self.svg("t.svg", HOLLOW))
         cases = [(14, 1.0, "regular"), (23, 1.0, "regular"), (24, 1.0, "thin"),
-                 (40, 1.0, "thin"), (11, 2.0, "regular"), (12, 2.0, "thin"),
-                 (14, 2.0, "thin"), (8, 3.0, "thin"), (7, 3.0, "regular")]
+                 (40, 1.0, "thin"), (12, 2.0, "regular"), (14, 2.0, "regular"),
+                 (23, 2.0, "regular"), (24, 2.0, "thin"), (8, 3.0, "regular"), (24, 1.25, "thin")]
         for size, dpr, weight in cases:
             with self.subTest(size=size, dpr=dpr):
                 got, filled, hollow = self.render_pair("camera", size, dpr)
@@ -283,13 +283,13 @@ class EveryComponentTest(RegisterCase):
         self.assertEqual(a.size(), b.size())
         self.assertTrue(self.picture(a) == self.picture(b))
 
-    def test_at_2x_the_thin_file_is_used_from_12_logical_px(self):
-        # Button's glyph is 14 px: at 2x it is 28 physical px, so the thin file
+    def test_at_2x_a_small_icon_keeps_the_regular_file(self):
+        # Button's glyph is 14 px: at 2x it is 28 physical px, and the same file (#101)
         self.register("camera", self.svg("r.svg", FILLED), self.svg("t.svg", HOLLOW))
-        regular_14 = icon.render("camera", 14, RED, 1.0)
-        thin_14_at_2x = icon.render("camera", 14, RED, 2.0)
-        self.assertFalse(regular_14 == thin_14_at_2x.scaled(14, 14))
-        self.assertEqual(thin_14_at_2x.width(), 28)
+        at_2x = icon.render("camera", 14, RED, 2.0)
+        self.assertEqual(at_2x.width(), 28)
+        self.register("only-regular", self.svg("r2.svg", FILLED))
+        self.assertTrue(at_2x == icon.render("only-regular", 14, RED, 2.0))
 
     def test_message_takes_a_registered_icon(self):
         self.alias("camera", "inbox")

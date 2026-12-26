@@ -1612,9 +1612,8 @@ class Dropdown(BoxWidget):
         paint_box(p, snap(lr), b)
         if self.label_icon is not None:
             size = round(b.font_px)
-            img = _icon.render(self.label_icon, size, b.color)
-            p.drawImage(QPointF(round(lr.center().x() - size / 2),
-                                round(lr.center().y() - size / 2)), img)
+            _icon.draw(p, QPointF(round(lr.center().x() - size / 2), round(lr.center().y() - size / 2)),
+                       self.label_icon, size, b.color)
         else:
             y = baseline(lr.top() + b.padding[0], b.font_px, b.font_px, b.font_weight)
             p.setFont(font(b.font_px, b.font_weight))

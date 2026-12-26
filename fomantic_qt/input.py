@@ -926,9 +926,9 @@ class Input(BoxWidget):
             elif self.label_icon is not None:
                 ir = self.label_icon_rect()
                 size = round(b.font_px)
-                img = _icon.render(self.label_icon, size, b.color)
-                p.drawImage(QPointF(round(ir.center().x() - size / 2),
-                                    round(ir.center().y() - size / 2)), img)
+                _icon.draw(p, QPointF(round(ir.center().x() - size / 2),
+                                      round(ir.center().y() - size / 2)),
+                           self.label_icon, size, b.color)
             else:
                 y = baseline(lr.top() + b.border_width[0] + b.padding[0], b.font_px, b.font_px,
                              b.font_weight)
@@ -958,10 +958,9 @@ class Input(BoxWidget):
         ir = self.icon_rect()
         if ir is not None:
             size = round(s.field.font_px)
-            img = _icon.render(self.icon, size, s.root.color)
             p.setOpacity(self._track("opacity").value)
-            p.drawImage(QPointF(round(ir.center().x() - size / 2),
-                                round(ir.center().y() - size / 2)), img)
+            _icon.draw(p, QPointF(round(ir.center().x() - size / 2), round(ir.center().y() - size / 2)),
+                       self.icon, size, s.root.color)
             p.setOpacity(1.0)
         p.end()
 

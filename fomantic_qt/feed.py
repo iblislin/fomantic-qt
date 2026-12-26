@@ -605,17 +605,16 @@ class Feed(QWidget):
                 p.restore()
             if ev.icon_glyph is not None and exposed.meets(_glyph_ink(ev.icon_glyph, ev.icon_px)):
                 size = max(round(ev.icon_px), 1)
-                glyph = _icon.render(ev.spec.label, size, colour(T["iconLabelColor"]))
-                p.drawImage(QPointF(ev.icon_glyph.x(), ev.icon_glyph.y()), glyph)
+                _icon.draw(p, QPointF(ev.icon_glyph.x(), ev.icon_glyph.y()), ev.spec.label, size,
+                           colour(T["iconLabelColor"]))
             for img_rect, image in zip(ev.images, ev.spec.extra_images, strict=False):
                 if exposed.meets(img_rect, 2.0):
                     p.drawImage(snapped(img_rect), image)
             if ev.like_icon is not None and exposed.meets(_glyph_ink(ev.like_icon,
                                                                      ev.like_icon_px)):
                 size = max(round(ev.like_icon_px), 1)
-                glyph = _icon.render("like", size, self.icon_colour(i))
-                p.drawImage(QPointF(ev.like_icon.x() + (ev.like_icon.width() - size) / 2,
-                                    ev.like_icon.y()), glyph)
+                _icon.draw(p, QPointF(ev.like_icon.x() + (ev.like_icon.width() - size) / 2,
+                                      ev.like_icon.y()), "like", size, self.icon_colour(i))
             for run in ev.runs:
                 if not exposed.meets_text(run.x, run.baseline, run.text, run.px, run.weight):
                     continue

@@ -907,10 +907,10 @@ class Toast(BoxWidget):
                 p.restore()
         if g.close is not None:
             size = round(_px("emSize"))
-            img = _icon.render("close", size, fg)
             p.save()
             p.setOpacity(item.close_opacity.value)
-            p.drawImage(QPointF(g.close.x() + (g.close.width() - size) / 2, g.close.y()), img)
+            _icon.draw(p, QPointF(g.close.x() + (g.close.width() - size) / 2, g.close.y()), "close",
+                       size, fg)
             p.restore()
 
 

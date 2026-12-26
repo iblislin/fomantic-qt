@@ -553,9 +553,8 @@ class Nag(BoxWidget):
         draw_text(p, QPointF(tr.x(), y), self._title)
         c = self.close_rect()
         size = round(f)
-        img = _icon.render("close", size, s.close_color)
         p.setOpacity(s.close_opacity)
-        p.drawImage(QPointF(c.x() + (c.width() - size) / 2, c.y()), img)
+        _icon.draw(p, QPointF(c.x() + (c.width() - size) / 2, c.y()), "close", size, s.close_color)
         p.restore()
 
 

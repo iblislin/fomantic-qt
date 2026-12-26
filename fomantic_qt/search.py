@@ -835,8 +835,7 @@ class Search(BoxWidget):
         from PySide6.QtGui import QPalette
         placeholder = QColor(191, 191, 191)
         # (a new sheet sets the palette: so before it)
-        _neutralise(self.field, (resolve_prompt(False).color, placeholder),
-                    (resolve_prompt(True).color, placeholder))
+        _neutralise(self.field, resolve_prompt(False).color, resolve_prompt(True).color)
         pal = self.field.palette()
         for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
                       QPalette.ColorGroup.Disabled):

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.24.0 (not released)
+
+Corrected:
+
+- **Chinese text in an `Input` is on the correct baseline (#96).** A Chinese placeholder was too low, and
+  typed Chinese text was too high. The cause: Qt centres the line in the field, and a line with a fallback
+  font is higher. Now the baseline is that of the main font, as in a browser. Latin text did not move. The
+  height of the field is the same.
+  - This is also so for `NumberInput`, `CalendarField`, `Search`, `FormField`, a `Dropdown` with a search
+    box, and an input with a button.
+  - Typed text with a glyph of a fallback font can be one device pixel away from the baseline, because Qt
+    rounds the ascent of the line.
+  - **What can change in your program:** the editor (`Input.field`) now has the vertical alignment
+    `AlignTop`. The editor paints its placeholder itself, in the colour of its palette. `palette()` and
+    `setPalette()` of the editor work as before from Python.
+
 ## 0.23.0
 
 Changed:

@@ -103,7 +103,8 @@ components:
       width follows the layout) is Qt API only, not a specimen. Placeholders
       (#12): every specimen carries `placeholder="you@example.com"`; the `::placeholder`
       colour is compared per state (default, focus, error, error focus, disabled) and its
-      last glyph at 4x. Pending:
+      last glyph at 4x. The baseline of a text with a fallback font (#96) is compared with the
+      browser in tests/test_input_baseline.py, at the scales 1, 1.5 and 2. Pending:
       :active (down), loading, corner labels, transparent, inverted, fluid specimens, sizes, the info/success/warning
       states (and their placeholder colours), and the label's own error tint (form.css
       scope). Platform difference not compared: clicking a non-focusable area

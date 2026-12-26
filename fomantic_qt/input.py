@@ -629,12 +629,11 @@ class Input(BoxWidget):
         return {"icon_side": self.icon_side,
                 "action": self._action_side if self._shown_actions() else None}
 
-    def _editor_colours(self, state: str) -> tuple[QColor, QColor]:
-        """The text and the placeholder in ``state``. (In a form the text fades to its new colour
+    def _editor_colour(self, state: str) -> QColor:
+        """The colour of the text in ``state``. (In a form the text fades to its new colour
         with the border. The editor takes it at once: each step would be a new stylesheet.)"""
-        s = shared_style(resolve, (TOKENS, _label.TOKENS, _form.TOKENS), state, self.error,
-                         in_form=self.in_form)
-        return s.field.color, s.placeholder
+        return shared_style(resolve, (TOKENS, _label.TOKENS, _form.TOKENS), state, self.error,
+                            in_form=self.in_form).field.color
 
     def _geometry_style(self) -> InputStyle:
         """``style_now()`` to read lengths and fonts from (``_box.shared_style``)."""
@@ -745,8 +744,8 @@ class Input(BoxWidget):
 
     def _apply(self) -> None:
         s = self.style_now()
-        rest = self._editor_colours("default" if self.isEnabled() else "disabled")
-        focus = self._editor_colours("focus")
+        rest = self._editor_colour("default" if self.isEnabled() else "disabled")
+        focus = self._editor_colour("focus")
         for editor in self._focus_sources():
             _neutralise(editor, rest, focus)        # (a new sheet sets the palette: so before it)
             pal = editor.palette()

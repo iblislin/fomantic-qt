@@ -977,7 +977,7 @@ class Dropdown(BoxWidget):
         edit.setFrame(False)
         edit.setFont(font(_len("emSize"), 400))
         text = colour(EXTRA_TOKENS["searchEditorColor"])
-        _neutralise(edit, (text, text), (text, text))   # (the box paints the placeholder)
+        _neutralise(edit, text, text)       # (the box paints the placeholder)
         pal = edit.palette()
         for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
                       QPalette.ColorGroup.Disabled):

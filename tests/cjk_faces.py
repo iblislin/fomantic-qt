@@ -1,10 +1,12 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
-"""Two CJK font families made for the tests, so that no test depends on the fonts of the machine.
+"""Three CJK font families made for the tests, so that no test depends on the fonts of the machine.
 
 ``NO_BOLD`` has a Regular face only: a bold text in it is synthesised, by Qt and by the browser.
-``WITH_BOLD`` has a Regular and a real Bold face: nothing is synthesised. Both have the eight
-characters of ``CHARS``, one em wide as a CJK font's are, and nothing else.
+``WITH_BOLD`` has a Regular and a real Bold face: nothing is synthesised. ``TALL`` has a Regular face
+whose ascent and descent are those of Noto Sans CJK, larger than the Latin face's: a line with one of its
+characters is higher. All have the eight characters of ``CHARS``, one em wide as a CJK font's are, and
+nothing else.
 
 The faces are built at run time from the bundled "FQT Latin" (``cmap``, ``hmtx``, ``name`` and
 the checksums are rewritten with ``struct``; the characters are drawn as Latin capitals, which is
@@ -24,6 +26,8 @@ from fomantic_qt.fonts import FONT_DIR
 
 NO_BOLD = "FQT Test NoBold"
 WITH_BOLD = "FQT Test WithBold"
+TALL = "FQT Test Tall"
+TALL_ASCENT, TALL_DESCENT = 1.16, 0.288     # em
 CHARS = "新增文件逐字稿中"
 
 
@@ -135,6 +139,16 @@ def _build(source: str, family: str, style: str) -> bytes:
     return _named(tables, family, style)
 
 
+def _build_tall(source: str, family: str, style: str) -> bytes:
+    tables = _tables(_build(source, family, style))
+    upem = struct.unpack(">H", tables["head"][18:20])[0]
+    up, down = round(TALL_ASCENT * upem), round(TALL_DESCENT * upem)
+    hhea, os2 = tables["hhea"], tables["OS/2"]
+    tables["hhea"] = hhea[:4] + struct.pack(">hhh", up, -down, 0) + hhea[10:]
+    tables["OS/2"] = os2[:68] + struct.pack(">hhhHH", up, -down, 0, up, down) + os2[78:]
+    return _named(tables, family, style)
+
+
 def _rename(source: str, family: str, style: str) -> bytes:
     return _named(_tables((FONT_DIR / source).read_bytes()), family, style)
 
@@ -154,7 +168,8 @@ def files() -> dict[tuple[str, int], Path]:
     out = {}
     for family, weight, build in (
             (NO_BOLD, 400, _build), (WITH_BOLD, 400, _build), (WITH_BOLD, 700, _build),
-            *((latin(f), w, _rename) for f in (NO_BOLD, WITH_BOLD) for w in (400, 700))):
+            (TALL, 400, _build_tall),
+            *((latin(f), w, _rename) for f in (NO_BOLD, WITH_BOLD, TALL) for w in (400, 700))):
         style = "Bold" if weight == 700 else "Regular"
         out[family, weight] = Path(files.keep.name) / f"{family.replace(' ', '')}-{style}.ttf"
         out[family, weight].write_bytes(build(f"FQTLatin-{style}.ttf", family, style))

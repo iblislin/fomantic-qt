@@ -1604,12 +1604,24 @@ Fomantic-UI 2.9.4.
 `Input` paints its box, its label and its icon, and hosts a frameless editor (a `QLineEdit`, or a
 spin box in `NumberInput`) over the text. The editor has a stylesheet of its own. It sets the
 border, border radius, background, padding, margin, minimum size, font family, size, weight and
-style, and the colours. The colours are `palette(text)`, `palette(placeholder-text)`,
-`palette(highlight)` and `palette(highlighted-text)` of the editor, so the states of the input
-change them as before. A widget's own stylesheet wins over the application's for every property it
+style, and the colours. The editor paints the placeholder itself, in the `PlaceholderText` colour of its
+palette. A widget's own stylesheet wins over the application's for every property it
 sets, in every state. A `QLineEdit` rule in the application stylesheet therefore draws no second
 box and changes no size, font or colour in the editor. `tests/test_input_stylesheet.py` compares
 what the widget paints with and without a hostile application stylesheet.
+
+## `Input`: one baseline for the text and the placeholder
+
+The typed text and the placeholder are on the baseline of the main font, as in a browser. This is also so
+when some characters come from a fallback font, for example Chinese after a Latin font. A `QLineEdit` moves
+such a text up and such a placeholder down.
+
+- **Where:** the editor of `Input`, `NumberInput`, `CalendarField`, `Search` and `FormField`, and of a
+  `Dropdown` with a search box. The text of an input method is on the same baseline before it is complete.
+- **Limit:** typed text with a character of a fallback font can be one device pixel away. Qt rounds the
+  ascent of the line. The placeholder is exact.
+- **The vertical alignment** of the editor is always `AlignTop`. `Input` gives the line its place.
+  `field.setAlignment()` changes the horizontal alignment only.
 
 ## `Menu`: a vertical menu as the tab column of an application
 

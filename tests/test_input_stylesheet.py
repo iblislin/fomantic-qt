@@ -221,8 +221,10 @@ class FormFieldTest(Base):
 
     def test_a_new_palette_reaches_the_placeholder_of_the_own_editor(self):
         field = FormField("Name")
+        field.field.setPlaceholderText("a name")
         self.shown(field)
-        QApplication.processEvents()    # (a focus event that waits would rewrite the sheet)
+        QApplication.processEvents()
+        before = picture(field)
         pal = field.palette()
         pal.setColor(QPalette.ColorRole.PlaceholderText, QColor("#123456"))
         field.setPalette(pal)
@@ -230,7 +232,7 @@ class FormFieldTest(Base):
         edit = field.field
         self.assertEqual(edit.palette().color(QPalette.ColorRole.PlaceholderText).name(),
                          "#123456")
-        self.assertIn("placeholder-text-color: #ff123456", edit.styleSheet())
+        self.assertNotEqual(picture(field), before)
 
 
 class ColourTest(Base):

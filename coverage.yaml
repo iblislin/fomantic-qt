@@ -409,8 +409,7 @@ components:
       with no colour is not compared: progress.css gives its `::before` no
       background, so the browser shows an empty track, and the widget draws a
       runner in the plain bar's grey (pinned to the CSS by
-      tests/test_progress_indeterminate.py). The still picture of reduced motion
-      is the widget's own. Pending: indicating,
+      tests/test_progress_indeterminate.py). Pending: indicating,
       warning, disabled, multiple bars, attached, inverted, the
       other sizes, right aligned, and a tier 4 that drives Fomantic's progress
       JS.

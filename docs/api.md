@@ -1000,11 +1000,10 @@ the bar with a percentage. This is `.ui.indeterminate.progress`:
 - **Percentage:** `percent()` keeps the last value. `percent_text()` is empty. The widget gives no
   value to a screen reader, in this state or in any other. Give the state in the label or with
   `setAccessibleName()`.
-- **Reduced motion:** the four animations become one still picture when the system asks for reduced
-  motion (`QAccessibilityHints.motionPreference`). It is `filling` at half of its width: a block from
-  25 % to 75 % of the track. A bar with a percentage always starts at the left end, and this block
-  touches no end. Thus a user cannot read it as a percentage. The bar follows a change of the setting.
-  The sheen of an `active` bar with a percentage does not obey this setting.
+- **Reduced motion:** the bar moves also when the system asks for reduced motion
+  (`QAccessibilityHints.motionPreference`). Fomantic 2.9.4 does not know this setting, and the library
+  does what Fomantic does. This is true for each component that Fomantic has. Three things are not
+  Fomantic's and obey the setting: the glide and the dot of `Menu`, and `contrib.StripedProgress`.
 - **Cost:** the screen sets the frame rate (see `fomantic_qt.frames`). A frame repaints only the pixels
   that change. The animation stops when the widget is not on the screen. The sheen of an `active` bar
   uses the same clock. The sheen alone has a lower rate, about 30 frames each second. With the sheen,
@@ -1037,9 +1036,8 @@ right. Fomantic has no striped bar, so the harness does not compare this widget 
 - **Speed:** the stripes move 4 em in one round. `speed` is `"default"` (2 s), `"slow"` (4 s) or
   `"fast"` (1 s). A new speed does not make the stripes jump.
 - **States:** a bar in the `success` or `error` state has no stripes and no animation.
-- **Reduced motion:** the stripes stand still. A bar without a percentage then shows the still block of
-  the core `Progress`, with stripes: from 25 % to 75 % of the track. Still stripes on the full track
-  would look like 100 %.
+- **Reduced motion:** the stripes stand still. A bar without a percentage then shows a still block
+  with stripes, from 25 % to 75 % of the track. Still stripes on the full track would look like 100 %.
 - **Cost:** each step of the stripes changes the full bar. The stripes move in whole device pixels, and
   a frame that moves them by less than one pixel paints nothing. At a scale of 1 there are thus at most
   28 frames each second, or 56 with `"fast"`. There are none when the bar is not on the screen.

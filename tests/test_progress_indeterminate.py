@@ -4,11 +4,10 @@
 
 The harness compares the frames with the browser (harness/components/progress.py). These tests hold
 the numbers to the pinned CSS, and pin what a browser cannot show: the way back to a percentage,
-the repaints, reduced motion and what a screen reader gets."""
+the repaints and what a screen reader gets."""
 
 import re
 import unittest
-from unittest import mock
 
 from PySide6.QtCore import QAbstractAnimation, QPoint, QRect, Qt
 from PySide6.QtGui import QAccessible, QGuiApplication, QImage, QRegion
@@ -383,53 +382,21 @@ class RepaintTest(Base):
 
 
 class ReducedMotionTest(Base):
-    def reduced(self, on=True):
-        patch = mock.patch.object(progress, "reduced_motion", lambda: on)
-        patch.start()
-        self.addCleanup(patch.stop)
-
-    def test_the_bar_is_still_and_not_a_percentage(self):
-        self.reduced()
-        pictures = []
-        for name in INDETERMINATE:
-            w = self.track(Progress(40, "Please wait", color="blue", active=True,
-                                    indeterminate=name))
-            self.assertEqual(w.loop_animation().state(), Stopped)
-            self.assertIsNone(w.sheen_values())
-            block, bar = w.runner_pose().drawn(), w.bar_rect()
-            self.assertGreater(block.left(), bar.left() + 0.2 * bar.width())
-            self.assertLess(block.right(), bar.right() - 0.2 * bar.width())
-            pictures.append(render(w))
-        self.assertTrue(all(p == pictures[0] for p in pictures))
-        img, y = pictures[0], 12
-        ends = {img.pixel(6, y), img.pixel(293, y)}
-        self.assertEqual(len(ends), 1)                          # both ends are empty ...
-        self.assertNotIn(img.pixel(150, y), ends)               # ... and the middle is not
-
-    def test_a_determinate_bar_is_as_before(self):
-        with_motion = render(self.track(Progress(40, "x")))
-        self.reduced()
-        w = self.track(Progress(40, "x", active=True))
-        self.assertEqual(w.loop_animation().state(), Running)
-        self.assertEqual(render(self.track(Progress(40, "x"))), with_motion)
-
-    def test_it_follows_a_change_of_the_preference(self):
-        w = self.track(Progress(40, indeterminate="sliding"))
+    def test_a_bar_moves_whatever_the_setting_says(self):
+        """Fomantic does not know the setting for less motion (tests/test_one_to_one.py), so a browser
+        shows the same bar with it."""
         hints = QGuiApplication.styleHints()
-        signal = hints.accessibility().motionPreferenceChanged
-        self.reduced()
-        signal.emit(Qt.MotionPreference.ReducedMotion)
-        self.assertEqual(w.loop_animation().state(), Stopped)
-        self.assertEqual(w.runner_values(), progress.STILL_VALUES)
-        self.reduced(False)
-        signal.emit(Qt.MotionPreference.NoPreference)
-        self.assertEqual(w.loop_animation().state(), Running)
-        w.set_indeterminate(None)
-        self.reduced()
-        signal.emit(Qt.MotionPreference.ReducedMotion)
-        self.assertEqual(w.percent_text(), "40%")
-        self.assertIsNone(w.runner_values())
-        self.assertIsNone(w.style_now().runner)         # (the look of a determinate bar)
+        for name in INDETERMINATE:
+            w = self.track(Progress(40, "Please wait", active=True, indeterminate=name))
+            clock = w.loop_animation()
+            hints.accessibility().motionPreferenceChanged.emit(Qt.MotionPreference.ReducedMotion)
+            self.assertEqual(clock.state(), Running)
+            poses = []
+            for at in (300, 900):
+                clock.setCurrentTime(at)
+                poses.append(w.runner_values())
+            self.assertNotEqual(*poses, name)
+            self.assertIsNotNone(w.sheen_values())
 
 
 if __name__ == "__main__":

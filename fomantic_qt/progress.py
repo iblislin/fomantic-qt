@@ -36,7 +36,7 @@ from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, dr
                               lengths_of, paint_box, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._timing import Timing, timing
-from fomantic_qt._endless import Endless, on_motion_change, reduced_motion
+from fomantic_qt._endless import Endless
 from fomantic_qt.text import COLOURS, TOKENS as _TEXT_TOKENS, colour_token
 
 __all__ = ["Progress", "TOKENS", "TRANSITIONS", "COLOURS", "INDETERMINATE", "SPEEDS", "KEYFRAMES",
@@ -126,12 +126,6 @@ def _between() -> QEasingCurve:
     """The timing function between two keyframes (`2s ease infinite`)."""
     return timing("progress.runner", ms(TOKENS["indeterminatePulseDuration"]),
                   TOKENS["defaultEasing"]).curve
-
-
-# With reduced motion every variant is this one still picture: `filling` where its block is half
-# grown. The block is in the middle and touches neither end, so it cannot be read as a percentage
-# (a determinate bar starts at the left end, a full or an empty track is 100 % or 0 %).
-STILL_VARIANT, STILL_VALUES = "filling", {**_REST, "scale": 0.5}
 
 
 def runner_values(name: str, at: float) -> dict[str, float]:
@@ -368,8 +362,6 @@ class Progress(BoxWidget):
         indeterminate = _animation(indeterminate)
         _check_indeterminate(indeterminate, speed)
         self._indeterminate,self._speed, self._text = indeterminate, speed, text
-        self._still = indeterminate is not None and reduced_motion()
-        self._watches_motion = False
         self.size_name = size
         self.color_name = color
         self._percent, self.label_text, self.active = float(percent), label, active
@@ -415,7 +407,7 @@ class Progress(BoxWidget):
 
     def _variant(self) -> str | None:
         """The animation whose look the bar has now."""
-        return STILL_VARIANT if self._still else self._indeterminate
+        return self._indeterminate
 
     def indeterminate(self) -> str | None:
         return self._indeterminate
@@ -433,7 +425,6 @@ class Progress(BoxWidget):
         if (name, speed) == (self._indeterminate, self._speed):
             return
         self._indeterminate, self._speed = name, speed
-        self._still = name is not None and reduced_motion()
         self._restyle()
         if self.follows_layout() and self._text:
             self.updateGeometry()               # (the text counts in the natural width)
@@ -457,13 +448,6 @@ class Progress(BoxWidget):
         self._tracks["background-color"].retarget(self.style_now().bar.background)
         self._sync_loop()
         self._update_if_changed()
-
-    def _motion_changed(self, *_args) -> None:
-        """The user switched reduced motion on or off."""
-        still = self._indeterminate is not None and reduced_motion()
-        if still != self._still:
-            self._still = still
-            self._restyle()
 
     def color(self) -> str | None:
         return self.color_name
@@ -536,10 +520,7 @@ class Progress(BoxWidget):
         """Start, stop or set the clock for what moves now."""
         s = self.style_now()
         if s.runner is not None:
-            if not self._watches_motion:
-                self._watches_motion = True
-                on_motion_change(self._motion_changed)
-            runs = None if self._still else (self._indeterminate, self._speed)
+            runs = (self._indeterminate, self._speed)
             give = s.runner.timing.clock            # (runner_values() applies the curve)
         elif s.sheen is not None:
             runs = ("sheen",)
@@ -590,7 +571,7 @@ class Progress(BoxWidget):
 
     def sheen_values(self) -> tuple[float, float] | None:
         """(opacity, horizontal scale) of the sheen now, or None."""
-        if not self.active or self._still:
+        if not self.active:
             return None
         sh = self.style_now().sheen
         if sh is None:
@@ -608,8 +589,6 @@ class Progress(BoxWidget):
     def _values_at(self, clock_ms: int) -> dict[str, float] | None:
         if self._indeterminate is None:
             return None
-        if self._still:
-            return dict(STILL_VALUES)
         duration = self._loop.duration()
         return runner_values(self._indeterminate, clock_ms % duration / duration)
 

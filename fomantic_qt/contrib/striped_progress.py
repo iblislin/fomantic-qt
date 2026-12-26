@@ -40,6 +40,11 @@ __all__ = ["StripedProgress", "STRIPE_EM", "ROUND_PERIODS"]
 STRIPE_EM = 1.0         # the width of a stripe, and of the gap after it, along the bar
 ROUND_PERIODS = 2       # how many periods (stripe and gap) one round of the animation covers
 
+# The still picture of a bar with no percentage: `filling` where its block is half grown. The block is in
+# the middle and touches neither end, so it cannot be read as a percentage (a determinate bar starts at the
+# left end, a full or an empty track is 100 % or 0 %).
+STILL_VARIANT, STILL_VALUES = "filling", {"left": 0.0, "width": 1.0, "scale": 0.5, "opacity": 1.0}
+
 
 @functools.lru_cache(maxsize=16)
 def _tile(period: int, height: int, rgba: int) -> QImage:
@@ -69,9 +74,12 @@ class StripedProgress(Progress):
     say whether the stripes move or stand where they are; the core's sheen is never drawn.
 
     The success and error states have no stripes, since nothing goes on any more. With the
-    system's reduced motion setting the stripes stand still; a bar with no percentage is then the
-    core's still picture, a block in the middle of the track, with stripes: still stripes on the
-    whole track would look like 100 %."""
+    system's reduced motion setting the stripes stand still; a bar with no percentage is then a still
+    block in the middle of the track, with stripes: still stripes on the whole track would look like
+    100 %. (The core does not read that setting, because Fomantic does not. This bar is not
+    Fomantic's.)"""
+
+    _still = _watches_motion = False
 
     def __init__(self, percent: float = 0.0, label: str = "", active: bool = True,
                  state: str = "default", width: float | None = 300.0, show_percent: bool = True,
@@ -79,6 +87,7 @@ class StripedProgress(Progress):
                  parent: QWidget | None = None, *, indeterminate: bool = False,
                  speed: str = "default", text: str = ""):
         _check(indeterminate)
+        self._still = bool(indeterminate) and reduced_motion()
         super().__init__(percent, label, active, state, width, show_percent, auto_success, size,
                          color, parent, indeterminate=indeterminate, speed=speed, text=text)
 
@@ -86,6 +95,7 @@ class StripedProgress(Progress):
         """True: the bar covers the track and shows no percentage. False: it goes back to the last
         percentage. ``speed`` None keeps the speed. The stripes go on where they are."""
         _check(on)
+        self._still = bool(on) and reduced_motion()
         super().set_indeterminate(on, speed)
 
     # -- the stripes ------------------------------------------------------------------
@@ -115,13 +125,20 @@ class StripedProgress(Progress):
     # -- the core's hooks -------------------------------------------------------------
     def _variant(self) -> str | None:
         # (a bar that has succeeded or failed is whole: its colour says that it is over)
-        return super()._variant() if self.has_stripes() else self._indeterminate
+        return STILL_VARIANT if self._still and self.has_stripes() else super()._variant()
+
+    def _values_at(self, clock_ms: int) -> dict[str, float] | None:
+        return dict(STILL_VALUES) if self._still else super()._values_at(clock_ms)
 
     def sheen_values(self) -> None:
         return None
 
     def _motion_changed(self, *_args) -> None:
-        super()._motion_changed()           # the still block of a bar with no percentage
+        """The user switched reduced motion on or off."""
+        still = self._indeterminate is not None and reduced_motion()
+        if still != self._still:            # the still block of a bar with no percentage
+            self._still = still
+            self._restyle()
         self._sync_loop()                   # the stripes of one with a percentage
 
     def _sync_loop(self) -> None:
@@ -150,7 +167,7 @@ class StripedProgress(Progress):
     def _paint_runner(self, p, s, exposed) -> None:
         if self.has_stripes():
             bar = rounded(self.bar_rect(), s.bar.radius)
-            if self._still:                 # the core's block: the bar scaled from its middle
+            if self._still:                 # the block: the bar scaled from its middle
                 x = self.bar_rect().center().x()
                 bar = QTransform.fromTranslate(x, 0).scale(self.runner_pose().scale, 1).translate(
                     -x, 0).map(bar)

@@ -63,8 +63,13 @@ The measurement (0.14.0):
    for it is `fomantic_qt.frames.frame_rate`, and a `frames.FrameAnimation` runs at this rate. Do not
    write a rate or an interval in a component. A new animation is accepted when:
    - it uses that rate, also after the window moves to a different screen;
-   - the gaps between its frames are equal (a test with a clock that the test controls);
-   - it does not move when the user asked the system for less motion.
+   - the gaps between its frames are equal (a test with a clock that the test controls).
+
+   **A behaviour that Fomantic-UI does not have is not added to a clone** (maintainer, 2026-12-26, issue
+   #90). Look into `reference/` first. A question to the user about how a clone should look is a sign that
+   nobody looked. Example: Fomantic-UI 2.9.4 has no `prefers-reduced-motion`, so a component that Fomantic
+   has does not read that setting. A thing that Fomantic does not have can read it. Test:
+   `tests/test_one_to_one.py`.
 
    A lower rate is only permitted for a soft effect without a moving edge (the sheen). It is that rate
    divided by a whole number (`set_soft_rate`), and it is only for that effect. In 0.21.0 the indeterminate bar used the

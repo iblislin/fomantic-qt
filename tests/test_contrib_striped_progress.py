@@ -13,7 +13,6 @@ from PySide6.QtCore import QAbstractAnimation, QPoint, Qt
 from PySide6.QtGui import QGuiApplication, QImage, QRegion
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt import progress
 from fomantic_qt.contrib import striped_progress as sp
 from fomantic_qt.contrib.striped_progress import StripedProgress
 from fomantic_qt.progress import Progress
@@ -185,8 +184,7 @@ class MoveTest(Base):
         w = self.track(StripedProgress(50))
         signal = QGuiApplication.styleHints()
         changed = signal.accessibility().motionPreferenceChanged
-        with mock.patch.object(sp, "reduced_motion", return_value=True), \
-                mock.patch.object(progress, "reduced_motion", return_value=True):
+        with mock.patch.object(sp, "reduced_motion", return_value=True):
             still = self.track(StripedProgress(50))
             self.assertEqual(still.loop_animation().state(), Stopped)
             self.assertNotEqual(render(still), render(self.track(Progress(50))))    # (stripes)
@@ -195,25 +193,26 @@ class MoveTest(Base):
         changed.emit(Qt.MotionPreference.NoPreference)
         self.assertEqual(w.loop_animation().state(), Running)
 
-    def test_a_still_bar_with_no_percentage_is_the_cores_block_and_not_a_full_track(self):
+    def test_a_still_bar_with_no_percentage_is_a_block_and_not_a_full_track(self):
         changed = QGuiApplication.styleHints()
         signal = changed.accessibility().motionPreferenceChanged
         w = self.track(StripedProgress(50, indeterminate=True, color="blue"))
         moving = w.style_now().bar.background.getRgb()
-        with mock.patch.object(sp, "reduced_motion", return_value=True), \
-                mock.patch.object(progress, "reduced_motion", return_value=True):
+        with mock.patch.object(sp, "reduced_motion", return_value=True):
             signal.emit(Qt.MotionPreference.ReducedMotion)
             finish(w)
             made = self.track(StripedProgress(50, indeterminate=True, color="blue"))
-            core = render(self.track(Progress(50, indeterminate=True, color="blue")))
+            first = self.track(Progress(50, indeterminate="filling", color="blue"))
+            first.loop_animation().setCurrentTime(0)            # (its block has no width yet)
+            empty = render(first)
+            blue = made.style_now().runner.colour.rgba()
             for still in (made, w):
                 self.assertEqual(still.loop_animation().state(), Stopped)
                 img, y = render(still), 12
-                for x in (*range(0, 73), *range(227, 300)):     # the ends are the core's: empty
-                    self.assertEqual(img.pixel(x, y), core.pixel(x, y), x)
+                for x in (*range(0, 73), *range(227, 300)):     # the ends are an empty track
+                    self.assertEqual(img.pixel(x, y), empty.pixel(x, y), x)
                 self.assertEqual(img.pixel(20, y), img.pixel(280, y))
                 block = [img.pixel(x, y) for x in range(78, 222)]
-                blue = core.pixel(150, y)
                 self.assertGreater(block.count(blue), 50)       # the block, and its stripes
                 self.assertGreater(sum(c != blue for c in block), 50)
             for state in ("success", "error"):                  # it is over: the whole bar

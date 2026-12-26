@@ -7,6 +7,10 @@ Changed:
 - **A large box with an outer shadow is painted faster when its size changes (#88).** The library now draws the
   shadow from parts of a small image. It does not make an image of the full box for each new size. The pixels
   are the same.
+- **An indeterminate `Progress` does not read the reduced motion setting of the system (#90).** Fomantic-UI
+  2.9.4 does not know that setting, and this library does what Fomantic does. Since 0.15.0, the bar showed a
+  still block with that setting. Now it moves, as in a browser. The glide and the dot of `Menu` and
+  `contrib.StripedProgress` are not Fomantic's. They obey the setting as before.
 
 Corrected:
 

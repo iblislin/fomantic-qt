@@ -9,6 +9,11 @@ Corrected:
   signals: `LabeledButton.clicked`, `State.textChanged`, `Popup.phaseChanged`, `Search.queried` and
   `Dimmer.phaseChanged`. It was also so for a text editor that takes itself out of a `Message`, `FormField`,
   `Modal` or `Popup` in its own signal, when the slot then ran an event loop.
+- **A program does not crash when widgets beside an `Accordion` go.** The `Accordion` was in a layout that is
+  in a different layout. The library read the items of the outer layout with `QLayout.itemAt()`, and PySide
+  keeps such an item after Qt deletes it. A later object at the same address crashed the process.
+  `FormField` and `Message` read the items in the same way. If your program calls `itemAt()` and then
+  takes a widget out with `setParent(None)` or `deleteLater()`, it has the same problem. `takeAt()` does not.
 
 ## 0.22.0
 

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter,
                            QPainterPath, QPolygonF, QRegion)
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QLayout, QSizePolicy, QWidget
 
 from fomantic_qt._painting import event_now, open_painter
 from fomantic_qt import _synth_bold
@@ -788,17 +788,16 @@ def ink_margins(widget: QWidget) -> tuple[int, int, int, int]:
 
 
 def in_a_layout(widget: QWidget) -> bool:
-    """Whether a layout of the parent widget manages ``widget`` (and so gives it its geometry)."""
-    parent = widget.parentWidget()
-    if parent is None or parent.layout() is None:
-        return False
+    """Whether a layout of the parent widget manages ``widget`` (and so gives it its geometry).
 
-    def holds(lay) -> bool:
-        if lay.indexOf(widget) >= 0:
-            return True
-        return any(item.layout() is not None and holds(item.layout())
-                   for item in (lay.itemAt(i) for i in range(lay.count())))
-    return holds(parent.layout())
+    Not with ``itemAt()``: PySide keeps the wrapper of a layout item for the life of the layout, but Qt
+    deletes the item when its widget goes. A later object at the same address then crashes the process.
+    A layout in a layout is its child."""
+    parent = widget.parentWidget()
+    lay = parent.layout() if parent is not None else None
+    if lay is None:
+        return False
+    return lay.indexOf(widget) >= 0 or any(inner.indexOf(widget) >= 0 for inner in lay.findChildren(QLayout))
 
 
 class Margins(tuple):

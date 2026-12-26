@@ -9,6 +9,8 @@ line that the scan must find: a scan that finds nothing proves nothing.
     loop          a QEventLoop with a parent: the loop dies with the parent while it runs
     deleteLater   a signal that is connected straight to ``deleteLater``. PySide does not learn that Qt
                   deletes the object, and deletes it a second time if Python owns it
+    itemAt        the items of a layout: PySide keeps their wrappers after Qt deleted them
+                  (tests/test_layout_items.py)
 
 ``NamesTest`` imports the classes: a value must not take the name of a method or of a signal of Qt.
 """
@@ -55,6 +57,8 @@ def faults(text: str) -> list[tuple[str, int]]:
         name = n.func.id if isinstance(n.func, ast.Name) else getattr(n.func, "attr", "")
         if name == "QEventLoop" and (n.args or n.keywords):
             out.append(("loop", n.lineno))
+        elif name in ("itemAt", "itemAtPosition"):
+            out.append(("itemAt", n.lineno))
         elif name == "connect" and n.args and getattr(n.args[0], "attr", "") == "deleteLater":
             out.append(("deleteLater", n.lineno))
     return sorted(out)
@@ -77,11 +81,13 @@ class ScanTest(unittest.TestCase):
                           ("application", "qApp.setPalette(p)"),
                           ("loop", "loop = QEventLoop(self)"),
                           ("loop", "loop = QtCore.QEventLoop(parent=self)"),
+                          ("itemAt", "found = [lay.itemAt(i) for i in range(lay.count())]"),
+                          ("itemAt", "grid.itemAtPosition(0, 1).widget()"),
                           ("deleteLater", "a.finished.connect(self.box.deleteLater)")):
             self.assertEqual(faults(bad), [(kind, 1)], bad)
         for good in ("editor.setStyleSheet(sheet)", "self.field.setPalette(p)", "p.setFont(f)",
                      "loop = QEventLoop()", "QApplication.instance().installEventFilter(self)",
-                     "a.finished.connect(guard(self, self._gone))", "box.deleteLater()"):
+                     "a.finished.connect(guard(self, self._gone))", "box.deleteLater()", "lay.takeAt(0)"):
             self.assertEqual(faults(good), [], good)
 
 

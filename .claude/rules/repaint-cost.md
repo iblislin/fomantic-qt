@@ -57,8 +57,17 @@ The measurement (0.14.0):
 5. **An endless animation stops when nobody can see it:** the widget is hidden, its tab is not the
    current tab, or the window is minimized. Use `_endless.Endless`, and call `off_screen()` from
    `showEvent` and `hideEvent`. Do not use `isVisible()`: it stays true in a minimized window.
-   A slow effect also has a limit for its frame rate (`interval_ms`; the sheen has 30 frames each
-   second). The rings of `Loader` and `Button` have no limit yet.
+   **The screen sets the frame rate** (maintainer, 2026-12-26, issue #89). The rate is the refresh rate
+   of the screen of the widget, divided by a whole number, with a maximum of 90 frames each second. Use
+   60 when the screen gives no rate. For example: 60 Hz gives 60, 144 Hz gives 72. Use the one function
+   for it, and do not write a rate or an interval in a component. A new animation is accepted when:
+   - it uses that rate, also after the window moves to a different screen;
+   - the gaps between its frames are equal (a test with a clock that the test controls);
+   - it does not move when the user asked the system for less motion.
+
+   A lower rate is only permitted for a soft effect without a moving edge (the sheen). It is that rate
+   divided by a whole number, and it is only for that effect. In 0.21.0 the indeterminate bar used the
+   clock of the sheen, and it moved with 27 frames each second.
 6. **Do no new measurement of text and no load of a file in a `paintEvent`.** `font`, `text_width` and
    `baseline` in `_box.py` keep their results (part 2, rule 2), so a `paintEvent` can call them.
 

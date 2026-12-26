@@ -90,13 +90,17 @@ def examine(task: tuple[str, str, list[str]]) -> tuple[dict, int]:
     """({(component, way, signal): what is wrong}, how many signals came)."""
     name, way, signals = task
     right = expected(name, way)
-    for _ in range(6):
-        status, said, errors = run(name, "each", way, *signals)
-        words = dict(line.rsplit(" ", 1) for line in said.splitlines() if " " in line)
+    words, asked = {}, signals
+    for _ in range(12):
+        status, said, errors = run(name, "each", way, *asked)
+        now = dict(line.rsplit(" ", 1) for line in said.splitlines() if " " in line)
+        words.update(now)
         # Again only when all that is wrong is a signal that did not come: on a computer with too much
-        # work, a click beside a modal closes it before one comes on its button.
-        if status or errors or {w for w in words.values() if w not in right} != {"NEVER"}:
+        # work, a click beside a modal closes it before one comes on its button. And only for the signals
+        # that did not come: the others came with the right word.
+        if status or errors or list(now) != asked or {w for w in now.values() if w not in right} != {"NEVER"}:
             break
+        asked = [signal for signal in asked if now[signal] == "NEVER"]
     if (status, errors, list(words)) == (0, [], signals) and all(w in right for w in words.values()):
         return {}, sum(w != "NEVER" for w in words.values())
     bad = {}

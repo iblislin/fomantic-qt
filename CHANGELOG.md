@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Changed:
+
+- **A large box with an outer shadow is painted faster when its size changes (#88).** The library now draws the
+  shadow from parts of a small image. It does not make an image of the full box for each new size. The pixels
+  are the same.
+
 Corrected:
 
 - **A slot can ask a question and then drop the window (#86).** The process crashed when a slot ran an event
@@ -9,10 +15,10 @@ Corrected:
   signals: `LabeledButton.clicked`, `State.textChanged`, `Popup.phaseChanged`, `Search.queried` and
   `Dimmer.phaseChanged`. It was also so for a text editor that takes itself out of a `Message`, `FormField`,
   `Modal` or `Popup` in its own signal, when the slot then ran an event loop.
-- **A program does not crash when widgets beside an `Accordion` go.** The `Accordion` was in a layout that is
-  in a different layout. The library read the items of the outer layout with `QLayout.itemAt()`, and PySide
-  keeps such an item after Qt deletes it. A later object at the same address crashed the process.
-  `FormField` and `Message` read the items in the same way. If your program calls `itemAt()` and then
+- **A program does not crash when widgets beside an `Accordion` or a `FormField` with margins go (#91).** The
+  component was in a layout that is in a different layout. The library read the items of the outer layout with
+  `QLayout.itemAt()`, and PySide keeps such an item after Qt deletes it. A later object at the same address
+  crashed the process. `Message` read the items in the same way. If your program calls `itemAt()` and then
   takes a widget out with `setParent(None)` or `deleteLater()`, it has the same problem. `takeAt()` does not.
 
 ## 0.22.0

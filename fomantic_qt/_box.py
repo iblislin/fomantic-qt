@@ -508,15 +508,58 @@ def shadow_pad(sh: Shadow) -> int:
 
 
 def _paint_outer_shadow(p: QPainter, rect: QRectF, radius: float, sh: Shadow) -> None:
-    img, pad = outer_shadow(round(rect.width()), round(rect.height()), radius, sh)
-    if img.isNull():
+    """Paint the outer shadow of ``rect`` from parts of the small image: no image of the full box
+    is made, so a new size of the box costs no new image. The pixels are those of ``outer_shadow``
+    drawn whole (tests/test_outer_shadow.py compares them)."""
+    w, h = round(rect.width()), round(rect.height())
+    if w < 0 or h < 0:
         return
+    small, pad, _size = _small_shadow(w, h, radius, sh)
+    if not w or not h:      # Nothing covers the seams of the parts: at 1.25 and 1.5 they show.
+        small, pad = outer_shadow(w, h, radius, sh)
     p.save()
     clip = QPainterPath()
-    clip.addRect(QRectF(rect.x() - pad, rect.y() - pad, img.width(), img.height()))
+    clip.addRect(QRectF(rect.x() - pad, rect.y() - pad, w + 2 * pad, h + 2 * pad))
     p.setClipPath(clip.subtracted(rounded(rect, radius)))  # never under the box
-    p.drawImage(round(rect.x()) - pad, round(rect.y()) - pad, img)
+    x0, y0 = round(rect.x()) - pad, round(rect.y()) - pad
+    edge = pad + outer_extent(radius, sh)
+    for from_y, to_y in _spans(small.height(), h + 2 * pad, edge):
+        for from_x, to_x in _spans(small.width(), w + 2 * pad, edge):
+            p.drawImage(QRectF(x0 + to_x[0], y0 + to_y[0], to_x[1] - to_x[0], to_y[1] - to_y[0]),
+                        small, QRectF(from_x[0], from_y[0], from_x[1] - from_x[0],
+                                      from_y[1] - from_y[0]))
     p.restore()
+
+
+def _spans(n: int, m: int, edge: int) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """How an image of n px is made m px: ((from start, from end), (to start, to end)) of each
+    part. Where m > n, the px ``edge`` is repeated and all that is after it moves to the end."""
+    if n == m:
+        return [((0, n), (0, n))]
+    after = n - edge - 1
+    return [((0, edge), (0, edge)), ((edge, edge + 1), (edge, m - after)),
+            ((n - after, n), (m - after, m))]
+
+
+def _small_shadow(w: int, h: int, radius: Radius,
+                  sh: Shadow) -> tuple[QImage, int, tuple[int, int]]:
+    """The blurred image of a box of at most ``2 * outer_extent + 1`` px on each side, from which
+    the shadow of a w x h box is made. Returns (image, pad, size of that box)."""
+    pad, e = shadow_pad(sh), outer_extent(radius, sh)
+    size = min(w, 2 * e + 1), min(h, 2 * e + 1)
+    key = size + (radius, sh.css())
+    small = _SHADOW_CACHE.pop(key, None) or (outer_shadow_full(*size, radius, sh), pad)
+    _SHADOW_CACHE[key] = small          # the last used, as each size of the box needs it
+    _trim_cache()
+    return small[0], pad, size
+
+
+def _trim_cache() -> None:
+    # A sum for each new image: it costs far less than the blur.
+    sizes = [i.sizeInBytes() for i, _ in _SHADOW_CACHE.values()]
+    held, limit = sum(sizes), max(_SHADOW_CACHE_BYTES, 3 * max(sizes))
+    while held > limit:
+        held -= _SHADOW_CACHE.popitem(last=False)[1][0].sizeInBytes()
 
 
 def outer_shadow(w: int, h: int, radius: Radius, sh: Shadow) -> tuple[QImage, int]:
@@ -531,6 +574,9 @@ def outer_shadow(w: int, h: int, radius: Radius, sh: Shadow) -> tuple[QImage, in
     same all along an edge. So where a box is longer than ``2 * outer_extent + 1`` px, its image is
     the one of a box of that length, with the middle column (or row) repeated. The pixels are those
     of ``outer_shadow_full`` (tests/test_outer_shadow.py compares them).
+
+    The image has the full size of the box. Painting a box does not use it: it draws parts of the
+    small image. This function is for code that needs the image itself.
     """
     if w < 0 or h < 0:
         return QImage(), shadow_pad(sh)
@@ -538,21 +584,12 @@ def outer_shadow(w: int, h: int, radius: Radius, sh: Shadow) -> tuple[QImage, in
     if key in _SHADOW_CACHE:
         _SHADOW_CACHE.move_to_end(key)
         return _SHADOW_CACHE[key]
-    pad, e = shadow_pad(sh), outer_extent(radius, sh)
-    size = min(w, 2 * e + 1), min(h, 2 * e + 1)
+    small, pad, size = _small_shadow(w, h, radius, sh)
     if size == (w, h):
-        img = outer_shadow_full(w, h, radius, sh)
-    else:
-        small_key = size + key[2:]
-        small = _SHADOW_CACHE.pop(small_key, None) or (outer_shadow_full(*size, radius, sh), pad)
-        _SHADOW_CACHE[small_key] = small        # the last used, as each size of the box needs it
-        img = _stretched(small[0], w + 2 * pad, h + 2 * pad, pad + e)
+        return small, pad
+    img = _stretched(small, w + 2 * pad, h + 2 * pad, pad + outer_extent(radius, sh))
     _SHADOW_CACHE[key] = (img, pad)
-    # A sum for each new image: it costs far less than the blur.
-    sizes = [i.sizeInBytes() for i, _ in _SHADOW_CACHE.values()]
-    held, limit = sum(sizes), max(_SHADOW_CACHE_BYTES, 3 * max(sizes))
-    while held > limit:
-        held -= _SHADOW_CACHE.popitem(last=False)[1][0].sizeInBytes()
+    _trim_cache()
     return img, pad
 
 

@@ -3,7 +3,6 @@
 """``Table(definition=True)``: `.ui.definition.table` (#94). The harness compares it with the browser; here
 are the parts of it that an application uses at run time."""
 
-import itertools
 import unittest
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt

@@ -1780,8 +1780,7 @@ class Table(BoxWidget):
         st = self._row_style(i)
         if st.background.alpha():
             p.fillRect(snapped(lay.rows[i]), st.background)
-        tracks = self._row_tracks[i]
-        rule = colour(TOKENS["borderColor"])
+        rule =colour(TOKENS["borderColor"])
         exposed_cells = [exposed.meets(cell, em) for cell in lay.cells[i]]
         for j, cell in enumerate(lay.cells[i]):
             if not exposed_cells[j]:

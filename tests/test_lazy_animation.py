@@ -350,6 +350,8 @@ base = rest()
 """
 
 EACH_LINE = SCENE + """
+from fomantic_qt import frames
+
 def hook(frame, event, arg):
     # (CPython can collect between any two instructions)
     global at
@@ -381,6 +383,9 @@ once()
 points, rounds = at, []
 rest()
 for point in range(points):
+    for clock in frames._clocks.values():   # Each round starts the clock of the animations. With a clock
+        clock._moved.clear()                # that still runs for the round before, the way is shorter: the
+        clock._timer.stop()                 # last points do not come.
     rounds.append(once())
 print("points", points, "collected", sum(gone for gone, _ in rounds),
       "kinds", len({made for _, made in rounds}))

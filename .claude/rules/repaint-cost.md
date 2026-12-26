@@ -57,8 +57,10 @@ The measurement (0.14.0):
 5. **An endless animation stops when nobody can see it:** the widget is hidden, its tab is not the
    current tab, or the window is minimized. Use `_endless.Endless`, and call `off_screen()` from
    `showEvent` and `hideEvent`. Do not use `isVisible()`: it stays true in a minimized window.
-   A slow effect also has a limit for its frame rate (`interval_ms`; the sheen has 30 frames each
-   second). The rings of `Loader` and `Button` have no limit yet.
+   A soft, slow effect also has a limit for its frame rate (`Endless.set_interval`; the sheen has 30
+   frames each second). An edge that moves has no limit: at 30 frames each second a user sees jumps
+   (#89). Thus the runner of `Progress`, the stripes of `StripedProgress` and the rings of `Loader`
+   and `Button` get each tick of the animation timer.
 6. **Do no new measurement of text and no load of a file in a `paintEvent`.** `font`, `text_width` and
    `baseline` in `_box.py` keep their results (part 2, rule 2), so a `paintEvent` can call them.
 

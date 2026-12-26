@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt import progress
 from fomantic_qt.contrib import striped_progress as sp
 from fomantic_qt.contrib.striped_progress import StripedProgress
-from fomantic_qt.progress import SHEEN_FRAME_MS, Progress
+from fomantic_qt.progress import Progress
 from harness import qt_driver
 
 Running, Stopped = QAbstractAnimation.State.Running, QAbstractAnimation.State.Stopped
@@ -227,17 +227,6 @@ class MoveTest(Base):
         self.assertEqual(w.loop_animation().state(), Running)
         self.assertEqual(w.track("background-color").value.getRgb(), moving)
 
-    def test_a_repaint_between_two_frames_draws_the_frame_that_was_asked_for(self):
-        w = self.track(StripedProgress(50))
-        clock = w.loop_animation()              # (runs, but no event loop moves it)
-        self.assertEqual(clock.state(), Running)
-        clock.setCurrentTime(10 * SHEEN_FRAME_MS)
-        shown = w.stripe_offset(2.0)
-        clock.setCurrentTime(10 * SHEEN_FRAME_MS + 30)          # a tick that is no new frame
-        self.assertEqual(w.stripe_offset(2.0), shown)
-        clock.setCurrentTime(12 * SHEEN_FRAME_MS)
-        self.assertGreater(w.stripe_offset(2.0), shown)
-
 
 class IndeterminateTest(Base):
     def test_the_bar_covers_the_track_and_claims_no_percentage(self):
@@ -265,12 +254,10 @@ class CostTest(Base):
         return len(w.asked)
 
     def test_a_frame_that_moves_no_pixel_asks_for_no_repaint(self):
-        for speed, ms, most in (("slow", 4000, 57), ("default", 2000, 57), ("fast", 1000, 31)):
+        for speed, ms in (("slow", 4000), ("default", 2000), ("fast", 1000)):
             w = self.held(50, cls=Counting, speed=speed)
-            frames = self.frames(w, ms)
-            self.assertLessEqual(frames, most, speed)       # 56 px in a round, 30 frames a second
-            self.assertLessEqual(frames, ms // SHEEN_FRAME_MS + 1)
-            self.assertGreater(frames, 25)
+            # 56 px in a round, and a frame for each of them: no jump of two (#89)
+            self.assertIn(self.frames(w, ms), (55, 56), speed)
 
     def test_a_frame_repaints_the_bar_and_not_the_label_or_the_track(self):
         w = self.held(50, "A label", cls=Counting)

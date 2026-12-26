@@ -968,9 +968,10 @@ the bar with a percentage. This is `.ui.indeterminate.progress`:
   25 % to 75 % of the track. A bar with a percentage always starts at the left end, and this block
   touches no end. Thus a user cannot read it as a percentage. The bar follows a change of the setting.
   The sheen of an `active` bar with a percentage does not obey this setting.
-- **Cost:** the animation has at most 30 frames each second. A frame repaints only the pixels that
-  change. The animation stops when the widget is not on the screen. The sheen of an `active` bar uses
-  the same clock.
+- **Cost:** the animation has a frame at each tick of the animation timer of Qt, about 60 each second. A
+  frame repaints only the pixels that change. The animation stops when the widget is not on the screen.
+  The sheen of an `active` bar uses the same clock. The sheen alone has at most 30 frames each second.
+  With the sheen, each frame repaints the full bar.
 - **`CenteredProgress`** has `set_indeterminate()` and `set_text()` too. It draws no percentage in this
   state.
 
@@ -1003,8 +1004,8 @@ right. Fomantic has no striped bar, so the harness does not compare this widget 
   the core `Progress`, with stripes: from 25 % to 75 % of the track. Still stripes on the full track
   would look like 100 %.
 - **Cost:** each step of the stripes changes the full bar. The stripes move in whole device pixels, and
-  a frame that moves them by less than one pixel paints nothing. There are at most 30 frames each
-  second, and none when the bar is not on the screen.
+  a frame that moves them by less than one pixel paints nothing. At a scale of 1 there are thus at most
+  28 frames each second, or 56 with `"fast"`. There are none when the bar is not on the screen.
 
 ## `contrib.download.DownloadRow`: a download row
 

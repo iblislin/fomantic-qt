@@ -14,8 +14,9 @@ moves them by ``ROUND_PERIODS`` periods, so the last frame of a round is the fir
 Cost: unlike a sliding block, moving stripes change the whole bar in each frame. Two things keep
 that cheap. The stripes are one small tile, drawn once for each device pixel ratio and em and then
 used as a brush. And they move by whole device pixels: a frame that would not move them by one asks
-for no repaint. The clock is the core's (``_endless.Endless``: at most 30 frames a second, none for
-a bar that is not on the screen).
+for no repaint. The clock is the core's (``_endless.Endless``), which stops for a bar that is not on
+the screen. It has no limit here: a stripe is an edge, and 30 frames a second of it are jumps of two
+pixels or more in a `fast` bar or on a screen with a scale of 2.
 """
 
 from __future__ import annotations
@@ -99,7 +100,7 @@ class StripedProgress(Progress):
 
     def stripe_offset(self, ratio: float | None = None) -> int:
         """How far the stripes have moved in the frame shown, in device pixels (0..period)."""
-        return self._offset_at(self._shown_ms(), ratio)
+        return self._offset_at(self._loop.currentTime(), ratio)
 
     def _offset_at(self, clock_ms: int, ratio: float | None = None) -> int:
         duration, period = self._loop.duration(), self.stripe_period(ratio)

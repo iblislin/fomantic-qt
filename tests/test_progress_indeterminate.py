@@ -279,16 +279,36 @@ class NoPercentageTest(Base):
 
 
 class RepaintTest(Base):
-    def test_at_most_thirty_frames_a_second_with_the_sheen_too(self):
+    def ticks(self, w) -> list[bool]:
+        """Two seconds of the ticks of Qt's animation timer: whether each one asked for a repaint."""
+        asked = []
+        for t in range(0, 2000, 16):
+            w.asked.clear()
+            w.loop_animation().setCurrentTime(t)
+            asked.append(bool(w.asked))
+        return asked
+
+    def test_the_runner_moves_at_every_tick(self):
+        """The runner is an edge that moves: 30 frames a second of it are seen as jumps (#89)."""
         for name in INDETERMINATE:
-            for active in (False, True):
-                w = self.held(Counting, indeterminate=name, active=active)
-                w.asked.clear()
-                for t in range(0, 2000, 16):            # the ticks of Qt's animation timer
-                    w.loop_animation().setCurrentTime(t)
-                self.assertGreater(len(w.asked), 30, name)
-                self.assertLessEqual(len(w.asked), 2000 // SHEEN_FRAME_MS + 1, name)
-                self.assertEqual(len(w.animations()), 3)
+            for active in (False, True):            # (with the sheen too, the runner decides)
+                with self.subTest(name, active=active):
+                    w = self.track(Counting(40, width=700, indeterminate=name, active=active))
+                    finish(w)
+                    w.loop_animation().pause()
+                    self.assertGreaterEqual(sum(self.ticks(w)), 2 * 50)
+                    self.assertEqual(len(w.animations()), 3)
+
+    def test_the_sheen_alone_keeps_its_limit_after_a_runner(self):
+        w = self.track(Counting(40, active=True))
+        limit = 2000 // SHEEN_FRAME_MS + 1
+        for name, least, most in ((None, 50, limit), ("filling", 100, 125), (None, 50, limit)):
+            w.set_indeterminate(name)
+            finish(w)
+            w.loop_animation().pause()
+            asked = sum(self.ticks(w))
+            self.assertTrue(least <= asked <= most, (name, asked))
+            w.loop_animation().resume()
 
     def test_a_frame_asks_for_all_that_changes_and_only_the_bar(self):
         """Every pixel that differs from the last frame is in the region the widget asked for."""
@@ -336,20 +356,8 @@ class RepaintTest(Base):
         self.assertLess(w.runner_pose().rect.right(), 0)
         self.assertEqual(w.asked, [])
 
-    def test_a_repaint_between_two_frames_draws_the_frame_that_was_asked_for(self):
-        w = self.track(Progress(40, indeterminate="sliding"))
-        finish(w)
-        clock = w.loop_animation()              # (runs, but no event loop moves it)
-        self.assertEqual(clock.state(), Running)
-        clock.setCurrentTime(10 * SHEEN_FRAME_MS)
-        shown = render(w)
-        clock.setCurrentTime(10 * SHEEN_FRAME_MS + 20)          # a tick that is no new frame
-        self.assertEqual(render(w), shown)
-        clock.setCurrentTime(11 * SHEEN_FRAME_MS)
-        self.assertNotEqual(render(w), shown)
-
     def test_a_held_clock_shows_exactly_where_it_was_put(self):
-        """A seek inside one frame's time counts: a slow computer's first tick comes late."""
+        """A small seek counts: a slow computer's first tick comes late."""
         for active in (False, True):
             w = self.track(Progress(40, indeterminate="sliding", active=active))
             w.loop_animation().setCurrentTime(30)

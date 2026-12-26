@@ -95,8 +95,9 @@ TRANSITIONS: list[dict] = [
 # `@keyframes progress-active`, run `2s ease infinite` (@activePulseDuration,
 # @defaultEasing): opacity max -> 0 and scale(0, 1) -> scale(1).
 SHEEN_EASING = "defaultEasing"
-# The sheen takes 2 s to cross the bar: 30 frames a second show it as well as 60 do, and each frame
-# also repaints every widget under the bar.
+# The sheen is a soft light that takes 2 s to cross the bar: 30 frames a second show it as well as 60
+# do, and each frame also repaints every widget under the bar. The runner and the stripes of
+# ``StripedProgress`` are edges, and an edge that moves needs every tick (#89).
 SHEEN_FRAME_MS = 33
 STATES = ("default", "success", "error")
 SIZES = ("default", "tiny")
@@ -387,8 +388,7 @@ class Progress(BoxWidget):
         self._shown_look: tuple | None = None
         # One clock for the sheen and the runner: a bar with both has one frame for both.
         self._loop = Endless(self, timing("progress.sheen", ms(TOKENS["activePulseDuration"]),
-                                          TOKENS[SHEEN_EASING]), self._loop_frame,
-                             interval_ms=SHEEN_FRAME_MS)
+                                          TOKENS[SHEEN_EASING]), self._loop_frame)
         self._loop_runs: tuple | None = None    # what the clock is set for
         self._runner_ms = 0                     # the clock's time in the frame last asked for
         self._sync_loop()
@@ -553,6 +553,7 @@ class Progress(BoxWidget):
         if runs is None:
             return
         give(self._loop)
+        self._loop.set_interval(SHEEN_FRAME_MS if runs == ("sheen",) else 0)
         if self._loop.state() == QVariantAnimation.State.Stopped:
             self._loop.start()
 
@@ -578,13 +579,6 @@ class Progress(BoxWidget):
         if not changed.isEmpty():
             self.update(changed)
 
-    def _shown_ms(self) -> int:
-        """The clock's time in the picture: while it runs, the frame last asked for, so that a
-        repaint of a part between two frames fits the rest; else where it was put."""
-        if self._loop.state() == QVariantAnimation.State.Running:
-            return self._runner_ms
-        return self._loop.currentTime()
-
     def showEvent(self, event) -> None:  # noqa: N802
         self._loop.off_screen(False)
         super().showEvent(event)
@@ -602,14 +596,14 @@ class Progress(BoxWidget):
         if sh is None:
             return None
         if self._indeterminate is not None:         # the clock has the runner's duration
-            at = self._shown_ms() % sh.duration_ms / sh.duration_ms
+            at = self._loop.currentTime() % sh.duration_ms / sh.duration_ms
             return sh.at(sh.timing.curve.valueForProgress(at))
         v = self._loop.currentValue()
         return sh.at(float(v) if v is not None else 0.0)
 
     def runner_values(self) -> dict[str, float] | None:
         """The runner's keyframe values (see ``runner_values``) in the frame shown, or None."""
-        return self._values_at(self._shown_ms())
+        return self._values_at(self._loop.currentTime())
 
     def _values_at(self, clock_ms: int) -> dict[str, float] | None:
         if self._indeterminate is None:
@@ -621,7 +615,7 @@ class Progress(BoxWidget):
 
     def runner_pose(self) -> RunnerPose | None:
         """Where the runner is drawn in the frame shown, or None."""
-        return self._pose_at(self._shown_ms())
+        return self._pose_at(self._loop.currentTime())
 
     def _pose_at(self, clock_ms: int) -> RunnerPose | None:
         v = self._values_at(clock_ms)

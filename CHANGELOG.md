@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Corrected:
+
+- **An indeterminate `Progress` moves smoothly (#89).** Before, it had at most 30 frames each second. That
+  limit was for the soft sheen of an `active` bar, but the moving block obeyed it too. Now the block has a
+  frame at each tick of the animation timer of Qt, about 60 each second. The sheen alone keeps its limit.
+- **The stripes of `StripedProgress` make no jumps (#89).** The same limit made steps of two pixels or more in
+  a `fast` bar and on a screen with a scale of 2. Now the stripes move by one device pixel in each frame
+  if the animation timer is fast enough.
+
 ## 0.21.0
 
 **To upgrade from 0.20.0:**

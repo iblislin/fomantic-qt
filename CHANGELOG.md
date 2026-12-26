@@ -2,7 +2,20 @@
 
 ## 0.24.0 (not released)
 
+New:
+
+- **`Table(definition=True)` is `.ui.definition.table` (#94).** The first cell of a row names the row: it is
+  bold and has a tint. It works with `celled`, `striped`, `compact`, `selectable` and the row states.
+  `full_width_head=True`, `RowSpec(ignored=True)` and `RowSpec(definition=(2,))` are `thead.full-width`,
+  `td.ignored` and `td.definition`. See `docs/api.md`.
+- **`Table(head=False)` is a table without column titles (#94).**
+
 Corrected:
+
+- **The hover over an `active` row of a `striped selectable` table has its own colours (#94).** They are
+  `#efefef` and a darker text, as in Fomantic. Before, the row did not change.
+- **`Table.set_rows(rows, indents)` keeps all the values of a `RowSpec` (#94).** Before, a row with an indent
+  lost `hidden`, `collapsible`, `expanded` and `summary`.
 
 - **Chinese text in an `Input` is on the correct baseline (#96).** A Chinese placeholder was too low, and
   typed Chinese text was too high. The cause: Qt centres the line in the field, and a line with a fallback

@@ -581,6 +581,40 @@ their max-content; a narrower one changes nothing. Its padding and borders are t
 column on the left and its last column on the right. Row spans and Fomantic's `structured` class
 (its `border-collapse` model) are not ported.
 
+## `Table(definition=True)`: the first column names the row
+
+```python
+from fomantic_qt.table import RowSpec, Table
+
+t = Table(("", "Value", "Unit"), (
+    ("Memory", "1.2", "GB"),
+    RowSpec(("not a name", "3", "files"), ignored=True),
+    RowSpec(("Size", "874", "MB"), definition=(2,)),
+), definition=True, compact=True, celled=True, striped=True, selectable=True)
+t.set_text(0, 1, "1.3")
+```
+
+This is `.ui.definition.table` of Fomantic. The other forms of `Table` work with it.
+
+- **First cell of a row:** its text is bold. It has a tint over the background of the row, so a stripe,
+  a row state or the hover stays visible. Its text colour is always the same: no row state changes it.
+- **Second cell:** it has a left border, also in a table that is not `celled`.
+- **First title:** it has the colour of the page, a normal weight and a grey text. It hides the border
+  of the table at that corner. An empty first title shows no tooltip.
+- **`full_width_head=True`** is `thead.full-width`: the first title looks like the other titles.
+- **`RowSpec(..., ignored=True)`** is `td.ignored` on the first cell: the cell has no highlight.
+- **`RowSpec(..., definition=(2,))`** is `td.definition` on the cells in these columns. A column that
+  does not exist is an `IndexError`.
+- **Widget cells:** the tint shows behind a transparent widget. The widget keeps its own font: make the
+  text of a label bold yourself.
+- **A page with a different colour:** set the variables `table.definitionPageBackground` and
+  `table.definitionHeaderBackground` with `configure(variables=...)`. The default is white, as in Fomantic.
+- A browser paints a white edge of about 3 px outside the table at that corner. The library does not: a
+  widget cannot paint outside its box.
+
+**`Table(headers, rows, head=False)`** is a table without a `thead`, with or without `definition`. The
+headers then only give the number of columns.
+
 ## `Table`: collapsible rows, column widths and hidden rows
 
 ```python

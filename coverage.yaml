@@ -609,12 +609,21 @@ components:
       narrows the group cell to its first column. The reference is the plain class
       list, not `structured` (its `border-collapse` model is not ported). Bold widths
       and `cell` / `set_text` on a span are unit-tested only (`tests/test_table_span.py`).
-      Pending: `definition`, `structured` (its border model, and row spans), `sortable`,
+      `definition` (#94): an empty first title with a row in each state; `celled` with a
+      `td.ignored` and two `td.definition` cells; `striped` with a `thead.full-width`; no
+      `thead`; `very basic` with a bold span; and `compact celled striped selectable` with
+      widgets in the first and the second column, at rest and with the pointer over each row
+      (stripe, `positive`, `active`). The tint, the text colour and the weight of each cell,
+      the left border of the second column and the shadow of the first title are compared.
+      What the browser paints of that shadow outside the table (about 3 px in the colour of
+      the page) is cut off in Qt and not compared. The narrow (stacked) form of `definition`
+      is not ported, because no table of the library stacks.
+      Pending: `structured` (its border model, and row spans), `sortable`,
       `fixed`, `collapsing`,
-      `padded`, `attached`, `inverted`, the colours and `marked` rows, cell states
-      (`td.positive`), `tfoot`, plain `basic`, alignment, `single line`, the sizes,
-      selectable cells and links, column widths of their own (`wide` cells, `<col>`), and
-      striped + selectable hover colours.
+      `padded`, `attached`, `inverted` (also of `definition`), the colours and `marked` rows,
+      cell states (`td.positive`), `tfoot` (also of `definition`), plain `basic`, alignment,
+      `single line`, the sizes, selectable cells and links, and column widths of their own
+      (`wide` cells, `<col>`).
   table-narrow:
     fomantic: collections/table
     status: in-progress

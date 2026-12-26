@@ -20,6 +20,11 @@ borders, and the row's own colours. The reference is the plain `ui table` class,
 Fomantic's `structured` switches the table to `border-collapse` with other side borders, which the
 port does not model (the colspan itself is plain HTML).
 
+The `definition` tables: an empty first title, a row in each state, a row whose first cell is
+`td.ignored` and one with a `td.definition` in another column, a `thead.full-width`, no `thead` at
+all (`left aligned` changes nothing and tells its markup apart), and the table of an application:
+`compact celled striped selectable`, with widgets in the first and in the second column.
+
 The table is CSS only in Fomantic, so there is no module JS: tier 4 compares hover
 tracking (the pointer over a disabled row is over the table only, as its cells are
 `pointer-events: none`), click counting and `.active` staying put on a click.
@@ -32,7 +37,7 @@ and the cells fade their colour over 0.1 s (tier 3).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from harness.component import (BrowserState, Component, FrameValue, Mutation, Observable, Part,
                                Specimen, TokenSpec, TransitionSample)
@@ -75,6 +80,14 @@ APP_ROWS = ((("Total", "1.2 GB", W(56, 30)), None),
 APP_INDENTS = (0, 1, 2)
 SPAN_ROWS = ((("John", "Pending"), None), ((Group(GROUP, 2),), None),
              (("Jamie", "Approved"), None), (("Jill", "Denied"), None))
+# `definition`: (cells, state) as above; DEFINED has a `td.ignored` first cell in its second row and a
+# `td.definition` in the third column of its third (plain) and last (disabled) row
+DEFINED_HEADERS = ("Name", "Value", "Note")
+DEFINED = ((("Title", "A report", "short"), None), (("Not a name", "plain", "ignored"), None),
+           (("Pages", "80", "also a name"), None), (("Old title", "Notes", "also a name"), "disabled"))
+DEFINED_CELLS = {(1, 0): "ignored", (2, 2): "definition", (3, 2): "definition"}
+NAMED_ROWS = ((("Engine", W(40, 12)), None), (("Model", "r3.2"), None), ((W(56, 30), "ready"), None),
+              (("Memory", "1.2 GB"), "positive"), (("Selected", "yes"), "active"))
 HOVER_ROWS = (1, 2, 3, 4, 5)       # the rows a pointer can be over (the sixth is disabled)
 
 
@@ -87,6 +100,8 @@ class Variant:
     states: tuple[str, ...] = ("default",)
     headers: tuple[str, ...] = HEADERS
     indents: tuple[int, ...] = ()
+    cells: dict = field(default_factory=dict)       # {(row, cell): the class of its td}
+    thead: str | None = ""                          # the class of the thead; None: no thead
 
 
 VARIANTS: tuple[Variant, ...] = (
@@ -102,11 +117,27 @@ VARIANTS: tuple[Variant, ...] = (
             ("default", "hover-1", "hover-2", "hover-3"), APP_HEADERS, APP_INDENTS),
     Variant("span", "ui table", SPAN_ROWS, {}),
     Variant("span-celled", "ui celled table", SPAN_ROWS, {"celled": True}),
+    Variant("definition", "ui definition table", STATE_ROWS, {"definition": True},
+            headers=("", "Status")),
+    Variant("definition-cells", "ui celled definition table", DEFINED,
+            {"celled": True, "definition": True}, headers=DEFINED_HEADERS, cells=DEFINED_CELLS),
+    Variant("definition-full", "ui striped definition table", DEFINED,
+            {"striped": True, "definition": True, "full_width_head": True},
+            headers=DEFINED_HEADERS, thead="full-width"),
+    Variant("definition-headless", "ui left aligned definition table", PLAIN,
+            {"definition": True, "head": False}, thead=None),
+    Variant("definition-basic", "ui very basic definition table", SPAN_ROWS,
+            {"very_basic": True, "definition": True}),
+    Variant("definition-app", "ui compact celled striped selectable definition table", NAMED_ROWS,
+            {"compact": True, "celled": True, "striped": True, "selectable": True,
+             "definition": True}, ("default", *(f"hover-{i}" for i in HOVER_ROWS))),
 )
 BY_ID = {v.id: v for v in VARIANTS}
 
 
-def _td(cell, style: str = "") -> str:
+def _td(cell, style: str = "", cls: str | None = None) -> str:
+    if cls:
+        style += f' class="{cls}"'
     if isinstance(cell, Group):
         return f'<td colspan="{cell.columns}"{style}><b>{cell.text}</b></td>'
     inner = (f'<div style="width: {cell.width}px; height: {cell.height}px"></div>'
@@ -115,12 +146,14 @@ def _td(cell, style: str = "") -> str:
 
 
 def _inner(v: Variant) -> str:
-    head = "<thead><tr>" + "".join(f"<th>{h}</th>" for h in v.headers) + "</tr></thead>"
+    head = "" if v.thead is None else (
+        f"<thead{f' class={chr(34)}{v.thead}{chr(34)}' if v.thead else ''}><tr>"
+        + "".join(f"<th>{h}</th>" for h in v.headers) + "</tr></thead>")
     body = ""
     for i, (cells, st) in enumerate(v.rows):
         level = v.indents[i] if i < len(v.indents) else 0
         first = (f' style="padding-left: {APP_PAD_LEFT + level * INDENT_PX:g}px"' if level else "")
-        tds = "".join(_td(c, first if j == 0 else "") for j, c in enumerate(cells))
+        tds = "".join(_td(c, first if j == 0 else "", v.cells.get((i, j))) for j, c in enumerate(cells))
         body += f'<tr{f" class={chr(34)}{st}{chr(34)}" if st else ""}>{tds}</tr>'
     return f"{head}<tbody>{body}</tbody>"
 
@@ -146,8 +179,14 @@ _TOKEN_KINDS = (
     ("stripedBackground", "colour"), ("selectableBackground", "colour"),
     ("selectableTextColor", "colour"), ("disabledTextColor", "colour"),
     ("activeColor", "colour"), ("activeBackgroundColor", "colour"),
+    ("activeBackgroundHover", "colour"), ("activeColorHover", "colour"),
     *((f"{s}{n}", "colour") for s in ("positive", "negative", "error", "warning")
       for n in ("Color", "BackgroundColor", "BackgroundHover", "ColorHover")),
+    ("definitionPageBackground", "colour"), ("definitionHeaderBackground", "colour"),
+    ("definitionHeaderColor", "colour"), ("definitionHeaderFontWeight", "weight"),
+    ("definitionColumnBackground", "colour"), ("definitionColumnFontWeight", "weight"),
+    ("definitionColumnColor", "colour"), ("coloredBorderSize", "length"),
+    ("coloredBorderSizeCover", "length"),
 )
 TOKEN_SPECS: tuple[TokenSpec, ...] = tuple(TokenSpec(n, k) for n, k in _TOKEN_KINDS)
 
@@ -278,7 +317,53 @@ def _span_cell_narrow() -> str:
     return "table.layout: a span's cell is as wide as its first column only"
 
 
+def _definition_ignores_the_cells() -> str:
+    from fomantic_qt import table
+    table.names_row = lambda spec, k, first, columns, definition: (
+        "first" if definition and k == 0 else None)
+    return "table.names_row: `td.ignored` and `td.definition` change nothing"
+
+
+def _definition_without_the_rule() -> str:
+    from fomantic_qt import table
+    table._ruled = lambda box, k, definition: box
+    return "table._ruled: the second column of a definition table has no left border of its own"
+
+
+def _definition_page_corner_plain() -> str:
+    """Declared values right, painting wrong: the table's border goes round the first title."""
+    from fomantic_qt import table
+    table.Table._paint_page_corner = lambda self, p, cell, radii: None
+    return "Table._paint_page_corner: the first title does not cover the table's border"
+
+
+def _definition_text_like_the_row() -> str:
+    """The first cell takes the text colour of its row's state and of the hover."""
+    from fomantic_qt import table
+    original = table.Table.cell_look
+
+    def look(self, row, k):
+        bg, _, weight = original(self, row, k)
+        return bg, self._row_tracks[row]["color"].value, weight
+    table.Table.cell_look = look
+    return "Table.cell_look: the first cell has the text colour of its row"
+
+
+def _definition_measured_plain() -> str:
+    """The bold text of the first column is measured in the normal weight."""
+    from fomantic_qt import table
+    original = table._weight_of
+    table._weight_of = lambda cell, names=None: original(cell)
+    return "table._weight_of: a definition cell is not bold"
+
+
 MUTATIONS = (
+    Mutation("token-definition", 1, _token("definitionColumnBackground", "rgba(0, 0, 0, 0.04)")),
+    Mutation("definition-cells", 2, _definition_ignores_the_cells),
+    Mutation("definition-rule", 2, _definition_without_the_rule),
+    Mutation("definition-corner", 2, _definition_page_corner_plain),
+    Mutation("definition-colour", 2, _definition_text_like_the_row),
+    Mutation("definition-weight", 2, _definition_measured_plain),
     Mutation("token-selectable", 1, _token("selectableBackground", "rgba(0, 0, 0, 0.06)"),
              "off-by-one alpha in the token table"),
     Mutation("compact-padding", 2, _token("compactVerticalPadding", "8px"),
@@ -328,15 +413,23 @@ def _widget_cells(variant: str):
             for j, c in enumerate(cells) if isinstance(c, W)]
 
 
+def _row_kwargs(v: Variant, i: int) -> dict:
+    """What a ``RowSpec`` says of the classes of the cells of row ``i``."""
+    return {"ignored": v.cells.get((i, 0)) == "ignored",
+            "definition": tuple(j for (row, j), cls in v.cells.items()
+                                if row == i and cls == "definition")}
+
+
 def _layout(variant: str):
     from fomantic_qt import table
     v = BY_ID[variant]
     kw = v.qt
     rows = tuple(table.RowSpec(tuple(_qt_cell(c) for c in cells), st,
-                               v.indents[i] if i < len(v.indents) else 0)
+                               v.indents[i] if i < len(v.indents) else 0, **_row_kwargs(v, i))
                  for i, (cells, st) in enumerate(v.rows))
     return table.layout(v.headers, rows, kw.get("celled", False), kw.get("compact", False),
-                        kw.get("very_basic", False), TABLE_W)
+                        kw.get("very_basic", False), TABLE_W,
+                        **{k: kw[k] for k in ("definition", "full_width_head", "head") if k in kw})
 
 
 def _logical_index(lay, row: int, column: int) -> int:
@@ -373,7 +466,9 @@ class TableComponent(Component):
                "th-border": (f(lay.col_x[0]) + 3, f(lay.head.bottom()) - 1),
                "divider": (f(x2), f(lay.rows[0].center().y())),
                "left": (0, h // 2), "top": (w // 2, 0), "right": (w - 1, h // 2),
-               "corner-tl": (0, 0), "corner-bl": (0, h - 1)}
+               "corner-tl": (0, 0), "corner-bl": (0, h - 1),
+               "top-first": (f(lay.col_x[0]) + 20, 0), "th1-pad": (f(lay.col_x[0]) + 3, f(lay.head.bottom()) - 4),
+               "left-first": (0, 12)}
         if len(lay.rows) > 1:
             pts["row2-border"] = (f(x2) + 3, f(lay.rows[1].top()))
         for i, row in enumerate(lay.rows):
@@ -402,10 +497,12 @@ class TableComponent(Component):
         if v.indents or any(isinstance(c, W) for cells, _ in v.rows for c in cells):
             # the way an application fills a table: an empty one, then its body
             w = Table(v.headers, width=TABLE_W, parent=parent, **v.qt)
-            w.set_rows(_qt_rows(v), indents=v.indents)
+            w.set_rows([(cells, st) if st else cells for cells, (_, st) in
+                        zip(_qt_rows(v), v.rows, strict=True)], indents=v.indents)
         else:
-            w = Table(v.headers, tuple(RowSpec(tuple(_qt_cell(c) for c in cells), st)
-                                       for cells, st in v.rows),
+            w = Table(v.headers, tuple(RowSpec(tuple(_qt_cell(c) for c in cells), st,
+                                               **_row_kwargs(v, i))
+                                       for i, (cells, st) in enumerate(v.rows)),
                       width=TABLE_W, parent=parent, **v.qt)
         w.resize(w.sizeHint())
         return w
@@ -441,7 +538,9 @@ class TableComponent(Component):
         def rect(q):
             return {"x": q.x(), "y": q.y(), "width": q.width(), "height": q.height()}
 
-        def cell_style(box, **kw):
+        rule = css_colour(T.colour(T.TOKENS["borderColor"]))
+
+        def cell_style(box, ruled=False, **kw):
             t, rr, b, left = box.pad
             # a zero-width border's colour is `currentColor`
             return {"paddingTop": fmt_px(t), "paddingRight": fmt_px(rr),
@@ -449,18 +548,18 @@ class TableComponent(Component):
                     "borderBottomWidth": fmt_px(box.border[2]),
                     "borderBottomColor": inner if box.border[2] else kw["color"],
                     "borderLeftWidth": fmt_px(box.border[3]),
-                    "borderLeftColor": inner if box.border[3] else kw["color"],
+                    "borderLeftColor": (rule if ruled else inner) if box.border[3] else kw["color"],
                     "fontSize": fmt_px(em), **kw}
 
         parts = {}
-        head_color = css_colour(widget.head_track("color").value)
-        head_bg = css_colour(widget.head_track("background").value)
         n = len(widget.headers)
-        for j in range(n):
+        for j in range(n if widget.head else 0):
             box = lay.head_boxes[j]
+            bg, fg, weight = widget.head_look(j)
             parts[f"th{j + 1}"] = {"rect": rect(lay.head_cells[j]), "style": plain_part(cell_style(
-                box, color=head_color, backgroundColor=head_bg, fontWeight="700",
-                borderTopWidth=fmt_px(box.border[0]),
+                box, ruled=j == 1 and widget.definition and not widget.full_width_head,
+                color=css_colour(fg), backgroundColor=css_colour(bg), fontWeight=str(weight),
+                borderTopWidth=fmt_px(box.border[0]), boxShadow=widget.head_shadow(j),
                 borderTopLeftRadius=r if j == 0 else "0px",
                 borderTopRightRadius=r if j == n - 1 else "0px"))}
         for i in range(len(widget.rows)):
@@ -471,18 +570,20 @@ class TableComponent(Component):
             for k, (first, _) in enumerate(lay.cell_cols[i]):
                 box = lay.boxes[i][k]
                 name = f"r{i + 1}c{first + 1}"
+                bg, fg, weight = widget.cell_look(i, k)
+                if isinstance(widget.rows[i].cells[k], T.Span):
+                    # (the text of a bold span is in a `<b>`: this is the td)
+                    weight = T._weight_of("", widget._names(i, k))
                 parts[name] = {"rect": rect(lay.cells[i][k]), "style": plain_part(cell_style(
-                    box, color=css_colour(widget.row_track(i, "color").value),
-                    backgroundColor=css_colour(widget.row_track(i, "background").value),
-                    fontWeight="400", borderTopWidth=fmt_px(box.border[0]),
+                    box, ruled=k == 1 and widget.definition, color=css_colour(fg),
+                    backgroundColor=css_colour(bg), fontWeight=str(weight), borderTopWidth=fmt_px(box.border[0]),
                     borderTopColor=inner))}
                 if isinstance(content_of(widget.rows[i].cells[k]), QWidget):
                     # a bare block: it inherits the cell's colour and paints nothing; its box
                     # is where the widget really is, not where the layout says it should be
                     parts[f"w{i + 1}c{first + 1}"] = {
                         "rect": rect(QRectF(content_of(widget.rows[i].cells[k]).geometry())),
-                        "style": plain_part({"color": css_colour(
-                            widget.row_track(i, "color").value)})}
+                        "style": plain_part({"color": css_colour(fg)})}
         bw = lay.border
         root_box = Box(background=QColor(0, 0, 0, 0) if widget.very_basic else
                        T.colour(T.TOKENS["background"]), color=T.colour(T.TOKENS["color"]),
@@ -545,7 +646,7 @@ def _selector_parts():
             for i in range(1, len(STATE_ROWS) + 1) for j in (1, 2, 3)]
     # a widget cell's block, where the table has one
     out += [Part(f"w{i}c{j}", f"tbody tr:nth-child({i}) td:nth-child({j}) > div")
-            for i in range(1, len(APP_ROWS) + 1) for j in (2, 3)]
+            for i in range(1, len(APP_ROWS) + 1) for j in (1, 2, 3)]
     return tuple(out)
 
 

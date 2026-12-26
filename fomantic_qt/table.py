@@ -4,7 +4,7 @@
 # Values derived from Fomantic-UI 2.9.4 theme variables and table.css (MIT); see
 # NOTICE.
 """Fomantic `.ui.table`: a header row and body rows of text cells, `celled`,
-`striped`, `selectable` (row hover), `compact`, `very basic`, and the row states
+`striped`, `selectable` (row hover), `compact`, `very basic`, `definition`, and the row states
 `active`, `positive`, `negative`, `error`, `warning` and `disabled`.
 
 ``Table(headers, rows, ...)`` lays the table out the way Chromium lays out
@@ -84,7 +84,16 @@ to it and faded over the same 350 ms (`ease`); the rows above never move and eve
 with it, and ``sizeHint()`` follows each frame. A closed group's widgets are hidden, so they take no
 focus (``fold`` gives the layout as shown; ``layout()`` returns it).
 
-Not ported: `definition`, `structured` (its `border-collapse` model and row spans; column spans
+``Table(definition=True)`` is `.ui.definition.table`: the first cell of a body row names the row. It
+is bold, with a tint over the row's own background and a text colour of its own, which no row state
+and no hover changes. The first header cell has the colour of the page and covers the table's border
+there; the second column has a left border. ``full_width_head=True`` is `thead.full-width` (its first
+cell looks like the others), ``RowSpec(ignored=True)`` a row whose first cell is `td.ignored` (no
+highlight), ``RowSpec(definition=(2,))`` a row whose cell in column 2 is `td.definition`.
+``Table(head=False)`` is a table without a `thead`: the headers only count the columns. The bold
+font is for texts: a widget in a cell keeps its own font.
+
+Not ported: `structured` (its `border-collapse` model and row spans; column spans
 are ported as ``Span``), `sortable`, `fixed`,
 `padded`, `attached`, `inverted`, colours and `marked` rows, cell
 states (`td.positive`), `tfoot`, `basic` (without `very`), text alignment,
@@ -108,8 +117,8 @@ from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import Weak, alive, animation, guard, holds_window
-from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, baseline, draw_text, flat_rect,
-                              font, plain_tooltip, rounded, text_width)
+from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text,
+                              flat_rect, font, plain_tooltip, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._timing import timing
 from fomantic_qt._len import length
@@ -148,6 +157,7 @@ TOKENS: dict[str, str] = {
     "disabledTextColor": "rgba(40, 40, 40, 0.3)",
     "activeColor": "rgba(0, 0, 0, 0.87)",
     "activeBackgroundColor": "#e0e0e0",
+    "activeBackgroundHover": "#efefef", "activeColorHover": "rgba(0, 0, 0, 0.95)",
     "positiveColor": "#2c662d", "positiveBackgroundColor": "#fcfff5",
     "positiveBackgroundHover": "#f7ffe6", "positiveColorHover": "#275b28",
     "negativeColor": "#9f3a38", "negativeBackgroundColor": "#fff6f6",
@@ -156,6 +166,15 @@ TOKENS: dict[str, str] = {
     "errorBackgroundHover": "#ffe7e7", "errorColorHover": "#943634",
     "warningColor": "#573a08", "warningBackgroundColor": "#fffaf3",
     "warningBackgroundHover": "#fff4e4", "warningColorHover": "#493107",
+    "definitionPageBackground": "#ffffff",
+    "definitionHeaderBackground": "#ffffff",
+    "definitionHeaderColor": "rgba(0, 0, 0, 0.4)",
+    "definitionHeaderFontWeight": "normal",
+    "definitionColumnBackground": "rgba(0, 0, 0, 0.03)",
+    "definitionColumnFontWeight": "bold",
+    "definitionColumnColor": "rgba(0, 0, 0, 0.95)",
+    "coloredBorderSize": "2.8px",          # 0.2em
+    "coloredBorderSizeCover": "1.4px",     # 0.1em
 }
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
 mark_px(TOKENS, "borderWidth")
@@ -244,6 +263,9 @@ class RowSpec:
     collapsible: bool = False  # a group title row that opens and closes the rows under it
     expanded: bool = False    # a collapsible row's state when the rows are set
     summary: str = ""         # a muted text after a collapsible row's title
+    # in a `definition` table (see the module docstring)
+    ignored: bool = False     # the first cell is `td.ignored`
+    definition: tuple[int, ...] = ()    # the columns whose cells are `td.definition`
 
 
 def is_title_row(spec: RowSpec, ncols: int) -> bool:
@@ -274,10 +296,12 @@ class RowStyle:
     color: QColor              # the text colour the cells inherit (or their own, if disabled)
 
 
-def resolve_row(state: str | None = None, hover: bool = False, striped: bool = False) -> RowStyle:
+def resolve_row(state: str | None = None, hover: bool = False, striped: bool = False, *,
+                striped_table: bool = False) -> RowStyle:
     """A body row's background and text colour. State rules (`.ui.ui.ui.ui.table tr.positive`)
     beat the stripe; on a selectable table the hover beats both, with the state's own hover
-    colours (`tr.positive:hover`) where it has them."""
+    colours (`tr.positive:hover`) where it has them. ``striped``: the row has a stripe;
+    ``striped_table``: the table is `striped`, where an active row has another hover colour."""
     T = TOKENS
     if state not in STATES:
         raise ValueError(f"unknown row state {state!r}")
@@ -291,7 +315,8 @@ def resolve_row(state: str | None = None, hover: bool = False, striped: bool = F
     # a `disabled` row's `tr` keeps the table's colour: its cells carry the disabled colour
     if hover and state != "disabled":
         if state == "active":
-            bg, fg = colour(T["activeBackgroundColor"]), colour(T["activeColor"])
+            if striped_table:       # `.ui.striped.selectable.table tr.active:hover`
+                bg, fg = colour(T["activeBackgroundHover"]), colour(T["activeColorHover"])
         elif state in ("positive", "negative", "error", "warning"):
             bg, fg = colour(T[f"{state}BackgroundHover"]), colour(T[f"{state}ColorHover"])
         else:
@@ -402,6 +427,26 @@ def _span_box(first: int, last: int, ncols: int, body_row: int, compact: bool, c
     return b
 
 
+def _ruled(box: CellBox, k: int, definition: bool) -> CellBox:
+    """The box of the ``k``-th cell of a row: `.ui.definition.table` gives the second one a left
+    border (`td:nth-child(2)`), `celled` or not."""
+    if definition and k == 1:
+        t, r, b, _ = box.border
+        return replace(box, border=(t, r, b, px(TOKENS["borderWidth"])))
+    return box
+
+
+def names_row(spec: RowSpec, k: int, first: int, columns: int, definition: bool) -> str | None:
+    """How a `definition` table highlights the ``k``-th cell of a row, which covers ``columns``
+    columns from ``first`` on: ``"first"`` (`td:first-child:not(.ignored)`), ``"cell"``
+    (`td.definition`) or None."""
+    if not definition:
+        return None
+    if k == 0 and not spec.ignored:
+        return "first"
+    return "cell" if any(first <= c < first + columns for c in spec.definition) else None
+
+
 def fixed_columns(ncols: int, collapsing=(), widths=None) -> list[bool]:
     """Which columns have a width of their own (``collapsing``, or a width in px): they take no
     share of the excess while another column can."""
@@ -458,8 +503,31 @@ class TextMeasures:
                     overflow_wrap=self.overflow_wrap) or [text]
 
 
-def _weight_of(cell) -> int:
-    return 700 if isinstance(cell, Span) and cell.bold else 400
+def _weight_of(cell, names: str | None = None) -> int:
+    """The weight of a cell's text; ``names``: what ``names_row`` says of it."""
+    if isinstance(cell, Span) and cell.bold:
+        return 700
+    return _WEIGHTS[TOKENS["definitionColumnFontWeight"]] if names else 400
+
+
+def _head_weight(j: int, definition: bool, full_width_head: bool) -> int:
+    """The weight of the title of column ``j``."""
+    first = j == 0 and definition and not full_width_head
+    return _WEIGHTS[TOKENS["definitionHeaderFontWeight" if first else "headerFontWeight"]]
+
+
+def page_corner_shadow() -> Shadow:
+    """`box-shadow: -0.1em -0.2em 0 0.1em` of a `definition` table's first title, in the colour of
+    the page."""
+    cover = px(TOKENS["coloredBorderSizeCover"])
+    return Shadow(-cover, -px(TOKENS["coloredBorderSize"]), 0.0, cover,
+                  colour(TOKENS["definitionPageBackground"]))
+
+
+def _head_box(j: int, ncols: int, compact: bool, celled: bool, very_basic: bool,
+              definition: bool, full_width_head: bool) -> CellBox:
+    return _ruled(_cell_box(True, j, ncols, 0, compact, celled, very_basic), j,
+                  definition and not full_width_head)
 
 
 def _extra(box: CellBox) -> float:
@@ -502,7 +570,8 @@ def share_out(target: float, lo: list[float], hi: list[float],
 def column_widths(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = False,
                   compact: bool = False, very_basic: bool = False,
                   measures: TextMeasures | None = None, wraps: bool = True,
-                  collapsing=(), widths: dict[int, float] | None = None,
+                  collapsing=(), widths: dict[int, float] | None = None, *,
+                  definition: bool = False, full_width_head: bool = False, head: bool = True,
                   ) -> tuple[list[float], list[float]]:
     """The columns' (min-content, max-content) widths, with their cells' paddings and borders.
 
@@ -518,19 +587,23 @@ def column_widths(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: b
     ms_ = measures or TextMeasures()
     least_of = ms_.min_content if wraps else ms_.max_content
     n = len(headers)
-    head_w = _WEIGHTS[TOKENS["headerFontWeight"]]
     lo, hi = [], []
     for j, text in enumerate(headers):
-        more = _extra(_cell_box(True, j, n, 0, compact, celled, very_basic))
+        if not head:
+            lo.append(0.0)
+            hi.append(0.0)
+            continue
+        head_w = _head_weight(j, definition, full_width_head)
+        more = _extra(_head_box(j, n, compact, celled, very_basic, definition, full_width_head))
         lo.append(least_of(text, head_w) + more)
         hi.append(ms_.max_content(text, head_w) + more)
     spans = []
     for i, r in enumerate(rows):
         if r.hidden:
             continue
-        for cell, (f, c) in zip(r.cells, row_columns(r.cells, n), strict=True):
-            more = _extra(_span_box(f, f + c - 1, n, i, compact, celled, very_basic, r.indent,
-                                    r.collapsible))
+        for k, (cell, (f, c)) in enumerate(zip(r.cells, row_columns(r.cells, n), strict=True)):
+            more = _extra(_ruled(_span_box(f, f + c - 1, n, i, compact, celled, very_basic, r.indent,
+                                           r.collapsible), k, definition))
             content = content_of(cell)
             if isinstance(cell, Block):
                 least, most = ms_.widget(block_widths, content)
@@ -538,8 +611,8 @@ def column_widths(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: b
             elif isinstance(content, QWidget):
                 least = most = ms_.widget(widget_size, content)[0]
             else:
-                least = least_of(content, _weight_of(cell))
-                most = ms_.max_content(content, _weight_of(cell))
+                weight = _weight_of(cell, names_row(r, k, f, c, definition))
+                least, most = least_of(content, weight), ms_.max_content(content, weight)
             if c > 1:
                 spans.append((f, f + c, least + more, most + more))
             else:
@@ -565,7 +638,8 @@ def column_widths(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: b
 def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = False,
            compact: bool = False, very_basic: bool = False,
            width: float | None = 768.0, measures: TextMeasures | None = None,
-           collapsing=(), widths: dict[int, float] | None = None) -> Layout:
+           collapsing=(), widths: dict[int, float] | None = None, *, definition: bool = False,
+           full_width_head: bool = False, head: bool = True) -> Layout:
     """Column widths, row heights and every cell rect, as Chromium lays the table out;
     ``width=None``: the shrink-to-fit width (every column at its max-content).
 
@@ -574,26 +648,28 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
     add up to the headers'. The table is never narrower than its min-content: given less, it is
     that wide (as a browser's table overflows its container). ``collapsing`` and ``widths``: see
     ``column_widths``. A hidden row has no height. This is the natural layout, every row of a
-    group open; ``fold`` gives it as shown."""
+    group open; ``fold`` gives it as shown. Without a ``head`` the header row has no height."""
     T = TOKENS
     ms_ = measures or TextMeasures()
     n = len(headers)
     bw = 0.0 if very_basic else px(T["borderWidth"])
     line = lu_round(px(T["lineHeight"]))
-    head_w = _WEIGHTS[T["headerFontWeight"]]
-    hboxes = [_cell_box(True, j, n, 0, compact, celled, very_basic) for j in range(n)]
+    form = {"definition": definition, "full_width_head": full_width_head, "head": head}
+    head_ws = [_head_weight(j, definition, full_width_head) for j in range(n)]
+    hboxes = [_head_box(j, n, compact, celled, very_basic, definition, full_width_head)
+              for j in range(n)]
     cols = [row_columns(r.cells, n) for r in rows]
-    bboxes = [[_span_box(f, f + c - 1, n, i, compact, celled, very_basic, rows[i].indent,
-                         rows[i].collapsible)
-               for f, c in cols[i]] for i in range(len(rows))]
+    bboxes = [[_ruled(_span_box(f, f + c - 1, n, i, compact, celled, very_basic, rows[i].indent,
+                                rows[i].collapsible), k, definition)
+               for k, (f, c) in enumerate(cols[i])] for i in range(len(rows))]
     fixed = fixed_columns(n, collapsing, widths)
     lo, hi = column_widths(headers, rows, celled, compact, very_basic, ms_, wraps=False,
-                           collapsing=collapsing, widths=widths)
+                           collapsing=collapsing, widths=widths, **form)
     if width is None:
         width = sum(hi) + 2 * bw
     if width - 2 * bw < sum(hi):
         lo, hi = column_widths(headers, rows, celled, compact, very_basic, ms_,
-                               collapsing=collapsing, widths=widths)
+                               collapsing=collapsing, widths=widths, **form)
         width = max(width, sum(lo) + 2 * bw)
     avail = width - 2 * bw
     col_w = share_out(avail, lo, hi, fixed)
@@ -606,7 +682,7 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
         lines = ms_.lines(text, weight, room)
         return lines, (max(ms_.max_content(t, weight) for t in lines), len(lines) * line)
 
-    head_lines, head_sizes = zip(*(text_block(headers[j], head_w, col_w[j] - _extra(hboxes[j]))
+    head_lines, head_sizes = zip(*(text_block(headers[j], head_ws[j], col_w[j] - _extra(hboxes[j]))
                                    for j in range(n)))
     # a body cell's content: its text's lines, or the widget's own box
     sizes, body_lines = [], []
@@ -622,7 +698,8 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
             elif isinstance(content, QWidget):
                 size = ms_.widget(widget_size, content)
             else:
-                lines, size = text_block(content, _weight_of(r.cells[k]),
+                weight = _weight_of(r.cells[k], names_row(r, k, f, c, definition))
+                lines, size = text_block(content, weight,
                                          sum(col_w[f:f + c]) - _extra(bboxes[i][k]))
             row_sizes.append(size)
             row_lines.append(lines)
@@ -640,7 +717,7 @@ def layout(headers: tuple[str, ...], rows: tuple[RowSpec, ...], celled: bool = F
         return QRectF(left + b.border[3] + b.pad[3], top + b.border[0] + b.pad[0] + off, *size)
 
     y = bw
-    hh = max(cell_h(hboxes[j], head_sizes[j][1]) for j in range(n))
+    hh = max(cell_h(hboxes[j], head_sizes[j][1]) for j in range(n)) if head else 0.0
     head = QRectF(bw, y, avail, hh)
     head_cells = [QRectF(xs[j], y, col_w[j], hh) for j in range(n)]
     head_contents = [content_rect(hboxes[j], xs[j], y, hh, head_sizes[j]) for j in range(n)]
@@ -769,7 +846,8 @@ class Table(BoxWidget):
                  striped: bool = False, selectable: bool = False, compact: bool = False,
                  very_basic: bool = False, width: float | None = 768.0,
                  parent: QWidget | None = None, *, collapsing=(),
-                 overflow_wrap: str = "normal"):
+                 overflow_wrap: str = "normal", definition: bool = False,
+                 full_width_head: bool = False, head: bool = True):
         super().__init__(parent)
         check_overflow_wrap(overflow_wrap)
         self.overflow_wrap = overflow_wrap
@@ -778,6 +856,7 @@ class Table(BoxWidget):
             raise ValueError("a table needs at least one column")
         self.celled, self.striped, self.selectable = celled, striped, selectable
         self.compact, self.very_basic = compact, very_basic
+        self.definition, self.full_width_head, self.head = definition, full_width_head, head
         self.collapsing = self._existing(collapsing)
         self._widths: dict[int, float] = {}
         self._title_tips: dict[int, str] = {}
@@ -822,11 +901,11 @@ class Table(BoxWidget):
             if isinstance(r, RowSpec):
                 spec = r
                 if indents is not None and i < len(indents):
-                    spec = RowSpec(r.cells, r.state, int(indents[i]))
+                    spec = replace(r, indent=int(indents[i]))
             elif len(r) and isinstance(r[0], (tuple, list)):     # `(cells, state)`
                 spec = RowSpec(*r)
                 if indents is not None and i < len(indents):
-                    spec = RowSpec(spec.cells, spec.state, int(indents[i]))
+                    spec = replace(spec, indent=int(indents[i]))
             else:
                 cells = tuple(r)
                 if not any(isinstance(c, Span) for c in cells):
@@ -838,6 +917,7 @@ class Table(BoxWidget):
             if spec.state not in STATES:
                 raise ValueError(f"unknown row state {spec.state!r}")
             row_columns(spec.cells, len(self.headers))
+            self._existing(spec.definition)
             if spec.collapsible and not is_title_row(spec, len(self.headers)):
                 raise ValueError("a collapsible row is one span over every column")
             out.append(spec)
@@ -1080,8 +1160,11 @@ class Table(BoxWidget):
         return next((c for c, r in enumerate(self._layout.head_cells) if r.contains(p)), -1)
 
     def _show_title_tip(self, event) -> bool:
-        """Answer a ToolTip event over a title that has a tooltip."""
+        """Answer a ToolTip event over a title that has a tooltip. (An empty first title of a
+        `definition` table has `pointer-events: none`.)"""
         column = self.header_at(event.pos())
+        if column == 0 and self._page_corner() and not self.headers[0]:
+            return False
         text = self._title_tips.get(column)
         if not text:
             return False
@@ -1238,13 +1321,27 @@ class Table(BoxWidget):
                 return k
         raise IndexError(f"column {column} is not in row {row}")
 
+    def _form(self) -> dict[str, bool]:
+        """What the layout functions take of `definition`."""
+        return {"definition": self.definition, "full_width_head": self.full_width_head,
+                "head": self.head}
+
+    def _page_corner(self) -> bool:
+        """Whether the first title has the look that a `definition` table gives it."""
+        return self.definition and self.head and not self.full_width_head
+
+    def _names(self, row: int, k: int) -> str | None:
+        """``names_row`` for the ``k``-th cell of a body row."""
+        spec = self.rows[row]
+        return names_row(spec, k, *row_columns(spec.cells, len(self.headers))[k], self.definition)
+
     def _lay_out(self) -> Layout:
         """The layout as shown; the natural one (every group open) is kept in ``_natural``."""
         self._measures.widgets = {}         # each widget cell is asked once in all of this
         try:
             self._natural = layout(self.headers, self.rows, self.celled, self.compact,
                                    self.very_basic, self._width, measures=self._measures,
-                                   collapsing=self.collapsing, widths=self._widths)
+                                   collapsing=self.collapsing, widths=self._widths, **self._form())
             self._asked = self._cells_to_ask()
             self._sizes = self._cell_sizes()
         finally:
@@ -1401,7 +1498,8 @@ class Table(BoxWidget):
             if wraps not in self._hints:
                 widths = column_widths(self.headers, self.rows, self.celled, self.compact,
                                        self.very_basic, measures, wraps,
-                                       collapsing=self.collapsing, widths=self._widths)
+                                       collapsing=self.collapsing, widths=self._widths,
+                                       **self._form())
                 borders = 0.0 if self.very_basic else 2 * px(TOKENS["borderWidth"])
                 self._hints[wraps] = sum(widths[0]) + borders
             return self._hints[wraps]
@@ -1448,13 +1546,36 @@ class Table(BoxWidget):
     def head_track(self, prop: str) -> Track:
         return self._head_tracks[prop]
 
+    def head_look(self, column: int) -> tuple[QColor, QColor, int]:
+        """The background, the text colour and the weight of a title."""
+        weight = _head_weight(column, self.definition, self.full_width_head)
+        if column == 0 and self._page_corner():
+            return (colour(TOKENS["definitionHeaderBackground"]),
+                    colour(TOKENS["definitionHeaderColor"]), weight)
+        return self._head_tracks["background"].value, self._head_tracks["color"].value, weight
+
+    def head_shadow(self, column: int) -> str:
+        """The `box-shadow` of a title."""
+        return page_corner_shadow().css() if column == 0 and self._page_corner() else "none"
+
+    def cell_look(self, row: int, k: int) -> tuple[QColor, QColor, int]:
+        """The own background, the text colour and the weight of the ``k``-th cell of a body row."""
+        names, tracks = self._names(row, k), self._row_tracks[row]
+        bg, fg = tracks["background"].value, tracks["color"].value
+        if names:
+            bg = colour(TOKENS["definitionColumnBackground"])
+            # `tr.disabled td` beats `tr td.definition`, and not `tbody > tr > td:first-child`
+            if names == "first" or self.rows[row].state != "disabled":
+                fg = colour(TOKENS["definitionColumnColor"])
+        return bg, fg, _weight_of(self.rows[row].cells[k], names)
+
     def _head_bg(self) -> QColor:
         return TRANSPARENT if self.very_basic else colour(TOKENS["headerBackground"])
 
     def _row_style(self, i: int) -> RowStyle:
         striped_row = self.striped and i % 2 == 1          # tbody > tr:nth-child(2n)
         hover = self.selectable and i == self._hover
-        return resolve_row(self.rows[i].state, hover, striped_row)
+        return resolve_row(self.rows[i].state, hover, striped_row, striped_table=self.striped)
 
     def row_style(self, i: int) -> RowStyle:
         return self._row_style(i)
@@ -1595,7 +1716,7 @@ class Table(BoxWidget):
                 draw_text(p, QPointF(at.left(), baseline(at.top() + k * line, line, em, weight)),
                           text)
         # a row or a cell is left out only with an em to spare round it, for a glyph's overhang
-        if lay.head_cells and exposed.meets(lay.head, em):
+        if self.head and exposed.meets(lay.head, em):
             self._paint_header(p, exposed, r, inner, draw_lines)
         # body rows: the row background, the cells' own background, borders, text
         owner = None
@@ -1614,27 +1735,38 @@ class Table(BoxWidget):
         T, lay = TOKENS, self._layout
         em = px(T["emSize"])
         # header cells: background (the first and last have the table's top radii), borders, text
-        head_bg = self._head_tracks["background"].value
+        rule = colour(T["borderColor"])     # the left border of a definition table's second cell
         n = len(self.headers)
+        looks = [self.head_look(j) for j in range(n)]
         for j, cell in enumerate(lay.head_cells):
             box = lay.head_boxes[j]
             c = snapped(cell)
             radii = (r if j == 0 else 0.0, r if j == n - 1 else 0.0, 0.0, 0.0)
             if self.very_basic:
                 radii = (0.0, 0.0, 0.0, 0.0)
-            p.fillPath(rounded(c, radii), head_bg)
+            if j == 0 and self._page_corner():
+                self._paint_page_corner(p, c, radii)
+            p.fillPath(rounded(c, radii), looks[j][0])
             if box.border[2]:
                 p.fillRect(QRectF(c.left(), c.bottom() - box.border[2], c.width(), box.border[2]),
                            inner)
             if box.border[3]:   # the corner pixel belongs to the bottom border once
-                p.fillRect(QRectF(c.left(), c.top(), box.border[3],
-                                  c.height() - box.border[2]), inner)
-        hfg = self._head_tracks["color"].value
-        p.setFont(font(em, _WEIGHTS[T["headerFontWeight"]]))
-        p.setPen(hfg)
-        for cell, lines, at in zip(lay.head_cells, lay.head_lines, lay.head_contents, strict=True):
+                p.fillRect(QRectF(c.left(), c.top(), box.border[3], c.height() - box.border[2]),
+                           rule if j == 1 and self._page_corner() else inner)
+        for (_, fg, weight), cell, lines, at in zip(looks, lay.head_cells, lay.head_lines,
+                                                    lay.head_contents, strict=True):
             if exposed.meets(cell, em):
-                draw_lines(lines, at, _WEIGHTS[T["headerFontWeight"]])
+                p.setFont(font(em, weight))
+                p.setPen(fg)
+                draw_lines(lines, at, weight)
+
+    def _paint_page_corner(self, p: QPainter, cell: QRectF, radii) -> None:
+        """The shadow of the first title: it covers the table's border there. (What a browser paints
+        of it outside the table is cut off: a widget has no room there.)"""
+        sh = page_corner_shadow()
+        shade = cell.adjusted(-sh.spread, -sh.spread, sh.spread, sh.spread).translated(sh.x, sh.y)
+        around = tuple(r + sh.spread if r else 0.0 for r in radii)
+        p.fillPath(rounded(shade, around).subtracted(rounded(cell, radii)), sh.colour)
 
     def _paint_row(self, p: QPainter, i: int, exposed: Exposed, inner: QColor, draw_lines,
                    owner: dict[int, int]) -> None:
@@ -1649,28 +1781,31 @@ class Table(BoxWidget):
         if st.background.alpha():
             p.fillRect(snapped(lay.rows[i]), st.background)
         tracks = self._row_tracks[i]
-        cbg = tracks["background"].value
+        rule = colour(TOKENS["borderColor"])
         exposed_cells = [exposed.meets(cell, em) for cell in lay.cells[i]]
         for j, cell in enumerate(lay.cells[i]):
             if not exposed_cells[j]:
                 continue
             box = lay.boxes[i][j]
             c = snapped(cell)
+            cbg = self.cell_look(i, j)[0]
             if cbg.alpha():
                 p.fillRect(c, cbg)
             if box.border[0]:
                 p.fillRect(QRectF(c.left(), c.top(), c.width(), box.border[0]), inner)
             if box.border[3]:   # the corner pixel belongs to the top border once
                 p.fillRect(QRectF(c.left(), c.top() + box.border[0], box.border[3],
-                                  c.height() - box.border[0]), inner)
-        p.setPen(tracks["color"].value)
+                                  c.height() - box.border[0]),
+                           rule if j == 1 and self.definition else inner)
         for k, content in enumerate(lay.contents[i]):
             # (a widget cell has no lines: the child widget paints itself)
             if exposed_cells[k] and lay.lines[i][k]:
-                p.setFont(font(em, _weight_of(self.rows[i].cells[k])))
+                _, fg, weight = self.cell_look(i, k)
+                p.setFont(font(em, weight))
+                p.setPen(fg)
                 draw_lines(lay.lines[i][k], content, 400)
         if i in self._phase:
-            self._paint_fold(p, i, lu_round(px(TOKENS["lineHeight"])), em, tracks["color"].value)
+            self._paint_fold(p, i, lu_round(px(TOKENS["lineHeight"])), em, self.cell_look(i, 0)[1])
         if clipped:
             p.restore()
 
@@ -1695,7 +1830,7 @@ class Table(BoxWidget):
         lines = lay.lines[i][0]
         if not summary or not lines:
             return
-        weight = _weight_of(self.rows[i].cells[0])
+        weight = self.cell_look(i, 0)[2]
         spx = length(acc.TOKENS["summaryFontSize"], px(acc.TOKENS["titleFontSize"]))
         x = content.left() + text_width(lines[0], em, weight) + length(acc.TOKENS["summarySpacing"],
                                                                         spx)

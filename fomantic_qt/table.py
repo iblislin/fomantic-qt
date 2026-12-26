@@ -854,6 +854,8 @@ class Table(BoxWidget):
         self.headers = tuple(headers)
         if not self.headers:
             raise ValueError("a table needs at least one column")
+        if full_width_head and not head:
+            raise ValueError("full_width_head is a class of the head, and this table has none")
         self.celled, self.striped, self.selectable = celled, striped, selectable
         self.compact, self.very_basic = compact, very_basic
         self.definition, self.full_width_head, self.head = definition, full_width_head, head

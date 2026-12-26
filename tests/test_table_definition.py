@@ -155,6 +155,11 @@ class HeadTest(Base):
             img = self.picture(t)
             self.assertEqual(img.pixelColor(40, 0), img.pixelColor(300, 0))     # (the border is whole)
 
+    def test_full_width_is_a_class_of_the_head(self):
+        """(`thead.full-width`: a table without a `thead` has nothing that could have it)"""
+        with self.assertRaises(ValueError):
+            Table(("a", "b"), definition=True, head=False, full_width_head=True)
+
     def test_the_titles_of_no_head_take_no_width(self):
         long = "a title that is much longer than any cell"
         self.assertLess(self.make((long, "b"), head=False, width=None).natural_width(), 150)

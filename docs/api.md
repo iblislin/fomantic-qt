@@ -601,7 +601,8 @@ This is `.ui.definition.table` of Fomantic. The other forms of `Table` work with
 - **Second cell:** it has a left border, also in a table that is not `celled`.
 - **First title:** it has the colour of the page, a normal weight and a grey text. It hides the border
   of the table at that corner. An empty first title shows no tooltip.
-- **`full_width_head=True`** is `thead.full-width`: the first title looks like the other titles.
+- **`full_width_head=True`** is `thead.full-width`: the first title looks like the other titles. With
+  `head=False` it is a `ValueError`.
 - **`RowSpec(..., ignored=True)`** is `td.ignored` on the first cell: the cell has no highlight.
 - **`RowSpec(..., definition=(2,))`** is `td.definition` on the cells in these columns. A column that
   does not exist is an `IndexError`.

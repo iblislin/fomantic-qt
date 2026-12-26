@@ -154,6 +154,34 @@ class IconHeaderTest(Base):
         self.assertIs(seg.set_header("Not this file", "folder"), head)
         self.assertEqual(head.colour(), "red")          # (a new text keeps it)
 
+    def test_a_drop_zone_at_run_time_is_the_same_as_one_made_so(self):
+        """`ui blue placeholder segment` with a `ui blue icon header`: from none to blue, red, disabled and
+        back, each the same as a segment that was made in that state, also in a narrow container."""
+        def zone(width, colour=None, disabled=False) -> Segment:
+            seg = self.track(Segment(variant="placeholder", width=None, colour=colour))
+            head = seg.set_header("Drop a file here", "folder", "or choose one of the files that you have")
+            head.set_colour(colour)
+            head.set_disabled(disabled)
+            seg.resize(width, seg.heightForWidth(width))
+            seg.content_layout.activate()
+            return seg
+        for width in (150, 400):
+            seg = zone(width)
+            head, size = seg.header(), seg.size()
+            for colour, disabled in ((None, False), ("blue", False), ("red", False), (None, False),
+                                     (None, True), ("blue", False), (None, False)):
+                seg.set_colour(colour)
+                head.set_colour(colour)
+                head.set_disabled(disabled)
+                seg.content_layout.activate()
+                made = zone(width, colour, disabled)
+                with self.subTest(width=width, colour=colour, disabled=disabled):
+                    self.assertEqual(seg.size(), size)      # (18rem hold it: the line takes no room)
+                    self.assertEqual(seg.heightForWidth(width), made.heightForWidth(width))
+                    self.assertEqual(head.geometry(), made.header().geometry())
+                    self.assertEqual(self.picture(seg), self.picture(made))
+            self.assertIs(seg.header(), head)
+
 
 class HeaderTest(Base):
     def make(self, **kw) -> Header:

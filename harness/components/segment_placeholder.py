@@ -12,7 +12,11 @@ written from Fomantic's class names, with Latin and CJK text:
   `stacked`, `padded`, `top attached`, `bottom attached`);
 - a narrow container (a viewport of 320, 360 and 420 px: the box is that less the page's padding),
   where the header wraps, a row of three inline actions wraps and the box grows taller than its
-  18rem.
+  18rem;
+- a drop zone: a blue and a red segment with an icon header of the same colour and its sub header,
+  and one with a disabled icon header, also in the narrow containers. The rows of the coloured line
+  are probed, and at 4x the ink of each line of the title and of the sub header (``_header_runs``).
+  The icon's pixels are not compared (another icon set): its box and its colour are.
 
 The Qt side is ``Segment(variant="placeholder")`` with ``set_header``, ``add_action`` and
 ``add_actions``, resized to the border box's width and to its ``heightForWidth`` there (what a
@@ -29,7 +33,9 @@ from dataclasses import dataclass
 
 from harness.component import Mutation, Part, Specimen, at_widths
 from harness.components import segment as _segment
+from harness.components._ink import scaled_run_probes
 
+HEADER_SCALE = 4           # the text of a coloured or a disabled header is probed at this ratio
 OUTSET = _segment.OUTSET
 # The Qt widget (outset included) sits at the page's padding. One more than the outset: an
 # attached segment overhangs its container by 1 px, and the capture then reaches the page's edge.
@@ -114,10 +120,15 @@ VARIANTS: tuple[Variant, ...] = (
             colour="red"),
     Variant("header-blue", "ui blue placeholder segment", TEXT, sub=SUB, colour="blue",
             head_colour="blue"),
-    Variant("header-red", "ui red placeholder segment", TEXT, colour="red", head_colour="red"),
+    Variant("header-red", "ui red placeholder segment", TEXT, sub=SUB, colour="red", head_colour="red"),
     Variant("header-disabled", PLACEHOLDER, TEXT, sub=SUB, head_disabled=True),
     Variant("header-red-disabled", PLACEHOLDER, TEXT, head_colour="red", head_disabled=True),
-    Variant("narrow", PLACEHOLDER, LONG, sub=SUB, inline=(ADD, OTHER, THIRD), narrow=True),
+    Variant("narrow-blue", "ui blue placeholder segment", LONG, sub=SUB, colour="blue",
+            head_colour="blue", narrow=True),
+    Variant("narrow-red", "ui red placeholder segment", LONG, sub=SUB, colour="red", head_colour="red",
+            narrow=True),
+    Variant("narrow-disabled", PLACEHOLDER, LONG, sub=SUB, head_disabled=True, narrow=True),
+    Variant("narrow",PLACEHOLDER, LONG, sub=SUB, inline=(ADD, OTHER, THIRD), narrow=True),
     Variant("narrow-cjk", PLACEHOLDER, CJK_LONG, icon="folder", sub=CJK_SUB,
             inline=(CJK_ADD, CJK_OTHER, CJK_THIRD), narrow=True),
     Variant("narrow-button", PLACEHOLDER, LONG, action=ADD, narrow=True),
@@ -165,6 +176,28 @@ def _build(v: Variant, viewport_w: int, parent):
     seg.resize(total, seg.content_layout.heightForWidth(total))
     seg.content_layout.activate()
     return seg
+
+
+def _header_runs(v: Variant, viewport_w: int) -> list[tuple[float, float, float, float]]:
+    """The lines of the title and of the sub header, (font px, width, x, baseline) in the capture's
+    CSS px, from the library's own layout."""
+    from harness import qt_driver
+    qt_driver.app()
+    from fomantic_qt import header
+    from fomantic_qt._box import baseline
+    seg = _build(v, viewport_w, None)
+    try:
+        head = seg.header()
+        lay, s = head.layout_now(), head.style_now()
+        sub_px, sub_line = header._icon_header_fonts()[2:]
+        x0 = OUTSET - seg.margins[3] + head.x()
+        y0 = OUTSET - seg.margins[0] + head.y()
+        title = [(s.font_px, r.width(), x0 + r.x(),
+                  y0 + baseline(r.y(), s.line_height, s.font_px, s.box.font_weight)) for _, r in lay.lines]
+        return title + [(sub_px, r.width(), x0 + r.x(), y0 + baseline(r.y(), sub_line, sub_px, 400))
+                        for _, r in lay.sub_lines]
+    finally:
+        seg.deleteLater()
 
 
 def _token(name: str, value: str):
@@ -257,7 +290,55 @@ def _raised_keeps_the_inset_shadow() -> str:
     return "resolve: a raised placeholder segment keeps the inset shadow, not the raised one"
 
 
+def _header_painted_plain() -> str:
+    """Declared right, painted wrong: the header reports its colour and its disabled look, and paints
+    neither. Only the ink of its text shows it."""
+    from fomantic_qt import header
+    original = header.IconHeader.paintEvent
+
+    def paint(self, event):
+        look, self._look = self._look, {"colour": None, "disabled": False}
+        try:
+            original(self, event)
+        finally:
+            self._look = look
+    header.IconHeader.paintEvent = paint
+    return "IconHeader.paintEvent: the usual look, whatever the colour"
+
+
+def _sub_header_coloured() -> str:
+    """A cascade bug: the sub header takes the colour of the icon header."""
+    from fomantic_qt import header
+    original = header.IconHeader.style_now
+
+    def style_now(self):
+        s = original(self)
+        s.sub_color = header.QColor(s.box.color)
+        return s
+    header.IconHeader.style_now = style_now
+    return "IconHeader.style_now: the sub header has the colour of the title"
+
+
+def _line_painted_thin() -> str:
+    """Declared right, painted wrong: the coloured line is painted 1 px high."""
+    from dataclasses import replace
+
+    from fomantic_qt import segment
+    original = segment.paint_box
+
+    def paint_box(p, rect, box, *a, **kw):
+        if box.border_width[0] == 2:
+            box = replace(box, border_width=(1.0, *box.border_width[1:]))
+        original(p, rect, box, *a, **kw)
+    segment.paint_box = paint_box
+    return "Segment.paintEvent: the coloured line is painted 1 px high"
+
+
 MUTATIONS = (
+    Mutation("header-painted-plain", 2, _header_painted_plain, "only the ink of the text shows it"),
+    Mutation("header-sub-coloured", 2, _sub_header_coloured),
+    Mutation("header-disabled", 2, _header_token("disabledOpacity", "0.55")),
+    Mutation("line-painted-thin", 2, _line_painted_thin, "only the rows of the line show it"),
     Mutation("token-background", 1, _token("placeholderBackground", "#f9fafc")),
     Mutation("min-height", 2, _token("placeholderMinHeight", "250px"),
              "the box is 2 px shorter than 18rem"),
@@ -327,7 +408,24 @@ class SegmentPlaceholderComponent(_segment.SegmentComponent):
             points["inset-bottom-2"] = (o + 6, o + h - 3)
         if v.attached:
             points.update(super().probe_points_for(f"segment-{v.attached}-attached", img, style))
+        if v.colour:                    # the two rows of the line, the row under it, and its left end
+            points.update({"line-1": (o + w // 2, o), "line-2": (o + w // 2, o + 1),
+                           "line-3": (o + w // 2, o + 2), "line-end": (o + 5, o + 1)})
         return points
+
+    def _probed_header(self, specimen_id) -> tuple[Variant, int] | None:
+        """The variant and the viewport's width of a specimen whose header has a look of its own."""
+        name, _, width = specimen_id.removeprefix("segment-placeholder-").partition("-w")
+        v = BY_ID[name]
+        return (v, int(width or VIEWPORT_W)) if v.head_colour or v.head_disabled else None
+
+    def probe_scales_for(self, specimen_id):
+        return (HEADER_SCALE,) if self._probed_header(specimen_id) else ()
+
+    def scaled_probe_points_for(self, specimen_id, scale, img, style):
+        v, width = self._probed_header(specimen_id)
+        ref = img.getpixel(((OUTSET + 6) * scale, img.height // 2))
+        return scaled_run_probes(img, _header_runs(v, width), scale, ref=ref)
 
     # -- Qt adapter -------------------------------------------------------
     def qt_build(self, specimen, parent):

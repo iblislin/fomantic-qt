@@ -284,7 +284,11 @@ components:
       inset shadow's gradient (they see it missing or twice as strong; a 7 px change of its blur
       or a 2 px one of its offset moves a pixel by one colour level of 255, so those two are
       compared as declared values only). The icon header is `header.IconHeader`, which has no standalone
-      specimen: its tokens are tier 1 of the `header` row.
+      specimen: its tokens are tier 1 of the `header` row. Colours (#95, #98): a blue and a red
+      placeholder segment with an icon header of the same colour and a `sub header`, and one with a
+      disabled icon header, also in the narrow containers. The rows of the coloured line are probed,
+      and at 4x the ink of each line of text; the icon's box and colour are compared, not its pixels
+      (another icon set). A change at run time is unit-tested (tests/test_header_colour.py).
       Not ported: `vertical placeholder` (the cascade gives it the placeholder's background and
       shadow back, which no one wants), `disabled` and `inverted` (the library's segment has
       neither), `.tab` (`display: none` unless `.active`: there is no tab segment), a segment

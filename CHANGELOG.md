@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.24.0 (not released)
+## 0.24.0
 
 New:
 

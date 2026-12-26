@@ -49,7 +49,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QReg
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import Weak, animation, guard, holds_window, let_go_later, while_alive
+from fomantic_qt._alive import Weak, animation, guard, holds_window, let_go_after_event, while_alive
 from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css, mark_px
 from fomantic_qt._css import px
@@ -510,7 +510,7 @@ class Modal(QWidget):
             layout.removeWidget(self._content)
             self._content.hide()
             self._content.setParent(None)
-            let_go_later(self._content)
+            let_go_after_event(self._content)
         self._content = widget
         if widget is not None:
             layout.addWidget(widget)

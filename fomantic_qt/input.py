@@ -28,7 +28,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QSizePolicy, QW
 from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch, holds_window, let_go_later
+from fomantic_qt._alive import FOCUS, Watch, holds_window, let_go_after_event
 from fomantic_qt import form as _form
 from fomantic_qt._editor import LineEditor, neutralise as _neutralise
 from fomantic_qt import icon as _icon
@@ -259,7 +259,7 @@ class _FocusWatch(Watch):
         if event.type() in FOCUS:
             owner._restyle()
         else:
-            let_go_later(owner)
+            let_go_after_event(owner)
             owner.clicked.emit()
 
 
@@ -486,7 +486,7 @@ class Input(BoxWidget):
             hidden = button.isHidden()
             button.hide()               # (before it has no parent: it would open as a window)
             button.setParent(None)
-            let_go_later(button)        # (it can take itself away in its own signal)
+            let_go_after_event(button)  # (it can take itself away in its own signal)
             if not hidden:              # hidden by us, not by the application: it can come back
                 button.setAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide, False)
         if new and self._action_watch is None:

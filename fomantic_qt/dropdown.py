@@ -62,7 +62,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import Weak, holds_window, let_go_later, weakly, while_alive
+from fomantic_qt._alive import Weak, holds_window, let_go_after_event, weakly, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt.button import caret_polygon
@@ -1067,7 +1067,7 @@ class Dropdown(BoxWidget):
         self._hl = row
         self._reveal_row(row)
         if rows[row] != ADDITION:
-            let_go_later(self)
+            let_go_after_event(self)
             self._choose(rows[row])
             self._edit.blockSignals(True)
             self._edit.clear()
@@ -1108,7 +1108,7 @@ class Dropdown(BoxWidget):
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 rows = self._rows()
                 if self._open and 0 <= self._hl < len(rows):
-                    let_go_later(self)
+                    let_go_after_event(self)
                     self._item_clicked(rows[self._hl])
                 return True
             if key == Qt.Key.Key_Escape and self._open:
@@ -1133,7 +1133,7 @@ class Dropdown(BoxWidget):
         typed text is the value instead: the item that has it, or a new item."""
         typed = self.search_text().strip()
         if typed and self.add_on_blur and self.allow_additions:
-            let_go_later(self)
+            let_go_after_event(self)
             self._choose(self.add_item(typed))
             self._clear_search()
         elif not self.allow_additions:

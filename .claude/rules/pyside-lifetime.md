@@ -113,8 +113,11 @@ you change a rule.
    continue with deleted widgets (#79). The helpers are in `_alive.py`:
    - A mouse, key, focus or close handler: write `@holds_window` on it. Do not write it on a handler that
      only calls a base class handler that has it.
-   - An event filter: call `let_go_later(widget)` before the signal. Qt gives the event to the filtered
-     widget after the filter, so a local variable is not sufficient.
+   - An event filter: call `let_go_after_event(widget)` before the signal. Qt gives the event to the filtered
+     widget after the filter, so a local variable is not sufficient. **A timer is not sufficient too**: a slot
+     can run an event loop, for example of a dialog, and the timer ends in that loop. Measured with 0.22.0:
+     5 of 227 signals crashed, and 4 of 30 parts that a slot took out. After the repair: 0 and 0. A click on
+     the label of a `LabeledButton` takes 12 us (11 %) more (#86).
    - An editor of Qt: use `LineEditor`, or `HoldsWindow` with a spin box (`_editor.py`). They hold the window
      from an event filter, with `let_go_after_event`. The hold continues when a slot runs an event loop.
    - **Do not write a Python handler round the handler of Qt in a text widget** (`event`, `keyPressEvent`,
@@ -138,8 +141,8 @@ you change a rule.
      one, and do not keep its object. For another place, write `weakly(method)`.
    - **No lambda that refers to `self`**, not in `connect`, in `guard` or as `on_change`. PySide and `guard`
      keep a lambda. They do not keep the object of a bound method.
-   - A widget that a component gives back with `setParent(None)`: call `let_go_later(widget)` after it. In its
-     own signal it dies at once otherwise. After `deleteLater()` this is not necessary (measured).
+   - A widget that a component gives back with `setParent(None)`: call `let_go_after_event(widget)` after it.
+     In its own signal it dies at once otherwise. After `deleteLater()` this is not necessary (measured).
    - Measured: 38 of 48 components stayed after their last reference, and 5 of them for ever as a window.
      Now `State` and `Transition` keep their widget, because an application can hold only one of these, and a
      `Popup` keeps a target that refers to it. To make 200 takes up to 1.6 % longer. `Search` (2.7 %, 25 us for each) and `Dropdown` (4.4 %, 4 us) take more.

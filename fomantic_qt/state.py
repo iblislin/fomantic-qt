@@ -45,7 +45,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QTimer, Signal
 
-from fomantic_qt._alive import guard, let_go_later, while_alive
+from fomantic_qt._alive import guard, let_go_after_event, while_alive
 from fomantic_qt._renamed import renamed
 from fomantic_qt import tokens as _tokens
 from fomantic_qt.button import Button, Style, colour
@@ -115,10 +115,10 @@ class State(QObject):
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if obj is self.button:
             if event.type() == QEvent.Type.Enter:
-                let_go_later(obj)
+                let_go_after_event(obj)
                 self.change_text()
             elif event.type() == QEvent.Type.Leave:
-                let_go_later(obj)
+                let_go_after_event(obj)
                 self.reset_text()
         return False
 

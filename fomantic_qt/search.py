@@ -50,7 +50,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import FOCUS, Watch, Weak, guard, holds_window, let_go_later, weakly, while_alive
+from fomantic_qt._alive import FOCUS, Watch, Weak, guard, holds_window, let_go_after_event, weakly, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
 from fomantic_qt import transition as _transition
@@ -526,7 +526,7 @@ class _FocusWatch(Watch):
 
     def act(self, owner, obj, event) -> bool | None:
         t = event.type()
-        let_go_later(owner)             # (a focus event and a key can start a query, too)
+        let_go_after_event(owner)             # (a focus event and a key can start a query, too)
         if t == QEvent.Type.FocusIn:
             owner._prompt_focus()
         elif t == QEvent.Type.FocusOut:

@@ -117,7 +117,8 @@ class SignalTest(unittest.TestCase):
         jobs = [(name, signal) for name, signals in table.items() for signal in signals]
         self.assertGreater(len(jobs), 200)
         self.assertEqual(set(NOT_RUN) - set(jobs), set(), "no such signal any more")
-        left_out = {"": NOT_RUN, "alone": {**NOT_RUN, **NOT_ALONE}, "keys": {}}
+        # (asks: the slot runs an event loop first, as a dialog does. What ends in that loop is no hold.)
+        left_out = {"": NOT_RUN, "asks": NOT_RUN, "alone": {**NOT_RUN, **NOT_ALONE}, "keys": {}}
         tasks = [(name, way, [s for s in signals if (name, s) not in left_out[way]])
                  for name, signals in table.items() for way in left_out]
         tasks = sorted((task for task in tasks if task[2]), key=lambda task: -len(task[2]))   # (the long ones first)
@@ -125,19 +126,8 @@ class SignalTest(unittest.TestCase):
             found = list(pool.map(examine, tasks))
         self.assertEqual({job: got for bad, _ in found for job, got in bad.items()}, {})
         came = {way: sum(n for (_, w, _), (_, n) in zip(tasks, found) if w == way) for way in left_out}
-        self.assertEqual(came[""], len(jobs) - len(NOT_RUN))
+        self.assertEqual((came[""], came["asks"]), (len(jobs) - len(NOT_RUN),) * 2)
         self.assertGreater(came["keys"], 60, came)
-
-    def test_an_editor_lives_when_the_slot_asks_a_question_before_it_drops_the_window(self):
-        """The loop of a dialog runs in the slot. What ends in that loop is no hold (a timer)."""
-        signals = ["QLineEdit.cursorPositionChanged", "QLineEdit.editingFinished", "QLineEdit.selectionChanged",
-                   "QLineEdit.textChanged", "QLineEdit.textEdited"]
-        tasks = [(name, "asks", signals) for name in ("input", "form field", "search", "search dropdown")]
-        tasks.append(("number input", "asks", [*signals, "_IntEditor.valueChanged"]))
-        with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
-            found = list(pool.map(examine, tasks))
-        self.assertEqual({job: got for bad, _ in found for job, got in bad.items()}, {})
-        self.assertEqual(sum(n for _, n in found), 26)
 
     def test_the_controls_break(self):
         """And the signal has its name, although all of them ran in one process first."""
@@ -182,7 +172,7 @@ def unheld(text: str) -> list[str]:
 
     def sends(function, seen: set) -> bool:
         names = [called(n) for n in ast.walk(function) if isinstance(n, ast.Call)]
-        if "let_go_later" in names:
+        if "let_go_after_event" in names:
             return False
         if "emit" in names or SENDS & set(names):
             return True
@@ -217,10 +207,11 @@ class ScanTest(unittest.TestCase):
                      "def keyPressEvent(self, event): self._a()\n def _a(self): self._b()\n def _b(self): self.x.emit()",
                      "def keyPressEvent(self, event): self.click()",
                      "def eventFilter(self, obj, event): self.clicked.emit()",
+                     "def eventFilter(self, obj, event):\n  let_go_later(self)\n  self.clicked.emit()",
                      "@holds_window\n def eventFilter(self, obj, event): self.clicked.emit()"):
             self.assertEqual(len(unheld(f"class A(QWidget):\n {body}")), 1, body)
         for body in ("@holds_window\n def mouseReleaseEvent(self, event): self.clicked.emit()",
-                     "def eventFilter(self, obj, event):\n  let_go_later(self)\n  self.clicked.emit()",
+                     "def eventFilter(self, obj, event):\n  let_go_after_event(self)\n  self.clicked.emit()",
                      "def mouseMoveEvent(self, event): self.update()"):
             self.assertEqual(unheld(f"class A(QWidget):\n {body}"), [], body)
 

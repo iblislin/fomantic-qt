@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Corrected:
+
+- **A slot can ask a question and then drop the window (#86).** The process crashed when a slot ran an event
+  loop, for example of a dialog, and then dropped the last reference to the window. This was so for five
+  signals: `LabeledButton.clicked`, `State.textChanged`, `Popup.phaseChanged`, `Search.queried` and
+  `Dimmer.phaseChanged`. It was also so for a text editor that takes itself out of a `Message`, `FormField`,
+  `Modal` or `Popup` in its own signal, when the slot then ran an event loop.
+
 ## 0.22.0
 
 New:

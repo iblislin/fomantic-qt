@@ -70,9 +70,9 @@ class LastReferenceTest(unittest.TestCase):
 
 
 TAKE = """
-import gc, sys, weakref
+import gc, os, sys, weakref
 sys.path.insert(0, ROOT)
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QVBoxLayout, QWidget
 from fomantic_qt.checkbox import Checkbox
@@ -84,6 +84,7 @@ from fomantic_qt.segment import Segment
 from fomantic_qt.table import Table
 app = QApplication([])
 place, kind, way = sys.argv[1:4]
+asks = sys.argv[4:] == ["asks"]
 window = QWidget()
 window.resize(500, 400)
 box = QVBoxLayout(window)
@@ -155,33 +156,48 @@ if put is not None:
     def take(*_):
         taken.append(1)
         away()
-window.show()
-window.activateWindow()
-QTest.qWait(wait)
-gc.collect()
-gc.disable()
-for i in range(3 if place == "popup" else 10):
-    if put is not None:
-        put(part(take))
-    QTest.qWait(2)
-    made = parts[-1]()
-    if way == "key":
-        made.setFocus()
-        handle, made = made.window().windowHandle(), None
-        QTest.keyClick(handle, Qt.Key.Key_A if kind == "editor" else Qt.Key.Key_Space)
-    else:
-        at = made.mapTo(made.window(), made.rect().center())
-        handle, made = made.window().windowHandle(), None
-        QTest.mouseClick(handle, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at)
-    QTest.qWait(2)
-    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert len(taken) == i + 1, ("not taken", i, len(taken))
-alive = sum(ref() is not None for ref in parts)
-expected = len(taken) % 3 + 1 if place == "table" else 0
-assert alive == expected, ("still there", alive, expected)
-print("done", flush=True)
-import os
-os._exit(0)
+        if asks:                        # as a dialog does it, after the part has gone
+            loop = QEventLoop()
+            QTimer.singleShot(5, loop.quit)
+            loop.exec()
+
+def work():
+    window.show()
+    window.activateWindow()
+    QTest.qWait(wait)
+    gc.collect()
+    gc.disable()
+    for i in range(3 if place == "popup" else 10):
+        if put is not None:
+            put(part(take))
+        QTest.qWait(2)
+        made = parts[-1]()
+        if way == "key":
+            made.setFocus()
+            handle, made = made.window().windowHandle(), None
+            QTest.keyClick(handle, Qt.Key.Key_A if kind == "editor" else Qt.Key.Key_Space)
+        else:
+            at = made.mapTo(made.window(), made.rect().center())
+            handle, made = made.window().windowHandle(), None
+            QTest.mouseClick(handle, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at)
+        QTest.qWait(2)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        assert len(taken) == i + 1, ("not taken", i, len(taken))
+    if asks:                            # (what goes after the event of the program's own loop)
+        return QTimer.singleShot(0, end)
+    end()
+
+def end():
+    alive = sum(ref() is not None for ref in parts)
+    expected = len(taken) % 3 + 1 if place == "table" else 0
+    print("done" if alive == expected else f"still there: {alive}", flush=True)
+    os._exit(0)
+
+if asks:            # (in the loop of a program: without it, the loop of the slot is the outermost one)
+    QTimer.singleShot(0, work)
+    app.exec()
+else:
+    work()
 """
 
 
@@ -200,6 +216,7 @@ class TakenAwayTest(unittest.TestCase):
         jobs = [(place, kind, way) for place in self.PLACES
                 for kind, way in (("switch", "pointer"), ("switch", "key"), ("button", "pointer"),
                                   ("button", "key"), ("editor", "key"))]
+        jobs += [(*job, "asks") for job in jobs if job[0] != "table"]
         with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
             found = dict(zip(jobs, pool.map(lambda job: self.take(*job), jobs)))
         self.assertEqual({job: got for job, got in found.items() if got != (0, ["done"], "")}, {})

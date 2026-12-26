@@ -37,7 +37,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import Weak, holds_window, let_go_later, while_alive
+from fomantic_qt._alive import Weak, holds_window, let_go_after_event, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import popup as _popup
 from fomantic_qt import table as _table
@@ -992,12 +992,12 @@ class CalendarField(QWidget):
                     self._write_input()
                 self.popup.update()
             elif t == QEvent.Type.KeyPress:
-                let_go_later(self)
+                let_go_after_event(self)
                 return self._key(event)
         elif t == QEvent.Type.MouseButtonRelease and self.is_open() and isinstance(obj, QWidget):
             inside = obj is self._popup or self._popup.isAncestorOf(obj)
             if not inside:
-                let_go_later(self)
+                let_go_after_event(self)
                 self.hide_popup()         # `hideGracefully`: a click outside the popup
         return False
 

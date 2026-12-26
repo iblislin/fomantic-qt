@@ -62,7 +62,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import animation, guard, holds_window, let_go_later, while_alive
+from fomantic_qt._alive import animation, guard, holds_window, let_go_after_event, while_alive
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, exposed_now, font,
                               paint_box)
 from fomantic_qt._css import fmt_px, px, mark_px
@@ -599,7 +599,7 @@ class Popup(BoxWidget):
             old.removeEventFilter(self)
             old.hide()
             old.setParent(None)
-            let_go_later(old)
+            let_go_after_event(old)
         self._content = widget
         if widget is not None:
             widget.setParent(self)
@@ -690,7 +690,7 @@ class Popup(BoxWidget):
             elif (kind == QEvent.Type.MouseButtonRelease
                   and event.button() == Qt.MouseButton.LeftButton
                   and self._target.rect().contains(event.position().toPoint())):
-                let_go_later(self._target)
+                let_go_after_event(self._target)
                 self.toggle()   # popup.js binds `click` on the target to `toggle`
         if obj is self._content and kind == QEvent.Type.LayoutRequest:
             self.relayout_popup()
@@ -699,7 +699,7 @@ class Popup(BoxWidget):
             # (the target's own click toggles it).
             where = event.globalPosition().toPoint()
             if not self._box_contains(where) and not self._target_contains(where):
-                let_go_later(self._target)
+                let_go_after_event(self._target)
                 self.hide_popup()
         return False
 

@@ -39,7 +39,7 @@ from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QLayout, QVBoxLayout, QWidget, QWidgetItem
 
-from fomantic_qt._alive import let_go_later
+from fomantic_qt._alive import let_go_after_event
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import header as _header
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text, font,
@@ -680,7 +680,7 @@ class Segment(BoxWidget):
         self.content_layout.remove_widget(widget)
         widget.hide()
         widget.setParent(None)
-        let_go_later(widget)
+        let_go_after_event(widget)
         self.content_layout.invalidate()
         self.updateGeometry()
 

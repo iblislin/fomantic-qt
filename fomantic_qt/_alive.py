@@ -20,8 +20,8 @@ collected **inside** a handler of one of its children, and Qt then goes on with 
 cost: an application must hold a reference to each window that it shows (docs/api.md).
 
 **A signal (#79).** An application can drop its last reference to a window inside a signal of a
-component in it. ``holds_window`` is for a handler that can send a signal, ``let_go_later`` for an
-event filter that can. ``tests/test_drop_in_event.py`` finds one that has neither.
+component in it. ``holds_window`` is for a handler that can send a signal, ``let_go_after_event`` for
+an event filter that can (the slot can run an event loop first, #86). ``tests/test_drop_in_event.py`` finds one that has neither.
 
 **Animations and timers.** Such a collection can also run at the first instruction of a Python slot
 that the animation timer of Qt called, so before any line of that slot can keep the window. An
@@ -129,30 +129,26 @@ def _top(widget: QWidget) -> QWidget:
 
 
 def let_go_later(widget: QWidget) -> None:
-    """Keep the window of ``widget`` until the event loop runs again. For a signal in an event filter:
-    Qt gives the event to the filtered widget after the filter. And for a widget that a component takes
-    out and hands back with ``setParent(None)`` (call it after that): Python owns the widget then, so
-    without another reference it dies at once, also inside its own signal (#77). After ``deleteLater``
-    there is no need: the widget lives until the event loop deletes it."""
+    """Keep the window of ``widget`` until the event loop runs again, which can be the loop of a slot. So
+    this is only for the time after the last signal: ``holds_window`` uses it when its handler is over."""
     window = _top(widget)
     QTimer.singleShot(0, guard(window, len, (window,)))
-
-
-class _Hold(QObject):
-    """See ``let_go_after_event``. Its parent keeps the Python half until Qt deletes it."""
-
-    def __init__(self, window: QWidget):
-        super().__init__(QCoreApplication.instance())
-        self.window = window
-        self.deleteLater()
 
 
 def let_go_after_event(widget: QWidget) -> None:
     """Keep the window of ``widget`` until Qt has handled the event that it sends now, also when a slot
     runs an event loop meanwhile (a dialog that asks a question): Qt does what ``deleteLater`` asks for
-    only after the event in which it was called. A timer (``let_go_later``) ends in the loop of the slot.
+    only after the event in which it was called. A timer ends in the loop of the slot (#86).
+
+    For a signal in an event filter: Qt gives the event to the filtered widget after the filter. And for a
+    widget that a component takes out and hands back with ``setParent(None)`` (call it after that): Python
+    owns the widget then, so without another reference it dies at once, also inside its own signal (#77).
+    After ``deleteLater`` there is no need: the widget lives until the event loop deletes it.
+
     (In a script that does not run ``exec()``, a loop of the slot is the outermost one and ends this too.)"""
-    _Hold(_top(widget))
+    hold = QObject(QCoreApplication.instance())     # (its parent keeps the Python half until Qt deletes it)
+    hold.window = _top(widget)
+    hold.deleteLater()
 
 
 def stage(owner: QObject) -> QObject:

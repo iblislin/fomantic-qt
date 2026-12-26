@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication
                                QWidget)
 
 from fomantic_qt._painting import open_painter, paints
-from fomantic_qt._alive import holds_window, let_go_later, while_alive
+from fomantic_qt._alive import holds_window, let_go_after_event, while_alive
 from fomantic_qt._box import (Box, BoxWidget, LayoutWidth, Shadow, baseline, draw_text,
                               exposed_now, font, paint_box, plain_part, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
@@ -410,7 +410,7 @@ class Slider(BoxWidget):
                 and not self.hasFocus() and self.underMouse()
                 and self._key_steps(event.key()) is not None
                 and not _owns_arrow_keys(QApplication.focusWidget())):
-            let_go_later(self)
+            let_go_after_event(self)
             self._jump(self._key_steps(event.key()))
             self.setFocus(Qt.FocusReason.OtherFocusReason)
             return True

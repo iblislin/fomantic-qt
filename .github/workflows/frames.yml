@@ -1,8 +1,8 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
 #
-# The clock of the animations (#89) on Windows, where a timer that is not precise has steps of 15.6 ms.
-# The tests have a time of their own; frame_gaps.py prints the real gaps, for a person to read.
+# The clock of the animations (#89) on Windows and on Linux: their timers are not the same. The tests
+# have a time of their own; frame_gaps.py prints the real gaps, for a person to read.
 name: frames
 
 on:

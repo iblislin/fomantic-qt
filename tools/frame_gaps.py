@@ -4,8 +4,8 @@
 
     python tools/frame_gaps.py [--bar] [--rates 60,144,165,240] [--frames 200]
 
-One line for each clock: Qt's own animation timer, a timer of Qt that is not precise (the control: on
-Windows it has steps of 15.6 ms), and ``fomantic_qt.frames`` on a screen of each rate. The rates are
+One line for each clock: Qt's own animation timer, timers of Qt that are not precise, of 17 and 33 ms
+(the comparison), and ``fomantic_qt.frames`` on a screen of each rate. The rates are
 given and not asked for: a computer without a screen says nothing of use. ``--bar`` paints a sliding
 bar of 700 px in each frame. Not a test: the numbers depend on what else the computer does.
 """
@@ -99,12 +99,13 @@ def main() -> None:
         a.stop()
         for rate in rates:
             print(line("the timer of Qt", at, cpu, rate))
-        t = QTimer(window)
-        t.setTimerType(Qt.TimerType.CoarseTimer)
-        t.setInterval(17)
-        at, cpu = collect(t.timeout.connect, t.start, args.frames)
-        t.stop()
-        print(line("a coarse QTimer, 17 ms", at, cpu, 60))
+        for ms in (17, 33):
+            t = QTimer(window)
+            t.setTimerType(Qt.TimerType.CoarseTimer)
+            t.setInterval(ms)
+            at, cpu = collect(t.timeout.connect, t.start, args.frames)
+            t.stop()
+            print(line(f"a coarse QTimer, {ms} ms", at, cpu, 60))
     for rate in rates:
         name = f"frames, {frames.frame_rate(rate):g} a second"
         if args.bar:

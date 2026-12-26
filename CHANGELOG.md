@@ -12,9 +12,9 @@ New:
 
 Changed:
 
-- **The animations without an end run at this rate (#89):** the runner and the sheen of `Progress`,
-  `StripedProgress`, `Loader`, `Placeholder`, and the ring of `Button`, `Search` and `Form`. They follow the
-  widget to a different screen. The sheen has a lower rate, about 30 frames each second.
+- **All the animations of the library run at this rate (#89).** They follow the widget to a different screen.
+  A slow computer leaves frames out, and the animation still ends in its time. The sheen of `Progress` has a
+  lower rate, about 30 frames each second.
 - **`fomantic_qt.testing.FrameClock` moves these animations too.** They continue after the `with` block.
 
 ## 0.21.1

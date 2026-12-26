@@ -28,7 +28,7 @@ that the animation timer of Qt called, so before any line of that slot can keep 
 animation that is a child of its widget then dies inside its own tick, and Qt goes on with the deleted
 object: a segmentation fault. Three functions prevent it, for each animation of the library:
 
-- ``animation(owner)`` makes a ``QVariantAnimation`` that is no child of the widget. Its parent is
+- ``animation(owner)`` makes a ``frames.FrameAnimation`` that is no child of the widget. Its parent is
   ``stage(owner)``, an object of the application that Qt deletes with ``deleteLater`` when the widget
   is destroyed: at a later time, never inside a tick.
 - ``guard(owner, function, sender=animation)`` is the slot to connect. It does nothing for a widget
@@ -50,6 +50,8 @@ from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QObjec
                             QVariantAnimation)
 from PySide6.QtWidgets import QWidget
 from shiboken6 import isValid
+
+from fomantic_qt.frames import FrameAnimation
 
 
 class Weak:
@@ -163,9 +165,9 @@ def stage(owner: QObject) -> QObject:
     return made
 
 
-def animation(owner: QObject) -> QVariantAnimation:
-    """A new ``QVariantAnimation`` for ``owner``; connect only a ``guard`` to it."""
-    return QVariantAnimation(stage(owner))
+def animation(owner: QObject) -> FrameAnimation:
+    """A new animation for ``owner``, at the rate of its screen; connect only a ``guard`` to it."""
+    return FrameAnimation(owner, stage(owner))
 
 
 class _Nothing(QVariantAnimation):

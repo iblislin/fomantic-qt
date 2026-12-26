@@ -293,7 +293,7 @@ class DestroyedTest(unittest.TestCase):
 
 ROOT = pathlib.Path(fomantic_qt.__file__).parent
 ANIMATIONS = {"QVariantAnimation", "QPropertyAnimation", "QPauseAnimation", "QParallelAnimationGroup",
-              "QSequentialAnimationGroup", "FrameAnimation"}
+              "QSequentialAnimationGroup", "FrameAnimation", "FrameSequence"}
 SIGNALS = {"timeout", "finished", "stateChanged", "currentLoopChanged"}
 
 

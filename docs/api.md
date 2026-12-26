@@ -185,11 +185,12 @@ The animation timer of Qt has steps of 16 ms on each screen. This does not fit a
 - **`set_soft_rate(most)`** gives fewer frames: the rate of the screen divided by a whole number, near
   `most`. Use it only for a soft effect without an edge that moves. The sheen of `Progress` uses it.
 - **One timer** moves all the animations with the same rate. It stops when no animation runs.
-- **In a group of Qt** (`QSequentialAnimationGroup`) a `FrameAnimation` has the steps of Qt.
+- **`FrameSequence(owner, parent=None)`** is the same for a `QSequentialAnimationGroup`, for example a
+  delay before an animation. In a group of Qt itself, a `FrameAnimation` has the steps of Qt.
 - **In a test**, `fomantic_qt.testing.FrameClock` moves a `FrameAnimation` too.
 
-The animations without an end use it: the runner and the sheen of `Progress`, `StripedProgress`,
-`Loader`, `Placeholder`, and the ring of `Button`, `Search` and `Form`.
+All the animations of this library use it. `python tools/frame_gaps.py` shows how equal the gaps are on
+your computer.
 
 ## Keep a reference to each window that you show
 

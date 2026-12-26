@@ -247,8 +247,8 @@ class NoOtherTimeTest(unittest.TestCase):
         looks at the calls of Qt's own classes, this one at the classes made from them."""
         found = {name for path in (paths.ROOT / "fomantic_qt").rglob("*.py")
                  for name in self.off_stage(path.read_text())}
-        # The first never runs. The second takes its parent from the call, where ScanTest looks at it.
-        self.assertEqual(found, {"_Nothing", "FrameAnimation"})
+        # The first never runs. The others take their parent from the call, where ScanTest looks at it.
+        self.assertEqual(found, {"_Nothing", "FrameAnimation", "FrameSequence"})
         head = "class A(QVariantAnimation):\n    def __init__(self, w):\n        super().__init__"
         self.assertEqual(self.off_stage(head + "(w)"), ["A"])
         self.assertEqual(self.off_stage(head + "()"), ["A"])

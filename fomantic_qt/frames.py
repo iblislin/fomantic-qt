@@ -26,12 +26,13 @@ import math
 import time
 import weakref
 
-from PySide6.QtCore import QAbstractAnimation, QCoreApplication, QObject, Qt, QTimer, QVariantAnimation
+from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QObject, QSequentialAnimationGroup,
+                            Qt, QTimer, QVariantAnimation)
 from PySide6.QtWidgets import QWidget
 from shiboken6 import isValid
 
-__all__ = ["FRAMES_MAX", "FRAMES_DEFAULT", "REFRESH_RATES", "FrameAnimation", "frame_rate",
-           "screen_rate"]
+__all__ = ["FRAMES_MAX", "FRAMES_DEFAULT", "REFRESH_RATES", "FrameAnimation", "FrameSequence",
+           "frame_rate", "screen_rate"]
 
 FRAMES_MAX = 90
 FRAMES_DEFAULT = 60             # for a screen that says nothing, or nonsense
@@ -39,6 +40,7 @@ REFRESH_RATES = (30, 500)       # what is believed
 
 _State = QAbstractAnimation.State
 _now = time.perf_counter
+_MOST_MS = 2 ** 30              # an endless one begins again before its time leaves an int of Qt
 
 
 def frame_rate(refresh_rate: float | None) -> float:
@@ -145,9 +147,8 @@ def _hold(on: bool) -> None:
                 clock._arm()
 
 
-class FrameAnimation(QVariantAnimation):
-    """A ``QVariantAnimation`` at the rate of the screen of ``owner``: a widget, or an object below one
-    (see the module text). ``parent`` is its Qt parent, ``owner`` unless given."""
+class _AtScreenRate:
+    """What makes an animation class of Qt one that a ``_Clock`` moves."""
 
     def __init__(self, owner: QObject, parent: QObject | None = None):
         super().__init__(owner if parent is None else parent)
@@ -250,6 +251,22 @@ class FrameAnimation(QVariantAnimation):
             # The first tick is one frame after the start, however long the slot took that started it:
             # Qt begins to count in the event loop too.
             self._since = now - period
-        super().setCurrentTime(self._base + round((now - self._since) * 1000.0))
+        gone = round((now - self._since) * 1000.0)
+        if self.direction() == QAbstractAnimation.Direction.Backward:
+            gone = -gone
+        elif self._base + gone > _MOST_MS and self.totalDuration() < 0:
+            self._base, self._since = (self._base + gone) % self.duration(), now    # (12 days)
+            gone = 0
+        super().setCurrentTime(self._base + gone)
         if isValid(self):
             self._ended()
+
+
+class FrameAnimation(_AtScreenRate, QVariantAnimation):
+    """A ``QVariantAnimation`` at the rate of the screen of ``owner``: a widget, or an object below one
+    (see the module text). ``parent`` is its Qt parent, ``owner`` unless given."""
+
+
+class FrameSequence(_AtScreenRate, QSequentialAnimationGroup):
+    """The same for a group, for an animation that has a delay. The group moves its members, so only
+    the group itself is started."""

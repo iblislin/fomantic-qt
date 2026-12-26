@@ -29,8 +29,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from PySide6.QtCore import (QAbstractAnimation, QPauseAnimation, QPointF, QRectF,
-                            QSequentialAnimationGroup, QSize, Qt, Signal)
+from PySide6.QtCore import QAbstractAnimation, QPauseAnimation, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
@@ -39,6 +38,7 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._box import BoxWidget
 from fomantic_qt._css import ms
 from fomantic_qt._timing import timing
+from fomantic_qt.frames import FrameSequence
 
 from fomantic_qt.config import css_px
 __all__ = ["Reveal", "TOKENS", "KINDS", "resolve", "pose", "declared_transitions",
@@ -204,7 +204,7 @@ class Reveal(BoxWidget):
                TOKENS[t["easing"]]).apply(self.anim)
         self.anim.valueChanged.connect(guard(self, self._step, sender=self.anim))
         self.pause = QPauseAnimation(round(t["delay_ms"]), stage(self))
-        self.group = QSequentialAnimationGroup(stage(self))
+        self.group = FrameSequence(self, stage(self))
         self.group.addAnimation(self.pause)
         self.group.addAnimation(self.anim)
         self.setMouseTracking(True)

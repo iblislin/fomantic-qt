@@ -11,7 +11,7 @@ import math
 import unittest
 import weakref
 
-from PySide6.QtCore import QAbstractAnimation, QEvent, QEventLoop, QTimer
+from PySide6.QtCore import QAbstractAnimation, QEvent, QEventLoop, QPauseAnimation, QTimer
 from PySide6.QtWidgets import QWidget
 from shiboken6 import isValid
 
@@ -278,6 +278,48 @@ class LikeQtTest(Base):
         a.resume()
         time.run(1.0)
         self.assertEqual((a.currentTime(), a.state()), (300, State.Stopped))
+
+
+    def test_backward(self):
+        time = FrameTime(self)
+        a = self.animation(200)
+        a.setDirection(QAbstractAnimation.Direction.Backward)
+        a.start()
+        time.run(0.1)
+        self.assertLess(abs(a.currentTime() - 100), 18)
+        time.run(0.2)
+        self.assertEqual((a.currentTime(), a.state()), (0, State.Stopped))
+
+    def test_an_endless_one_that_runs_for_weeks(self):
+        time = FrameTime(self)
+        a = self.animation(1000, loops=-1)
+        a.start()
+        a.setCurrentTime(2 ** 30 - 50)                  # (12 days)
+        time.run(0.2)
+        self.assertEqual(a.state(), State.Running)
+        self.assertLess(a.currentTime(), 1200)
+        self.assertLess(abs(a.currentTime() - (2 ** 30 + 150) % 1000), 18)      # no jump
+        a.stop()
+
+    def test_a_sequence_moves_its_members(self):
+        time = FrameTime(self)
+        on_screen(self.widget, 144)
+        group = frames.FrameSequence(self.widget, stage(self.widget))
+        a, wait, ends = self.animation(200), QPauseAnimation(100, stage(self.widget)), []
+        group.addAnimation(wait)
+        group.addAnimation(a)
+        group.finished.connect(lambda: ends.append(time.now))
+        at, began = self.frames_of(a, time), time.now
+        group.start()
+        time.run(0.09)
+        self.assertEqual((a.currentTime(), group.state()), (0, State.Running))
+        time.run(1.0)
+        self.assertEqual((a.currentTime(), group.state()), (200, State.Stopped))
+        self.assertLess(abs(ends[0] - began - 0.3), 0.015)
+        moving = [t for t in at if t - began > 0.12]
+        self.assertGreater(len(moving), 10)
+        self.assertLess(max(abs(q - p - 1 / 72) for p, q in zip(moving, moving[1:])), 1.0 * MS)
+        self.assertFalse(any(c.running() for c in frames._clocks.values()))
 
 
 class HeldTest(Base):

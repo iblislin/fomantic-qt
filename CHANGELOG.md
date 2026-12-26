@@ -11,6 +11,9 @@ New:
 - **`Table(head=False)` is a table without column titles (#94).**
 - **`Segment(colour="red")` is `ui red segment` (#95).** It is a line of 2 px on top, in one of the 13 colours
   of Fomantic. `set_colour()` changes it at run time. The box is then 1 px taller, as in Fomantic.
+- **`Header` and `IconHeader` have the 15 colours of Fomantic (#98).** `IconHeader(colour="red")` is
+  `ui red icon header`: the text and the icon have the colour. `IconHeader` can also be disabled.
+  `set_colour()` and `set_disabled()` change the look at run time.
 
 Corrected:
 
@@ -18,7 +21,6 @@ Corrected:
   `#efefef` and a darker text, as in Fomantic. Before, the row did not change.
 - **`Table.set_rows(rows, indents)` keeps all the values of a `RowSpec` (#94).** Before, a row with an indent
   lost `hidden`, `collapsible`, `expanded` and `summary`.
-
 - **Chinese text in an `Input` is on the correct baseline (#96).** A Chinese placeholder was too low, and
   typed Chinese text was too high. The cause: Qt centres the line in the field, and a line with a fallback
   font is higher. Now the baseline is that of the main font, as in a browser. Latin text did not move. The

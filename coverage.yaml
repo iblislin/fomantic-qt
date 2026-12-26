@@ -834,13 +834,17 @@ components:
       its cell's only child (header.css's first / last child margins). The
       icon header is a two-cell table: its icon cell is as wide as the Font
       Awesome glyph's advance when that exceeds 1.18em (icon.ADVANCE_EM, a
-      measured per-glyph constant). Pending: h6, a header holding an image
-      or a label, centered / aligned / floated, block, attached, colours,
-      inverted, link headers, fitted, `sub header` beside text. Text that wraps is
+      measured per-glyph constant). The 15 colours (#98), each on a plain header,
+      and one of them with `dividing`, with an icon and a `sub header`, on a
+      standalone `sub header` and on a disabled header; a change at run time is
+      unit-tested (tests/test_header_colour.py). Pending: h6, a header holding an image
+      or a label, centered / aligned / floated, block, attached,
+      inverted (and the colours of it), link headers (and their hover colours), fitted, `sub header` beside text. Text that wraps is
       the `header-narrow` row. `ui icon header` (the icon
       above the centred, wrapping text, with a `sub header`) is
       `header.IconHeader`: its tokens are tier 1 here, and its boxes are tier 2
-      of the `segment-placeholder` row, where it sits; it has no standalone
+      of the `segment-placeholder` row, where it sits (also blue, red, disabled, and
+      red and disabled); it has no standalone
       specimen (its 2rem / 1rem margins and a header that is not the first child
       are not compared) and the `corner` icon, `circular` / `square` icons,
       `block`, `aligned` and a non-first header are not ported.

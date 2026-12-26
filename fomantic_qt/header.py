@@ -4,7 +4,7 @@
 # Values derived from Fomantic-UI 2.9.4 theme variables (MIT); see NOTICE.
 """Fomantic `.ui.header`: page headers h1-h5, the content sizes mini to
 massive, dividing, `sub header`, a header with an icon and content (and a
-`sub header` inside it), and disabled.
+`sub header` inside it), disabled, and the 15 colours.
 
 Every visual value comes from ``TOKENS`` (the header's LESS scope:
 site.variables then header.variables); ``resolve`` flattens header.css's
@@ -39,11 +39,13 @@ from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, dr
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt._textflow import fit_lines, lu_round, max_content, min_content, wrap
 
-__all__ = ["Header", "IconHeader", "TOKENS", "TAGS", "SIZES", "resolve", "layout", "content_widths",
-           "icon_header_layout", "icon_header_widths"]
+__all__ = ["Header", "IconHeader", "TOKENS", "TAGS", "SIZES", "COLOURS", "resolve", "layout",
+           "content_widths", "icon_header_layout", "icon_header_widths"]
 
 TAGS = ("h1", "h2", "h3", "h4", "h5")
 SIZES = ("mini", "tiny", "small", "large", "big", "huge", "massive")
+COLOURS = ("primary", "secondary", "red", "orange", "yellow", "olive", "green", "teal", "blue",
+           "violet", "purple", "pink", "brown", "grey", "black")
 
 TOKENS: dict[str, str] = {
     "emSize": "14px",
@@ -78,9 +80,17 @@ TOKENS: dict[str, str] = {
     "iconHeaderBottomMargin": "14px",    # @bottomMargin
     "iconHeaderFirstMargin": "0px",      # `.ui.icon.header:first-child`
     "subHeaderFontSize": "14px",         # @h3SubHeaderFontSize: a `div.ui.header`'s
+    # `ui red header`, and its line when it is `dividing`
+    "dividedColoredBorderWidth": "2px",
+    "primaryColor": "#2185d0", "secondaryColor": "#1b1c1d",
+    "red": "#db2828", "orange": "#f2711c", "yellow": "#fbbd08", "olive": "#b5cc18",
+    "green": "#21ba45", "teal": "#00b5ad", "blue": "#2185d0", "violet": "#6435c9",
+    "purple": "#a333c8", "pink": "#e03997", "brown": "#a5673f", "grey": "#767676",
+    "black": "#1b1c1d",
 }
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
-mark_px(TOKENS, "dividedBorderWidth")
+mark_px(TOKENS, "dividedBorderWidth", "dividedColoredBorderWidth")
+_parse_colour = colour      # (`resolve` has a parameter of this name)
 
 _WEIGHTS = {"bold": 700, "normal": 400}
 
@@ -123,15 +133,18 @@ class HeaderStyle:
 
 
 def resolve(tag: str | None = None, size: str | None = None, dividing: bool = False,
-            sub: bool = False, disabled: bool = False, context_px: float | None = None
-            ) -> HeaderStyle:
+            sub: bool = False, disabled: bool = False, context_px: float | None = None,
+            colour: str | None = None) -> HeaderStyle:
     """header.css's cascade for one variant, flattened.
 
     ``tag``: h1-h5 (`h1.ui.header`); ``size``: mini to massive (`.ui.huge.header`);
     ``sub``: the standalone `.ui.sub.header`. ``context_px`` is the font size the
-    header sits in (default: ``emSize``).
+    header sits in (default: ``emSize``). ``colour``: one of ``COLOURS`` (`.ui.red.header`), for the
+    text and the icon, which inherits it. A `.sub.header` inside keeps its own colour.
     """
     T = TOKENS
+    if colour is not None and colour not in COLOURS:
+        raise ValueError(f"unknown header colour {colour!r}")
     if tag is not None and tag not in TAGS:
         raise ValueError(f"unknown header tag {tag!r}")
     if size is not None and size not in SIZES:
@@ -147,14 +160,19 @@ def resolve(tag: str | None = None, size: str | None = None, dividing: bool = Fa
     else:
         fs = _len("1.28571429em", ctx, em)  # `.ui.header:not(h1)...:not(h6)`
     fs = _whole(fs)
-    text = colour(T["textColor"])
-    border = colour(T["borderColor"])
+    if colour is None:
+        text, border = _parse_colour(T["textColor"]), _parse_colour(T["borderColor"])
+        rule = "dividedBorderWidth"
+    else:       # `.ui.red.dividing.header { border-bottom: 2px solid }`
+        token = f"{colour}Color" if colour in ("primary", "secondary") else colour
+        text = border = _parse_colour(T[token])
+        rule = "dividedColoredBorderWidth"
     padding = (0.0, 0.0, 0.0, 0.0)
     bw = (0.0, 0.0, 0.0, 0.0)
     side_colors = None
     if dividing:
         padding = (0.0, 0.0, _len(T["dividedBorderPadding"], fs, em), 0.0)
-        bw = (0.0, 0.0, _len(T["dividedBorderWidth"], fs, em), 0.0)
+        bw = (0.0, 0.0, _len(T[rule], fs, em), 0.0)
         side_colors = (QColor(text), QColor(text), border, QColor(text))
     # `border: none` leaves every border colour at currentColor
     box = Box(background=QColor(0, 0, 0, 0), color=text, padding=padding, border_width=bw,
@@ -171,7 +189,7 @@ def resolve(tag: str | None = None, size: str | None = None, dividing: bool = Fa
     lh, sub_lh = _len(T["lineHeight"], fs, em), _len(T["subHeaderLineHeight"], sub_fs, em)
     return HeaderStyle(box, fs, lu_round(lh), lh, "uppercase" if sub else "none", margin_top,
                        margin_bottom, sub_fs, lu_round(sub_lh), sub_lh,
-                       colour(T["mutedTextColor"]), _len(T["iconSize"], fs, em),
+                       _parse_colour(T["mutedTextColor"]), _len(T["iconSize"], fs, em),
                        _len(T["iconMargin"], fs, em))
 
 
@@ -255,7 +273,10 @@ class Header(BoxWidget):
     name) and ``sub_text`` (the `.sub.header` under the text). Both wrap at the header's width.
 
     ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``), from the
-    width of its widest word up, and ``heightForWidth()`` is the height it has there."""
+    width of its widest word up, and ``heightForWidth()`` is the height it has there.
+
+    ``colour`` is one of ``COLOURS`` (`.ui.red.header`). ``set_colour()`` and ``set_disabled()``
+    change the look in place."""
 
     _width = LayoutWidth()
     _one_line_at_hint = True
@@ -264,14 +285,15 @@ class Header(BoxWidget):
                  dividing: bool = False, sub: bool = False, icon: str | None = None,
                  sub_text: str | None = None, disabled: bool = False,
                  width: float | None = 368.0,
-                 parent: QWidget | None = None):
+                 parent: QWidget | None = None, *, colour: str | None = None):
         super().__init__(parent)
         if icon is not None:
             _icon.require(icon)
         if sub_text is not None and icon is None:
             raise ValueError("a sub header is ported inside an icon header only")
         self._text, self.icon_name, self.sub_text = text, icon, sub_text
-        self.variant = dict(tag=tag, size=size, dividing=dividing, sub=sub, disabled=disabled)
+        self.variant = dict(tag=tag, size=size, dividing=dividing, sub=sub, disabled=bool(disabled),
+                            colour=colour)
         self._width = width
         if width is None:
             self.make_height_follow_width()
@@ -282,6 +304,28 @@ class Header(BoxWidget):
 
     def state(self) -> str:
         return "disabled" if self.variant["disabled"] else "default"
+
+    def colour(self) -> str | None:
+        """The name of the header's colour, or None."""
+        return self.variant["colour"]
+
+    def set_colour(self, colour: str | None) -> None:
+        """Change the colour (``None``: the usual one). The size stays, but for a `dividing` header,
+        whose line is 2 px in a colour and 1 px without one."""
+        self._set_look(colour=colour)
+
+    def set_disabled(self, disabled: bool = True) -> None:
+        self._set_look(disabled=bool(disabled))
+
+    def _set_look(self, **change) -> None:
+        new = {**self.variant, **change}
+        if new == self.variant:
+            return
+        resolve(**new)          # (a wrong colour changes nothing)
+        self.variant = new
+        if new["dividing"] and "colour" in change:
+            self.updateGeometry()
+        self.update()
 
     def style_now(self) -> HeaderStyle:
         return resolve(**self.variant)
@@ -451,15 +495,22 @@ class IconHeader(BoxWidget):
     layout makes the header taller as it makes it narrower. A number is a fixed width.
 
     ``set_text()``, ``set_icon()`` and ``set_sub_text()`` change the content in place. The
-    accessible name is the text, and the accessible description the sub header."""
+    accessible name is the text, and the accessible description the sub header.
+
+    ``colour`` is one of ``COLOURS`` (`.ui.red.icon.header`): the icon and the text have it, the sub
+    header does not. ``disabled`` is `.ui.disabled.header`: all of it at 0.45. ``set_colour()`` and
+    ``set_disabled()`` change them in place; the size stays."""
 
     _width = LayoutWidth()
 
     def __init__(self, text: str = "", icon: str | None = None, sub_text: str | None = None,
-                 width: float | None = None, parent: QWidget | None = None):
+                 width: float | None = None, parent: QWidget | None = None, *,
+                 colour: str | None = None, disabled: bool = False):
         super().__init__(parent)
         if icon is not None:
             _icon.require(icon)
+        resolve(colour=colour)      # validate early
+        self._look = {"colour": colour, "disabled": bool(disabled)}
         self._text, self._icon_name, self._sub_text = str(text), icon, sub_text or None
         self._width = width
         self._hints: dict = {}
@@ -478,6 +529,30 @@ class IconHeader(BoxWidget):
     def sub_text(self) -> str | None:
         """The sub header (``None``: there is none)."""
         return self._sub_text
+
+    def state(self) -> str:
+        return "disabled" if self._look["disabled"] else "default"
+
+    def colour(self) -> str | None:
+        """The name of the header's colour, or None."""
+        return self._look["colour"]
+
+    def set_colour(self, colour: str | None) -> None:
+        """Change the colour of the icon and the text (``None``: the usual one)."""
+        self._set_look(colour=colour)
+
+    def set_disabled(self, disabled: bool = True) -> None:
+        self._set_look(disabled=bool(disabled))
+
+    def _set_look(self, **change) -> None:
+        new = {**self._look, **change}
+        if new != self._look:
+            resolve(**new)      # (a wrong colour changes nothing)
+            self._look = new
+            self.update()
+
+    def style_now(self) -> HeaderStyle:
+        return resolve(**self._look)
 
     def set_text(self, text: str) -> None:
         self._set_content(_text=str(text))
@@ -566,13 +641,13 @@ class IconHeader(BoxWidget):
 
     @paints
     def paintEvent(self, event) -> None:  # noqa: N802
-        s = resolve()
+        s = self.style_now()
         lay = self.layout_now()
         sub_fs = _icon_header_fonts()[2]
         p = open_painter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-        p.setOpacity(float(TOKENS["iconHeaderOpacity"]))
+        p.setOpacity(float(TOKENS["iconHeaderOpacity"]) * s.box.opacity)
         if lay.icon is not None:
             size = max(round(lay.icon.height()), 1)
             img = _icon.render(self._icon_name, size, s.box.color)

@@ -59,15 +59,19 @@ class Variant:
     attached: str | None = None
     narrow: bool = False
     colour: str | None = None
+    head_colour: str | None = None                   # `ui red icon header`
+    head_disabled: bool = False
 
     @property
     def inner(self) -> str:
+        look = f"{self.head_colour + ' ' if self.head_colour else ''}" \
+            f"{'disabled ' if self.head_disabled else ''}"
         head = f'<i class="{self.icon} icon"></i>'
         if self.sub:
             head += f'<div class="content">{self.header}<div class="sub header">{self.sub}</div></div>'
         else:
             head += self.header
-        html = f'<div class="ui icon header">{head}</div>'
+        html = f'<div class="ui {look}icon header">{head}</div>'
         if self.action:
             html += _button(*self.action)
         if self.inline:
@@ -108,6 +112,11 @@ VARIANTS: tuple[Variant, ...] = (
     Variant("coloured", "ui blue placeholder segment", TEXT, action=ADD, colour="blue"),
     Variant("coloured-basic", "ui red basic placeholder segment", TEXT, action=ADD, variant="basic",
             colour="red"),
+    Variant("header-blue", "ui blue placeholder segment", TEXT, sub=SUB, colour="blue",
+            head_colour="blue"),
+    Variant("header-red", "ui red placeholder segment", TEXT, colour="red", head_colour="red"),
+    Variant("header-disabled", PLACEHOLDER, TEXT, sub=SUB, head_disabled=True),
+    Variant("header-red-disabled", PLACEHOLDER, TEXT, head_colour="red", head_disabled=True),
     Variant("narrow", PLACEHOLDER, LONG, sub=SUB, inline=(ADD, OTHER, THIRD), narrow=True),
     Variant("narrow-cjk", PLACEHOLDER, CJK_LONG, icon="folder", sub=CJK_SUB,
             inline=(CJK_ADD, CJK_OTHER, CJK_THIRD), narrow=True),
@@ -145,7 +154,9 @@ def _build(v: Variant, viewport_w: int, parent):
     box = viewport_w - 2 * PAGE_PAD + (2 if v.attached else 0)   # `calc(100% + 2px)`
     seg = Segment(variant=v.variant, placeholder=v.variant != "placeholder", width=None,
                   attached=v.attached, parent=parent, colour=v.colour)
-    seg.set_header(v.header, v.icon, v.sub)
+    head = seg.set_header(v.header, v.icon, v.sub)
+    head.set_colour(v.head_colour)
+    head.set_disabled(v.head_disabled)
     if v.action:
         seg.add_action(Button(v.action[0], v.action[1]))
     if v.inline:
@@ -330,11 +341,11 @@ class SegmentPlaceholderComponent(_segment.SegmentComponent):
         out = super().qt_measure(widget)
         style = widget.style_now()
         out["style"]["minHeight"] = fmt_px(style.min_height)
-        text = css_colour(style.box.color)
         parts = out["parts"]
         head = widget.header()
         if head is not None:
-            hs = _header.resolve()
+            hs = head.style_now()
+            text = css_colour(hs.box.color)
             sub_fs, sub_lh = _header._icon_header_fonts()[2:]
             g = head.geometry()
             rects = head.part_rects()
@@ -343,7 +354,7 @@ class SegmentPlaceholderComponent(_segment.SegmentComponent):
                 return _rect(rects[name].translated(g.x(), g.y()))
             bottom = px(_header.TOKENS["iconHeaderBottomMargin"])
             parts["header"] = {"rect": _rect(g), "style": plain_part({
-                "color": text, "fontSize": fmt_px(hs.font_px),
+                "color": text, "opacity": f"{hs.box.opacity:g}", "fontSize": fmt_px(hs.font_px),
                 "fontWeight": str(hs.box.font_weight), "lineHeight": fmt_px(hs.line_height_css),
                 "marginTop": "0px", "marginBottom": fmt_px(bottom)})}
             if "icon" in rects:
@@ -369,7 +380,8 @@ class SegmentPlaceholderComponent(_segment.SegmentComponent):
             parts["action"] = _button_part(actions[0])
         for kind, rect in lay.boxes():
             if kind == "inline":
-                parts["inline"] = {"rect": _rect(rect), "style": plain_part({"color": text})}
+                parts["inline"] = {"rect": _rect(rect), "style": plain_part(
+                    {"color": css_colour(style.box.color)})}
         for name, w in zip(("inline-first", "inline-second", "inline-third"), inline):
             parts[name] = _button_part(w)
         if inline:

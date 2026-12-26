@@ -23,6 +23,8 @@ from fomantic_qt import header as _header
 TEXT = "Header"
 ICON_TEXT, SUB_TEXT = "Account Settings", "Manage your preferences"
 ICON = '<i class="settings icon"></i>'
+COLOURS = ("primary", "secondary", "red", "orange", "yellow", "olive", "green", "teal", "blue",
+           "violet", "purple", "pink", "brown", "grey", "black")
 
 # variant -> (fragment, Header kwargs, states)
 VARIANTS: dict[str, tuple[str, dict, tuple[str, ...]]] = {
@@ -42,12 +44,25 @@ VARIANTS: dict[str, tuple[str, dict, tuple[str, ...]]] = {
                  {"tag": "h2", "icon": "settings", "sub_text": SUB_TEXT}, ("default",)),
     "disabled": (f'<div class="ui disabled header">{TEXT}</div>',
                  {"disabled": True}, ("disabled",)),
+    # `ui red header`: each colour, and the forms that a colour meets
+    **{c: (f'<div class="ui {c} header">{TEXT}</div>', {"colour": c}, ("default",)) for c in COLOURS},
+    "red-dividing": (f'<h1 class="ui red dividing header">{TEXT}</h1>',
+                     {"tag": "h1", "dividing": True, "colour": "red"}, ("default",)),
+    "teal-icon-sub": (f'<h2 class="ui teal header">{ICON}<div class="content">{ICON_TEXT}'
+                      f'<div class="sub header">{SUB_TEXT}</div></div></h2>',
+                      {"tag": "h2", "icon": "settings", "sub_text": SUB_TEXT, "colour": "teal"},
+                      ("default",)),
+    "orange-sub": (f'<div class="ui orange sub header">{TEXT}</div>', {"sub": True, "colour": "orange"},
+                   ("default",)),
+    "blue-disabled": (f'<div class="ui blue disabled header">{TEXT}</div>',
+                      {"disabled": True, "colour": "blue"}, ("disabled",)),
 }
 MARKUP = "\n".join(frag for frag, _, _ in VARIANTS.values())
 # One class set per element of MARKUP that self.extract() can find.
 WANTED = {"header": "ui header", "dividing": "ui dividing header", "sub": "ui sub header",
-          "disabled": "ui disabled header", **{s: f"ui {s} header" for s in _header.SIZES}}
-TEXTS = {"icon": ICON_TEXT, "icon-sub": ICON_TEXT}
+          "disabled": "ui disabled header", **{s: f"ui {s} header" for s in _header.SIZES},
+          **{c: f"ui {c} header" for c in COLOURS}}
+TEXTS = {"icon": ICON_TEXT, "icon-sub": ICON_TEXT, "teal-icon-sub": ICON_TEXT}
 BORDERS = tuple(f"border{s}{k}" for k in ("Width", "Color")
                 for s in ("Top", "Right", "Bottom", "Left"))
 VIEWPORT_W = 400
@@ -82,6 +97,10 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("iconHeaderBottomMargin", "length"),
     TokenSpec("iconHeaderFirstMargin", "length"),
     TokenSpec("subHeaderFontSize", "length"),
+    TokenSpec("dividedColoredBorderWidth", "length"),
+    TokenSpec("primaryColor", "colour"),
+    TokenSpec("secondaryColor", "colour"),
+    *(TokenSpec(c, "colour") for c in COLOURS[2:]),
 )
 
 
@@ -109,7 +128,24 @@ def _sub_keeps_case() -> str:
     return "resolve: the standalone sub header is not uppercased"
 
 
+def _sub_header_coloured() -> str:
+    """A cascade bug: the `.sub.header` inside a coloured header takes its colour."""
+    from fomantic_qt import header
+    original = header.resolve
+
+    def resolve(*a, **kw):
+        s = original(*a, **kw)
+        if kw.get("colour"):
+            s.sub_color = header.QColor(s.box.color)
+        return s
+    header.resolve = resolve
+    return "resolve: the sub header has the colour of the header"
+
+
 MUTATIONS = (
+    Mutation("token-red", 1, _token("red", "#db2829")),
+    Mutation("coloured-rule", 2, _token("dividedColoredBorderWidth", "1px")),
+    Mutation("coloured-sub", 2, _sub_header_coloured),
     Mutation("token-colour", 1, _token("borderColor", "rgba(34, 36, 38, 0.16)")),
     Mutation("line-height", 2, _token("lineHeight", "1.4em"), "taller lines, every header"),
     Mutation("dividing-padding", 2, _token("dividedBorderPadding", "4px")),

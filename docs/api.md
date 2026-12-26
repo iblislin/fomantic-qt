@@ -924,6 +924,30 @@ layout.addWidget(seg)                              # any width: the text and the
   it wraps its text, has height for width, and carries none of the margins (2rem above unless first
   child, 1rem below, 0.5rem under the icon): those are the container's.
 
+## `Header` and `IconHeader`: a colour, and disabled
+
+```python
+from fomantic_qt.header import Header, IconHeader
+
+head = IconHeader("Drop a file here", "folder", "or choose one")
+head.set_colour("blue")         # `ui blue icon header`
+head.set_colour(None)
+head.set_disabled(True)         # `ui disabled icon header`
+title = Header("Status", dividing=True, colour="red")
+```
+
+- **The colours** are `primary`, `secondary`, `red`, `orange`, `yellow`, `olive`, `green`, `teal`, `blue`,
+  `violet`, `purple`, `pink`, `brown`, `grey` and `black` (`header.COLOURS`). A different name is a
+  `ValueError`.
+- **What gets the colour:** the text and the icon. The sub header keeps its grey, as in Fomantic.
+- **`dividing`:** the line is 2 px in the colour of the header. Without a colour it is 1 px. This is the only
+  form whose height changes with the colour.
+- **`disabled=True`** shows all of the header at an opacity of 0.45. It is a look only.
+- **At run time:** `set_colour(colour)` and `set_disabled(disabled)` change the look of the same widget.
+  `colour()` returns the name, or `None`. `state()` returns `"disabled"` or `"default"`.
+- **In a placeholder segment:** use the widget that `set_header()` or `header()` returns. A new text keeps
+  the colour.
+
 ## `Accordion`: a widget as the content, a summary, a title icon, focusable titles
 
 ```python

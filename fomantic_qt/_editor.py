@@ -130,8 +130,7 @@ class LineEditor(HoldsWindow, QLineEdit):
         free = (self.height() - own.bottom() - text.top() - text.bottom()
                 - self.fontMetrics().height())
         top = int((free + 1) / 2) - MARGIN_Y        # (as C++ divides: towards 0)
-        if own.top() != top:
-            self.setContentsMargins(own.left(), top, own.right(), own.bottom())
+        self.setContentsMargins(own.left(), top, own.right(), own.bottom())     # (Qt ignores equal ones)
 
     def _shows_placeholder(self) -> bool:
         """``QLineEditPrivate::shouldShowPlaceholderText``. The text of an input method has no getter: it

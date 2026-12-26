@@ -225,6 +225,7 @@ class LineTest(Base):
     def test_the_margins_of_the_application(self):
         self.same(lambda edit: edit.setTextMargins(20, 3, 30, 0), placeholder="a long placeholder text")
         self.same(lambda edit: edit.setTextMargins(20, 3, 30, 0), text=LATIN)
+        self.same(lambda edit: edit.setTextMargins(0, 0, 0, 8), placeholder="a clipped jpg")
 
     def test_a_right_to_left_placeholder(self):
         self.same(placeholder="\u05d0\u05d1\u05d2")

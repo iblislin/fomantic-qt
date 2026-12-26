@@ -5,8 +5,8 @@
 A cache of shadow images that kept every image made a process grow past 1 GB (0.20.1). This reads
 the source and looks for the same shape: an ``lru_cache`` without a size, ``functools.cache``, and a
 dict, list or set of a module or a class that a function adds to. A store is limited when each
-function that adds to it also empties it, or takes entries out after a comparison, or when it is a
-``deque`` with a ``maxlen``.
+function that adds to it also empties it, or takes entries out after a comparison, or calls a function
+that does so, or when it is a ``deque`` with a ``maxlen``.
 
 It does not see the stores of one object (``self._cache = {}``): for one of those, ask what makes a
 new key."""
@@ -95,6 +95,10 @@ def _changes(function, is_store) -> tuple[bool, bool]:
     return adds, empties or (takes and compares)
 
 
+def _calls(function) -> set[str]:
+    return {_name(n.func) for n in ast.walk(function) if isinstance(n, ast.Call)}
+
+
 def stores(source: str) -> dict[str, bool]:
     """name -> it is limited, for the stores of one module that grow."""
     tree = ast.parse(source)
@@ -110,9 +114,10 @@ def stores(source: str) -> dict[str, bool]:
             out[_name(node.targets[0])] = False
 
     def look(key: str, is_store, where) -> None:
-        found = [_changes(f, is_store) for f in where]
-        if any(adds for adds, _ in found):
-            out[key] = all(limited for adds, limited in found if adds)
+        found = [(f, *_changes(f, is_store)) for f in where]
+        trims = {f.name for f, _adds, limited in found if limited}
+        if any(adds for _f, adds, _limited in found):
+            out[key] = all(limited or _calls(f) & trims for f, adds, limited in found if adds)
 
     for name, value in _bound(tree.body).items():
         if not _container(value):
@@ -179,6 +184,25 @@ def keep(size):
         _kept.popitem(last=False)
 
 
+_trimmed = {}
+_counted = {}
+
+
+def keep_and_trim(size):
+    _trimmed[size] = _counted[size] = size
+    trim()
+    count()
+
+
+def trim():
+    while len(_trimmed) > 8:
+        _trimmed.pop(next(iter(_trimmed)))
+
+
+def count():
+    return len(_counted) > 8
+
+
 def own_names():
     _images = {}
     _images[1] = 1
@@ -195,7 +219,8 @@ class Widget:
 class CacheScanTest(unittest.TestCase):
     def test_a_planted_store_is_found(self):
         self.assertEqual(stores(PLANTED), {"picture": False, "mask": False, "_images": False,
-                                           "_kept": True, "Widget.seen": False})
+                                           "_kept": True, "_trimmed": True, "_counted": False,
+                                           "Widget.seen": False})
 
     def test_each_store_has_a_limit_or_a_reason(self):
         found = library()

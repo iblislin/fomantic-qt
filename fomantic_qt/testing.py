@@ -29,6 +29,7 @@ other module of this package, and the package does not import it.
 
 from __future__ import annotations
 
+import sys
 import threading
 from collections import Counter
 from unittest import mock
@@ -153,11 +154,18 @@ class FrameClock:
                 patch.start()
                 self._patches.append(patch)
         self._state = state
+        # An animation of the library has the clock of fomantic_qt.frames. This module imports nothing
+        # of the package: a program without that module has no such animation.
+        self._frames = sys.modules.get('fomantic_qt.frames')
+        if self._frames is not None:
+            self._frames._hold(True)
         return self
 
     def __exit__(self, *_):
         while self._patches:
             self._patches.pop().stop()
+        if self._frames is not None:
+            self._frames._hold(False)
 
     def _moving(self):
         """The held animations that still wait for a frame."""

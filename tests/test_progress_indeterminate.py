@@ -17,8 +17,9 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt import progress
 from fomantic_qt._css import css_colour as rgba, ms
 from fomantic_qt.contrib.centered_progress import CenteredProgress
-from fomantic_qt.progress import INDETERMINATE, KEYFRAMES, SHEEN_FRAME_MS, SPEEDS, Progress
+from fomantic_qt.progress import INDETERMINATE, KEYFRAMES, SPEEDS, Progress
 from harness import paths, qt_driver
+from tests.frame_time import FrameTime, on_screen
 
 Running, Stopped = QAbstractAnimation.State.Running, QAbstractAnimation.State.Stopped
 
@@ -38,13 +39,17 @@ def finish(w: Progress) -> None:
 
 
 class Counting(Progress):
-    """Keeps the regions it asks to repaint."""
+    """Keeps the regions it asks to repaint, and calls ``told`` for each."""
+
+    told = None
 
     def __init__(self, *args, **kw):
         self.asked: list[QRegion] = []
         super().__init__(*args, **kw)
 
     def update(self, *args) -> None:
+        if self.told is not None:
+            self.told()
         self.asked.append(QRegion(args[0]) if args else QRegion(self.rect()))
         super().update(*args)
 
@@ -279,36 +284,46 @@ class NoPercentageTest(Base):
 
 
 class RepaintTest(Base):
-    def ticks(self, w) -> list[bool]:
-        """Two seconds of the ticks of Qt's animation timer: whether each one asked for a repaint."""
-        asked = []
-        for t in range(0, 2000, 16):
-            w.asked.clear()
-            w.loop_animation().setCurrentTime(t)
-            asked.append(bool(w.asked))
-        return asked
+    def asked_in(self, w, time, seconds: float) -> list[float]:
+        """When the bar asked for a repaint."""
+        at = []
+        w.told = lambda: at.append(time.now)
+        time.run(seconds)
+        w.told = None
+        return at
 
-    def test_the_runner_moves_at_every_tick(self):
+    def test_the_runner_has_the_rate_of_the_screen_and_even_gaps(self):
         """The runner is an edge that moves: 30 frames a second of it are seen as jumps (#89)."""
-        for name in INDETERMINATE:
-            for active in (False, True):            # (with the sheen too, the runner decides)
-                with self.subTest(name, active=active):
-                    w = self.track(Counting(40, width=700, indeterminate=name, active=active))
-                    finish(w)
-                    w.loop_animation().pause()
-                    self.assertGreaterEqual(sum(self.ticks(w)), 2 * 50)
-                    self.assertEqual(len(w.animations()), 3)
+        for refresh, rate in ((60, 60), (144, 72)):
+            for name in INDETERMINATE:
+                for active in (False, True):        # (with the sheen too, the runner decides)
+                    with self.subTest(name, refresh=refresh, active=active):
+                        time = FrameTime(self)
+                        w = self.track(Counting(40, width=700, active=active))
+                        on_screen(w, refresh)
+                        w.set_indeterminate(name)
+                        finish(w)
+                        at = self.asked_in(w, time, 2.0)
+                        gaps = [b - a for a, b in zip(at, at[1:])]
+                        # a block outside the bar, or one that did not move by a pixel, asks for nothing
+                        even = [g for g in gaps if abs(g - 1 / rate) < 0.001]
+                        self.assertGreater(len(even), 0.75 * 2 * rate)
+                        self.assertGreater(min(gaps), 1 / rate - 0.001)
+                        self.assertEqual(len(w.animations()), 3)
+                        w.loop_animation().stop()
 
-    def test_the_sheen_alone_keeps_its_limit_after_a_runner(self):
+    def test_the_sheen_alone_keeps_its_lower_rate_after_a_runner(self):
+        time = FrameTime(self)
         w = self.track(Counting(40, active=True))
-        limit = 2000 // SHEEN_FRAME_MS + 1
-        for name, least, most in ((None, 50, limit), ("filling", 100, 125), (None, 50, limit)):
+        on_screen(w, 144)
+        for name, rate in ((None, 36), ("filling", 72), (None, 36)):
             w.set_indeterminate(name)
             finish(w)
-            w.loop_animation().pause()
-            asked = sum(self.ticks(w))
-            self.assertTrue(least <= asked <= most, (name, asked))
-            w.loop_animation().resume()
+            time.run(0.1)
+            at = self.asked_in(w, time, 2.0)
+            self.assertAlmostEqual(len(at), 2 * rate, delta=1)
+            self.assertLess(max(abs(b - a - 1 / rate) for a, b in zip(at, at[1:])), 0.001)
+        w.loop_animation().stop()
 
     def test_a_frame_asks_for_all_that_changes_and_only_the_bar(self):
         """Every pixel that differs from the last frame is in the region the widget asked for."""
@@ -318,7 +333,7 @@ class RepaintTest(Base):
                               active=active)
                 bar = w.bar_rect().toAlignedRect()
                 before, changes = render(w, scale), 0
-                for t in range(0, 2000, 3 * SHEEN_FRAME_MS):
+                for t in range(0, 2000, 99):
                     w.asked.clear()
                     w.loop_animation().setCurrentTime(t)
                     now = render(w, scale)

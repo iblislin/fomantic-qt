@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- **The screen sets the frame rate of an animation (#89).** The animation timer of Qt has steps of 16 ms on
+  each screen. On a screen with 144 Hz, a picture then stays for two refreshes or for three. The new module
+  `fomantic_qt.frames` uses the refresh rate divided by a whole number, with a maximum of 90 frames each
+  second. `frame_rate()` and `screen_rate()` give the rate. `FrameAnimation` is a `QVariantAnimation` that
+  runs at this rate. See `docs/api.md`.
+
+Changed:
+
+- **The animations without an end run at this rate (#89):** the runner and the sheen of `Progress`,
+  `StripedProgress`, `Loader`, `Placeholder`, and the ring of `Button`, `Search` and `Form`. They follow the
+  widget to a different screen. The sheen has a lower rate, about 30 frames each second.
+- **`fomantic_qt.testing.FrameClock` moves these animations too.** They continue after the `with` block.
+
 ## 0.21.1
 
 Corrected:

@@ -32,10 +32,11 @@ from fomantic_qt.loader import Loader
 from fomantic_qt.message import Message
 from fomantic_qt.modal import Modal
 from fomantic_qt.placeholder import Placeholder, line
-from fomantic_qt.progress import SHEEN_FRAME_MS, Progress
+from fomantic_qt.progress import SHEEN_RATE, Progress
 from fomantic_qt.search import Search
 from fomantic_qt.segment import Segment
 from fomantic_qt.table import RowSpec, Span, Table
+from tests.frame_time import FrameTime, on_screen
 from tests.qt_cleanup import QtCleanup
 
 SCALES = (1.0, 1.25, 1.5)
@@ -292,15 +293,15 @@ class CountingProgress(Progress):
 
 class ProgressRepaintsTest(Base):
     def test_the_sheen_asks_for_thirty_frames_a_second_of_the_bar(self):
-        w = self.track(CountingProgress(50, "label", active=True, width=300))
+        time = FrameTime(self)
+        w = self.track(CountingProgress(50, "label", width=300))
         w.resize(w.sizeHint())
-        sheen = w.sheen_animation()
-        sheen.pause()
+        on_screen(w, 60)
+        w.set_active(True)
         w.asked.clear()
-        for t in range(0, 2000, 16):            # the ticks of Qt's animation timer
-            sheen.setCurrentTime(t)
-        self.assertGreater(len(w.asked), 50)
-        self.assertLessEqual(len(w.asked), 2000 // SHEEN_FRAME_MS + 1)
+        time.run(2.0)
+        w.sheen_animation().stop()
+        self.assertAlmostEqual(len(w.asked), 2 * SHEEN_RATE, delta=1)
         self.assertEqual({r.getRect() for r in w.asked}, {(0, 0, 150, w.box_rect().toRect().height())})
 
     def test_a_report_that_moves_no_pixel_asks_for_no_repaint(self):

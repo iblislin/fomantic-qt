@@ -12,7 +12,8 @@ While a ``Clock`` is installed
   hands it to its frame timer with a queued call to ``QAnimationTimer::startAnimations``. An event
   filter holds that call back, so the frame timer never learns of the animation. ``advance`` moves
   it with ``setCurrentTime``, as the browser driver does with ``Animation.currentTime``. (Qt's own
-  ``QAnimationDriver`` would do it, but PySide6 6.12 does not have it.)
+  ``QAnimationDriver`` would do it, but PySide6 6.12 does not have it.) A ``FrameAnimation`` has the
+  clock of ``fomantic_qt.frames`` and not Qt's; that one is held too.
 - **timers** (``QTimer.start``, ``QTimer.singleShot``) that Python starts are kept in a list and fire
   when ``advance`` reaches their time. A timer of 0 ms stays a real one: it means "at the next turn
   of the event loop" and has no duration.
@@ -32,6 +33,8 @@ import itertools
 from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QMetaObject, QObject, Qt,
                             QTimer)
 from shiboken6 import isValid
+
+from fomantic_qt import frames
 
 TICK_MS = 10        # the longest step between two frames (BrowserDriver.TICK_MS)
 MAX_TURNS = 1000    # at one moment: more is a timer or an animation that starts itself for ever
@@ -75,6 +78,7 @@ class Clock:
             raise RuntimeError("a clock is installed already; close the previous ScenarioPage")
         self.turn()             # what is queued now belongs to Qt's own clock
         Clock._installed = self
+        frames._hold(True)
         self._hold = _Hold()
         QCoreApplication.instance().installEventFilter(self._hold)
         self._original = {name: QTimer.__dict__[name]
@@ -99,6 +103,7 @@ class Clock:
             QMetaObject.invokeMethod(self._hold.held, "startAnimations",
                                      Qt.ConnectionType.QueuedConnection)
             QCoreApplication.processEvents()
+        frames._hold(False)
 
     # -- what replaces QTimer's methods ----------------------------------------
 

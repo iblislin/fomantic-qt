@@ -106,4 +106,4 @@ in `frame()`. Its `state()` stays `Running`.
 3. Do not measure time while a `WorkCounter` is on. The counter makes each event slower.
 4. A `QTimer` uses the real time. The clock does not move it.
 5. An animation that the clock holds stays paused after the `with` block. Call `run()` before the end
-   of the block.
+   of the block. A `FrameAnimation` of `fomantic_qt.frames` continues after the block.

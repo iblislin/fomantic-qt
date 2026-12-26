@@ -18,12 +18,13 @@ from __future__ import annotations
 
 import weakref
 
-from PySide6.QtCore import QAbstractAnimation, QObject, Qt, QVariantAnimation
+from PySide6.QtCore import QAbstractAnimation, QObject, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._alive import guard, stage, weakly
 from fomantic_qt._timing import Timing
+from fomantic_qt.frames import FrameAnimation
 
 
 def reduced_motion() -> bool:
@@ -38,15 +39,14 @@ def on_motion_change(slot) -> None:
     hints.accessibility().motionPreferenceChanged.connect(slot)
 
 
-class Endless(QVariantAnimation):
-    """0..1 with a ``timing``, for ever. ``on_frame()`` is called when a new frame is due: at each
-    tick of Qt's animation timer, or less often (``set_interval``)."""
+class Endless(FrameAnimation):
+    """0..1 with a ``timing``, for ever. ``on_frame()`` is called for each frame, at the rate of the
+    screen (``fomantic_qt.frames``)."""
 
     def __init__(self, owner: QObject, timing: Timing, on_frame):
-        super().__init__(stage(owner))
+        super().__init__(owner, stage(owner))
         self._owner = weakref.ref(owner)
         self._on_frame = weakly(on_frame)       # (a method: see _alive.stage)
-        self._interval, self._frame = 0, -1
         self._seen = False          # the widget has been shown
         self._off = False           # ... and is not now
         self._held = False          # paused by off_screen(), not by a caller
@@ -55,12 +55,6 @@ class Endless(QVariantAnimation):
         self.setLoopCount(-1)
         timing.apply(self)
         self.valueChanged.connect(guard(owner, self._tick, sender=self))
-
-    def set_interval(self, ms: int) -> None:
-        """At most one frame in ``ms`` of the animation's own time: only for something soft and slow.
-        An edge that moves needs every tick (0, the default)."""
-        if ms != self._interval:
-            self._interval, self._frame = ms, -1
 
     def _behind(self) -> bool:
         """Whether the widget is on a page of a visible window that was never the current one: Qt
@@ -73,11 +67,6 @@ class Endless(QVariantAnimation):
             self._off = True
             self._hold()
             return
-        if self._interval:
-            frame = self.currentTime() // self._interval
-            if frame == self._frame:
-                return
-            self._frame = frame
         self._on_frame()
 
     def start(self) -> None:

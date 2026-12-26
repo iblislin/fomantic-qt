@@ -155,6 +155,42 @@ When more than one value applies to an animation, the library uses the first of 
   With a new value each 100 ms, the difference is 17 ms.
 - The time that a toast stays on the screen is not an animation. Use `display_time`.
 
+## `fomantic_qt.frames`: the screen sets the frame rate
+
+```python
+from fomantic_qt.frames import FrameAnimation, frame_rate, screen_rate
+
+frame_rate(144)                 # 72.0
+screen_rate(widget)             # the same for the screen of the widget
+
+glide = FrameAnimation(widget)  # use it as a QVariantAnimation
+glide.setStartValue(0.0)
+glide.setEndValue(1.0)
+glide.setDuration(200)
+glide.valueChanged.connect(widget.move_to)
+glide.start()
+```
+
+The animation timer of Qt has steps of 16 ms on each screen. This does not fit a screen with 60 Hz or
+144 Hz. A `FrameAnimation` uses the rate of the screen of its widget.
+
+- **`frame_rate(refresh_rate)`** divides the refresh rate by a whole number. The result is at most 90
+  frames each second: 60 Hz gives 60, 144 Hz gives 72, and 165 Hz gives 82.5. It is 60 when the value is
+  `None`, less than 30 or more than 500.
+- **`screen_rate(widget)`** gives this rate for the screen that the widget is on now.
+- **`FrameAnimation(owner, parent=None)`** is a `QVariantAnimation`. `owner` is a widget, or an object
+  below a widget. The animation follows the widget to a different screen. `parent` is the Qt parent, and
+  the default is `owner`.
+- **A slow computer** leaves frames out. The animation still ends in its time.
+- **`set_soft_rate(most)`** gives fewer frames: the rate of the screen divided by a whole number, near
+  `most`. Use it only for a soft effect without an edge that moves. The sheen of `Progress` uses it.
+- **One timer** moves all the animations with the same rate. It stops when no animation runs.
+- **In a group of Qt** (`QSequentialAnimationGroup`) a `FrameAnimation` has the steps of Qt.
+- **In a test**, `fomantic_qt.testing.FrameClock` moves a `FrameAnimation` too.
+
+The animations without an end use it: the runner and the sheen of `Progress`, `StripedProgress`,
+`Loader`, `Placeholder`, and the ring of `Button`, `Search` and `Form`.
+
 ## Keep a reference to each window that you show
 
 Python must refer to each top-level widget of this library as long as it is on the screen. Keep it in
@@ -968,10 +1004,10 @@ the bar with a percentage. This is `.ui.indeterminate.progress`:
   25 % to 75 % of the track. A bar with a percentage always starts at the left end, and this block
   touches no end. Thus a user cannot read it as a percentage. The bar follows a change of the setting.
   The sheen of an `active` bar with a percentage does not obey this setting.
-- **Cost:** the animation has a frame at each tick of the animation timer of Qt, about 60 each second. A
-  frame repaints only the pixels that change. The animation stops when the widget is not on the screen.
-  The sheen of an `active` bar uses the same clock. The sheen alone has at most 30 frames each second.
-  With the sheen, each frame repaints the full bar.
+- **Cost:** the screen sets the frame rate (see `fomantic_qt.frames`). A frame repaints only the pixels
+  that change. The animation stops when the widget is not on the screen. The sheen of an `active` bar
+  uses the same clock. The sheen alone has a lower rate, about 30 frames each second. With the sheen,
+  each frame repaints the full bar.
 - **`CenteredProgress`** has `set_indeterminate()` and `set_text()` too. It draws no percentage in this
   state.
 

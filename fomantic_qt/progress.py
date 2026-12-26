@@ -95,10 +95,10 @@ TRANSITIONS: list[dict] = [
 # `@keyframes progress-active`, run `2s ease infinite` (@activePulseDuration,
 # @defaultEasing): opacity max -> 0 and scale(0, 1) -> scale(1).
 SHEEN_EASING = "defaultEasing"
-# The sheen is a soft light that takes 2 s to cross the bar: 30 frames a second show it as well as 60
-# do, and each frame also repaints every widget under the bar. The runner and the stripes of
-# ``StripedProgress`` are edges, and an edge that moves needs every tick (#89).
-SHEEN_FRAME_MS = 33
+# The sheen is a soft light that takes 2 s to cross the bar: about 30 frames a second show it as well
+# as 60 do, and each frame also repaints every widget under the bar. Only for a bar with nothing but
+# the sheen: the runner is an edge, and has the rate of the screen (#89).
+SHEEN_RATE = 30
 STATES = ("default", "success", "error")
 SIZES = ("default", "tiny")
 # `.ui.indeterminate.progress`: `progress-pulsating` with no further class, else the class's own.
@@ -553,7 +553,7 @@ class Progress(BoxWidget):
         if runs is None:
             return
         give(self._loop)
-        self._loop.set_interval(SHEEN_FRAME_MS if runs == ("sheen",) else 0)
+        self._loop.set_soft_rate(SHEEN_RATE if runs == ("sheen",) else None)
         if self._loop.state() == QVariantAnimation.State.Stopped:
             self._loop.start()
 

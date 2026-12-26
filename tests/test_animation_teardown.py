@@ -293,7 +293,7 @@ class DestroyedTest(unittest.TestCase):
 
 ROOT = pathlib.Path(fomantic_qt.__file__).parent
 ANIMATIONS = {"QVariantAnimation", "QPropertyAnimation", "QPauseAnimation", "QParallelAnimationGroup",
-              "QSequentialAnimationGroup"}
+              "QSequentialAnimationGroup", "FrameAnimation"}
 SIGNALS = {"timeout", "finished", "stateChanged", "currentLoopChanged"}
 
 
@@ -334,6 +334,9 @@ class ScanTest(unittest.TestCase):
         files = sorted(ROOT.rglob("*.py"))
         self.assertGreater(len(files), 50)
         found = {str(f.relative_to(ROOT)): faults(f.read_text(encoding="utf-8")) for f in files}
+        # The timer of the frame clock belongs to no widget: the clock is a child of the application.
+        self.assertEqual([fault.partition(": ")[2] for fault in found.pop("frames.py")],
+                         ["timeout without a guard"])
         self.assertEqual({k: v for k, v in found.items() if v}, {})
 
     def test_the_scan_sees_the_unsafe_ways(self):

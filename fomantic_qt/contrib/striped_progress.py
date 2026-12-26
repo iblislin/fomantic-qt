@@ -15,8 +15,8 @@ Cost: unlike a sliding block, moving stripes change the whole bar in each frame.
 that cheap. The stripes are one small tile, drawn once for each device pixel ratio and em and then
 used as a brush. And they move by whole device pixels: a frame that would not move them by one asks
 for no repaint. The clock is the core's (``_endless.Endless``), which stops for a bar that is not on
-the screen. It has no limit here: a stripe is an edge, and 30 frames a second of it are jumps of two
-pixels or more in a `fast` bar or on a screen with a scale of 2.
+the screen, and has the rate of that. It has no lower rate here: a stripe is an edge, and 30 frames a
+second of it are jumps of two pixels or more in a `fast` bar or on a screen with a scale of 2.
 """
 
 from __future__ import annotations

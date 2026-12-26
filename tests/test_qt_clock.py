@@ -213,8 +213,9 @@ class NoOtherTimeTest(unittest.TestCase):
     """A time that the clock cannot move would make "not yet" true for ever."""
 
     # Each is out of the reach of tier 4: a menu of Qt (no scenario), the days of a nag's
-    # expiration (a parameter), and contrib (no tier 4).
-    KNOWN = {"button.py": 2, "nag.py": 1, "contrib/download.py": 1}
+    # expiration (a parameter), and contrib (no tier 4). ``frames`` has the clock of the animations,
+    # which ``Clock`` holds (frames._hold).
+    KNOWN = {"button.py": 2, "nag.py": 1, "contrib/download.py": 1, "frames.py": 1}
     OTHER = re.compile(r"\btime\.(?:time|monotonic|perf_counter)|QElapsedTimer|QBasicTimer|"
                        r"QDeadlineTimer|\.startTimer\(|def timerEvent|QTimeLine|QPropertyAnimation|"
                        r"threading\.Timer")
@@ -246,7 +247,8 @@ class NoOtherTimeTest(unittest.TestCase):
         looks at the calls of Qt's own classes, this one at the classes made from them."""
         found = {name for path in (paths.ROOT / "fomantic_qt").rglob("*.py")
                  for name in self.off_stage(path.read_text())}
-        self.assertEqual(found, {"_Nothing"})       # it never runs
+        # The first never runs. The second takes its parent from the call, where ScanTest looks at it.
+        self.assertEqual(found, {"_Nothing", "FrameAnimation"})
         head = "class A(QVariantAnimation):\n    def __init__(self, w):\n        super().__init__"
         self.assertEqual(self.off_stage(head + "(w)"), ["A"])
         self.assertEqual(self.off_stage(head + "()"), ["A"])

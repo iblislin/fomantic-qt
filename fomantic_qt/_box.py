@@ -443,6 +443,14 @@ def exposed_now() -> Exposed:
     return _Whole() if event is None else Exposed(event.region())
 
 
+def inner_radii(radius: Radius, widths) -> tuple[float, float, float, float]:
+    """The radii of the padding box: each corner's, less the wider of the two borders that meet
+    there. (CSS has an ellipse where the two differ.)"""
+    t, r, b, left = widths
+    return tuple(max(x - max(pair), 0.0) for x, pair in
+                 zip(radii(radius), ((t, left), (t, r), (b, r), (b, left)), strict=True))
+
+
 def flat_rect(rect: QRectF, radius: Radius, border: float) -> QRectF:
     """The part of a border box where nothing but its flat background shows: clear of the rounded
     corners and of the borders."""
@@ -474,8 +482,7 @@ def paint_box(p: QPainter, rect: QRectF, box: Box, background: QColor | None = N
     if not any(w > 0 for w in box.border_width):
         return
     inner_rect = rect.adjusted(left, t, -r, -b)
-    bw = max(box.border_width)
-    inner = rounded(inner_rect, tuple(max(x - bw, 0.0) for x in radii(box.radius)))
+    inner = rounded(inner_rect, inner_radii(box.radius, box.border_width))
     ring = outer.subtracted(inner)
     colours = [c if (border is None or c.alpha() == 0) else border for c in box.border_colors]
     if all(c.rgba() == colours[0].rgba() for c in colours):

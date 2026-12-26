@@ -3,7 +3,8 @@
 #
 # Values derived from Fomantic-UI 2.9.4 theme variables (MIT); see NOTICE.
 """Fomantic `.ui.segment`: default, basic, raised, stacked, padded, vertical, and the
-`top attached` / `bottom attached` default segment.
+`top attached` / `bottom attached` default segment, each also with one of the 13 colours
+(`ui red segment`: a line of 2 px on top).
 
 Fomantic declares no transition or animation for these variants (only the
 unported `.loading` state animates), so there is no transition table.
@@ -43,15 +44,17 @@ from fomantic_qt._alive import let_go_after_event
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import header as _header
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Shadow, baseline, draw_text, font,
-                              inset_shadow as _inset_shadow, lengths_of, paint_box, radii,
+                              inner_radii, inset_shadow as _inset_shadow, lengths_of, paint_box,
                               rounded, text_width)
 from fomantic_qt._css import colour, px, mark_px
 from fomantic_qt.config import root_px
 
-__all__ = ["Segment", "PlaceholderLayout", "TOKENS", "VARIANTS", "resolve", "PAINT_OUTSET",
-           "shadow_reach"]
+__all__ = ["Segment", "PlaceholderLayout", "TOKENS", "VARIANTS", "COLOURS", "resolve",
+           "PAINT_OUTSET", "shadow_reach"]
 
 VARIANTS = ("default", "basic", "raised", "stacked", "padded", "vertical", "placeholder")
+COLOURS = ("red", "orange", "yellow", "olive", "green", "teal", "blue", "violet", "purple", "pink",
+           "brown", "grey", "black")
 ATTACHED = (None, "top", "bottom")
 PAINT_OUTSET = 18  # px: raised's 10px blur (3 sigma = 15) + 2px offset, rounded up
 
@@ -85,10 +88,18 @@ TOKENS: dict[str, str] = {
     "placeholderContentMaxWidth": "210px",                    # 15rem
     # between inline actions: `0 @5px 0 0`, and @5px is 5/14 rem
     "placeholderContentInlineButtonMargin": "0 0.35714286rem 0 0",
+    # the coloured line on top (`ui red segment`)
+    "coloredBorderSize": "2px",
+    "red": "#db2828", "orange": "#f2711c", "yellow": "#fbbd08", "olive": "#b5cc18",
+    "green": "#21ba45", "teal": "#00b5ad", "blue": "#2185d0", "violet": "#6435c9",
+    "purple": "#a333c8", "pink": "#e03997", "brown": "#a5673f", "grey": "#767676",
+    "black": "#1b1c1d",
 }
 # Written in px in Fomantic's CSS: not scaled with the root em (see _css.CssPx).
 mark_px(TOKENS, "borderWidth", "boxShadow", "raisedBoxShadow", "stackedHeight",
-        "attachedBottomBoxShadow", "attachedHorizontalOffset", "placeholderBoxShadow")
+        "attachedBottomBoxShadow", "attachedHorizontalOffset", "placeholderBoxShadow",
+        "coloredBorderSize")
+_parse_colour = colour      # (`resolve` has a parameter of this name)
 
 _STACKED_OFFSET = 3.0  # `bottom: -3px`, a literal in segment.less: CSS px, not scaled
 
@@ -129,8 +140,27 @@ def shadows(value: str) -> list[Shadow]:
 
 
 def resolve(variant: str = "default", first: bool = True, attached: str | None = None,
-            follows_attached: bool = False, placeholder: bool = False) -> SegmentStyle:
-    """segment.css's cascade for one variant, flattened.
+            follows_attached: bool = False, placeholder: bool = False,
+            colour: str | None = None) -> SegmentStyle:
+    """segment.css's cascade for one variant, flattened: see ``_resolve_plain``, and the colour.
+
+    ``colour``: one of ``COLOURS``. `.ui.ui.ui.ui.ui.red.segment:not(.inverted) { border-top: 2px
+    solid #db2828 }` is more specific than every other rule for a border, so the line is there in
+    each form: also in a `basic` or a first `vertical` segment, which have no other border, and in
+    an attached one that follows an attached element."""
+    if colour is not None and colour not in COLOURS:
+        raise ValueError(f"unknown segment colour {colour!r}")
+    style = _resolve_plain(variant, first, attached, follows_attached, placeholder)
+    if colour is not None:
+        b = style.box
+        b.side_colors = (_parse_colour(TOKENS[colour]), *b.border_colors[1:])
+        b.border_width = (px(TOKENS["coloredBorderSize"]), *b.border_width[1:])
+    return style
+
+
+def _resolve_plain(variant: str, first: bool, attached: str | None, follows_attached: bool,
+                   placeholder: bool) -> SegmentStyle:
+    """The cascade without a colour.
 
     ``first``: the segment is its parent's first child (`.ui.vertical.segment
     :first-child` drops the top border; a widget cannot see its siblings).
@@ -510,6 +540,10 @@ class Segment(BoxWidget):
 
     ``width=None``: the box takes the width its layout gives (see ``_box.LayoutWidth``).
 
+    ``colour``: `ui red segment`, a line of 2 px in this colour (one of ``COLOURS``) on top, in place
+    of the border there. ``set_colour`` changes it in place: the box gets one pixel taller where it
+    had a border of 1 px, and two where it had none.
+
     ``variant="placeholder"`` (or ``placeholder=True`` on another variant, see ``resolve``) is
     `ui placeholder segment`, the empty-state block. It holds no text: its content is an icon
     header and the widgets added with ``set_header``, ``add_action``, ``add_actions`` and
@@ -529,7 +563,7 @@ class Segment(BoxWidget):
     def __init__(self, text: str = "", variant: str = "default", width: float | None = 300.0,
                  first: bool = True, parent: QWidget | None = None, attached: str | None = None,
                  follows_attached: bool = False, placeholder: bool = False, *,
-                 flush: bool = False):
+                 flush: bool = False, colour: str | None = None):
         super().__init__(parent)
         self.flush = bool(flush)
         if variant == "placeholder":
@@ -540,7 +574,8 @@ class Segment(BoxWidget):
         self.attached, self.follows_attached = attached, follows_attached
         self.placeholder = placeholder
         self._width = width
-        s = resolve(variant, first, attached, follows_attached, placeholder)  # validates
+        self._colour = colour
+        s = resolve(variant, first, attached, follows_attached, placeholder, colour)  # validates
         o = float(PAINT_OUTSET)
         h = o - s.overhang      # the border box sticks out of the container by the overhang
         self.margins = (o, h, o, h)
@@ -552,9 +587,6 @@ class Segment(BoxWidget):
                 t = r = left = 0        # the sub-pixel blur at the sides is cut off
             self.margins = (float(t), float(r), float(bo), float(left))
             o = 0.0
-        # The layout sits inside the border box's borders and padding.
-        b = s.box
-        t, r, bo, left = (self.margins[i] + b.border_width[i] + b.padding[i] for i in range(4))
         if placeholder:
             self.content_layout = PlaceholderLayout(
                 self, s.min_height + self.margins[0] + self.margins[2])
@@ -565,17 +597,39 @@ class Segment(BoxWidget):
         else:
             self.content_layout = QVBoxLayout(self)
             self.content_layout.setSpacing(0)
+        self._place_content()
+
+    def _place_content(self) -> None:
+        """The layout sits inside the border box's borders and padding."""
+        b = self._lengths()
+        t, r, bo, left = (self.margins[i] + b.border_width[i] + b.padding[i] for i in range(4))
         self.content_layout.setContentsMargins(round(left), round(t), round(r), round(bo))
 
     def text(self) -> str:
         return self._text
+
+    def colour(self) -> str | None:
+        """The name of the colour of the line on top, or None."""
+        return self._colour
+
+    def set_colour(self, colour: str | None) -> None:
+        """Change the coloured line on top (``None`` removes it). The widgets in the segment stay
+        as they are: they move by the change of the border."""
+        if colour == self._colour:
+            return
+        if colour is not None and colour not in COLOURS:
+            raise ValueError(f"unknown segment colour {colour!r}")
+        self._colour = colour
+        self._place_content()
+        self.updateGeometry()
+        self.update()
 
     def state(self) -> str:
         return "default"
 
     def style_now(self) -> SegmentStyle:
         return resolve(self.variant, self.first, self.attached, self.follows_attached,
-                       self.placeholder)
+                       self.placeholder, self._colour)
 
     def has_content(self) -> bool:
         """Whether widgets sit in ``content_layout`` (they, not the text line, set the size). A
@@ -705,7 +759,7 @@ class Segment(BoxWidget):
     def _lengths(self) -> Box:
         """The box to read lengths and fonts from (``_box.lengths_of``): read it only."""
         return lengths_of(self, Segment, resolve, (TOKENS,), self.variant, self.first,
-                          self.attached, self.follows_attached, self.placeholder).box
+                          self.attached, self.follows_attached, self.placeholder, self._colour).box
 
     def box_height(self) -> float:
         b = self._lengths()
@@ -766,8 +820,7 @@ class Segment(BoxWidget):
         borders), whose corners are the border's inner curve."""
         t, r, bo, left = box.border_width
         inner = rect.adjusted(left, t, -r, -bo)
-        bw = max(box.border_width)
-        corners = tuple(max(x - bw, 0.0) for x in radii(box.radius))
+        corners = inner_radii(box.radius, box.border_width)
         p.save()
         p.setClipPath(rounded(inner, corners))
         p.drawImage(round(inner.x()), round(inner.y()),

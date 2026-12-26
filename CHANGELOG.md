@@ -9,6 +9,8 @@ New:
   `full_width_head=True`, `RowSpec(ignored=True)` and `RowSpec(definition=(2,))` are `thead.full-width`,
   `td.ignored` and `td.definition`. See `docs/api.md`.
 - **`Table(head=False)` is a table without column titles (#94).**
+- **`Segment(colour="red")` is `ui red segment` (#95).** It is a line of 2 px on top, in one of the 13 colours
+  of Fomantic. `set_colour()` changes it at run time. The box is then 1 px taller, as in Fomantic.
 
 Corrected:
 

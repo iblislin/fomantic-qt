@@ -255,11 +255,14 @@ components:
       `margin: 0 -1px` overhang (the Qt box is 2 px wider than its container's
       cell). As the only child of its cell, a bottom attached segment keeps its
       top border; `follows_attached=True` drops it (`.ui.attached + .ui.attached
-      .segment:not(.top)`) and is unit-tested only, like `first=False`. Pending:
+      .segment:not(.top)`) and is unit-tested only, like `first=False`. The 13
+      colours (#95, `ui red segment`: a line of 2 px on top): each on the default
+      segment, and one of them on each other variant; a change at run time is
+      unit-tested (tests/test_segment_colour.py). Pending:
       loading, piled, tall stacked, very padded, compact, circular, the middle
       `attached` position, attached variants other than the default segment,
-      inverted, colours, emphasis, fitted, floated, aligned and `.ui.segments`
-      groups. The placeholder type is the `segment-placeholder` row.
+      inverted (and the colours of it), emphasis, fitted, floated, aligned and
+      `.ui.segments` groups. The placeholder type is the `segment-placeholder` row.
   segment-placeholder:
     fomantic: elements/segment
     status: in-progress

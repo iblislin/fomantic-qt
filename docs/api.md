@@ -1524,6 +1524,26 @@ a `(text, value)` pair or a `DropdownItem`. The defaults are the behaviour of 0.
   `changed`.
 - `EXTRA_TOKENS` has the error colours.
 
+## `Segment(colour="red")`: a coloured line on top
+
+```python
+seg = Segment(width=None, colour="red")
+seg.set_colour(None)        # the line goes
+seg.set_colour("red")       # and comes back
+```
+
+This is `ui red segment` of Fomantic: a line of 2 px in place of the border on top.
+
+- **The colours** are `red`, `orange`, `yellow`, `olive`, `green`, `teal`, `blue`, `violet`, `purple`,
+  `pink`, `brown`, `grey` and `black` (`segment.COLOURS`). A different name is a `ValueError`. Fomantic has
+  no `primary` segment.
+- **The line is in each form** of the segment: `basic`, `raised`, `stacked`, `padded`, `vertical`,
+  `placeholder` and the attached forms.
+- **The height:** the box is 1 px taller than with its usual border. A form that has no border on top is
+  2 px taller. A placeholder segment keeps its minimum height.
+- **`set_colour(colour)`** changes the line at run time. The widgets in the segment stay, and they move
+  down by that pixel. The same colour again does nothing. `colour()` returns the name, or `None`.
+
 ## `Segment(flush=True)`: no outset round the box
 
 ```python

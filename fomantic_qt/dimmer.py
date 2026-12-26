@@ -270,6 +270,10 @@ class DimmableSegment(Segment):
     def _place(self) -> None:
         self.dimmer.set_area(self._area())
 
+    def set_colour(self, colour: str | None) -> None:
+        super().set_colour(colour)
+        self._place()           # (the border on top is part of what the dimmer leaves free)
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._place()

@@ -13,6 +13,8 @@ segment keeps its top border here (``follows_attached`` is unit-tested).
 The bottom attached segment holds a child instead of text (an empty block 30 px
 tall), which is what the Qt widget's ``content_layout`` is for; its height is
 the borders, the padding and that child.
+
+``COLOURED``: `ui red segment` in each of the 13 colours, and each other variant in one of them.
 """
 
 from __future__ import annotations
@@ -26,11 +28,19 @@ VARIANTS = {"default": "ui segment", "basic": "ui basic segment",
             "padded": "ui padded segment", "vertical": "ui vertical segment",
             "top-attached": "ui top attached segment",
             "bottom-attached": "ui bottom attached segment"}
+COLOURS = ("red", "orange", "yellow", "olive", "green", "teal", "blue", "violet", "purple", "pink",
+           "brown", "grey", "black")
+# `ui red segment`: each colour on the default segment, and each other variant with one of them:
+# {id: (the variant it is a colour of, the colour)}
+COLOURED = {**{c: ("default", c) for c in COLOURS},
+            **{f"{c}-{v}": (v, c) for v, c in zip(tuple(VARIANTS)[1:], COLOURS)}}
+VARIANTS |= {name: VARIANTS[v].replace("ui ", f"ui {c} ", 1) for name, (v, c) in COLOURED.items()}
 ATTACHED = {"top-attached": "top", "bottom-attached": "bottom"}
+ATTACHED |= {name: ATTACHED[v] for name, (v, _) in COLOURED.items() if v in ATTACHED}
 CHILD_PX = 30      # the bottom attached segment's child block
 CHILD = f'<div style="height: {CHILD_PX}px"></div>'
 MARKUP = "\n".join(
-    f'<div class="{cls}">{CHILD if v == "bottom-attached" else TEXT}</div>'
+    f'<div class="{cls}">{CHILD if v.endswith("bottom-attached") else TEXT}</div>'
     for v, cls in VARIANTS.items())
 BORDERS = tuple(f"border{s}{k}" for k in ("Width", "Color")
                 for s in ("Top", "Right", "Bottom", "Left"))
@@ -69,6 +79,8 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = (
     TokenSpec("placeholderMinHeight", "length"),
     TokenSpec("placeholderContentMaxWidth", "length"),
     TokenSpec("placeholderContentInlineButtonMargin", "text"),
+    TokenSpec("coloredBorderSize", "length"),
+    *(TokenSpec(c, "colour") for c in COLOURS),
 )
 
 
@@ -126,7 +138,37 @@ def _child_layout_ignores_the_padding() -> str:
     return "Segment: the child layout's bottom margin is 6 px short of the padding"
 
 
+def _colour_needs_a_border() -> str:
+    """A cascade bug: `border: none` of a basic or a vertical segment removes the coloured line."""
+    from fomantic_qt import segment
+    original = segment.resolve
+
+    def resolve(variant="default", first=True, attached=None, follows=False, placeholder=False,
+                colour=None):
+        return original(variant, first, attached, follows, placeholder,
+                        None if variant in ("basic", "vertical") else colour)
+    segment.resolve = resolve
+    return "resolve: a segment without borders has no coloured line"
+
+
+def _coloured_line_thin() -> str:
+    """The right colour in the usual width: the box is a pixel too low."""
+    from fomantic_qt import segment
+    original = segment.resolve
+
+    def resolve(*args):
+        s = original(*args)
+        if s.box.border_width[0] == 2:
+            s.box.border_width = (1.0, *s.box.border_width[1:])
+        return s
+    segment.resolve = resolve
+    return "resolve: the coloured line is 1 px"
+
+
 MUTATIONS = (
+    Mutation("token-red", 1, _token("red", "#db2829")),
+    Mutation("coloured-cascade", 2, _colour_needs_a_border),
+    Mutation("coloured-width", 2, _coloured_line_thin),
     Mutation("token-colour", 1, _token("borderColor", "rgba(34, 36, 38, 0.16)")),
     Mutation("padding", 2, _token("horizontalPadding", "15px")),
     Mutation("shadow-blur", 2, _token(
@@ -159,6 +201,9 @@ class SegmentComponent(Component):
         pt = parse_px(style["paddingTop"])
         return {"background": (o + w // 2, o + int(bt + pt / 2)),
                 "edge-left": (o, o + h // 2),
+                # the coloured line: its two rows, the row under it, and a point near its left end
+                "top-1": (o + w // 2, o), "top-2": (o + w // 2, o + 1), "top-3": (o + w // 2, o + 2),
+                "top-end": (o + 5, o + 1),
                 "below-1": (o + w // 2, o + h + 1),
                 "below-6": (o + w // 2, o + h + 6)}
 
@@ -187,13 +232,14 @@ class SegmentComponent(Component):
     def qt_build(self, specimen, parent):
         from fomantic_qt.segment import Segment
         attached = ATTACHED.get(specimen.variant)
+        variant, colour = COLOURED.get(specimen.variant, (specimen.variant, None))
         # an attached segment is `calc(100% + 2px)` wide: its container's width and a border
         # on each side
         width = VIEWPORT_W - 2 * PAGE_PAD + (2 if attached else 0)
-        w = Segment("" if specimen.variant == "bottom-attached" else specimen.text,
-                    "default" if attached else specimen.variant, width=width, first=True,
-                    parent=parent, attached=attached)
-        if specimen.variant == "bottom-attached":
+        w = Segment("" if variant == "bottom-attached" else specimen.text,
+                    "default" if attached else variant, width=width, first=True,
+                    parent=parent, attached=attached, colour=colour)
+        if variant == "bottom-attached":
             from PySide6.QtWidgets import QWidget
             child = QWidget()
             child.setFixedHeight(CHILD_PX)

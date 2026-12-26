@@ -58,6 +58,7 @@ class Variant:
     variant: str = "placeholder"                     # the Segment's variant
     attached: str | None = None
     narrow: bool = False
+    colour: str | None = None
 
     @property
     def inner(self) -> str:
@@ -104,6 +105,9 @@ VARIANTS: tuple[Variant, ...] = (
     Variant("padded", "ui padded placeholder segment", TEXT, action=ADD, variant="padded"),
     Variant("top-attached", "ui top attached placeholder segment", TEXT, attached="top"),
     Variant("bottom-attached", "ui bottom attached placeholder segment", TEXT, attached="bottom"),
+    Variant("coloured", "ui blue placeholder segment", TEXT, action=ADD, colour="blue"),
+    Variant("coloured-basic", "ui red basic placeholder segment", TEXT, action=ADD, variant="basic",
+            colour="red"),
     Variant("narrow", PLACEHOLDER, LONG, sub=SUB, inline=(ADD, OTHER, THIRD), narrow=True),
     Variant("narrow-cjk", PLACEHOLDER, CJK_LONG, icon="folder", sub=CJK_SUB,
             inline=(CJK_ADD, CJK_OTHER, CJK_THIRD), narrow=True),
@@ -140,7 +144,7 @@ def _build(v: Variant, viewport_w: int, parent):
     from fomantic_qt.segment import Segment
     box = viewport_w - 2 * PAGE_PAD + (2 if v.attached else 0)   # `calc(100% + 2px)`
     seg = Segment(variant=v.variant, placeholder=v.variant != "placeholder", width=None,
-                  attached=v.attached, parent=parent)
+                  attached=v.attached, parent=parent, colour=v.colour)
     seg.set_header(v.header, v.icon, v.sub)
     if v.action:
         seg.add_action(Button(v.action[0], v.action[1]))

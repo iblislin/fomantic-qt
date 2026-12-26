@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
 New:
 
@@ -15,6 +15,8 @@ Changed:
 - **All the animations of the library run at this rate (#89).** They follow the widget to a different screen.
   A slow computer leaves frames out, and the animation still ends in its time. The sheen of `Progress` has a
   lower rate, about 30 frames each second.
+- **What to do in your program:** change your own `QVariantAnimation` to a `FrameAnimation`. Until then, it
+  keeps the 16 ms steps of Qt.
 - **`fomantic_qt.testing.FrameClock` moves these animations too.** They continue after the `with` block.
 
 ## 0.21.1

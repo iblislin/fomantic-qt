@@ -146,7 +146,7 @@ elif place == "popup":
 else:                                   # without a hold: the control, and "deleteLater"
     put = lambda made: box.addWidget(made)
     def away():
-        made = box.itemAt(0).widget()
+        made = parts[-1]()      # (not box.itemAt(): PySide keeps the item, which goes with the widget)
         made.hide()
         made.setParent(None)
         if place == "deleteLater":

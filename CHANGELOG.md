@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.0 (not released)
+
+Changed:
+
+- **A large box with an outer shadow is painted faster when its size changes (#88).** The library now draws the
+  shadow from parts of a small image. It does not make an image of the full box for each new size. The pixels
+  are the same.
+
 ## 0.22.0
 
 New:

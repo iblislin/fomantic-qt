@@ -9,15 +9,18 @@ pixel ratio; the lengths here are also multiplied by the scales, as for a larger
 
 from __future__ import annotations
 
+import math
 import random
 import unittest
 from unittest import mock
 
 import numpy as np
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QRectF
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
 
 from fomantic_qt import _box
-from fomantic_qt._box import Shadow, outer_extent, outer_shadow, outer_shadow_full
+from fomantic_qt._box import (Shadow, outer_extent, outer_shadow, outer_shadow_full,
+                              shadow_pad)
 from tests.qt_cleanup import QtCleanup
 
 SCALES = (1.0, 1.25, 1.5, 1.75, 2.0)
@@ -78,6 +81,53 @@ class OuterShadowTest(QtCleanup):
                         QColor.fromRgbF(0.13, 0.5 * t, 0.9, t))
             self.same(numbers.randrange(0, 260), numbers.randrange(0, 260),
                       numbers.choice((0.0, 4.0, 5.3, 20.0)), sh)
+
+    def test_the_painting_has_the_pixels_of_the_image_of_the_full_box(self):
+        def paint(draw, ratio, rect, radius) -> bytes:
+            size = (int(rect.right() + 60) + 1, int(rect.bottom() + 60) + 1)
+            img = QImage(math.ceil(size[0] * ratio), math.ceil(size[1] * ratio),
+                         QImage.Format.Format_ARGB32_Premultiplied)
+            img.setDevicePixelRatio(ratio)
+            img.fill(QColor(255, 255, 255))
+            p = QPainter(img)
+            draw(p, rect, radius)
+            p.end()
+            return pixels(img)
+
+        def whole(p, rect, radius):  # the painting before #88: the image of the full box
+            img, pad = outer_shadow(round(rect.width()), round(rect.height()), radius, sh)
+            clip = QPainterPath()
+            clip.addRect(QRectF(rect.x() - pad, rect.y() - pad, img.width(), img.height()))
+            p.setClipPath(clip.subtracted(_box.rounded(rect, radius)))
+            p.drawImage(round(rect.x()) - pad, round(rect.y()) - pad, img)
+
+        def parts(p, rect, radius):
+            _box._paint_outer_shadow(p, rect, radius, sh)
+
+        for name, (x, y, blur, spread, colour, radius) in CASES.items():
+            sh = Shadow(x, y, blur, spread, QColor(*colour))
+            n = 2 * outer_extent(radius, sh) + 1
+            for ratio in (1.0, 1.25, 1.5, 2.0):
+                for w, h, at in ((n + 1, n + 1, (20.0, 20.0)), (n + 90, n, (20.0, 20.0)),
+                                 (n + 211, n + 160, (13.0, 7.0)), (n + 61, 9, (20.0, 20.0)),
+                                 (7, n + 60, (20.0, 20.0)), (n - 1, n - 1, (20.0, 20.0)),
+                                 (n + 333, n + 301, (20.0, 20.0)), (0, n + 60, (20.0, 20.0))):
+                    rect = QRectF(at[0], at[1], w, h)
+                    with self.subTest(shadow=name, ratio=ratio, size=(w, h), at=at):
+                        _box._SHADOW_CACHE.clear()
+                        want = paint(whole, ratio, rect, radius)
+                        _box._SHADOW_CACHE.clear()
+                        self.assertTrue(paint(parts, ratio, rect, radius) == want)
+
+    def test_the_painting_of_a_large_box_makes_no_image_of_it(self):
+        sh = Shadow(0, 2, 4, 0, QColor(34, 36, 38, 31))
+        for w in range(600, 640):
+            img = QImage(900, 900, QImage.Format.Format_ARGB32_Premultiplied)
+            p = QPainter(img)
+            _box._paint_outer_shadow(p, QRectF(20, 20, w, 500), 4.0, sh)
+            p.end()
+        biggest = max(i.sizeInBytes() for i, _pad in _box._SHADOW_CACHE.values())
+        self.assertLessEqual(biggest, 4 *(2 * outer_extent(4.0, sh) + 1 + 2 * shadow_pad(sh)) ** 2)
 
     def test_the_blurred_pixels_do_not_grow_with_the_area(self):
         def blurred(width, heights) -> int:

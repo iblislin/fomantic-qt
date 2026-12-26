@@ -62,7 +62,7 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._alive import Weak, animation, guard, holds_window, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
-                              paint_box, plain_part, shared_style, text_width)
+                              in_a_layout, paint_box, plain_part, shared_style, text_width)
 from fomantic_qt._css import (Track, bezier_of, colour, css_colour, easing_curve, fmt_px, ms,
                               px, mark_px)
 from fomantic_qt._timing import timing
@@ -650,7 +650,7 @@ class Accordion(BoxWidget):
         m = self.margins
         self._sync_children(g)
         self.updateGeometry()
-        if not self._in_a_layout():     # a layout sizes it from the hints; a free box sizes itself
+        if not in_a_layout(self):       # a layout sizes it from the hints; a free box sizes itself
             w, h = round(g.box.width() + m[1] + m[3]), round(g.box.height() + m[0] + m[2])
             if (w, h) != (self.width(), self.height()):
                 self.resize(w, h)
@@ -658,19 +658,6 @@ class Accordion(BoxWidget):
 
     def relayout(self) -> None:
         self._relayout()    # the width changed (``width=None``): the paragraph width did too
-
-    def _in_a_layout(self) -> bool:
-        """Whether a layout of the parent window manages this widget (and so sizes it)."""
-        parent = self.parentWidget()
-        if parent is None or parent.layout() is None:
-            return False
-
-        def holds(lay) -> bool:
-            if lay.indexOf(self) >= 0:
-                return True
-            return any(item.layout() is not None and holds(item.layout())
-                       for item in (lay.itemAt(i) for i in range(lay.count())))
-        return holds(parent.layout())
 
     # -- widget contents -----------------------------------------------------------------
     def _sync_children(self, g: AccordionGeometry) -> None:

@@ -146,6 +146,17 @@ you change a rule.
    - Test: `tests/test_last_reference.py`. No scan finds a new cycle: the test needs a scene for each new
      component, in `tests/dropping.py`.
 
+10. **Do not call `QLayout.itemAt()` or `itemAtPosition()`, in the library or in a test that takes the widget
+    out later.** PySide keeps the wrapper of the item for the life of the layout. Qt deletes the item when its
+    widget goes with `setParent(None)` or `deleteLater()`, and PySide does not learn it. A later object at the
+    same address then dies while PySide still uses it.
+    - To find a widget: `layout.indexOf(widget)`. For the layouts in a layout: `layout.findChildren(QLayout)`. To
+      take something out: `takeAt()` or `removeWidget()`, which are safe (0 of 48 processes each).
+    - Incident of 2026-12-26: a test of #87 crashed in 4 of 50 runs on a busy computer.
+    - Measured, PySide 6.12.1 without this library: 48 of 48 processes crashed with `itemAt()`, 0 of 48
+      without. A program with an `Accordion` in a layout in a layout: 48 of 48 before the repair, 0 of 48 after.
+    - Test: `tests/test_layout_items.py`. Scan: `tests/test_lifetime_scan.py` (`itemAt`), for the library only.
+
 ## When a test process ends with a segmentation fault
 
 Do not run the test again and call it unstable. Find the cause:

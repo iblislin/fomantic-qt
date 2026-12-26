@@ -55,8 +55,11 @@ def frame_rate(refresh_rate: float | None) -> float:
 
 def screen_rate(widget: QWidget | None) -> float:
     """``frame_rate`` for the screen that ``widget`` is on now."""
-    screen = widget.screen() if widget is not None and isValid(widget) else None
-    return frame_rate(screen.refreshRate() if screen is not None else None)
+    try:            # (no isValid() first: the collector can destroy the widget between the two)
+        screen = widget.screen() if widget is not None else None
+        return frame_rate(screen.refreshRate() if screen is not None else None)
+    except RuntimeError:                # destroyed, the widget or the screen
+        return frame_rate(None)
 
 
 def _widget_of(owner: QObject | None) -> QWidget | None:

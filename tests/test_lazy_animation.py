@@ -342,8 +342,8 @@ def play(track):
 
 def rest():
     gc.collect()
-    loop(3)
-    return len(app.children())
+    loop(3)                                 # (the clock of the frames belongs to the application)
+    return sum(type(c).__name__ != "_Clock" for c in app.children())
 
 shown(lambda: Button("x"))[0].deleteLater()             # (what is made one time only)
 base = rest()

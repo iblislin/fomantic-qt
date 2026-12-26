@@ -198,8 +198,10 @@ collections = 0
 def collect(frame, event, arg):
     # what CPython does when a collection is due: it runs at the start of the next function
     global collections
+    # ("loop": Qt called it. "_move": the clock of fomantic_qt.frames did, the slot of an animation)
     code = frame.f_code
-    if (event != "call" or frame.f_back is None or frame.f_back.f_code.co_name != "loop"
+    if (event != "call" or frame.f_back is None
+            or frame.f_back.f_code.co_name not in ("loop", "_move") or code.co_name == "tick"
             or "fomantic_qt" not in code.co_filename or code.co_name in EVENTS):
         return
     args = frame.f_locals.get("args", [v for k, v in frame.f_locals.items() if k != "self"])

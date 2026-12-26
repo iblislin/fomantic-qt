@@ -27,6 +27,7 @@ NO_LIMIT_NEEDED = {
     "checkbox.py:_SHADOW_CACHE": "the knob's size and one colour: the root em",
     "config.py:_defaults": "the variables of the components",
     "flag.py:_bitmap": "the flags in the package: ten",
+    "frames.py:_clocks": "one for each frame rate: the refresh rates of the screens",
     "icon.py:_REGISTRY": "the icons that the application registers",
     "segment.py:_REACH_CACHE": "the outer shadows of the styles of a segment",
     "_synth_bold.py:_ascii_plain": "the fonts that draw bold text",

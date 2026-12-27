@@ -151,10 +151,18 @@ class ComponentTest(unittest.TestCase):
             return grab(page, i, rect, 2)
 
 
-class PusherTest(unittest.TestCase):
+class OtherWidgetsTest(unittest.TestCase):
+    """Where the layer has a picture of other widgets, or only a colour under it."""
+
     def test_a_page_that_is_scaled_down_has_the_pixels_of_the_screen(self):
+        self.check(_pushable, "sidebar", "sb-left-scale-down", "visible", 120.0)
+
+    def test_the_dimmer_of_a_modal_has_the_pixels_of_the_screen(self):
+        self.check(modal, "modal", "modal-tiny", "open", 60.0)
+
+    def check(self, module, name: str, specimen: str, state: str, ms: float) -> None:
         qt_driver.app()
-        comp, grab, made = registry.discover()["sidebar"], qt_driver.Page.grab_widget, []
+        comp, grab, made = registry.discover()[name], qt_driver.Page.grab_widget, []
 
         class Spy(Layer):
             def __init__(self, *args):
@@ -162,10 +170,10 @@ class PusherTest(unittest.TestCase):
                 made.append(self._image.devicePixelRatio())
 
         def at_two(page, i, rect=None, scale=1):
-            with mock.patch.object(_pushable, "Layer", Spy):
+            with mock.patch.object(module, "Layer", Spy):
                 return grab(page, i, rect, 2)
         with mock.patch.object(qt_driver.Page, "grab_widget", at_two):
-            qt_driver.capture_transition(comp, "sb-left-scale-down", "visible", [120.0])
+            qt_driver.capture_transition(comp, specimen, state, [ms])
         self.assertEqual(made, [2.0])
 
 

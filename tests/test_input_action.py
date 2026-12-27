@@ -248,7 +248,10 @@ class ButtonTest(Case):
     def pages(self, field: Input) -> QStackedWidget:
         """A stack with ``field`` on the first page and nothing on the second, shown."""
         stack, page = self.track(QStackedWidget()), QWidget()
-        QVBoxLayout(page).addWidget(field)
+        row = QHBoxLayout(page)
+        row.addWidget(field)
+        if not field.fluid:
+            row.addStretch(1)       # (the field has the width of its hint)
         stack.addWidget(page)
         stack.addWidget(QWidget())
         stack.resize(500, 100)
@@ -317,10 +320,11 @@ class ButtonTest(Case):
         def other(field, button):
             button.hide()
 
-        for change in (text, icon, font, base_font, error, other, new_faces):
-            with self.subTest(change.__name__):
+        changes = (text, icon, font, base_font, error, other)
+        for change, fluid in (*((c, f) for f in (False, True) for c in changes), (new_faces, False)):
+            with self.subTest(change.__name__, fluid=fluid):
                 button, last = Button("Add"), Button("Clear")
-                field = Input(fluid=True, action=(button, last))
+                field = Input(fluid=fluid, action=(button, last))
                 stack = self.pages(field)
                 before = field.action_width()
                 stack.setCurrentIndex(1)
@@ -330,6 +334,8 @@ class ButtonTest(Case):
                 stack.setCurrentIndex(0)
                 self.events()
                 (self.assertEqual if change is base_font else self.assertNotEqual)(field.action_width(), before)
+                if not fluid:
+                    self.assertEqual(field.width(), field.sizeHint().width())
                 shown = [b for b in (button, last) if b.isVisible()]
                 self.assertEqual([b.width() for b in shown], field._action_widths())
                 self.assertEqual(last.geometry().right() + 1, field.width())

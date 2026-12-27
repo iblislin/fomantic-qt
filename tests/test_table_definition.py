@@ -168,9 +168,9 @@ class HeadTest(Base):
                 t._paint_page_corner(p, QRectF(10, 10, width, height), (radius, 0.0, 0.0, 0.0))
                 p.end()
                 at = {"left": (9, 30), "top": (10 + width - 1, 9), "cell": (10 + width // 2, 30),
-                      "beside": (10 + width + 1, 30), "under": (10, 70)}
+                      "foot": (10 + width // 2, 10 + height - 1), "beside": (10 + width + 1, 30), "under": (10, 70)}
                 got = {name: img.pixelColor(*xy).alpha() for name, xy in at.items()}
-                if got != {"left": 255, "top": 255, "cell": 0, "beside": 0, "under": 0}:
+                if got != {"left": 255, "top": 255, "cell": 0, "foot": 0, "beside": 0, "under": 0}:
                     bad.append((radius, height, width, got))
         self.assertEqual(bad, [])
 

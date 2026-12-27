@@ -710,10 +710,27 @@ class Message(BoxWidget):
         return super().event(event)
 
     def showEvent(self, event) -> None:  # noqa: N802
-        # a child changed while the message was hidden posted no request
-        if self._content is not None or self._label is not None:
+        # A child that changed while the message was hidden posted no request. An
+        # unchanged child must not start a new layout of the whole page (#108).
+        has_child = self._content is not None or self._label is not None
+        if has_child and self._child_changed():
             self._relayout_in_place()
         super().showEvent(event)
+
+    def _child_changed(self) -> bool:
+        """A child can change its height at a narrow width but not at the current one.
+        Check the widths used for the size hints too: Qt can still use those hints."""
+        measures = self._measures()
+        for widths in ("text_widths", "widget_widths"):
+            if measures.get(widths) != self._hints.get(widths):
+                return True
+        for w, h in self._hints.get("text_heights", {}).items():
+            if "text_height" not in measures or self._text_height(w) != h:
+                return True
+        for w, h in self._hints.get("widget_heights", {}).items():
+            if "widget_height" not in measures or self._widget_size(w) != (w, h):
+                return True
+        return False
 
     def _label_colour(self, kind: str) -> QColor:
         """The text colour of a paragraph: ``messageTextOpacity`` of the type's colour over its
@@ -746,12 +763,23 @@ class Message(BoxWidget):
 
     def _text_height(self, width: float) -> float:
         # (the width is a difference of floats: 18 px may come as 17.999999999999996)
-        return float(self._label.heightForWidth(max(1, int(width + 1e-6))))
+        w = max(1, int(width + 1e-6))
+        h = float(self._label.heightForWidth(w))
+        self._hints.setdefault("text_heights", {}).setdefault(w, h)
+        return h
+
+    def _widget_size(self, width: float) -> tuple[int, float]:
+        """Width asked and height needed. One answer for all widths if the widget does not wrap."""
+        item = QWidgetItem(self._content)
+        if item.hasHeightForWidth():
+            w = max(1, int(width))
+            return w, float(max(0, item.heightForWidth(w)))
+        return 0, float(max(0, item.sizeHint().height()))
 
     def _widget_height(self, width: float) -> float:
-        item, w = QWidgetItem(self._content), max(1, int(width))
-        return float(max(0, item.heightForWidth(w) if item.hasHeightForWidth()
-                         else item.sizeHint().height()))
+        w, h = self._widget_size(width)
+        self._hints.setdefault("widget_heights", {}).setdefault(w, h)
+        return h
 
     def _measures(self) -> dict:
         """What ``layout`` needs of the label and the content widget, as its keywords."""
@@ -765,6 +793,11 @@ class Message(BoxWidget):
             out["widget_widths"] = (float(item.minimumSize().width()),
                                     float(item.sizeHint().width()))
             out["widget_height"] = self._widget_height
+        # Remember what the layout was told until _invalidate clears the hints.
+        # Always ask the child again, even when those widths are known.
+        if self._content is not None or self._label is not None:
+            self._hints.setdefault("text_widths", out.get("text_widths"))
+            self._hints.setdefault("widget_widths", out.get("widget_widths"))
         return out
 
     def _place_children(self) -> None:

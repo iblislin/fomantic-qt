@@ -13,11 +13,18 @@ from __future__ import annotations
 import unittest
 
 from PySide6.QtCore import QRect, Qt
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from fomantic_qt import message
 from fomantic_qt.message import Message
+from fomantic_qt.testing import WorkCounter
 from tests.qt_cleanup import QtCleanup
 
 TEXT = "The recording could not be transcribed because the model is still loading."
@@ -91,6 +98,96 @@ class DefaultsTest(Base):
             self.assertIn(name, modal_names)
         self.assertTrue(hasattr(Message, "linkActivated") and hasattr(modal.Modal, "linkActivated"))
         self.assertTrue(hasattr(Message, "set_content") and hasattr(modal.Modal, "set_content"))
+
+
+class ShowTest(Base):
+    def pages(self, m):
+        stack = self.track(QStackedWidget())
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.addWidget(m)
+        lay.addStretch(1)
+        stack.addWidget(page)
+        stack.addWidget(QWidget())
+        stack.resize(420, 500)
+        stack.show()
+        self.settle()
+        return stack
+
+    def test_an_unchanged_child_causes_no_extra_layout_request_on_return(self):
+        def requests(**options):
+            stack = self.pages(Message("", TEXT, width=None, **options))
+            stack.setCurrentIndex(1)
+            self.settle()
+            with WorkCounter(self.app) as work:
+                stack.setCurrentIndex(0)
+                self.settle()
+            return work.total("layouts")
+
+        plain = requests()
+        for options in (
+            {"content": buttons("Retry")},
+            {"text_format": "rich"},
+            {"selectable": True},
+        ):
+            with self.subTest(option=next(iter(options))):
+                self.assertEqual(requests(**options), plain)
+
+    def test_a_child_that_changed_on_a_hidden_page_has_its_place_on_return(self):
+        child = wrapping_label("Short")
+        child.setFixedWidth(350)  # the new text changes only the height
+        m = Message(width=None, content=child)
+        stack = self.pages(m)
+
+        def away(change):
+            stack.setCurrentIndex(1)
+            self.settle()
+            change()
+            stack.setCurrentIndex(0)
+            self.settle()
+
+        before = m.height()
+        away(lambda: child.setText(TEXT * 3))
+        self.assertGreater(m.height(), before)
+        self.assertEqual(child.height(), round(m.part_rects()["widget"].height()))
+        away(lambda: child.setFixedSize(150, 60))
+        self.assertEqual(m.part_rects()["widget"].height(), 60)
+        width = m.sizeHint().width()
+        away(lambda: child.setFixedWidth(210))
+        self.assertEqual(m.sizeHint().width(), width + 60)
+        away(child.hide)
+        self.assertNotIn("widget", m.part_rects())
+        away(child.show)
+        self.assertEqual(m.part_rects()["widget"].height(), 60)
+
+    def test_a_child_can_grow_at_a_narrower_width_only(self):
+        class Child(QWidget):
+            narrow_height = 30
+
+            def heightForWidth(self, width):
+                return self.narrow_height if width < 250 else 30
+
+        child = Child()
+        child.setMinimumWidth(120)
+        policy = child.sizePolicy()
+        policy.setHeightForWidth(True)
+        child.setSizePolicy(policy)
+        m = Message(width=None, content=child)
+        stack = self.pages(m)
+        before = m.heightForWidth(210)
+        stack.setCurrentIndex(1)
+        self.settle()
+        child.narrow_height = 105
+        child.updateGeometry()
+        stack.setCurrentIndex(0)
+        self.settle()
+        self.assertEqual(child.height(), 30)  # no change at this width
+        self.assertGreater(m.sizeHint().height(), before)
+        self.assertGreater(m.heightForWidth(210), before)
+        stack.resize(228, 500)
+        self.settle()
+        self.assertEqual(child.height(), 105)
+        self.assertEqual(m.height(), round(m.box_height()))
 
 
 class ContentTest(Base):

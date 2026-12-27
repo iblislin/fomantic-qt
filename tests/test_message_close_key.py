@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 
 from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtGui import QAccessible, QImage
+from PySide6.QtGui import QAccessible, QImage, QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
@@ -122,8 +122,8 @@ class CloseKeyTest(QtCleanup):
         m.closeClicked.connect(lambda: said.append(1))
         for key in (Qt.Key.Key_A, Qt.Key.Key_Escape, Qt.Key.Key_Down):
             QTest.keyClick(button, key)
+            self.assertTrue(m.close_focused())
         self.assertEqual((said, m.phase()), ([], "visible"))
-        from PySide6.QtGui import QKeyEvent
         for key in (Qt.Key.Key_Return, Qt.Key.Key_Space):       # (a repeat would bring it back)
             QApplication.sendEvent(button, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier,
                                                      "", True))

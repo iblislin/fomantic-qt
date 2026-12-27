@@ -48,7 +48,7 @@ from PySide6.QtCore import (QEvent, QPoint, QPointF, QRectF, QSize, QSizeF, Qt, 
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QRegion
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
 
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import Layer, clear_image, open_painter, paints
 from fomantic_qt._alive import Weak, animation, guard, holds_window, let_go_after_event, while_alive
 from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box
 from fomantic_qt._css import colour as css, mark_px
@@ -707,8 +707,7 @@ class Modal(QWidget):
         self._set_progress(0.0)
         # The box with its buttons as one transparent layer (grab() would fill its
         # background): it is scaled and faded as a whole while the box is hidden.
-        img = QImage(self._box.size(), QImage.Format.Format_ARGB32_Premultiplied)
-        img.fill(Qt.GlobalColor.transparent)
+        img = clear_image(self._box.size(), self._box.devicePixelRatioF())
         self._box.render(img, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
         self._snapshot = img
         self._box.hide()
@@ -877,15 +876,12 @@ class Modal(QWidget):
         # (its colour and the modal at the modal's own opacity) composited at the
         # dimmer's opacity. Two opacities drawn one after the other would not give
         # the same pixels.
-        layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-        layer.fill(Qt.GlobalColor.transparent)
-        lp = open_painter(layer)
-        lp.fillRect(layer.rect(), bg)
+        layer = Layer(p, self.size())
+        layer.painter.fillRect(self.rect(), bg)
         if self._snapshot is not None:
-            self._draw_box_layer(lp, self._opacity)
-        lp.end()
+            self._draw_box_layer(layer.painter, self._opacity)
         p.setOpacity(self._dim)
-        p.drawImage(0, 0, layer)
+        layer.draw()
         p.end()
 
 

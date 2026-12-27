@@ -42,12 +42,12 @@ import time
 from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt import _alive
 from fomantic_qt._alive import guard, holds_window
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
@@ -513,14 +513,11 @@ class Nag(BoxWidget):
         if not self._displayed:
             return
         s = self.style_now()
-        layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-        layer.fill(Qt.GlobalColor.transparent)
-        lp = open_painter(layer)
-        self._paint(lp, s)
-        lp.end()
         p = open_painter(self)
+        layer = Layer(p, self.size())
+        self._paint(layer.painter, s)
         p.setOpacity(s.opacity * (self._f if self._animation == "fade" else 1.0))
-        p.drawImage(0, 0, layer)
+        layer.draw()
         p.end()
 
     def root_box(self, s: NagStyle | None = None) -> Box:

@@ -22,12 +22,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QImage, QPainter, QTransform
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._alive import animation, guard
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import device_ratio, open_painter, paints
 from fomantic_qt._box import Box, BoxWidget, Memo, Shadow, lengths_of, rounded
 from fomantic_qt._css import Track, bezier_of, colour, ms, px
 from fomantic_qt._timing import timing
@@ -245,17 +245,6 @@ def render(name: str, size_px: int, colour: QColor, device_pixel_ratio: float = 
     return img
 
 
-def _device_ratio(p: QPainter) -> float:
-    """The device pixels of one CSS px where ``p`` paints: what its device adds to its own
-    transform. (Not ``devicePixelRatioF()`` of the device: that is the widget's screen, also while
-    the widget is rendered into an image with another ratio. And without the painter's own scale: a
-    popup that grows would ask for another image in each frame.)"""
-    def scale(t: QTransform) -> float:
-        return math.hypot(t.m11(), t.m12())
-    own = scale(p.worldTransform()) if p.worldMatrixEnabled() else 1.0
-    return round(scale(p.deviceTransform()) / own, 4) if own else 1.0
-
-
 def draw(p: QPainter, pos: QPointF, name: str, size_px: int, colour: QColor) -> None:
     """The glyph ``size_px`` CSS px wide with its top left corner at ``pos``, sharp on the painter's
     device.
@@ -264,7 +253,7 @@ def draw(p: QPainter, pos: QPointF, name: str, size_px: int, colour: QColor) -> 
     device's pixels, and it is drawn pixel for pixel at the nearest whole one: without smoothing, or
     each pixel is a mixture of two. A painter that is turned by an angle that is not a quarter turn,
     or that scales, draws it smoothly at its exact place."""
-    ratio = _device_ratio(p)
+    ratio = device_ratio(p)
     img = _glyphs.get((name, size_px, colour.getRgbF(), ratio),
                       lambda: render(name, size_px, colour, ratio))
     if ratio == 1.0:

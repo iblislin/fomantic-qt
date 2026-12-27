@@ -39,7 +39,7 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
                            QLinearGradient, QPainter, QPainterPath)
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt._alive import LateAnimation, holds_window, while_alive
 from fomantic_qt._box import ComputedMargins, Memo, _logical_dpi, take_margins_method
 from fomantic_qt._css import mark_px, px_unit
@@ -693,13 +693,10 @@ class Checkbox(QAbstractButton):
             # ::before / ::after as ONE group: composite them first, then
             # fade the result (painting each at 0.5 would let the lane show
             # through the knob).
-            layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-            layer.fill(Qt.GlobalColor.transparent)
-            lp = open_painter(layer)
-            self._paint_label(lp, s)
-            lp.end()
+            layer = Layer(p, self.size())
+            self._paint_label(layer.painter, s)
             p.setOpacity(s.label_opacity)
-            p.drawImage(0, 0, layer)
+            layer.draw()
         p.end()
 
     def _paint_label(self, p: QPainter, s: Style) -> None:

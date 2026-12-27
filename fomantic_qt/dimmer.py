@@ -30,10 +30,10 @@ fades on its own while the dimmer fades (Qt has no group opacity for a child).
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt._alive import Weak, animation, guard, holds_window, let_go_after_event, while_alive
 from fomantic_qt._box import baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import colour, ms, px
@@ -231,9 +231,9 @@ class Dimmer(QWidget):
         # The dimmer is one layer (its colour with the `.content` on it), composited at the
         # dimmer's opacity: two translucent draws one after the other would not give the same
         # pixels where the text is.
-        layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-        layer.fill(Qt.GlobalColor.transparent)
-        lp = open_painter(layer)
+        p = open_painter(self)
+        layer = Layer(p, self.size())
+        lp = layer.painter
         lp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         lp.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         lp.fillPath(rounded(QRectF(self.rect()), self._radius), self.background())
@@ -243,10 +243,8 @@ class Dimmer(QWidget):
             lp.setFont(font(f, 400))
             lp.setPen(self.content_colour())
             draw_text(lp, QPointF(c.left(), baseline(c.top(), c.height(), f, 400)), self._text)
-        lp.end()
-        p = open_painter(self)
         p.setOpacity(self._opacity)
-        p.drawImage(0, 0, layer)
+        layer.draw()
         p.end()
 
 

@@ -12,6 +12,12 @@ Corrected:
 - **Icons are sharp on a screen with a scale of more than 100 % (#101).** Before, each component made the
   image of its icon for 100 %, and Qt enlarged it. This was so in 20 modules, for example `Button`, `Menu`,
   `Input`, `Message` and `IconHeader`. The place and the size of the icons did not change.
+- **Text that fades is sharp on a screen with a scale of more than 100 % (#101).** Before, a component that
+  fades as one group painted itself for 100 %, and Qt enlarged the picture.
+  - `Nag`, `Toast` and `Shape` were never sharp on such a screen.
+  - A disabled `Checkbox`, `Slider` and `Dropdown` were not sharp.
+  - `Dimmer`, `Message`, `Modal`, `Popup`, the menu of a `Dropdown` and a page behind a `scale down` sidebar
+    were not sharp during their animation.
 
 Changed:
 

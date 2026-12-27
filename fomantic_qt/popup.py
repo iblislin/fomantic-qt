@@ -58,10 +58,10 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import (QEvent, QPoint, QPointF, QRect, QRectF, QSizeF, Qt, QTimer,
                             QVariantAnimation, Signal)
-from PySide6.QtGui import QColor, QImage, QPainter, QRegion
+from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt._alive import animation, guard, holds_window, let_go_after_event, while_alive
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, exposed_now, font,
                               paint_box)
@@ -968,14 +968,11 @@ class Popup(BoxWidget):
         # box, text and arrow are drawn at full strength first, and the layer
         # is then scaled about the transform origin and blended with the
         # opacity (per-shape opacity would show the arrow through the box).
-        layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-        layer.fill(Qt.GlobalColor.transparent)
-        lp = open_painter(layer)
-        self._paint_popup(lp)
+        layer = Layer(p, self.size())
+        self._paint_popup(layer.painter)
         if self._content is not None:   # hidden while animating: drawn here instead
-            self._content.render(lp, self._content.pos(), QRegion(),
+            self._content.render(layer.painter, self._content.pos(), QRegion(),
                                  QWidget.RenderFlag.DrawChildren)
-        lp.end()
         rect = self.box_rect()
         ox, oy = _ORIGINS[self._position]
         origin = QPointF(rect.x() + rect.width() * ox, rect.y() + rect.height() * oy)
@@ -984,7 +981,7 @@ class Popup(BoxWidget):
         p.translate(origin)
         p.scale(self._scale, self._scale)
         p.translate(-origin)
-        p.drawImage(0, 0, layer)
+        layer.draw()
         p.end()
 
     def _paint_popup(self, p: QPainter) -> None:

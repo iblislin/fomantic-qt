@@ -58,10 +58,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt._alive import Weak, holds_window, let_go_after_event, weakly, while_alive
 from fomantic_qt import icon as _icon
 from fomantic_qt import input as _input
@@ -705,20 +705,17 @@ class _Panel(QWidget):
             self.render_menu(p)
             p.end()
             return
-        layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-        layer.fill(Qt.GlobalColor.transparent)
-        lp = open_painter(layer)
-        lp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        lp.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-        self.render_menu(lp)
-        lp.end()
+        layer = Layer(p, self.size())
+        layer.painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        layer.painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        self.render_menu(layer.painter)
         anchor = self.box().bottom() if self.owner._upward else self.box().top()
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         p.setOpacity(s)
         p.translate(0, anchor)  # transform-origin: top center (bottom center when upward)
         p.scale(1.0, s)
         p.translate(0, -anchor)
-        p.drawImage(0, 0, layer)
+        layer.draw()
         p.end()
 
 
@@ -1701,14 +1698,11 @@ class Dropdown(BoxWidget):
             p.end()
             return
         # CSS opacity composites the whole box (and its text and icon) as one group.
-        layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-        layer.fill(Qt.GlobalColor.transparent)
-        lp = open_painter(layer)
-        self._paint(lp, s)
-        lp.end()
         p = open_painter(self)
+        layer = Layer(p, self.size())
+        self._paint(layer.painter, s)
         p.setOpacity(s.opacity)
-        p.drawImage(0, 0, layer)
+        layer.draw()
         p.end()
 
     def _paint(self, p: QPainter, s: RootStyle) -> None:

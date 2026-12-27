@@ -57,11 +57,11 @@ from dataclasses import dataclass
 from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QTextDocument
+from PySide6.QtGui import QColor, QPainter, QTextDocument
 from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
 
 from fomantic_qt._alive import LateRun, holds_window, let_go_after_event
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
                               draw_text, flat_rect, font, font_key, in_a_layout, rounded,
@@ -1058,14 +1058,11 @@ class Message(BoxWidget):
             p.end()
             return
         # a fading or translucent message is one layer composited at its opacity
-        layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-        layer.fill(Qt.GlobalColor.transparent)
-        lp = open_painter(layer)
-        self._paint_message(lp, Exposed(event.region()))
-        lp.end()
         p = open_painter(self)
+        layer = Layer(p, self.size())
+        self._paint_message(layer.painter, Exposed(event.region()))
         p.setOpacity(opacity * (1.0 if self._phase == "visible" else self._fade_value))
-        p.drawImage(0, 0, layer)
+        layer.draw()
         p.end()
 
 

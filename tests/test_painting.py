@@ -154,7 +154,7 @@ class EveryModuleTest(unittest.TestCase):
                 if isinstance(node, ast.Call):
                     name = getattr(node.func, "id", getattr(node.func, "attr", ""))
                     self.assertNotEqual(name, "QPainter", f"{where}: use open_painter()")
-                    painters += name == "open_painter"
+                    painters += name in ("open_painter", "Layer")       # (a Layer opens one)
                 if isinstance(node, ast.FunctionDef) and node.name == "paintEvent":
                     events += 1
                     self.assertIn("paints", [getattr(d, "id", "") for d in node.decorator_list],

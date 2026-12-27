@@ -180,7 +180,6 @@ class DrawTest(unittest.TestCase):
 # The modules that draw an icon, and the harness components whose specimens show it.
 MODULES = {"accordion", "breadcrumb", "button", "calendar", "dropdown", "feed", "flyout", "header", "icon",
            "input", "label", "list", "menu", "message", "nag", "search", "statistic", "step", "table", "toast"}
-LAYERED = {"nag", "toast"}      # these paint all they have into an image of the ratio 1, the text too
 
 
 class CallerTest(unittest.TestCase):
@@ -225,8 +224,7 @@ class CallerTest(unittest.TestCase):
         self.assertEqual({m for m in two if m in MODULES} | {"table", "dropdown"}, MODULES)
         for module in two:
             with self.subTest(module):
-                want = 1.0 if module in LAYERED else 2.0
-                self.assertEqual({ratio for _, _, ratio in two[module]}, {want})
+                self.assertEqual({ratio for _, _, ratio in two[module]}, {2.0})
                 self.assertEqual(sum(two[module].values()), sum(one[module].values()))
 
     def test_no_module_goes_past_draw(self):

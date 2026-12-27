@@ -44,7 +44,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._alive import animation, guard, holds_window
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import clear_image, device_ratio, open_painter, paints
 from fomantic_qt._box import (Box, BoxWidget, Shadow, baseline, draw_text, font, paint_box,
                               plain_part, text_width)
 from fomantic_qt._css import bezier_of, colour, easing_curve, fmt_px, ms, mark_px, px_unit
@@ -386,15 +386,14 @@ class Shape(BoxWidget):
         return out
 
     # -- painting ---------------------------------------------------------------------------------------
-    def _side_image(self, index: int, w: float, h: float) -> QImage:
-        """Side ``index`` at ``w`` x ``h`` on a clear image with ``SHADOW_ROOM`` px around it."""
-        key = (index, round(w, 3), round(h, 3), self._shadows)
+    def _side_image(self, index: int, w: float, h: float, ratio: float) -> QImage:
+        """Side ``index`` at ``w`` x ``h`` on a clear image with ``SHADOW_ROOM`` px around it, with the
+        device pixel ratio ``ratio``."""
+        key = (index, round(w, 3), round(h, 3), self._shadows, ratio)
         if key in self._cache:
             return self._cache[key]
         room = SHADOW_ROOM
-        img = QImage(round(w) + 2 * room, round(h) + 2 * room,
-                     QImage.Format.Format_ARGB32_Premultiplied)
-        img.fill(Qt.GlobalColor.transparent)
+        img = clear_image(QSize(round(w) + 2 * room, round(h) + 2 * room), ratio)
         p = open_painter(img)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
@@ -435,8 +434,11 @@ class Shape(BoxWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         b = self.box_rect()
         w, h = self.shape_size()
+        ratio = device_ratio(p)
         if not self._animating:
-            img = self._side_image(self._active, w, h)
+            img = self._side_image(self._active, w, h, ratio)
+            # at rest it is drawn pixel for pixel, also where it begins between two of the screen's
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, ratio == 1.0)
             p.drawImage(QPointF(b.x() - SHADOW_ROOM, b.y() - SHADOW_ROOM), img)
             p.end()
             return
@@ -453,7 +455,7 @@ class Shape(BoxWidget):
             p.save()
             p.setOpacity(face.opacity)
             p.setTransform(t)
-            p.drawImage(0, 0, self._side_image(face.index, w, h))
+            p.drawImage(0, 0, self._side_image(face.index, w, h, ratio))
             p.restore()
         p.end()
 

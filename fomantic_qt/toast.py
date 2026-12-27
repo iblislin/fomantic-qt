@@ -55,11 +55,11 @@ from typing import Callable, Sequence
 
 from PySide6.QtCore import (QEvent,QPoint, QPointF, QRectF, QSize, Qt,
                             QVariantAnimation, Signal)
-from PySide6.QtGui import QColor, QEnterEvent, QImage, QPainter, QRegion
+from PySide6.QtGui import QColor, QEnterEvent, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._alive import Weak, animation, guard, holds_window
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font, paint_box,
                               plain_part, rounded, shadow_pad)
@@ -847,18 +847,15 @@ class Toast(BoxWidget):
             if not exposed.meets(QRectF(0.0, box.y(), self.width(), box.height()),
                                  reach * max(item.scale, 1.0)):
                 continue
-            layer = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-            layer.fill(Qt.GlobalColor.transparent)
-            lp = open_painter(layer)
-            self._paint(lp, item, g)
-            lp.end()
+            layer = Layer(p, self.size())
+            self._paint(layer.painter, item, g)
             p.save()
             p.setOpacity(item.opacity)
             o = self.box_origin(g)
             p.translate(o)
             p.scale(item.scale, item.scale)
             p.translate(-o)
-            p.drawImage(0, 0, layer)
+            layer.draw()
             p.restore()
         p.end()
 

@@ -14,8 +14,10 @@ one first (a layer's before the widget's). The exception then goes its normal wa
 from __future__ import annotations
 
 import functools
+import math
 
-from PySide6.QtGui import QPainter
+from PySide6.QtCore import QPointF, QSize
+from PySide6.QtGui import QImage, QPainter, QTransform
 
 _open: list[list[QPainter]] = []        # one list for each paintEvent that runs now
 _events: list = []                      # ... and its QPaintEvent
@@ -27,6 +29,47 @@ def open_painter(device) -> QPainter:
     if _open:
         _open[-1].append(p)
     return p
+
+
+def device_ratio(p: QPainter) -> float:
+    """The device pixels of one CSS px where ``p`` paints: what its device adds to its own
+    transform. (Not ``devicePixelRatioF()`` of the device: that is the widget's screen, also while
+    the widget is rendered into an image with another ratio. And without the painter's own scale: a
+    popup that grows would ask for another image in each frame.)"""
+    def scale(t: QTransform) -> float:
+        return math.hypot(t.m11(), t.m12())
+    own = scale(p.worldTransform()) if p.worldMatrixEnabled() else 1.0
+    return round(scale(p.deviceTransform()) / own, 4) if own else 1.0
+
+
+def clear_image(size: QSize, ratio: float, more: QPointF = QPointF()) -> QImage:
+    """A clear image for ``size`` CSS px (and ``more`` device pixels) with that device pixel ratio."""
+    img = QImage(math.ceil(size.width() * ratio + more.x()), math.ceil(size.height() * ratio + more.y()),
+                 QImage.Format.Format_ARGB32_Premultiplied)
+    img.setDevicePixelRatio(ratio)
+    img.fill(0)
+    return img
+
+
+class Layer:
+    """An image of ``size`` CSS px to paint on with ``painter``, which ``draw()`` puts at the origin of ``p``
+    as one picture: how CSS ``opacity`` fades a group.
+
+    It has the pixels of the device of ``p``, so its text is as sharp as text painted directly (#101). Where
+    the origin is not a whole pixel of the device (a widget at 3 px on a screen of 125 %), the painter begins
+    at the same fraction of a pixel: at the end of a fade nothing moves."""
+
+    def __init__(self, p: QPainter, size: QSize):
+        ratio, t = device_ratio(p), p.deviceTransform()
+        part = QPointF(t.dx() - math.floor(t.dx()), t.dy() - math.floor(t.dy())) if ratio != 1.0 else QPointF()
+        self._p, self._at = p, -part / ratio
+        self._image = clear_image(size, ratio, part)
+        self.painter = open_painter(self._image)
+        self.painter.translate(part / ratio)
+
+    def draw(self) -> None:
+        self.painter.end()
+        self._p.drawImage(self._at, self._image)
 
 
 def event_now():

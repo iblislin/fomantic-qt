@@ -29,12 +29,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QRegion
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
 from fomantic_qt._alive import Weak, animation, guard, holds_window
-from fomantic_qt._painting import open_painter, paints
+from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt._box import Box, Shadow, paint_box
 
 __all__ = ["Context", "Panel", "DIRECTIONS", "TRANSITIONS", "OUTSET", "SCALE_DOWN",
@@ -435,9 +435,8 @@ class Context(QWidget):
         p = open_painter(self)
         p.fillRect(self.rect(), self.background)
         if self.scaled() and not self.pusher.isVisible():
-            img = QImage(self.pusher.size(), QImage.Format.Format_ARGB32_Premultiplied)
-            img.fill(Qt.GlobalColor.transparent)
-            self.pusher.render(img, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+            layer = Layer(p, self.pusher.size())
+            self.pusher.render(layer.painter, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
             r = self.pusher_box()
             s = r.width() / self.width()
@@ -446,7 +445,7 @@ class Context(QWidget):
             p.translate(origin)
             p.scale(s, s)
             p.translate(-origin)
-            p.drawImage(0, 0, img)
+            layer.draw()
         p.end()
 
     # -- clicks (the module's clickaway) ----------------------------------------------

@@ -4,7 +4,8 @@
 # The bundled fonts must load on every platform Qt runs on. 0.3.0 shipped WOFF2, which Qt on
 # Windows cannot decode (QFontDatabase.addApplicationFont returned -1), and no test noticed
 # because the whole harness runs on Linux. This job runs tests/test_fonts.py (PySide6 and the
-# library only, offscreen) on Windows as well as Linux.
+# library only, offscreen) on Windows as well as Linux, and tests/windows_fonts.py on Windows with the
+# platform that a user has.
 name: fonts
 
 on:
@@ -37,3 +38,10 @@ jobs:
         run: python -m pip install "PySide6-Essentials==6.12.1" "numpy>=1.26"
       - name: Fonts load (tests/test_fonts.py)
         run: python -m unittest tests.test_fonts -v
+      # The offscreen platform has the font engine of Linux on Windows too. It loaded a WOFF file that the
+      # engine of Windows refuses, and the first check of a Checkbox ended the program (#110).
+      - name: Fonts load and a Checkbox paints, with the font engine of Windows (tests/windows_fonts.py)
+        if: runner.os == 'Windows'
+        env:
+          QT_QPA_PLATFORM: windows
+        run: python tests/windows_fonts.py

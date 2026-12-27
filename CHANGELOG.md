@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.25.1
+
+Corrected:
+
+- **A checked `Checkbox` does not end the program on Windows (#110).** Qt on Windows did not load the font
+  of the check and the dash, because it was a WOFF file. The error came in a `paintEvent`, and the process
+  ended. The font is now a TrueType file, `Checkbox.ttf`. Its glyphs are the same.
+- **A font of the library that does not load raises no exception (#110).** The log has one line for the file,
+  from the logger `fomantic_qt.fonts`. `Checkbox` then draws the check and the dash as paths, and a text has
+  the font that Qt selects. An `Emoji` is empty. Before, `load_fonts()` raised a `RuntimeError`. The same is
+  true for the picture of a `Flag`: the logger is `fomantic_qt.flag`, and the flag is empty.
+
 ## 0.25.0
 
 New:

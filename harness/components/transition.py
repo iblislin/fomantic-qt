@@ -56,7 +56,11 @@ PRESET_SPECIMENS = {
     "tr-fly-left": "fly left", "tr-fly-right": "fly right",
 }
 STATIC = ("tr-visible", "tr-stack")
-ORDER = (*STATIC, *PRESET_SPECIMENS)
+# `glow` is static: no direction. Its box paints nothing over a host that has the colour of the first
+# keyframe, because the library begins and ends with the ground that is there.
+GLOW = "tr-glow"
+GLOW_GROUND = "#fcfcfd"
+ORDER = (*STATIC, *PRESET_SPECIMENS, GLOW)
 VIEWPORT = (VIEWPORT_W, 2 * PAD + CELL * len(ORDER))
 
 
@@ -70,7 +74,7 @@ def _boxes(spec_id: str) -> tuple[BoxSpec, ...]:
     if spec_id == "tr-stack":
         return (BoxSpec("transition visible", BLUE), BoxSpec("hidden transition", RED),
                 BoxSpec("transition visible", GREEN))
-    return (BoxSpec("transition visible", BLUE),)
+    return (BoxSpec("transition visible", "transparent" if spec_id == GLOW else BLUE),)
 
 
 def _box_html(spec_id: str, b: BoxSpec) -> str:
@@ -88,7 +92,8 @@ def _inner(spec_id: str) -> str:
 
 def _host_style(spec_id: str) -> str:
     h = "" if spec_id == "tr-stack" else f" height: {WRAP_H}px;"
-    return f"position: relative; width: {WRAP_W}px;{h}"
+    ground = f" background: {GLOW_GROUND};" if spec_id == GLOW else ""
+    return f"position: relative; width: {WRAP_W}px;{h}{ground}"
 
 
 MARKUP = "\n".join(_inner(i) for i in STATIC)
@@ -111,6 +116,7 @@ TRANSITIONS = (
     *(TransitionSample(s, f"{PRESET_SPECIMENS[s]} {d}", _IN if d == "in" else _OUT)
       for s in FULL for d in ("in", "out")),
     *(TransitionSample(s, f"{PRESET_SPECIMENS[s]} {d}", _MID) for s, d in MID),
+    TransitionSample(GLOW, "glow", (0.0, 0.15, 0.3, 0.6, 1.0)),
 )
 
 # -- tier 4: the module calls an app makes --------------------------------------------------
@@ -263,6 +269,17 @@ def _opacity_unpainted() -> str:
     return "_Effect.set_state: the painted opacity is always 1"
 
 
+def _glow_faint() -> str:
+    """`glow` lights the ground only half."""
+    from fomantic_qt import transition
+    original = transition.glow_tint
+
+    def tint(light, ground):
+        return original(light / 2.0, ground)
+    transition.glow_tint = tint
+    return "glow_tint: half the light"
+
+
 def _queue_dropped() -> str:
     """A call made while an animation runs is lost instead of queued behind it."""
     from fomantic_qt import transition
@@ -341,6 +358,7 @@ MUTATIONS = (
              "declared transform right, the pixels are never scaled or moved"),
     Mutation("opacity-unpainted", 3, _opacity_unpainted,
              "declared opacity right, the pixels are always opaque"),
+    Mutation("glow-faint", 3, _glow_faint, "glow lights half as much as the CSS"),
     Mutation("fly-duration", 4, _preset("fly left", duration=400.0),
              "fly runs 400 ms instead of 600 ms (seen against the real clock)"),
     Mutation("queue", 4, _queue_dropped, "a call made while animating is lost, not queued"),
@@ -480,6 +498,7 @@ class TransitionComponent(Component):
 def _stage(spec_id: str, parent):
     """The Qt mirror of a specimen's host `div` and its boxes."""
     from PySide6.QtCore import Qt, Signal
+    from PySide6.QtGui import QColor
     from PySide6.QtWidgets import QVBoxLayout, QWidget
 
     from fomantic_qt.transition import TransitionBox
@@ -501,6 +520,11 @@ def _stage(spec_id: str, parent):
         w.setFixedSize(WRAP_W, lay.sizeHint().height())
     else:
         w.setFixedSize(WRAP_W, WRAP_H)
+        if spec_id == GLOW:
+            palette = w.palette()
+            palette.setColor(palette.ColorRole.Window, QColor(GLOW_GROUND))
+            w.setPalette(palette)
+            w.setAutoFillBackground(True)
         for b in _boxes(spec_id):
             box = TransitionBox(BOX_W, BOX_H, b.colour, b.classes, w)
             box.move(BOX_X, BOX_Y)

@@ -70,7 +70,7 @@ NAMES: dict[str, str] = {
     **dict.fromkeys(("button.loading", "emoji.loading", "form_ui.loading", "icon.loading",
                      "loader.turn", "placeholder.shimmer", "search.loading",
                      "striped_progress.stripes"), ENDLESS),
-    **dict.fromkeys(("reveal.move", "transition.drop"), OWN),
+    **dict.fromkeys(("reveal.move", "table.glow", "transition.drop", "transition.glow"), OWN),
 }
 # Times in which nothing moves. They are no animations for ``configure()``.
 WAITS = ("toast.wait",)

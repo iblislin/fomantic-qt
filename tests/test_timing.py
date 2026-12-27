@@ -76,6 +76,8 @@ DEFAULTS = {
     "toast.close": (100, "ease"),
     "transition.presets": (300, "ease"), "transition.fly": (600, "ease"),
     "transition.drop": (400, "cubic-bezier(0.34, 1.61, 0.7, 1)"),
+    "table.glow": (2000, "cubic-bezier(0.19, 1, 0.22, 1)"),
+    "transition.glow": (2000, "cubic-bezier(0.19, 1, 0.22, 1)"),
 }
 WAIT = {"toast.wait": [[3000, "linear"]]}
 
@@ -101,7 +103,7 @@ class EveryAnimationTest(unittest.TestCase):
     def test_the_names_and_the_table_are_the_same_set(self):
         self.assertEqual(set(NAMES), set(DEFAULTS))
         kinds = list(NAMES.values())
-        self.assertEqual([kinds.count(k) for k in (MOTION, ENDLESS, OWN)], [80, 8, 2])
+        self.assertEqual([kinds.count(k) for k in (MOTION, ENDLESS, OWN)], [80, 8, 4])
 
     def test_with_nothing_configured_each_has_fomantics_time_and_curve(self):
         self.check(DEFAULTS)

@@ -142,6 +142,8 @@ When more than one value applies to an animation, the library uses the first of 
 | `toast` | `in`, `out`, `collapse`, `close` |
 | `transition` | `presets`, `fly` |
 
+`table.glow` and `transition.glow` change only when you name them (the next table).
+
 **The animations that change only when you name them:**
 
 | Animation | Reason |
@@ -149,6 +151,7 @@ When more than one value applies to an animation, the library uses the first of 
 | `button.loading`, `form_ui.loading`, `search.loading`, `loader.turn`, `icon.loading`, `emoji.loading` | A turn without an end. With another curve it stops and starts in each round. |
 | `placeholder.shimmer`, `striped_progress.stripes` | An even movement without an end. |
 | `transition.drop`, `reveal.move` | The curve is the effect. `drop` goes past its end and comes back. |
+| `table.glow`, `transition.glow` | The curve is the effect: the light comes fast and leaves slowly. |
 
 - **A bar that follows a value.** Each new value starts `progress.width` again. With `ease-in-out`, a
   start is slow. Measured with a new value each 25 ms: the bar is 214 ms late, and 67 ms with `ease`.
@@ -711,6 +714,32 @@ height and no part in the column widths. The table keeps its cells and hides its
 **Cells under the pointer.** `cell_at(pos)` gives `(row, column)` of the cell at a point, or
 `(-1, -1)`. `cell_rect(row, column)` gives the shown rect of a cell. Use them for a tooltip on one
 cell.
+
+## `glow`: a light behind a widget or a row
+
+`glow` is the transition of Fomantic-UI: the background lights up once and fades. It takes 2000 ms.
+The light is full at 30 % of the time (`#fff6cd`).
+
+```python
+from fomantic_qt.transition import Transition
+
+Transition(label).animate("glow")   # a widget
+table.glow_row(3)                   # one body row of a Table
+table.glow_row(3, animate=False)    # no motion: no light, and a light that runs ends
+```
+
+- The glow begins and ends with the background that is there: a stripe, a row state, the hover or
+  the colour of your window. Fomantic-UI sets `#fcfcfd` at the start and the end. On a different
+  background that shows a step.
+- On a dark background the light has 20 % of its strength.
+- A second glow on the same widget or row starts again. It does not wait in the queue.
+- `glow` has no direction. `"glow in"` raises `ValueError`. It does not show or hide the widget.
+- On a widget, the light is behind what the widget paints. A widget that paints its full area hides
+  the light. `Transition.light()` gives the strength now, from 0 to 1.
+- On a table, `glow_animation(row)` gives the animation, and `row_glow(row)` the strength now. A row
+  keeps its glow when `set_rows` gives the same cells at the same place. A different row there ends it.
+- The library does not read a setting of the system for less motion. Your application decides: it
+  calls `glow_row(row, animate=False)`, or it does not call `animate("glow")`.
 
 ## `Table`: column titles and new columns
 

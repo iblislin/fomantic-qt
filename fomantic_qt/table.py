@@ -121,6 +121,7 @@ from fomantic_qt._box import (BoxWidget, Exposed, LayoutWidth, Shadow, baseline,
                               flat_rect, font, plain_tooltip, rounded, text_width)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._timing import timing
+from fomantic_qt.transition import STATIC, glow_light, glow_tint
 from fomantic_qt._len import length
 from fomantic_qt._snap import snap_edge
 from fomantic_qt._textflow import check_overflow_wrap, lu_floor, lu_round, min_content, wrap
@@ -875,6 +876,9 @@ class Table(BoxWidget):
         self._clips: dict[int, _GroupClip] = {}
         self._focus = -1            # the collapsible row the keyboard is on
         self._press = -1            # the collapsible row a left button went down on
+        self._glows: dict[int, QVariantAnimation] = {}      # row -> its `glow` while it runs
+        self._light: dict[int, float] = {}                  # row -> how far it is lit now
+        self._glow_curve = None
         self.rows = self._specs(rows, None)
         self._row_tracks: list[dict[str, Track]] = []
         self._measures, self._hints = TextMeasures(self.overflow_wrap), {}
@@ -1277,8 +1281,11 @@ class Table(BoxWidget):
         """Replace the body. A row is a sequence of one value per column (a string, or a widget
         the table takes over, see the module docstring) or a ``RowSpec``. ``indents``: one
         nesting level per row (0: none); a row beyond the list has none."""
-        old = self._widgets()
+        old, before = self._widgets(), self.rows
         self.rows = self._specs(rows, indents)
+        for i in [i for i in self._glows                     # a glow stays with a row that stays
+                  if i >= len(self.rows) or self.rows[i].cells != before[i].cells]:
+            self._end_glow(i)
         self._hover = -1
         self._rebuild_groups()
         self._adopt_widgets(old)
@@ -1596,6 +1603,58 @@ class Table(BoxWidget):
             self._row_tracks[k]["color"].retarget(self._cell_color(k, self._row_style(k)))
         self.update()
 
+    # -- glow: the transition module's `glow` for one row ------------------------------
+    def glow_row(self, row: int, animate: bool = True) -> None:
+        """The ground of body row ``row`` lights up once and fades (2000 ms). It begins and ends with
+        the ground that is there: a stripe, a state or the hover. Again on a row that glows: from
+        the start. ``animate=False`` (no motion wanted): no light, and a running one ends."""
+        if not 0 <= row < len(self.rows):
+            raise IndexError(f"row {row} does not exist, the table has {len(self.rows)} rows")
+        if not animate:
+            self._end_glow(row)
+            return
+        run = self._glows.get(row)
+        if run is None:
+            run = self._glows[row] = animation(self)
+            run.setStartValue(0.0)
+            run.setEndValue(1.0)
+            glow = STATIC["glow"]
+            made = timing("table.glow", glow.duration_ms(), glow.easing_spec())
+            made.clock(run)                 # (``glow_light`` applies the curve)
+            self._glow_curve = made.solver()
+            run.valueChanged.connect(guard(self, self._glow_frame, row, sender=run))
+            run.finished.connect(guard(self, self._end_glow, row, sender=run))
+        else:
+            run.stop()
+        self._light[row] = 0.0
+        self._update_row(row)
+        run.start()
+
+    def row_glow(self, row: int) -> float:
+        """How far ``glow_row`` lights the row now, 0..1."""
+        return self._light.get(row, 0.0)
+
+    def glow_animation(self, row: int) -> QVariantAnimation | None:
+        """The glow of the row while it runs (step it to test a frame), else None."""
+        return self._glows.get(row)
+
+    def _glow_frame(self, row: int, progress: float) -> None:
+        if row in self._glows:
+            self._light[row] = glow_light(progress, self._glow_curve)
+            self._update_row(row)
+
+    def _end_glow(self, row: int) -> None:
+        run = self._glows.pop(row, None)
+        self._light.pop(row, None)
+        if run is not None:
+            run.stop()
+            run.deleteLater()
+            self._update_row(row)
+
+    def _update_row(self, row: int) -> None:
+        if row < len(self._layout.rows):
+            self.update(self._layout.rows[row].toAlignedRect())
+
     # -- geometry --------------------------------------------------------------------
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(snap(self.width_hint()), snap(self._layout.height))
@@ -1788,6 +1847,10 @@ class Table(BoxWidget):
         if st.background.alpha():
             p.fillRect(snapped(lay.rows[i]), st.background)
         rule = colour(TOKENS["borderColor"])
+        light = self._light.get(i, 0.0)
+        # (a stripe is almost clear: it does not say whether the ground is light or dark)
+        tint = glow_tint(light, st.background if st.background.alpha() == 255
+                         else colour(TOKENS["background"])) if light else None
         exposed_cells = [exposed.meets(cell, em) for cell in lay.cells[i]]
         for j, cell in enumerate(lay.cells[i]):
             if not exposed_cells[j]:
@@ -1797,6 +1860,8 @@ class Table(BoxWidget):
             cbg = self.cell_look(i, j)[0]
             if cbg.alpha():
                 p.fillRect(c, cbg)
+            if tint is not None:            # over the ground, under the lines and the text
+                p.fillRect(c, tint)
             if box.border[0]:
                 p.fillRect(QRectF(c.left(), c.top(), c.width(), box.border[0]), inner)
             if box.border[3]:   # the corner pixel belongs to the top border once

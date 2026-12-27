@@ -32,9 +32,11 @@ Presets (``PRESETS``): ``fade`` (+ ``up`` ``down`` ``left`` ``right``), ``scale`
   explicit direction. ``hide`` cancels a running animation, ``stop`` ends it at once,
   ``stop_all`` also drops the queue.
 
-Not ported: ``browse``, ``flip``, ``swing`` (3D rotations), the static emphasis animations
-(``flash``, ``shake``, ``bounce``, ``tada``, ``pulse``, ``jiggle``, ``glow``,
-``pulsating``), ``looping``, ``disabled``, ``loading``, the group ``interval`` and
+``glow`` (``STATIC``) is the one static animation: the ground lights up once and fades, and the
+element stays as visible as it was. On one row of a table it is ``Table.glow_row``.
+
+Not ported: ``browse``, ``flip``, ``swing`` (3D rotations), the other static emphasis animations
+(``flash``, ``shake``, ``bounce``, ``tada``, ``pulse``, ``jiggle``, ``pulsating``), ``looping``, ``disabled``, ``loading``, the group ``interval`` and
 ``displayType``. An animation name the table does not know raises ``ValueError`` (the
 module logs an error and does nothing).
 """
@@ -52,8 +54,8 @@ from fomantic_qt import _alive
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt._timing import EASINGS, CubicBezier, bezier, ms, timing    # noqa: F401
 
-__all__ = ["Transition", "TransitionBox", "TOKENS", "PRESETS", "Xform", "Keyframe", "Variant",
-           "Animation", "sample", "css_matrix", "parse_animation"]
+__all__ = ["Transition", "TransitionBox", "TOKENS", "PRESETS", "STATIC", "Xform", "Keyframe",
+           "Variant", "Animation", "sample", "css_matrix", "parse_animation", "glow_light", "glow_tint"]
 
 # transition.variables (site.variables first), resolved.
 TOKENS: dict[str, str] = {
@@ -102,6 +104,7 @@ class Keyframe:
     offset: float
     opacity: float | None = None
     xform: Xform | None = None
+    light: float | None = None      # `background-color`: 0 the ground, 1 the light of `glow`
 
 
 @dataclass(frozen=True)
@@ -221,14 +224,30 @@ PRESETS: dict[str, Animation] = {
 }
 
 
+# -- glow ----------------------------------------------------------------------------------
+# transition.css: `.transition.glow` runs `@keyframes glow` for 2000 ms. Its `background-color`
+# goes from #fcfcfd to #fff6cd at 30 % and back. Here 0 is the ground that is really there, so that
+# no step shows on another ground (docs/api.md).
+
+GLOW_COLOUR = "#fff6cd"
+GLOW_DARK_PEAK = 0.2        # on a dark ground the full light would blind
+_GLOW_STEPS = (Keyframe(0.0, light=0.0), Keyframe(0.3, light=1.0), Keyframe(1.0, light=0.0))
+
+# The static animations: no direction, and the element stays as visible as it was.
+STATIC: dict[str, Animation] = {
+    "glow": Animation(Variant("glow", _GLOW_STEPS), Variant("glow", _GLOW_STEPS),
+                      duration=2000.0, easing="cubic-bezier(0.19, 1, 0.22, 1)"),
+}
+
+
 def parse_animation(animation: str) -> tuple[str, str | None]:
     """``"fade up in"`` -> (``"fade up"``, ``"in"``); a name without a direction gives None.
-    Raises ``ValueError`` for a name that is not a preset."""
+    Raises ``ValueError`` for a name that is not a preset, and for a static one with a direction."""
     words = animation.split()
     direction = next((w for w in words if w in ("in", "out")), None)
     key = " ".join(w for w in words if w not in ("in", "out"))
-    if key not in PRESETS:
-        raise ValueError(f"unknown transition {animation!r}; known: {sorted(PRESETS)}")
+    if key not in PRESETS and (key not in STATIC or direction is not None):
+        raise ValueError(f"unknown transition {animation!r}; known: {sorted({*PRESETS, *STATIC})}")
     return key, direction
 
 
@@ -268,6 +287,20 @@ def sample(variant: Variant, progress: float, easing) -> tuple[float, Xform]:
     return min(max(opacity, 0.0), 1.0), xform
 
 
+def glow_light(progress: float, easing) -> float:
+    """How far the ground is lit (0..1) at ``progress`` (0..1) of ``glow``."""
+    curve = easing if isinstance(easing, CubicBezier) else _curve(easing)
+    return _property_value([(k.offset, k.light) for k in _GLOW_STEPS], progress, curve, 0.0,
+                           lambda a, b, t: a + (b - a) * t)
+
+
+def glow_tint(light: float, ground: QColor) -> QColor:
+    """What to fill over ``ground`` for a ``glow_light``: nothing at 0, so the ground is itself."""
+    tint = QColor(GLOW_COLOUR)
+    tint.setAlphaF(min(max(light, 0.0), 1.0) * (1.0 if ground.lightnessF() >= 0.5 else GLOW_DARK_PEAK))
+    return tint
+
+
 def _num(v: float) -> str:
     return f"{round(v, 6):g}"
 
@@ -292,6 +325,12 @@ class _Effect(QGraphicsEffect):
         self._a = self._d = 1.0
         self._e = self._f = 0.0
         self._origin = QPointF(0.0, 0.0)
+        self._tint: QColor | None = None
+
+    def set_tint(self, tint: QColor) -> None:
+        """A light behind the widget: the ``background-color`` of a static animation."""
+        self._tint = tint
+        self.update()
 
     def set_state(self, opacity: float, matrix: tuple[float, float, float, float],
                   origin: QPointF) -> None:
@@ -313,6 +352,10 @@ class _Effect(QGraphicsEffect):
         return rect.united(self.mapped(rect)).adjusted(-1.0, -1.0, 1.0, 1.0)
 
     def draw(self, painter: QPainter) -> None:
+        if self._tint is not None:
+            painter.fillRect(self.sourceBoundingRect(Qt.CoordinateSystem.LogicalCoordinates), self._tint)
+            self.drawSource(painter)
+            return
         if self._opacity <= 0.0:
             return
         pixmap = self.sourcePixmap(Qt.CoordinateSystem.LogicalCoordinates, QPoint(),
@@ -366,6 +409,7 @@ class Transition(QObject):
         self._effect: _Effect | None = None
         self._opacity = 1.0
         self._xform = IDENTITY
+        self._light = 0.0
         # A component whose CSS sets its own `transform-origin` (in px of the widget) can
         # name it here: a callable returning (x, y).
         self._origin_override: Callable[[], tuple[float, float]] | None = None
@@ -414,11 +458,18 @@ class Transition(QObject):
         False when it was queued behind a running animation or ignored (the same animation
         with an explicit direction is already occurring)."""
         key, direction = parse_animation(animation)
+        if self._run is not None and key in STATIC and self._run.key == key:
+            self._run.anim.stop()       # again from the start: the newest news is the one to see
+            self._run.anim.start()
+            self._apply(self._run, 0.0)
+            return True
         if self.is_animating():
             if direction is not None and self._occurring(animation):
                 return False
             self._queue.append((animation, duration, on_complete))
             return False
+        if key in STATIC:
+            direction = "static"
         direction = direction or ("in" if (self.is_hidden() or not self.is_visible())
                                   else "out")
         self._start(animation, key, direction, duration, on_complete)
@@ -464,16 +515,17 @@ class Transition(QObject):
 
     def _start(self, animation: str, key: str, direction: str, duration: float | None,
                on_complete) -> None:
-        preset = PRESETS[key]
+        static = key in STATIC
+        preset = STATIC[key] if static else PRESETS[key]
         words = animation.split()
-        has_direction = "in" in words or "out" in words
+        has_direction = static or "in" in words or "out" in words
         added = [CLASS_ANIMATING, "transition", *([] if has_direction else [direction]),
                  *words]
         a = _alive.animation(self)
         a.setStartValue(0.0)
         a.setEndValue(1.0)
-        name = self._timing_name or {"drop": "transition.drop", "fly": "transition.fly"}.get(
-            key.split()[0], "transition.presets")
+        name = self._timing_name or {"drop": "transition.drop", "fly": "transition.fly",
+                                     "glow": "transition.glow"}.get(key.split()[0], "transition.presets")
         t = timing(name, preset.duration_ms() if duration is None else duration,
                    preset.easing_spec(),
                    given=duration is not None and self._timing_name is None)
@@ -481,8 +533,9 @@ class Transition(QObject):
         run = _Run(animation, key, direction, preset.variant(direction), preset,
                    t.solver(), a, duration, on_complete, cache=added)
         a.valueChanged.connect(_alive.guard(self, self._tick, run, sender=a))
-        self._force_visible()
-        self._classes -= {"hidden", "in", "out"}
+        if not static:      # a static animation shows and hides nothing
+            self._force_visible()
+            self._classes -= {"hidden", "in", "out"}
         self._classes |= set(added)
         self._run = run
         self._apply(run, 0.0)
@@ -497,10 +550,14 @@ class Transition(QObject):
             self._finish(run)
 
     def _apply(self, run: _Run, progress: float) -> None:
-        self._opacity, self._xform = sample(run.variant, progress, run.curve)
         if self._effect is None:
             self._effect = _Effect()
             self._w.setGraphicsEffect(self._effect)
+        if run.direction == "static":
+            self._light = glow_light(progress, run.curve)
+            self._effect.set_tint(glow_tint(self._light, self._w.palette().window().color()))
+            return
+        self._opacity, self._xform = sample(run.variant, progress, run.curve)
         w, h = float(self._w.width()), float(self._w.height())
         if self._origin_override is not None:
             origin = QPointF(*self._origin_override())
@@ -512,7 +569,7 @@ class Transition(QObject):
         if self._effect is not None:
             self._w.setGraphicsEffect(None)
             self._effect = None
-        self._opacity, self._xform = 1.0, IDENTITY
+        self._opacity, self._xform, self._light = 1.0, IDENTITY, 0.0
 
     def _finish(self, run: _Run) -> None:
         """`animationend`: the module completes, then each queued call runs."""
@@ -563,6 +620,10 @@ class Transition(QObject):
     def values(self) -> tuple[float, Xform]:
         """(opacity, transform) now."""
         return self._opacity, self._xform
+
+    def light(self) -> float:
+        """How far ``glow`` lights the ground now, 0..1."""
+        return self._light
 
     def origin(self) -> tuple[float, float]:
         """``transform-origin`` in px of the widget's own box."""

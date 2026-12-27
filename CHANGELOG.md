@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- **The transition `glow` (#112).** The background lights up once and fades. `Transition(widget).animate("glow")`
+  does it for a widget, and `Table.glow_row(row)` for one row of a table. See `examples/glow.py`.
+
 ## 0.25.1
 
 Corrected:

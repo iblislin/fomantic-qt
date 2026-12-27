@@ -67,7 +67,7 @@ def main(configured: dict) -> dict:
     _alive.LateAnimation._plan = planned
 
     # -- every component, and what only an argument or a call starts
-    from fomantic_qt import card, progress
+    from fomantic_qt import card, progress, table
     from fomantic_qt.input import Input
     from fomantic_qt.menu import ItemSpec, Menu
     from fomantic_qt.reveal import Reveal
@@ -80,7 +80,8 @@ def main(configured: dict) -> dict:
                                    glide=True),
         "progress unknown": lambda: progress.Progress(indeterminate=True),
         "reveal move": lambda: Reveal(soak.picture(), soak.picture(), "move"),
-        **{f"transition {name}": lambda: TransitionBox(80, 40) for name in ("drop", "fly")},
+        **{f"transition {name}": lambda: TransitionBox(80, 40) for name in ("drop", "fly", "glow")},
+        "table glow": lambda: table.Table(("a",), (("b",),), width=200.0),
     }
     shown = {name: soak.shown(make) for name, make in {**soak.components(), **more}.items()}
     of = {name: widget for name, (_window, widget) in shown.items()}
@@ -92,6 +93,8 @@ def main(configured: dict) -> dict:
     of["search"].show_results()
     for name, preset in (("transition", "fade"), ("transition drop", "drop"), ("transition fly", "fly")):
         of[name].transition.animate(preset + " out")
+    of["transition glow"].transition.animate("glow")
+    of["table glow"].glow_row(0)
     for track in tracks:
         track.anim                      # (made at its first use)
 
@@ -102,6 +105,8 @@ def main(configured: dict) -> dict:
         "transition.presets": of["transition"].transition._run.curve,
         "transition.drop": of["transition drop"].transition._run.curve,
         "transition.fly": of["transition fly"].transition._run.curve,
+        "transition.glow": of["transition glow"].transition._run.curve,
+        "table.glow": of["table glow"]._glow_curve,
         "progress.runner": progress._between(),
         "striped_progress.stripes": of["striped progress"]._stripes().curve,
     }

@@ -210,6 +210,55 @@ class SetIconTest(Base):
         self.assertEqual(b.sizeHint(), labeled)
         self.assertGreater(b.icon_background().alpha(), 0)
 
+    def same_as_new(self, b, *args, **kw):
+        """``b`` has the size, the parts and the pixels of a button made with these arguments."""
+        fresh = self.button(*args, **kw)
+        self.assertEqual(b.sizeHint(), fresh.sizeHint())
+        b.resize(b.sizeHint())
+        self.assertEqual((b.icon_rect(), b.text_x(), b.padding(), b.icon_opacity()),
+                         (fresh.icon_rect(), fresh.text_x(), fresh.padding(), fresh.icon_opacity()))
+        settle(b)
+        settle(fresh)
+        self.assertEqual(picture(b), picture(fresh))
+
+    def test_a_text_after_the_icon_gives_the_labeled_form(self):                        # (#100)
+        for side in ("left", "right"):
+            with self.subTest(side=side):
+                b = self.button("", icon="heart", labeled=True, icon_side=side)
+                self.same_as_new(b, "", icon="heart", icon_side=side)
+                b.setText("Go")
+                self.same_as_new(b, "Go", icon="heart", labeled=True, icon_side=side)
+                self.assertGreater(b.icon_background().alpha(), 0)
+
+    def test_a_text_that_goes_and_comes_back_leaves_the_labeled_form(self):             # (#100)
+        b = self.button("Go", icon="heart", labeled=True)
+        b.setText("")
+        self.same_as_new(b, "", icon="heart")
+        b.setText("Go")
+        self.same_as_new(b, "Go", icon="heart", labeled=True)
+
+    def test_a_labeled_button_may_get_its_icon_later(self):                             # (#100)
+        b = self.button("Go", labeled=True)
+        self.same_as_new(b, "Go")
+        b.set_icon("heart")
+        self.same_as_new(b, "Go", icon="heart", labeled=True)
+        b.set_icon(None)
+        b.setText("")
+        b.set_icon("heart")
+        self.same_as_new(b, "", icon="heart")
+
+    def test_the_layout_follows_a_text_after_the_icon(self):                            # (#100)
+        host = QWidget()
+        lay = QHBoxLayout(host)
+        b = Button("", icon="heart", labeled=True)
+        lay.addWidget(b)
+        lay.addStretch(1)
+        self.shown(host)
+        b.setText("Go")
+        QApplication.processEvents()
+        lay.activate()
+        self.assertEqual(b.width(), self.button("Go", icon="heart", labeled=True).sizeHint().width())
+
     def test_the_variant_state_and_checked_state_stay(self):
         b = self.button("Go", "red")
         b.set_active(True)

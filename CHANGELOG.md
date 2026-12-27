@@ -6,9 +6,14 @@ New:
 
 - **`icon.draw(painter, position, name, size, colour)` paints an icon that is sharp at each scale of the
   screen (#101).** Use it in a `paintEvent` of your own.
+- **`Button(labeled=True)` does not need an icon at once (#100).** The labeled form starts when the button has
+  an icon and a text. Before, `labeled=True` without an icon was a `ValueError`.
 
 Corrected:
 
+- **A `Button` with `labeled=True` that gets its text after its icon has the labeled form (#100).** Before,
+  `Button("", icon="search", labeled=True)` and then `setText("Search")` gave a button without the darker
+  square.
 - **Icons are sharp on a screen with a scale of more than 100 % (#101).** Before, each component made the
   image of its icon for 100 %, and Qt enlarged it. This was so in 20 modules, for example `Button`, `Menu`,
   `Input`, `Message` and `IconHeader`. The place and the size of the icons did not change.

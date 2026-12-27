@@ -1815,9 +1815,11 @@ more.set_menu(menu)                        # a click opens `menu` under the butt
 - **`set_icon(name)`** changes the icon of a button that exists. `None` removes it. The button keeps
   its variant, its state and its place in a layout, and it tells the layout that its size changed.
   The result is the button that `Button(..., icon=name)` makes: the same size, icon box and pixels.
-  A name that is not an icon is a `ValueError`, and the button does not change. A labeled button
-  that loses its icon is a plain one. It is labeled again when an icon comes back.
+  A name that is not an icon is a `ValueError`, and the button does not change.
   `icon_name()` returns the current name.
+- **`labeled=True`** asks for `ui labeled icon button`. The button has this form while it has an icon and
+  a text. They can come later, in any order: `setText(text)` and `set_icon(name)`. Without an icon it is a
+  plain button. Without a text it is an icon button.
 - **The `red` variant** is `.ui.red.button`. The colours are `#db2828`, hover `#d01919`, focus
   `#ca1010`, down `#b21e1e`, and `#d41515` when the button is active. The text is white, and a
   disabled button is faded to 0.45. The size is that of a primary button. `VARIANTS` has the new

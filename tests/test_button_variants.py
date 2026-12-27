@@ -182,9 +182,8 @@ class IconTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             button.Button("x", icon="no-such-icon")
         with self.assertRaises(ValueError):
-            button.Button("x", labeled=True)
-        with self.assertRaises(ValueError):
             button.Button("x", icon="heart", icon_side="top")
+        button.Button("x", labeled=True)        # not an error since #100: the icon can come later
 
     def test_a_plain_button_is_unchanged(self):
         b = _button("Default")

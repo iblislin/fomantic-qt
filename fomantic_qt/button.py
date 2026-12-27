@@ -323,7 +323,8 @@ class Button(QAbstractButton):
     button.css's three icon forms: with no text, a `ui icon button`; with text and
     ``labeled=True``, a `ui labeled icon button` (a 2.57em square at the edge, tinted); with
     text only, an inline icon before the text. ``icon_side`` ("left" or "right") picks the
-    side (`right labeled`, `right icon`).
+    side (`right labeled`, `right icon`). The form follows the text and the icon that the button
+    has now: with ``labeled=True`` both can come later (``setText``, ``set_icon``).
 
     ``variant`` is "default", "primary", "red" (`.ui.red.button`) or "basic". ``active=True``
     through ``set_active`` is Fomantic's `.active` (the chosen member of a group) for the
@@ -348,13 +349,10 @@ class Button(QAbstractButton):
             raise ValueError(variant)
         if icon is not None:
             _icon.require(icon)
-        if labeled and icon is None:
-            raise ValueError("a labeled button needs an icon")
         if icon_side not in ICON_SIDES:
             raise ValueError(f"icon_side must be one of {ICON_SIDES}, not {icon_side!r}")
         self.variant = variant
         self._icon_name = icon
-        self._labeled = bool(labeled and text)
         self._labeled_asked = bool(labeled)
         self._icon_side = icon_side
         self._circular = bool(circular)
@@ -443,16 +441,21 @@ class Button(QAbstractButton):
     def icon_name(self) -> str | None:
         return self._icon_name
 
+    @property
+    def _labeled(self) -> bool:
+        """Whether it is a `labeled icon button` now: it was asked for, and there are an icon and a
+        text. (Not kept: ``setText()`` and ``set_icon()`` can come in any order, #100.)"""
+        return self._labeled_asked and self._icon_name is not None and bool(self.text())
+
     def set_icon(self, name: str | None) -> None:
         """Change the icon in place (``None`` removes it). The button keeps its variant, state
         and place in a layout, and tells the layout that its size changed. A labeled button
-        that loses its icon is a plain one, and is labeled again when an icon comes back."""
+        without an icon is a plain one, and is labeled when an icon comes."""
         if name is not None:
             _icon.require(name)
         if name == self._icon_name:
             return
         self._icon_name = name
-        self._labeled = bool(self._labeled_asked and name is not None and self.text())
         self.updateGeometry()
         self.update()
 
@@ -659,7 +662,7 @@ class Button(QAbstractButton):
         if not extra:
             return lay
         icon = lay.icon
-        if icon is not None and not (self._labeled and self.text()):
+        if icon is not None and not self._labeled:
             icon = icon.translated(extra, 0)
         elif icon is not None and self._icon_side == "right":
             icon = QRectF(self.width() - icon.width(), icon.y(), icon.width(), icon.height())
@@ -673,7 +676,7 @@ class Button(QAbstractButton):
         dx = box.left() + max(0.0, box.width() - math.ceil(lay.width)) / 2
         dy = self._lower()
         icon = lay.icon
-        if icon is not None and self._labeled and self.text():
+        if icon is not None and self._labeled:
             x = box.left() if self._icon_side == "left" else box.right() - icon.width()
             icon = QRectF(x, box.top(), icon.width(), box.height())
         elif icon is not None:
@@ -719,7 +722,7 @@ class Button(QAbstractButton):
 
     def icon_background(self) -> QColor:
         """The tint behind a labeled icon (transparent while loading: `.loading .icon`)."""
-        if not (self._labeled and self.text()) or self._loading:
+        if not self._labeled or self._loading:
             return QColor(0, 0, 0, 0)
         return colour(EXTRA_TOKENS["labeledIconBackgroundColor"])
 
@@ -860,7 +863,7 @@ class Button(QAbstractButton):
             self._paint_spinner(p)
             p.end()
             return
-        if lay.icon is not None and self._labeled and self.text():
+        if lay.icon is not None and self._labeled:
             tint = self.icon_background()
             left_side = self._icon_side == "left"
             radii = ([self.corner_radius(0), 0.0, 0.0, self.corner_radius(3)] if left_side

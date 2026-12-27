@@ -1063,6 +1063,9 @@ class Message(BoxWidget):
     def _close_pressed(self) -> None:
         """The keyboard or a screen reader pressed the close icon: nothing while the message fades."""
         if self._phase == "visible":
+            # (Space goes up in a handler of Qt, and a screen reader's press comes from a timer: neither
+            # holds the window, and a slot of closeClicked can drop it before ``clicked``)
+            let_go_after_event(self)
             self._close_clicked()
 
     # -- painting --------------------------------------------------------------------

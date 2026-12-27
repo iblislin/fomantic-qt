@@ -47,7 +47,6 @@ NOT_RUN = {
     ("labeled button", "Label.deleteClicked"): "its label has no cross: label",
     ("menu", "Menu.activeChanged"): "nobody selects in it: menu to select",
     ("message", "Message.linkActivated"): "message with a link",
-    ("message with a link", "Message.closed"): "message",
     ("modal", "Modal.linkActivated"): "modal with a link",
     ("modal open", "Modal.linkActivated"): "modal with a link",
     ("nag", "Nag.dismissed"): "it goes without the user: nag open",
@@ -132,6 +131,15 @@ class SignalTest(unittest.TestCase):
         came = {way: sum(n for (_, w, _), (_, n) in zip(tasks, found) if w == way) for way in left_out}
         self.assertEqual((came[""], came["asks"]), (len(jobs) - len(NOT_RUN),) * 2)
         self.assertGreater(came["keys"], 60, came)
+
+    def test_a_window_that_is_dropped_when_a_message_is_closed(self):
+        """``closeClicked``, and ``clicked`` after it, by each way to close a message (#103): the pointer, Enter,
+        Space and a screen reader. The program can drop the window in the first of the two."""
+        jobs = [("message with a link", signal, way) for signal in ("Message.closeClicked", "Message.clicked")
+                for way in ("", "alone", "asks", "keys", "space", "reader")]
+        with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+            got = dict(zip(jobs, pool.map(lambda job: run(*filter(None, job)), jobs)))
+        self.assertEqual({job: word for job, word in got.items() if word != (0, "GONE", [])}, {})
 
     def test_the_controls_break(self):
         """And the signal has its name, although all of them ran in one process first."""

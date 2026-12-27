@@ -5,6 +5,8 @@
     python tests/dropping.py list                          # JSON: component -> its signals
     python tests/dropping.py <component> <signal> [alone]  # one of them: exit status 0 when nothing broke
     python tests/dropping.py <component> <signal> keys     # the same, with the keyboard only
+    python tests/dropping.py <component> <signal> space    # with Tab and Space only
+    python tests/dropping.py <component> <signal> reader   # a screen reader presses its buttons
     python tests/dropping.py <component> <signal> asks     # the slot runs an event loop first, as a dialog does
     python tests/dropping.py <component> each <way> <signal> ...    # one after the other, <way> as above or ""
 
@@ -33,7 +35,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools" / "soak")]
 
 from PySide6.QtCore import (QAbstractAnimation, QCoreApplication, QEvent, QEventLoop, QObject,  # noqa: E402
                             QPoint, QPointF, QSize, Qt, QTimer, Signal)
-from PySide6.QtGui import QWheelEvent  # noqa: E402
+from PySide6.QtGui import QAccessible, QAccessibleActionInterface, QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QLineEdit,  # noqa: E402
                                QPushButton, QVBoxLayout, QWidget)
@@ -105,7 +107,8 @@ def makers() -> dict:
         "flyout open": lambda: FlyoutContext(None, "left", "A title", "a text", close_icon=True),
         "form with rules": lambda: form_ui.Form((form_ui.Field("a", "A"), form_ui.Submit()), rules={"a": ["notEmpty"]}),
         "menu to select": lambda: Menu(("a", "b", "c"), "vertical", active=0, selectable=True),
-        "message with a link": lambda: Message("A header", link, text_format="rich", open_links=False),
+        "message with a link": lambda: Message("A header", link, text_format="rich", open_links=False, closable=True,
+                                               focusable_close=True),
         "modal open": lambda: soak.hosted(lambda host: Modal(host, "A title", "a text", (("OK", "primary"),))),
         "modal with a link": lambda: soak.hosted(
             lambda host: Modal(host, "A title", link, (("OK", "primary"),), text_format="rich", open_links=False)),
@@ -208,10 +211,16 @@ def _open_calendar(window: QWidget) -> None:
     settle(window)
 
 
+def _show_message(window: QWidget) -> None:
+    next(p for p in parts(window) if type(p).__name__ == "Message").show_now()
+
+
 # What is so before each event of the pointer and the keyboard. A click on a day selects it only while the
 # popup is open, and a click next to the popup closes it: without this, the speed of the computer decided
-# whether a later click found it open.
-BEFORE = {("calendar open", "CalendarField.changed"): _open_calendar}
+# whether a later click found it open. The first click of all closes the message.
+BEFORE = {("calendar open", "CalendarField.changed"): _open_calendar,
+          **{("message with a link", signal): _show_message for signal in (
+              "Message.linkActivated", "_CloseButton.clicked", "_CloseButton.pressed", "_CloseButton.released")}}
 SIZE = {"calendar open": (460, 520)}        # (the popup needs room below its field)
 
 
@@ -277,6 +286,29 @@ def typist(window_of, stop) -> None:
             QTest.qWait(1)
         if stop():                  # (a timer can send it, too)
             return
+
+
+def spacer(window_of, stop) -> None:
+    """Tab and Space only: a button sends its signal when Space goes up, in another handler than Enter's."""
+    handle = window_of().windowHandle()
+    for key in (Qt.Key.Key_Space, Qt.Key.Key_Tab) * 6:
+        QTest.keyClick(handle, key)
+        if not stop():
+            QTest.qWait(1)
+        if stop():
+            return
+
+
+def reader(window_of, stop) -> None:
+    """A screen reader presses each button of the component: Qt sends the signal from a timer, in no event."""
+    buttons = [weakref.ref(b) for b in window_of().findChildren(QAbstractButton) if type(b) is not QPushButton]
+    for button in buttons:
+        QAccessible.queryAccessibleInterface(button()).actionInterface().doAction(
+            QAccessibleActionInterface.pressAction())
+        for _ in range(50):
+            if stop():
+                return
+            QTest.qWait(10)
 
 
 def user(window_of, stop, before=None) -> None:
@@ -365,7 +397,8 @@ def drop(name: str, signal: str, way: str) -> str:
     getattr(part, which).connect(slot)
     gone = weakref.ref(window)
     del window, component, part
-    events = typist if keys else functools.partial(user, before=BEFORE.get((name, signal)))
+    events = {"keys": typist, "space": spacer, "reader": reader}.get(
+        way, functools.partial(user, before=BEFORE.get((name, signal))))
     events(lambda: holder[0] if holder else None, lambda: bool(came))
     if not came:
         return "NEVER"

@@ -11,13 +11,16 @@ import subprocess
 import sys
 import unittest
 import weakref
+from unittest import mock
 
 import shiboken6
-from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtCore import QEvent, QObject, QPoint, Qt
+from PySide6.QtGui import QColor, QFont, QImage, QPainter
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QStackedWidget, QVBoxLayout, QWidget
 
+from fomantic_qt import button as button_module
+from fomantic_qt._box import Memo
 from fomantic_qt.button import Button
 from fomantic_qt.form import FormField
 from fomantic_qt.input import Input
@@ -241,6 +244,96 @@ class ButtonTest(Case):
             button.setText("Add")
             w.set_action(None)
             QApplication.processEvents()
+
+    def pages(self, field: Input) -> QStackedWidget:
+        """A stack with ``field`` on the first page and nothing on the second, shown."""
+        stack, page = self.track(QStackedWidget()), QWidget()
+        QVBoxLayout(page).addWidget(field)
+        stack.addWidget(page)
+        stack.addWidget(QWidget())
+        stack.resize(500, 100)
+        stack.show()
+        self.events()
+        return stack
+
+    @staticmethod
+    def events() -> None:
+        for _ in range(5):
+            QApplication.processEvents()
+
+    def test_a_page_that_comes_back_is_not_laid_out_for_its_button(self):                   # (#107)
+        class Count(QObject):
+            seen = 0
+
+            def eventFilter(self, obj, event) -> bool:  # noqa: N802
+                self.seen += obj.isWidgetType() and event.type() == QEvent.Type.LayoutRequest
+                return False
+
+        def requests(field) -> list[int]:
+            stack, seen = self.pages(field), []
+            for _ in range(3):
+                stack.setCurrentIndex(1)
+                self.events()
+                count = Count()
+                QApplication.instance().installEventFilter(count)
+                stack.setCurrentIndex(0)
+                self.events()
+                QApplication.instance().removeEventFilter(count)
+                seen.append(count.seen)
+            return seen
+        alone = requests(Input(fluid=True))
+        for error in (False, True):
+            field = Input(fluid=True, action=(Button("Add"), Button("Clear")))
+            field.set_error(error)
+            self.assertEqual(requests(field), alone, f"error={error}")
+
+    def test_a_button_that_changes_on_a_hidden_page_has_its_place_when_that_comes(self):    # (#107)
+        def text(field, button):
+            button.setText("Add this word")
+
+        def icon(field, button):
+            button.set_icon("search")
+
+        def font(field, button):
+            big = button.font()
+            big.setPixelSize(24)
+            button.setFont(big)
+
+        def base_font(field, button):           # (a button has a face and a size of its own: no change)
+            self.addCleanup(QApplication.setFont, QApplication.font())
+            QApplication.setFont(QFont("Noto Sans CJK TC", 30))
+
+        def new_faces(field, button):           # the same font with wider letters: no event says it
+            real = button_module.font_text_width
+            patch = mock.patch.object(button_module, "font_text_width", lambda *a: 1.5 * real(*a))
+            patch.start()
+            self.addCleanup(Memo.clear_all)
+            self.addCleanup(patch.stop)
+            Memo.clear_all()                    # (as at QGuiApplication.fontDatabaseChanged)
+
+        def error(field, button):
+            field.set_error(True)
+
+        def other(field, button):
+            button.hide()
+
+        for change in (text, icon, font, base_font, error, other, new_faces):
+            with self.subTest(change.__name__):
+                button, last = Button("Add"), Button("Clear")
+                field = Input(fluid=True, action=(button, last))
+                stack = self.pages(field)
+                before = field.action_width()
+                stack.setCurrentIndex(1)
+                self.events()
+                change(field, button)
+                self.events()
+                stack.setCurrentIndex(0)
+                self.events()
+                (self.assertEqual if change is base_font else self.assertNotEqual)(field.action_width(), before)
+                shown = [b for b in (button, last) if b.isVisible()]
+                self.assertEqual([b.width() for b in shown], field._action_widths())
+                self.assertEqual(last.geometry().right() + 1, field.width())
+                self.assertEqual(field.field_rect().right(), field.width() - field.action_width())
 
     def test_a_hidden_button_takes_no_room(self):
         button = Button("Add")

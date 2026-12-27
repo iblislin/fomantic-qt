@@ -31,6 +31,8 @@ Corrected:
     were not sharp during their animation.
 - **The first title of a `Table(definition=True)` has no frame at each width of its column.** In 0.24.0 the
   border of the table stayed on the left or on top at some widths, mostly in a narrow column.
+- **A page with an `Input` that has a button is not laid out again each time it is shown (#107).** Now this
+  occurs only when a button changed its width while the page was hidden.
 - **A subclass of `Segment` can have a `style_now()` that needs an attribute of the subclass.** In 0.24.0 the
   constructor of `Segment` called this method. The attribute did not exist at that time, and the result was
   an `AttributeError`. `DimmableSegment` had this fault before 0.24.0 too.

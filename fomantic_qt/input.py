@@ -280,7 +280,11 @@ class _ActionWatch(Watch):
                         owner._forget_action(button)
             elif kind == QEvent.Type.ParentChange:      # (see _order_tabs)
                 owner._order_tabs()
-            elif kind in (QEvent.Type.LayoutRequest, QEvent.Type.Show):
+            elif kind == QEvent.Type.LayoutRequest:
+                owner._actions_changed()
+            # A button can get a new size while the page is hidden, and Qt posts no LayoutRequest then. But
+            # a page that comes back as it was is not laid out again (#107).
+            elif kind == QEvent.Type.Show and owner._action_widths() != owner._told_widths:
                 owner._actions_changed()
         elif kind == QEvent.Type.ParentChange:
             if obj.parentWidget() is not owner:
@@ -316,6 +320,7 @@ class Input(BoxWidget):
     _actions: tuple[Button, ...] = ()
     _action_side = "right"
     _action_watch: _ActionWatch | None = None
+    _told_widths: list[int] | None = None       # _action_widths() when the layout heard of them last
     _seam: Track | None = None      # the colour of the <input>'s border at the button
 
     def __init__(self, icon: str | None = None, label: str | None = None,
@@ -563,6 +568,7 @@ class Input(BoxWidget):
             self._actions_changed()
 
     def _actions_changed(self) -> None:
+        self._told_widths = self._action_widths()
         self.updateGeometry()
         self._restyle()
 

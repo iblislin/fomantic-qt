@@ -4,6 +4,7 @@
 browser; here are the forms that depend on what is above the segment, and a change at run time."""
 
 import unittest
+from dataclasses import replace
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect
 from PySide6.QtGui import QColor, QImage
@@ -59,6 +60,26 @@ class CascadeTest(unittest.TestCase):
     def test_the_inner_radius_of_a_corner_is_that_of_its_own_borders(self):
         self.assertEqual(inner_radii(4.0, (2.0, 1.0, 1.0, 1.0)), (2.0, 2.0, 3.0, 3.0))
         self.assertEqual(inner_radii((4.0, 4.0, 0.0, 0.0), (1.0, 1.0, 1.0, 1.0)), (3.0, 3.0, 0.0, 0.0))
+
+
+class SubclassTest(QtCleanup):
+    def test_a_style_of_a_subclass_is_not_asked_for_before_the_subclass_is_ready(self):
+        """(0.24.0 asked for it in the constructor of Segment, #95)"""
+        for base in (Segment, DimmableSegment):
+            class Dark(base):
+                def __init__(self):
+                    super().__init__("Text")
+                    self.border = (5.0, 1.0, 1.0, 1.0)      # after the constructor of the library
+
+                def style_now(self):
+                    s = super().style_now()
+                    return replace(s, box=replace(s.box, border_width=self.border))
+            with self.subTest(base.__name__):
+                seg, plain = Dark(), base("Text")
+                margins = seg.content_layout.contentsMargins()
+                self.assertEqual(margins, plain.content_layout.contentsMargins())
+                seg.set_colour("red")                       # now the style of the subclass counts
+                self.assertEqual(seg.content_layout.contentsMargins().top(), margins.top() + 4)
 
 
 class RunTimeTest(QtCleanup):

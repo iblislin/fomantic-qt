@@ -39,7 +39,7 @@ from fomantic_qt._box import baseline, draw_text, font, rounded, text_width
 from fomantic_qt._css import colour, ms, px
 from fomantic_qt._timing import timing
 from fomantic_qt.segment import TOKENS as SEGMENT_TOKENS
-from fomantic_qt.segment import Segment
+from fomantic_qt.segment import Segment, SegmentStyle
 
 __all__ = ["Dimmer", "DimmableSegment", "TOKENS", "SETTINGS", "PHASES"]
 
@@ -259,10 +259,11 @@ class DimmableSegment(Segment):
         # `.ui.segment > .ui.dimmer:not(.page) { border-radius: inherit }`
         self.dimmer = Dimmer(self, content, inverted,
                              radius=px(SEGMENT_TOKENS["borderRadius"]), on=on)
-        self._place()
+        # (its own style: a style_now() of a subclass is not ready yet)
+        self.dimmer.set_area(self._area(Segment.style_now(self)))
 
-    def _area(self) -> QRectF:
-        bw = self.style_now().box.border_width
+    def _area(self, s: SegmentStyle | None = None) -> QRectF:
+        bw = (s or self.style_now()).box.border_width
         return self.box_rect().adjusted(bw[3], bw[0], -bw[1], -bw[2])
 
     def _place(self) -> None:

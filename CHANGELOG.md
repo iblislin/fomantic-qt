@@ -17,12 +17,16 @@ Corrected:
 - **Icons are sharp on a screen with a scale of more than 100 % (#101).** Before, each component made the
   image of its icon for 100 %, and Qt enlarged it. This was so in 20 modules, for example `Button`, `Menu`,
   `Input`, `Message` and `IconHeader`. The place and the size of the icons did not change.
-- **Text that fades is sharp on a screen with a scale of more than 100 % (#101).** Before, a component that
-  fades as one group painted itself for 100 %, and Qt enlarged the picture.
-  - `Nag`, `Toast` and `Shape` were never sharp on such a screen.
+- **The text of `Nag`, `Toast` and `Shape` is sharp on a screen with a scale of more than 100 % (#101).**
+  Before, it was never sharp there: these components painted themselves for 100 %, and Qt enlarged the
+  picture.
+- **Text that fades is sharp on a screen with a scale of more than 100 % (#101).** The cause was the same.
   - A disabled `Checkbox`, `Slider` and `Dropdown` were not sharp.
   - `Dimmer`, `Message`, `Modal`, `Popup`, the menu of a `Dropdown` and a page behind a `scale down` sidebar
     were not sharp during their animation.
+- **A subclass of `Segment` can have a `style_now()` that needs an attribute of the subclass.** In 0.24.0 the
+  constructor of `Segment` called this method. The attribute did not exist at that time, and the result was
+  an `AttributeError`. `DimmableSegment` had this fault before 0.24.0 too.
 
 Changed:
 

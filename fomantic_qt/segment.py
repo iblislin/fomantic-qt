@@ -597,11 +597,10 @@ class Segment(BoxWidget):
         else:
             self.content_layout = QVBoxLayout(self)
             self.content_layout.setSpacing(0)
-        self._place_content()
+        self._place_content(s.box)      # (not _lengths(): a style_now() of a subclass is not ready yet)
 
-    def _place_content(self) -> None:
-        """The layout sits inside the border box's borders and padding."""
-        b = self._lengths()
+    def _place_content(self, b: Box) -> None:
+        """The layout sits inside the borders and the padding of ``b``."""
         t, r, bo, left = (self.margins[i] + b.border_width[i] + b.padding[i] for i in range(4))
         self.content_layout.setContentsMargins(round(left), round(t), round(r), round(bo))
 
@@ -620,7 +619,7 @@ class Segment(BoxWidget):
         if colour is not None and colour not in COLOURS:
             raise ValueError(f"unknown segment colour {colour!r}")
         self._colour = colour
-        self._place_content()
+        self._place_content(self._lengths())
         self.updateGeometry()
         self.update()
 

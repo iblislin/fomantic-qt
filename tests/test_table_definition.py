@@ -6,7 +6,7 @@ are the parts of it that an application uses at run time."""
 import unittest
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QHelpEvent, QImage, QMouseEvent
+from PySide6.QtGui import QColor, QHelpEvent, QImage, QMouseEvent, QPainter
 from PySide6.QtWidgets import QApplication, QLabel, QToolTip, QWidget
 
 from fomantic_qt import table
@@ -134,6 +134,45 @@ class HeadTest(Base):
         x, h = int(t.layout().col_x[1]) + 20, t.height()
         self.assertEqual(img.pixelColor(x, 0), plain.pixelColor(x, 0))      # only over the first column
         self.assertEqual(img.pixelColor(0, h - 20), plain.pixelColor(0, h - 20))
+
+    def test_it_covers_the_border_at_each_width_of_the_first_column(self):
+        """0.24.0 left the border on the left at some widths (QPainterPath.subtracted lost a side), and at others
+        that on top."""
+        for compact in (False, True):           # (the height of the title counts too)
+            white, bad, seen = QColor("white"), [], set()
+            t = self.make(("", "B"), (("a", "b"),), celled=True, compact=compact)
+            for asked in range(1, 361):
+                t.set_column_width(0, asked)
+                width = round(t.layout().col_x[1] - t.layout().col_x[0])
+                if width in seen:
+                    continue
+                seen.add(width)
+                img = self.picture(t)
+                left, top = img.pixelColor(0, 20), img.pixelColor(width // 2, 0)
+                if (left, top) != (white, white):
+                    bad.append((width, left.name(), top.name()))
+                self.assertNotEqual(img.pixelColor(width + 10, 0), white, width)    # not over the second title
+            with self.subTest(compact=compact):
+                self.assertTrue(min(seen) < 45 and len(seen) > 300, sorted(seen)[:3])
+                self.assertEqual(bad, [])
+
+    def test_the_cover_of_a_cell_that_is_narrower_than_the_corner(self):
+        """(no column is so narrow today: its padding is wider)"""
+        t, bad = self.make(), []
+        for radius, height in ((0.0, 57), (4.0, 57), (4.0, 40)):
+            for width in range(1, 80):
+                img = QImage(120, 90, QImage.Format.Format_ARGB32_Premultiplied)
+                img.fill(0)
+                p = QPainter(img)
+                p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                t._paint_page_corner(p, QRectF(10, 10, width, height), (radius, 0.0, 0.0, 0.0))
+                p.end()
+                at = {"left": (9, 30), "top": (10 + width - 1, 9), "cell": (10 + width // 2, 30),
+                      "beside": (10 + width + 1, 30), "under": (10, 70)}
+                got = {name: img.pixelColor(*xy).alpha() for name, xy in at.items()}
+                if got != {"left": 255, "top": 255, "cell": 0, "beside": 0, "under": 0}:
+                    bad.append((radius, height, width, got))
+        self.assertEqual(bad, [])
 
     def test_an_empty_first_title_has_no_tooltip(self):
         """`pointer-events: none`, but for a title that is `:not(:empty)`."""

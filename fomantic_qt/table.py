@@ -1768,7 +1768,12 @@ class Table(BoxWidget):
         sh = page_corner_shadow()
         shade = cell.adjusted(-sh.spread, -sh.spread, sh.spread, sh.spread).translated(sh.x, sh.y)
         around = tuple(r + sh.spread if r else 0.0 for r in radii)
-        p.fillPath(rounded(shade, around).subtracted(rounded(cell, radii)), sh.colour)
+        # Not QPainterPath.subtracted(): the two have a side in common but for the rounding of a float, and
+        # at some widths it loses another side. The part of the cell that the shadow covers stays free.
+        path = rounded(shade, around)
+        path.addPath(rounded(cell.intersected(shade), radii))
+        path.setFillRule(Qt.FillRule.OddEvenFill)
+        p.fillPath(path, sh.colour)
 
     def _paint_row(self, p: QPainter, i: int, exposed: Exposed, inner: QColor, draw_lines,
                    owner: dict[int, int]) -> None:

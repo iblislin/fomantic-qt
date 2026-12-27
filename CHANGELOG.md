@@ -29,6 +29,8 @@ Corrected:
   - A disabled `Checkbox`, `Slider` and `Dropdown` were not sharp.
   - `Dimmer`, `Message`, `Modal`, `Popup`, the menu of a `Dropdown` and a page behind a `scale down` sidebar
     were not sharp during their animation.
+- **The first title of a `Table(definition=True)` has no frame at each width of its column.** In 0.24.0 the
+  border of the table stayed on the left or on top at some widths, mostly in a narrow column.
 - **A subclass of `Segment` can have a `style_now()` that needs an attribute of the subclass.** In 0.24.0 the
   constructor of `Segment` called this method. The attribute did not exist at that time, and the result was
   an `AttributeError`. `DimmableSegment` had this fault before 0.24.0 too.

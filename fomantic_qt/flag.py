@@ -11,6 +11,7 @@ font's OFL, and the public-domain notice of the region-flags artwork).
 
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from pathlib import Path
 
@@ -45,26 +46,31 @@ def flag_code(name: str) -> str:
 
 
 @lru_cache(maxsize=None)
-def _bitmap(code: str) -> QImage:
+def _bitmap(code: str) -> QImage | None:
+    """The picture in the package; None, and one line in the log, when Qt cannot read it. No exception: this
+    runs in a ``paintEvent``, and there it can end the process (#110)."""
     img = QImage(str(FLAG_DIR / f"{code}.png"))
     if img.isNull():
-        raise RuntimeError(f"Qt could not read {FLAG_DIR / f'{code}.png'}")
+        logging.getLogger(__name__).warning("Qt could not read the picture %s", FLAG_DIR / f"{code}.png")
+        return None
     return img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
 
 
 @lru_cache(maxsize=64)
 def render(code: str, width: int, height: int, device_pixel_ratio: float = 1.0) -> QImage:
     """The flag scaled (smoothly) to fit ``width`` x ``height`` CSS px, aspect kept, on a clear
-    image of the physical size of that box; the flag is centred in it."""
+    image of the physical size of that box; the flag is centred in it. The image stays clear when Qt
+    cannot read the picture."""
     pw, ph = max(round(width * device_pixel_ratio), 1), max(round(height * device_pixel_ratio), 1)
-    src = _bitmap(code)
-    scaled = src.scaled(pw, ph, Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation)
     out = QImage(pw, ph, QImage.Format.Format_ARGB32_Premultiplied)
     out.fill(QColor(0, 0, 0, 0))
-    p = open_painter(out)
-    p.drawImage((pw - scaled.width()) // 2, (ph - scaled.height()) // 2, scaled)
-    p.end()
+    src = _bitmap(code)
+    if src is not None:
+        scaled = src.scaled(pw, ph, Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation)
+        p = open_painter(out)
+        p.drawImage((pw - scaled.width()) // 2, (ph - scaled.height()) // 2, scaled)
+        p.end()
     out.setDevicePixelRatio(device_pixel_ratio)
     return out
 

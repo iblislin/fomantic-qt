@@ -278,6 +278,27 @@ class NoFontLoadsTest(unittest.TestCase):
                 self.assertTrue(emoji.glyph_path("smile", side, QPointF(9, 9)).isEmpty())
         self.assertEqual(len(said.output), 1, said.output)
 
+    def test_no_picture_of_a_flag_raises(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtGui import QImage
+
+        from fomantic_qt import flag
+        caches = (flag._bitmap, flag.render)
+        for cache in caches:
+            cache.cache_clear()
+            self.addCleanup(cache.cache_clear)
+        with mock.patch.object(flag, "FLAG_DIR", Path("no-such-folder")), \
+                self.assertLogs("fomantic_qt", "WARNING") as said:
+            for size in ("small", "big", "big"):
+                w = flag.Flag("tw", size)
+                w.resize(w.sizeHint())
+                img = QImage(w.size(), QImage.Format.Format_RGB32)
+                img.fill(Qt.GlobalColor.white)
+                w.render(img, QPoint(0, 0))
+                self.assertTrue(flag.render("tw", 30, 20).pixelColor(15, 10).alpha() == 0)
+        self.assertEqual(len(said.output), 1, said.output)
+        self.assertIn("tw.png", said.output[0])
+
 
 if __name__ == "__main__":
     unittest.main()

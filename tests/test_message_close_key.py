@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 
 from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtGui import QAccessible, QImage, QKeyEvent
+from PySide6.QtGui import QAccessible, QAccessibleActionInterface, QImage, QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
@@ -114,6 +114,49 @@ class CloseKeyTest(QtCleanup):
                 self.assertEqual(said, [("close", "out"), "clicked"])       # at once, not after 300 ms
                 self.finish(m)
                 self.assertEqual((said[2:], m.phase()), (["closed"], "hidden"))
+
+    def test_a_key_during_the_fade_does_nothing(self):
+        """(a second click fades it in again: that is Fomantic's transition('fade'), not for our keyboard)"""
+        def screen_reader(b):
+            QAccessible.queryAccessibleInterface(b).actionInterface().doAction(
+                QAccessibleActionInterface.pressAction())
+            QTest.qWait(200)                            # (Qt lets the button up after 100 ms)
+
+        press = {"Enter": lambda b: QTest.keyClick(b, Qt.Key.Key_Return),
+                 "Space": lambda b: QTest.keyClick(b, Qt.Key.Key_Space), "screen reader": screen_reader}
+        for name, again in press.items():
+            with self.subTest(name):
+                before, m, after = self.page()
+                said = []
+                m.closeClicked.connect(lambda said=said, m=m: (said.append("close"), m._fade.pause()))
+                m.clicked.connect(lambda said=said: said.append("clicked"))
+                tab()
+                button = QApplication.focusWidget()
+                again(button)
+                self.assertEqual((said, m.phase()), (["close", "clicked"], "out"))
+                again(button)
+                self.finish(m)
+                self.assertEqual((said, m.phase()), (["close", "clicked"], "hidden"))
+                m.dismiss()                             # the program fades it in: nor then
+                m._fade.pause()
+                again(button)
+                self.finish(m)
+                self.assertEqual((said, m.phase()), (["close", "clicked"], "visible"))
+
+    def test_a_double_click_brings_it_back_as_in_fomantic_and_closes_once(self):
+        for option in (False, True):
+            with self.subTest(focusable_close=option):
+                before, m, after = self.page(focusable_close=option)
+                said, at = [], m.layout().close.center().toPoint()
+                m.closeClicked.connect(lambda said=said: said.append("close"))
+                m.clicked.connect(lambda said=said: said.append("clicked"))
+                for _ in range(2):
+                    QTest.mouseClick(m, Qt.MouseButton.LeftButton, pos=at)
+                self.assertEqual(said, ["close", "clicked", "clicked"])
+                self.finish(m)                          # out, and the queued fade in begins
+                self.assertEqual(m.phase(), "in")
+                self.finish(m)
+                self.assertEqual(m.phase(), "visible")
 
     def test_another_key_and_a_held_key_do_nothing_more(self):
         before, m, after = self.page()

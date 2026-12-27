@@ -11,7 +11,7 @@ New:
 - **`Message(closable=True, focusable_close=True)` can be closed with the keyboard (#103).** Tab goes to the
   close icon, and Enter and Space close the message. A screen reader finds a button. `close_name` and
   `set_close_name()` give its name. The default is that of Fomantic: no key reaches the icon.
-- **`Message.closeClicked` comes when the user clicks the close icon (#103).** `closed` comes after the fade
+- **`Message.closeClicked` comes when the user closes the message with the icon (#103).** `closed` comes after the fade
   of 300 ms.
 
 Corrected:

@@ -1046,16 +1046,24 @@ class Message(BoxWidget):
         if event.button() == Qt.MouseButton.LeftButton and box.contains(event.position()):
             c = self._layout.close
             if c is not None and c.contains(event.position()):
-                self._close_pressed()
+                self._close_clicked()
             else:
                 self.clicked.emit()
         super().mouseReleaseEvent(event)
 
-    def _close_pressed(self) -> None:
-        """The close icon was clicked, or pressed with the keyboard or by a screen reader."""
+    def _close_clicked(self) -> None:
+        """A click on the close icon. During the fade it is queued, and brings the message back, as in
+        Fomantic: that is not a close."""
+        closes = self._phase == "visible"
         self.dismiss()
-        self.closeClicked.emit()        # (after dismiss(): a handler can call hide_now())
+        if closes:
+            self.closeClicked.emit()    # (after dismiss(): a handler can call hide_now())
         self.clicked.emit()
+
+    def _close_pressed(self) -> None:
+        """The keyboard or a screen reader pressed the close icon: nothing while the message fades."""
+        if self._phase == "visible":
+            self._close_clicked()
 
     # -- painting --------------------------------------------------------------------
     def _paint_message(self, p: QPainter, exposed: Exposed) -> None:

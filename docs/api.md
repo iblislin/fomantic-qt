@@ -407,7 +407,7 @@ of each argument is the behaviour of Fomantic's message.
 - **`set_text`, `set_header` and `set_items`** work on a message that shows, with every option.
   `set_kind` changes the colour of the label at once, without the transition of 0.1 s.
 - **The close icon with the keyboard.** With `closable=True, focusable_close=True`, Tab goes to the
-  close icon. Enter and Space do the same as a click on it. A ring of 1 px (`#96c8da`) marks the icon
+  close icon. Enter and Space do the same as a click on it, but nothing while the message fades. A ring of 1 px (`#96c8da`) marks the icon
   that has the focus. After the message has gone, the focus is on the next tab stop outside it. A
   screen reader finds a button with the name `close_name`. `set_close_name(name)` changes the name,
   for example for a translation. `focusable_close=True` without `closable=True` is a `ValueError`.
@@ -415,8 +415,8 @@ of each argument is the behaviour of Fomantic's message.
   `message-focusable-close` in `deviations.yaml`).
 - **`closeClicked`** comes at the moment when the user closes the message with the icon, by mouse or by
   keyboard. `closed` comes after the fade of 300 ms. Save in `closeClicked` that the user read the
-  message: the program can end before the fade does. A click during the fade emits it again, and the
-  message comes back after the fade, as in Fomantic.
+  message: the program can end before the fade does. A mouse click during the fade does not emit it:
+  the message comes back after the fade, as in Fomantic.
 - **Limits.** The label and the content widget are children of the message. They do not fade
   with the message after `dismiss()`. They disappear when the fade ends. A click on the label or
   on the widget does not emit `clicked`. A click on the box emits it, as before.

@@ -8,6 +8,11 @@ New:
   screen (#101).** Use it in a `paintEvent` of your own.
 - **`Button(labeled=True)` does not need an icon at once (#100).** The labeled form starts when the button has
   an icon and a text. Before, `labeled=True` without an icon was a `ValueError`.
+- **`Message(closable=True, focusable_close=True)` can be closed with the keyboard (#103).** Tab goes to the
+  close icon, and Enter and Space close the message. A screen reader finds a button. `close_name` and
+  `set_close_name()` give its name. The default is that of Fomantic: no key reaches the icon.
+- **`Message.closeClicked` comes when the user clicks the close icon (#103).** `closed` comes after the fade
+  of 300 ms.
 
 Corrected:
 

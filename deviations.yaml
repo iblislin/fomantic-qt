@@ -78,6 +78,21 @@ deviations:
       builds, so no scenario carries this tag today. The keyboard behaviour is pinned by
       tests/test_accordion.py (FocusableTitles).
 
+  message-focusable-close:
+    # Issue #103.
+    decided: 2026-12-27
+    tiers: [4]
+    components: [message]
+    checks: [focused, phase, clicks]
+    decision: >-
+      OPT-IN: `Message(closable=True, focusable_close=True)` makes the close icon a Tab stop; Enter and
+      Space do what a click on it does, and a 1 px ring (#96c8da, that of the accordion's titles) marks
+      it. A screen reader finds a push button with a name (`close_name`, "Close"). After the message has
+      gone, the focus is on the next tab stop outside it. Fomantic's `i.close.icon` is an `i` that no key
+      reaches, and that stays the default (`focusable_close=False`), the only form the acceptance harness
+      builds, so no scenario carries this tag today. The behaviour is pinned by
+      tests/test_message_close_key.py.
+
   menu-selection:
     # Date of the dispatch that recorded it (issue #33).
     decided: 2026-12-23

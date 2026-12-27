@@ -41,6 +41,10 @@ its default, and the names are those of ``Modal``):
   browser, with False the message emits ``linkActivated(str)`` instead. These draw the text with
   a ``QLabel``. The label and the content widget are children of the message: they do not fade
   with the message when it is dismissed, and they disappear when the fade ends.
+* ``focusable_close=True``: Tab reaches the close icon, Enter and Space do what a click on it does, a
+  1 px ring marks it, and a screen reader finds a button with the name ``close_name``. After the
+  message has gone, the focus is on the next tab stop outside it. Recorded in ``deviations.yaml``
+  (``message-focusable-close``).
 
 Not ported: `attached`, `floating`, `icon` messages with an `.icons` stack or a
 loading icon, the other colours, `inverted`, `centered`, `right aligned`,
@@ -57,10 +61,10 @@ from dataclasses import dataclass
 from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QTextDocument
-from PySide6.QtWidgets import QLabel, QWidget, QWidgetItem
+from PySide6.QtGui import QColor, QPainter, QPen, QTextDocument
+from PySide6.QtWidgets import QAbstractButton, QLabel, QWidget, QWidgetItem
 
-from fomantic_qt._alive import LateRun, holds_window, let_go_after_event
+from fomantic_qt._alive import LateRun, holds_window, let_go_after_event, while_alive
 from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, Memo, Shadow, baseline,
@@ -131,6 +135,7 @@ mark_px(TOKENS, "borderWidth", "boxShadow")
 # (which the harness compares with Fomantic's variables).
 EXTRA_TOKENS: dict[str, str] = {
     "linkColor": LINK_COLOUR,         # site.variables @linkColor, the colour of a link in the text
+    "focusRingColor": "#96c8da",      # @focusedFormMutedBorderColor, as the titles of an Accordion
 }
 
 # message.css literals that are no LESS variable.
@@ -484,6 +489,41 @@ def is_item(name: str) -> bool:
 
 # -- the widget ------------------------------------------------------------------------
 
+class _CloseButton(QAbstractButton):
+    """The close icon for the keyboard and a screen reader (``focusable_close``). The message draws the
+    icon and the ring, so that they fade with it, and the mouse goes through to the message."""
+
+    def __init__(self, message: "Message", name: str):
+        super().__init__(message)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAccessibleName(name)
+
+    @paints
+    def paintEvent(self, event) -> None:  # noqa: N802
+        pass                    # (QAbstractButton's own raises: it is abstract)
+
+    def focusInEvent(self, event) -> None:  # noqa: N802
+        self.parentWidget().update()
+        super().focusInEvent(event)
+
+    @while_alive
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        self.parentWidget().update()
+        super().focusOutEvent(event)
+
+    @holds_window
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if not event.isAutoRepeat():
+                self.click()
+            event.accept()
+        elif event.key() == Qt.Key.Key_Space:
+            super().keyPressEvent(event)
+        else:
+            event.ignore()      # (QAbstractButton moves the focus with the arrow keys)
+
+
 class Message(BoxWidget):
     """`.ui.message`; see the module docstring.
 
@@ -501,15 +541,19 @@ class Message(BoxWidget):
 
     closed = Signal()      # the fade out has finished (the message is `display: none`)
     clicked = Signal()     # a click inside the box
+    closeClicked = Signal()     # the user closed it with the icon: at once, before the fade ends
     linkActivated = Signal(str)     # a link was clicked and ``open_links`` is False
 
     def __init__(self, header: str = "", text: str = "", items: tuple[str, ...] = (),
                  icon: str | None = None, closable: bool = False, kind: str = "default",
                  size: str = "medium", compact: bool = False, width: float | None = 300.0,
                  parent: QWidget | None = None, *, content: QWidget | None = None,
-                 text_format: str = "plain", selectable: bool = False, open_links: bool = True):
+                 text_format: str = "plain", selectable: bool = False, open_links: bool = True,
+                 focusable_close: bool = False, close_name: str = "Close"):
         super().__init__(parent)
         check_text_format(text_format)
+        if focusable_close and not closable:
+            raise ValueError("focusable_close needs closable=True")
         if kind not in KINDS:
             raise ValueError(f"unknown message type {kind!r}")
         if size not in SIZES:
@@ -526,6 +570,10 @@ class Message(BoxWidget):
         self._label: QLabel | None = None       # draws the text when it is rich or selectable
         self._placing = False                   # relayout() is moving the children
         self._ready = False                     # the constructor is done: a layout request may lay out again
+        # (the first child, as in the markup: Tab reaches it before the content)
+        self._close_button = _CloseButton(self, str(close_name)) if focusable_close else None
+        if self._close_button is not None:
+            self._close_button.clicked.connect(self._close_pressed)
         if self._rich or self._selectable:
             self._label = make_label(self, px(TOKENS[size]), self._label_colour(kind),
                                      rich=self._rich, selectable=selectable, open_links=open_links,
@@ -736,6 +784,8 @@ class Message(BoxWidget):
             if block is not None and self._widget_present():
                 self._content.setGeometry(round(block.x), round(block.y), round(block.w),
                                           round(block.h))
+            if self._close_button is not None:
+                self._close_button.setGeometry(lay.close.toAlignedRect())
         finally:
             self._placing = False
 
@@ -773,6 +823,15 @@ class Message(BoxWidget):
 
     def close_hovered(self) -> bool:
         return self._close_hover
+
+    def close_focused(self) -> bool:
+        """Whether the keyboard is on the close icon (only with ``focusable_close``)."""
+        return self._close_button is not None and self._close_button.hasFocus()
+
+    def set_close_name(self, name: str) -> None:
+        """What a screen reader says for the close icon (only with ``focusable_close``)."""
+        if self._close_button is not None:
+            self._close_button.setAccessibleName(str(name))
 
     def track(self, prop: str) -> Track:
         return self._tracks[prop]
@@ -987,9 +1046,16 @@ class Message(BoxWidget):
         if event.button() == Qt.MouseButton.LeftButton and box.contains(event.position()):
             c = self._layout.close
             if c is not None and c.contains(event.position()):
-                self.dismiss()
-            self.clicked.emit()
+                self._close_pressed()
+            else:
+                self.clicked.emit()
         super().mouseReleaseEvent(event)
+
+    def _close_pressed(self) -> None:
+        """The close icon was clicked, or pressed with the keyboard or by a screen reader."""
+        self.dismiss()
+        self.closeClicked.emit()        # (after dismiss(): a handler can call hide_now())
+        self.clicked.emit()
 
     # -- painting --------------------------------------------------------------------
     def _paint_message(self, p: QPainter, exposed: Exposed) -> None:
@@ -1048,6 +1114,10 @@ class Message(BoxWidget):
             _icon.draw(p, QPointF(round(lay.close.center().x() - size / 2),
                                   round(lay.close.center().y() - size / 2)), "close", size, fg)
             p.setOpacity(1.0)
+            if self.close_focused():
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(colour(EXTRA_TOKENS["focusRingColor"]), 1.0))
+                p.drawRoundedRect(QRectF(lay.close.toAlignedRect()).adjusted(-1.5, -1.5, 1.5, 1.5), 3, 3)
 
     @paints
     def paintEvent(self, event) -> None:  # noqa: N802

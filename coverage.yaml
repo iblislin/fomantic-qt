@@ -564,7 +564,9 @@ components:
       second click queues while fading (the message fades back in), and a click on the
       body. Pending: `attached`, `floating`, `centered` and `right aligned`, the other
       colours and `inverted`, icon stacks and loading icons, several paragraphs, the
-      `list` bullet's own box, and messages inside a dropdown menu.
+      `list` bullet's own box, and messages inside a dropdown menu. An opt-in extension that
+      leaves the default untouched: `focusable_close` (deviation `message-focusable-close`),
+      pinned by tests/test_message_close_key.py.
   message-narrow:
     fomantic: collections/message
     status: in-progress

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.25.0 (not released)
+## 0.25.0
 
 New:
 
@@ -29,8 +29,8 @@ Corrected:
   - A disabled `Checkbox`, `Slider` and `Dropdown` were not sharp.
   - `Dimmer`, `Message`, `Modal`, `Popup`, the menu of a `Dropdown` and a page behind a `scale down` sidebar
     were not sharp during their animation.
-- **The first title of a `Table(definition=True)` has no frame at each width of its column.** In 0.24.0 the
-  border of the table stayed on the left or on top at some widths, mostly in a narrow column.
+- **The first title of a `Table(definition=True)` never has a frame, also in a narrow column.** In 0.24.0 the
+  border of the table stayed on the left or on top at some widths of the column.
 - **A page with an `Input` that has a button is not laid out again each time it is shown (#107).** Now this
   occurs only when a button changed its width while the page was hidden.
 - **A subclass of `Segment` can have a `style_now()` that needs an attribute of the subclass.** In 0.24.0 the

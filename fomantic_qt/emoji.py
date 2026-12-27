@@ -20,6 +20,7 @@ from fomantic_qt._box import Memo, shared_style
 from fomantic_qt._css import ms
 from fomantic_qt._inline_glyph import GlyphBox, GlyphStyle, fit_square, resolve as _resolve
 from fomantic_qt._noto_names import EMOJI as CODEPOINTS
+from fomantic_qt.fonts import not_loaded
 
 FONT_FILE = Path(__file__).resolve().parent / "noto" / "emoji" / "NotoEmoji-subset.ttf"
 
@@ -55,10 +56,12 @@ _outlines = Memo(64)        # (name, side): a spinning emoji asks for its outlin
 
 
 def _outline(name: str, side: float) -> tuple[QPainterPath, float, float]:
-    """The outline from the font file, and how far it goes left and down to be centred."""
+    """The outline from the font file, and how far it goes left and down to be centred. Nothing to draw, and
+    a line in the log, when Qt does not load the file: this runs in a ``paintEvent``."""
     raw = QRawFont(str(FONT_FILE), max(side, 1.0), QFont.HintingPreference.PreferNoHinting)
     if not raw.isValid():
-        raise RuntimeError(f"Qt could not load {FONT_FILE}")
+        not_loaded(FONT_FILE)
+        return QPainterPath(), 0.0, 0.0
     glyph = raw.glyphIndexesForString(chr(CODEPOINTS[name]))
     advance = raw.advancesForGlyphIndexes(glyph)[0].x()
     path = raw.pathForGlyph(glyph[0])

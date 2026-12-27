@@ -8,8 +8,9 @@
 One widget, two variants:
 
 - ``"checkbox"``: a 17 px box with Fomantic's own check / dash glyphs (the
-  ``Checkbox`` icon font that checkbox.css embeds, shipped unmodified as
-  ``fomantic_qt/assets/fonts/fomantic/Checkbox.woff``); checked, unchecked or indeterminate.
+  ``Checkbox`` icon font that checkbox.css embeds as WOFF, unpacked to TrueType by
+  tools/vendor_checkbox.py: ``fomantic_qt/assets/fonts/fomantic/Checkbox.ttf``); checked, unchecked or
+  indeterminate.
 - ``"toggle"``: a 49 x 21 px lane with a 21 px knob that slides in 300 ms.
 
 Behaviour follows Fomantic's checkbox module: a click anywhere on the widget
@@ -35,8 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, QSizeF, Qt, Signal
-from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage,
-                           QLinearGradient, QPainter, QPainterPath)
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt._painting import Layer, open_painter, paints
@@ -46,6 +46,7 @@ from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt._timing import easing_curve, ms, timing
 from fomantic_qt.button import _mix, colour
 from fomantic_qt.config import state_key, text_font
+from fomantic_qt.fonts import families_of
 
 CheckState = Qt.CheckState
 
@@ -147,7 +148,7 @@ TRANSITIONS: dict[str, list[dict]] = {
 VARIANTS = ("checkbox", "toggle")
 GLYPHS = {"checked": ("", "checkboxCheckFontSize"), "indeterminate": ("", None)}
 INDETERMINATE_GLYPH_PX = 12  # checkbox.css theme override: `font-size: 12px` (CSS px)
-CHECK_FONT = Path(__file__).resolve().parent / "assets" / "fonts" / "fomantic" / "Checkbox.woff"
+CHECK_FONT = Path(__file__).resolve().parent / "assets" / "fonts" / "fomantic" / "Checkbox.ttf"
 
 
 def _px(name: str) -> float:
@@ -166,17 +167,33 @@ def _css(c: QColor) -> str:
     return f"rgba({c.red()}, {c.green()}, {c.blue()}, {round(c.alphaF(), 4):g})"
 
 
-_check_family: str | None = None
+# The two glyphs of the font as outlines, for a system where Qt does not load it (#110): (advance, points),
+# in units of 1/1024 em with y up; two numbers are a line, four a quadratic curve. The font's ascent is 960
+# and its descent 64. ``tests/test_checkbox_assets.py`` compares them with the file.
+OUTLINES: dict[str, tuple[int, tuple[tuple[int, ...], ...]]] = {
+    "checked": (1024, (
+        (955, 627), (955, 605, 939, 589), (447, 97), (431, 81, 409, 81), (386, 81, 370, 97), (85, 382),
+        (69, 398, 69, 421), (69, 443, 85, 459), (163, 537), (179, 553, 202, 553), (225, 553, 241, 537),
+        (409, 369), (783, 744), (799, 760, 822, 760), (845, 760, 861, 744), (939, 666),
+        (955, 650, 955, 627))),
+    "indeterminate": (805, (
+        (805, 530), (805, 421), (805, 398, 789, 382), (773, 366, 750, 366), (55, 366), (32, 366, 16, 382),
+        (0, 398, 0, 421), (0, 530), (0, 553, 16, 569), (32, 585, 55, 585), (750, 585),
+        (773, 585, 789, 569), (805, 553, 805, 530))),
+}
+_EM, _ASCENT, _DESCENT = 1024, 960, 64
 
 
-def _check_font_family() -> str:
-    global _check_family
-    if _check_family is None:
-        fid = QFontDatabase.addApplicationFont(str(CHECK_FONT))
-        if fid < 0:
-            raise RuntimeError(f"Qt could not load {CHECK_FONT}")
-        _check_family = QFontDatabase.applicationFontFamilies(fid)[0]
-    return _check_family
+def _outline(mark: str, font_px: int) -> QPainterPath:
+    """The glyph of ``mark`` at that font size, from its origin on the baseline."""
+    k, path = font_px / _EM, QPainterPath()
+    first, *rest = OUTLINES[mark][1]
+    path.moveTo(first[0] * k, -first[1] * k)
+    for points in rest:
+        scaled = [v * k if i % 2 == 0 else -v * k for i, v in enumerate(points)]
+        (path.lineTo if len(scaled) == 2 else path.quadTo)(*scaled)
+    path.closeSubpath()
+    return path
 
 
 # -- the cascade ---------------------------------------------------------------
@@ -728,24 +745,35 @@ class Checkbox(QAbstractButton):
         if s.mark is None:
             return
         glyph, size_token = GLYPHS[s.mark]
-        f = QFont(_check_font_family())
-        f.setPixelSize(round(_px(size_token) if size_token else INDETERMINATE_GLYPH_PX))
-        f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
-        fm = QFontMetricsF(f)
+        font_px = round(_px(size_token) if size_token else INDETERMINATE_GLYPH_PX)
+        family = families_of(CHECK_FONT)
+        if family:
+            f = QFont(family[0])
+            f.setPixelSize(font_px)
+            f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+            fm = QFontMetricsF(f)
+            ascent, descent, advance = fm.ascent(), fm.descent(), fm.horizontalAdvance(glyph)
+        else:
+            k = font_px / _EM
+            ascent, descent, advance = _ASCENT * k, _DESCENT * k, OUTLINES[s.mark][0] * k
         # Where Chromium puts a centred glyph in a 17 px line box: integer
         # ascent/descent, the half-leading floored, the x offset rounded
         # half up (fitted against the reference pixels: 14 px check at
         # (2, 14), 12 px dash at (4, 13)).
-        ascent, descent = round(fm.ascent()), round(fm.descent())
+        ascent, descent = round(ascent), round(descent)
         baseline = math.floor((_px("checkboxLineHeight") - ascent - descent) / 2) + ascent
-        x = math.floor((size - fm.horizontalAdvance(glyph)) / 2 + 0.5)
+        x = math.floor((size - advance) / 2 + 0.5)
         p.save()
         p.setOpacity(p.opacity() * float(T["checkboxActiveCheckOpacity"]
                                          if s.mark == "checked"
                                          else T["checkboxIndeterminateCheckOpacity"]))
-        p.setFont(f)
-        p.setPen(s.mark_color)
-        p.drawText(QPointF(x, baseline), glyph)
+        if family:
+            p.setFont(f)
+            p.setPen(s.mark_color)
+            p.drawText(QPointF(x, baseline), glyph)
+        else:
+            p.translate(x, baseline)
+            p.fillPath(_outline(s.mark, font_px), s.mark_color)
         p.restore()
 
     def _paint_toggle(self, p: QPainter, s: Style) -> None:

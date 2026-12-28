@@ -22,8 +22,9 @@ fires for the pointer only; ``toggled`` / ``stateChanged`` fire for both.
 A disabled widget is neither focusable nor activatable (Qt's model; the
 project's ``disabled-follows-qt`` decision).
 
-``paint_toggle(p, rect, checked, state)`` paints a toggle's lane and knob with a painter, for an
-item delegate that has no widget; the ``Checkbox`` widget draws its toggle through the same code.
+``paint_checkbox(p, rect, value, state)`` paints a box with its check or dash with a painter, and
+``paint_toggle(p, rect, checked, state)`` a toggle's lane and knob, for an item delegate that has no
+widget; the ``Checkbox`` widget draws through the same code.
 
 Every visual value comes from ``TOKENS`` (Fomantic's checkbox-scope LESS
 variables) and every animation from ``TRANSITIONS``; the harness reads both.
@@ -36,9 +37,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, QSizeF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath
+from PySide6.QtGui import (QAccessible, QAccessibleStateChangeEvent, QColor, QFont, QFontMetricsF, QImage,
+                           QLinearGradient, QPainter, QPainterPath)
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
+from fomantic_qt._accessible import CheckInterface, answer_screen_readers
 from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt._alive import LateAnimation, holds_window, while_alive
 from fomantic_qt._box import (ComputedMargins, Memo, _logical_dpi, draw_aligned,
@@ -350,8 +353,9 @@ class Checkbox(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self._hovered = False
-        self._indeterminate = False
+        self._indeterminate = self._told_dash = False
         self._notified = False
+        answer_screen_readers()
         font = text_font()
         font.setPixelSize(round(_px("labelFontSize")))
         font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
@@ -395,13 +399,26 @@ class Checkbox(QAbstractButton):
         else:
             self.setCheckState(CheckState.Unchecked)
 
-    def _on_toggled(self, _checked) -> None:
+    def _on_toggled(self, checked) -> None:
+        if checked:         # (``toggle()``, also from C++, on the dash: checked, as after a click)
+            self._indeterminate = False
         self._changed()
 
     def _changed(self) -> None:
         self._notified = True
         self._restyle()
+        if self._indeterminate != self._told_dash:
+            # (Qt itself tells a screen reader only when ``isChecked()`` changes. The dash is "checked" and
+            # "mixed" for it, and the bridge of Linux passes on the change of "checked" alone.)
+            self._told_dash = self._indeterminate
+            change = QAccessible.State()
+            change.checkStateMixed = change.checked = True
+            QAccessible.updateAccessibility(QAccessibleStateChangeEvent(self, change))
         self.stateChanged.emit(int(self.checkState().value))
+
+    def accessible_interface(self) -> CheckInterface:
+        """What a screen reader gets (``_accessible``): a check box that can be "mixed"."""
+        return CheckInterface(self)
 
     # -- state ----------------------------------------------------------------
     def interaction(self) -> str:
@@ -735,49 +752,55 @@ class Checkbox(QAbstractButton):
         p.restore()
 
     def _paint_box(self, p: QPainter, s: Style) -> None:
-        size, radius = _px("checkboxSize"), _px("checkboxBorderRadius")
-        outer = QPainterPath()
-        outer.addRoundedRect(QRectF(0, 0, size, size), radius, radius)
-        inner = QPainterPath()
-        inner.addRoundedRect(QRectF(1, 1, size - 2, size - 2), radius - 1, radius - 1)
-        p.fillPath(outer, s.box_background)  # background-clip: border-box
-        p.fillPath(outer.subtracted(inner), self._border.value)
-        if s.mark is None:
-            return
-        glyph, size_token = GLYPHS[s.mark]
-        font_px = round(_px(size_token) if size_token else INDETERMINATE_GLYPH_PX)
-        family = families_of(CHECK_FONT)
-        if family:
-            f = QFont(family[0])
-            f.setPixelSize(font_px)
-            f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
-            fm = QFontMetricsF(f)
-            ascent, descent, advance = fm.ascent(), fm.descent(), fm.horizontalAdvance(glyph)
-        else:
-            k = font_px / _EM
-            ascent, descent, advance = _ASCENT * k, _DESCENT * k, OUTLINES[s.mark][0] * k
-        # Where Chromium puts a centred glyph in a 17 px line box: integer
-        # ascent/descent, the half-leading floored, the x offset rounded
-        # half up (fitted against the reference pixels: 14 px check at
-        # (2, 14), 12 px dash at (4, 13)).
-        ascent, descent = round(ascent), round(descent)
-        baseline = math.floor((_px("checkboxLineHeight") - ascent - descent) / 2) + ascent
-        x = math.floor((size - advance) / 2 + 0.5)
-        p.save()
-        p.setOpacity(p.opacity() * float(T["checkboxActiveCheckOpacity"]
-                                         if s.mark == "checked"
-                                         else T["checkboxIndeterminateCheckOpacity"]))
-        if family:
-            p.setFont(f)
-            p.setPen(s.mark_color)
-            p.drawText(QPointF(x, baseline), glyph)
-        else:
-            p.translate(x, baseline)
-            p.fillPath(_outline(s.mark, font_px), s.mark_color)
-        p.restore()
+        _draw_box(p, 0.0, 0.0, s, self._border.value)
 
     def _paint_toggle(self, p: QPainter, s: Style) -> None:
         _draw_toggle(p, 0.0, 0.0, s, self._paint_knob_left())
+
+
+def _draw_box(p: QPainter, x: float, y: float, s: Style, border: QColor) -> None:
+    """The box of a checkbox at (x, y) with its check or dash: what ``label::before`` and
+    ``label::after`` paint, at full opacity (the caller fades the group)."""
+    size, radius = _px("checkboxSize"), _px("checkboxBorderRadius")
+    outer = QPainterPath()
+    outer.addRoundedRect(QRectF(x, y, size, size), radius, radius)
+    inner = QPainterPath()
+    inner.addRoundedRect(QRectF(x + 1, y + 1, size - 2, size - 2), radius - 1, radius - 1)
+    p.fillPath(outer, s.box_background)  # background-clip: border-box
+    p.fillPath(outer.subtracted(inner), border)
+    if s.mark is None:
+        return
+    glyph, size_token = GLYPHS[s.mark]
+    font_px = round(_px(size_token) if size_token else INDETERMINATE_GLYPH_PX)
+    family = families_of(CHECK_FONT)
+    if family:
+        f = QFont(family[0])
+        f.setPixelSize(font_px)
+        f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+        fm = QFontMetricsF(f)
+        ascent, descent, advance = fm.ascent(), fm.descent(), fm.horizontalAdvance(glyph)
+    else:
+        k = font_px / _EM
+        ascent, descent, advance = _ASCENT * k, _DESCENT * k, OUTLINES[s.mark][0] * k
+    # Where Chromium puts a centred glyph in a 17 px line box: integer
+    # ascent/descent, the half-leading floored, the x offset rounded
+    # half up (fitted against the reference pixels: 14 px check at
+    # (2, 14), 12 px dash at (4, 13)).
+    ascent, descent = round(ascent), round(descent)
+    baseline = y + math.floor((_px("checkboxLineHeight") - ascent - descent) / 2) + ascent
+    x += math.floor((size - advance) / 2 + 0.5)
+    p.save()
+    p.setOpacity(p.opacity() * float(T["checkboxActiveCheckOpacity"]
+                                     if s.mark == "checked"
+                                     else T["checkboxIndeterminateCheckOpacity"]))
+    if family:
+        p.setFont(f)
+        p.setPen(s.mark_color)
+        p.drawText(QPointF(x, baseline), glyph)
+    else:
+        p.translate(x, baseline)
+        p.fillPath(_outline(s.mark, font_px), s.mark_color)
+    p.restore()
 
 
 def _draw_toggle(p: QPainter, x: float, y: float, s: Style, knob_left: float) -> None:
@@ -829,35 +852,56 @@ def paint_toggle(p: QPainter, rect: QRectF, checked: bool, state: str = "default
     paints exactly in it. A disabled toggle is faded as one group (a knob does not show the
     lane through it). ``p``'s state, hints and clip are left as found.
     """
+    s = _style_at_rest("toggle", "checked" if checked else "", state)
+    _paint_at_rest(p, rect, toggle_size(), _SHADOW_PAD + 1, s,
+                   lambda q, x, y: _draw_toggle(q, x, y, s, s.mark_left))
+
+
+def checkbox_size() -> QSizeF:
+    """The size of a checkbox's box without a label (``checkboxSize``, both ways), in px."""
+    return QSizeF(_px("checkboxSize"), _px("checkboxSize"))
+
+
+def paint_checkbox(p: QPainter, rect: QRectF, value: Qt.CheckState | bool, state: str = "default") -> None:
+    """Paint the box of a checkbox with its check or dash (no text) with ``p``, for an item delegate.
+
+    It paints what ``Checkbox`` paints for its box (the widget draws through the same code), at rest.
+    ``value`` is a ``Qt.CheckState`` (``PartiallyChecked`` is the dash) or a bool. ``state``, ``rect`` and
+    what happens to ``p`` are as for ``paint_toggle``; the size is always ``checkbox_size()``.
+    """
+    mark = {CheckState.Checked: "checked", CheckState.PartiallyChecked: "indeterminate",
+            CheckState.Unchecked: "", True: "checked", False: ""}[value]
+    s = _style_at_rest("checkbox", mark, state)
+    _paint_at_rest(p, rect, checkbox_size(), 1, s, lambda q, x, y: _draw_box(q, x, y, s, s.box_border))
+
+
+def _style_at_rest(variant: str, value: str, state: str) -> Style:
     if state not in INTERACTIONS:
-        raise ValueError(f"unknown toggle state {state!r}; one of {INTERACTIONS}")
-    if checked:
-        composite = "checked" if state == "default" else f"checked-{state}"
-    else:
-        composite = state
-    s = resolve_style("toggle", composite)
-    size = toggle_size()
+        raise ValueError(f"unknown {variant} state {state!r}; one of {INTERACTIONS}")
+    if value:
+        state = value if state == "default" else f"{value}-{state}"
+    return resolve_style(variant, state)
+
+
+def _paint_at_rest(p: QPainter, rect: QRectF, size: QSizeF, pad: int, s: Style, draw) -> None:
+    """``draw(painter, x, y)`` centred in ``rect`` on whole pixels, with the opacity of ``s``. ``pad`` is the
+    room for ink outside of ``size``."""
     x = math.floor(rect.x() + (rect.width() - size.width()) / 2 + 0.5)
     y = math.floor(rect.y() + (rect.height() - size.height()) / 2 + 0.5)
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
     if s.label_opacity >= 1.0:
-        _draw_toggle(p, x, y, s, s.mark_left)
+        draw(p, x, y)
     else:
-        # Opacity applies to the lane and its knob as ONE group (see Checkbox.paintEvent).
-        dpr = p.device().devicePixelRatioF()
-        pad = _SHADOW_PAD + 1
-        layer = QImage(math.ceil((size.width() + 2 * pad) * dpr),
-                       math.ceil((size.height() + 2 * pad) * dpr),
-                       QImage.Format.Format_ARGB32_Premultiplied)
-        layer.setDevicePixelRatio(dpr)
-        layer.fill(Qt.GlobalColor.transparent)
-        lp = open_painter(layer)
-        lp.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        _draw_toggle(lp, pad, pad, s, s.mark_left)
-        lp.end()
+        # Opacity applies to all of it as ONE group (see Checkbox.paintEvent).
+        p.translate(x - pad, y - pad)
+        layer = Layer(p, QSize(math.ceil(size.width()) + 2 * pad, math.ceil(size.height()) + 2 * pad))
+        layer.painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        layer.painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        draw(layer.painter, pad, pad)
         p.setOpacity(p.opacity() * s.label_opacity)
-        p.drawImage(QPointF(x - pad, y - pad), layer)
+        layer.draw()
     p.restore()
 
 
@@ -964,5 +1008,5 @@ def declared_transitions(widget: Checkbox) -> list[dict]:
 
 
 __all__ = ["CheckState", "Checkbox", "INTERACTIONS", "TOKENS", "TRANSITIONS",
-           "declared_transitions", "paint_toggle", "resolve_style", "toggle_ink_margins",
-           "toggle_size"]
+           "checkbox_size", "declared_transitions", "paint_checkbox", "paint_toggle", "resolve_style",
+           "toggle_ink_margins", "toggle_size"]

@@ -10,6 +10,8 @@ New:
   `set_label_colour()` to change it at run time. `Label.set_colour()` is new too.
 - **`LabeledButton(..., label_link=False)` has a label that is not a link (#114).** A click on the label does
   not emit `clicked`. The default did not change: a click on the label emits it.
+- **`paint_checkbox()` and `checkbox_size()` paint a checkbox without a widget (#102).** Use them in an item
+  delegate, for a table with many rows. All states of the pointer and the keyboard are there. See `docs/api.md`.
 
 Corrected:
 
@@ -25,6 +27,12 @@ Corrected:
   - `blocking=False` did not change. `closable=False` did not change: Escape still closes the modal.
 - **A closed `Dropdown` lets Escape through (#92).** Before, it accepted the key and did nothing. Now a modal
   round it closes.
+- **A screen reader hears "mixed" for the dash of a `Checkbox` (#102).** Before, it heard "not checked". It also
+  gets an event when the dash comes or goes.
+- **`toggle()` and `setChecked(True)` remove the dash of a `Checkbox` (#102).** The box is then checked, as after a
+  click. Before, `isChecked()` was true and the dash stayed.
+- **A disabled toggle of `paint_toggle()` is sharp at 125 % and 150 % (#102).** The pixels at 100 % and 200 % did
+  not change.
 
 ## 0.26.0
 

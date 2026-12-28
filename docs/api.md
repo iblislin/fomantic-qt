@@ -1380,6 +1380,33 @@ toggle widget holds the room for that ink inside its geometry (issue #45).
 - `paint_toggle` is not changed. It paints in the rectangle that the caller gives. Give it a
   rectangle with room around the lane (at least the margins above), or the same cut shows.
 
+## `paint_checkbox`: a checkbox without a widget
+
+```python
+from PySide6.QtCore import Qt
+from fomantic_qt.checkbox import checkbox_size, paint_checkbox
+
+def paint(self, painter, option, index):        # an item delegate
+    state = "hover" if option.state & QStyle.StateFlag.State_MouseOver else "default"
+    paint_checkbox(painter, option.rect, Qt.CheckState(index.data(Qt.ItemDataRole.CheckStateRole)), state)
+```
+
+A table with many rows does not need a widget in each row.
+
+- `paint_checkbox(p, rect, value, state="default")` paints the box with its check or its dash. It paints no
+  text. The `Checkbox` widget uses the same code, so the pixels are the same.
+- `value` is a `Qt.CheckState` or a `bool`. `Qt.CheckState.PartiallyChecked` is the dash.
+- `state` is `"default"`, `"hover"`, `"focus"`, `"active"` (pressed) or `"disabled"`. Your program knows
+  the row under the pointer and the row with the keyboard. Another value is a `ValueError`.
+- `checkbox_size()` is the size of the box, 17 x 17 px. The box is in the middle of `rect`.
+- `paint_toggle(p, rect, checked, state="default")` and `toggle_size()` do the same for a toggle.
+
+## `Checkbox`: the dash
+
+`setCheckState(Qt.CheckState.PartiallyChecked)` shows the dash of `ui indeterminate checkbox`. A click, the
+keyboard, `toggle()` and `setChecked(True)` change the dash to a check. A screen reader hears "mixed" for the
+dash, as for a `QCheckBox`.
+
 ## `Dropdown`: the caret
 
 The caret of the box (`.ui.selection.dropdown > .dropdown.icon`) is the solid down triangle of the

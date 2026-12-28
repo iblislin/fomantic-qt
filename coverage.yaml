@@ -164,6 +164,18 @@ components:
       delegate, x unchecked / checked x default, hover, focus, active, disabled. Compared
       with the browser's empty-label toggle pixel for pixel; the Checkbox widget draws
       through the same code. The lane is always 49 x 21 px, centred in the rect.
+  checkbox-paint-checkbox:
+    fomantic: modules/checkbox
+    status: in-progress
+    tiers:
+      3: "n/a: paint_checkbox paints a box at rest for an item delegate; the 100 ms fade of the border is the Checkbox widget's (compared in `checkbox`), a delegate has no animation to seek"
+      4: "n/a: a painter function has no input behaviour; the pointer and keyboard behaviour is the Checkbox widget's (compared in `checkbox`)"
+    notes: >-
+      `checkbox.paint_checkbox(p, rect, value, state)` (#102): the box of `.ui.checkbox` with
+      its check or dash and an empty label, painted by a function for an item delegate, x
+      unchecked / checked / indeterminate x default, hover, focus, active, disabled. The
+      Checkbox widget draws through the same code. The box is always 17 x 17 px, centred in
+      the rect.
   dropdown:
     fomantic: modules/dropdown
     milestone: 1

@@ -21,6 +21,7 @@ import fomantic_qt
 
 # The store has no limit of its own. The reason says what bounds it.
 NO_LIMIT_NEEDED = {
+    "_accessible.py:_made": "one for each widget that a screen reader asked for; PySide itself keeps them all too",
     "_box.py:Memo._all": "one for each Memo(), and each is a name of a module",
     "_box.py:_inset_tiles": "one tile for each inset shadow of a style and its corner radius",
     "checkbox.py:_REACH_CACHE": "one for each size of the toggle's knob: the root em",

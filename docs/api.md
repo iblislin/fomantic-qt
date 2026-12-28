@@ -235,6 +235,32 @@ The work is then in small steps, one for each page. Measured with 6 pages of 100
 606 resize events before, and none after. To call `grab()` on the full window before you show it does not
 help.
 
+## Make a subclass of a component
+
+`style_now()` gives the style of a component. A subclass can replace it. It is not a stable interface: a new
+version can change the style classes.
+
+**Set the attributes that your `style_now()` needs before you call `super().__init__()`.**
+
+```python
+from dataclasses import replace
+from fomantic_qt.label import Label
+
+class Tinted(Label):
+    def __init__(self, text, tint):
+        self.tint = tint                # first
+        super().__init__(text)          # this constructor can call style_now()
+
+    def style_now(self):
+        style = super().style_now()
+        return replace(style, box=replace(style.box, background=self.tint))
+```
+
+These constructors call `style_now()`, because the size and the first colours come from it: `Checkbox`,
+`Emoji`, `Flag`, `FormField`, `InlineFormField`, `Icon`, `Input`, `Label`, `NumberInput`, `Progress`,
+`Statistic`, `CenteredProgress`, `FilePathField` and `StripedProgress`. With the other order, the result is an
+`AttributeError`. The same is true for each other method of a component that a subclass replaces.
+
 ## `width=None`: a widget that follows its layout
 
 `Progress`, `Message`, `Table`, `Header`, `Slider`, `FormField`, `Segment` and `Accordion` take

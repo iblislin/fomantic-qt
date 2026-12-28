@@ -37,6 +37,11 @@ Corrected:
 - **A disabled toggle of `paint_toggle()` is sharp at 125 % and 150 % (#102).** The pixels at 100 % and 200 % did
   not change.
 
+Documentation:
+
+- **`docs/api.md` says how to make a subclass with its own `style_now()` (#106).** Set the attributes that it needs
+  before `super().__init__()`. The constructors of 14 classes call this method. The code did not change.
+
 ## 0.26.0
 
 New:

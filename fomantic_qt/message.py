@@ -538,6 +538,7 @@ class Message(BoxWidget):
 
     _width = LayoutWidth()
     _one_line_at_hint = True
+    _told_sizes: tuple | None = None        # _child_sizes() at the last layout
 
     closed = Signal()      # the fade out has finished (the message is `display: none`)
     clicked = Signal()     # a click inside the box
@@ -710,10 +711,25 @@ class Message(BoxWidget):
         return super().event(event)
 
     def showEvent(self, event) -> None:  # noqa: N802
-        # a child changed while the message was hidden posted no request
+        # A child that changes while the message is hidden posts no request. But a page that comes back as it
+        # was is not laid out again (#108).
         if self._content is not None or self._label is not None:
-            self._relayout_in_place()
+            self._hints.clear()
+            if self._child_sizes() != self._told_sizes:
+                self._relayout_in_place()
         super().showEvent(event)
+
+    def _child_sizes(self) -> tuple:
+        """What the label and the content widget ask of the layout now, with their heights at the width that
+        the last layout gave them."""
+        asks: list = []
+        if self._label is not None and self._args["text"]:
+            block = self._layout.block("text")
+            asks.append((self._text_widths(), block and self._text_height(block.w)))
+        if self._widget_present():
+            block, item = self._layout.block("widget"), QWidgetItem(self._content)
+            asks.append((item.minimumSize(), item.sizeHint(), block and self._widget_height(block.w)))
+        return tuple(asks)
 
     def _label_colour(self, kind: str) -> QColor:
         """The text colour of a paragraph: ``messageTextOpacity`` of the type's colour over its
@@ -971,6 +987,8 @@ class Message(BoxWidget):
         self._layout = self._layout_in(self._width)
         self._resize_to_layout()
         self._place_children()
+        if self._content is not None or self._label is not None:
+            self._told_sizes = self._child_sizes()
 
     def _invalidate(self) -> None:
         """Forget the cached size hints and tell the layout the message's hints changed

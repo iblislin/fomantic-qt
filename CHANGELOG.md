@@ -34,6 +34,9 @@ Corrected:
   has priority. `docs/api.md` lists the roles of the components that show text.
 - **`toggle()` and `setChecked(True)` remove the dash of a `Checkbox` (#102).** The box is then checked, as after a
   click. Before, `isChecked()` was true and the dash stayed.
+- **A page with a `Message` that has a content widget, or a rich or selectable text, is not laid out again each
+  time it is shown (#108).** Now this occurs only when the content asks for another size than before. In a test, a
+  page that came back had three `LayoutRequest` events. Now it has one, as with a plain message.
 - **A disabled toggle of `paint_toggle()` is sharp at 125 % and 150 % (#102).** The pixels at 100 % and 200 % did
   not change.
 

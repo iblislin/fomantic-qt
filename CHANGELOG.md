@@ -29,6 +29,9 @@ Corrected:
   round it closes.
 - **A screen reader hears "mixed" for the dash of a `Checkbox` (#102).** Before, it heard "not checked". It also
   gets an event when the dash comes or goes.
+- **A `Header` and an `IconHeader` are headings for a screen reader (#104).** The text is the name, and the sub
+  header is the description. Before, they had no role, and a `Header` had no name. A name that the program gives
+  has priority. `docs/api.md` lists the roles of the components that show text.
 - **`toggle()` and `setChecked(True)` remove the dash of a `Checkbox` (#102).** The box is then checked, as after a
   click. Before, `isChecked()` was true and the dash stayed.
 - **A disabled toggle of `paint_toggle()` is sharp at 125 % and 150 % (#102).** The pixels at 100 % and 200 % did

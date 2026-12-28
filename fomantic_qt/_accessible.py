@@ -44,6 +44,23 @@ def _factory(_class_name: str, obj):
     return made
 
 
+class HeadingInterface(QAccessibleWidget):
+    """A heading: the name is ``text()`` and the description ``sub_text``, until the program gives others."""
+
+    def __init__(self, header):
+        super().__init__(header, QAccessible.Role.Heading)
+
+    def text(self, kind) -> str:
+        header = self.object()
+        if header is not None:
+            if kind == QAccessible.Text.Name:
+                return header.accessibleName() or header.text()
+            if kind == QAccessible.Text.Description and not header.accessibleDescription():
+                sub = header.sub_text       # (a value in ``Header``, a method in ``IconHeader``)
+                return (sub() if callable(sub) else sub) or super().text(kind)
+        return super().text(kind)
+
+
 class CheckInterface(QAccessibleWidget):
     """A ``QAbstractButton`` with a ``checkState()``, as Qt answers for a ``QCheckBox``."""
 

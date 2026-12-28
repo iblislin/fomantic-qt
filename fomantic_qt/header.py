@@ -32,6 +32,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
+from fomantic_qt._accessible import HeadingInterface, answer_screen_readers
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import (Box, BoxWidget, Exposed, LayoutWidth, baseline, draw_text, font,
@@ -298,9 +299,14 @@ class Header(BoxWidget):
         if width is None:
             self.make_height_follow_width()
         resolve(**self.variant)  # validate early
+        answer_screen_readers()
 
     def text(self) -> str:
         return self._text
+
+    def accessible_interface(self) -> HeadingInterface:
+        """What a screen reader gets (``_accessible``)."""
+        return HeadingInterface(self)
 
     def state(self) -> str:
         return "disabled" if self.variant["disabled"] else "default"
@@ -527,6 +533,11 @@ class IconHeader(BoxWidget):
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
         self._update_accessible()
+        answer_screen_readers()
+
+    def accessible_interface(self) -> HeadingInterface:
+        """What a screen reader gets (``_accessible``)."""
+        return HeadingInterface(self)
 
     # -- content ---------------------------------------------------------------------------
     def text(self) -> str:

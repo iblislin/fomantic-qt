@@ -992,6 +992,28 @@ title = Header("Status", dividing=True, colour="red")
 - **In a placeholder segment:** use the widget that `set_header()` or `header()` returns. A new text keeps
   the colour.
 
+## What a screen reader gets
+
+Each component has a role in the accessibility interface of Qt. `Client` is the role of a widget that Qt does
+not know. A screen reader does not say what such a widget is.
+
+| Component | Role | Name | Description |
+|---|---|---|---|
+| `Header` | `Heading` | the text | the sub header |
+| `IconHeader` | `Heading` | the text | the sub header |
+| `Checkbox` | `CheckBox` | the text | none |
+| `Button` | `Button` | the text | none |
+| `Message` | `Client` | the header, the text and the items | none |
+| `Segment` | `Client` | only for a placeholder segment | none |
+| `Label` | `Client` | none | none |
+| `Statistic` | `Client` | none | none |
+| `Text` | `Client` | none | none |
+| `List` | `Client` | none | none |
+| `Divider` | `Client` | none | none |
+
+`setAccessibleName()` and `setAccessibleDescription()` give a component another name and another description.
+Use `setAccessibleName()` for a component that has none, if its text is important.
+
 ## `Accordion`: a widget as the content, a summary, a title icon, focusable titles
 
 ```python

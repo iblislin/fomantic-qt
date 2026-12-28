@@ -4,6 +4,7 @@
 
 import gc
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -15,7 +16,16 @@ from PySide6.QtGui import QAccessible
 from PySide6.QtWidgets import QApplication, QCheckBox, QWidget
 
 from fomantic_qt import checkbox
+from fomantic_qt.button import Button
 from fomantic_qt.checkbox import Checkbox, CheckState
+from fomantic_qt.divider import Divider
+from fomantic_qt.header import Header, IconHeader
+from fomantic_qt.label import Label
+from fomantic_qt.list import List
+from fomantic_qt.message import Message
+from fomantic_qt.segment import Segment
+from fomantic_qt.statistic import Statistic
+from fomantic_qt.text import Text as TextWidget
 from tests.qt_cleanup import QtCleanup
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -86,7 +96,8 @@ class CheckboxTest(Base):
 
         def update(event):
             if event.type() == QAccessible.Event.StateChanged:
-                sent.append((event.object() is w, bool(event.changedStates().checkStateMixed)))
+                change = event.changedStates()
+                sent.append((event.object() is w, bool(change.checkStateMixed and change.checked)))
         with mock.patch.object(checkbox.QAccessible, "updateAccessibility", update):
             for state, events in ((CheckState.PartiallyChecked, 1), (CheckState.PartiallyChecked, 0),
                                   (CheckState.Unchecked, 1), (CheckState.PartiallyChecked, 1),
@@ -96,6 +107,54 @@ class CheckboxTest(Base):
                 sent.clear()
             w.toggle()
             self.assertEqual(sent, [(True, True)])
+
+
+class HeadingTest(Base):
+    """#104: a header is a heading with its text as the name. Before, the role was ``Client``."""
+
+    def said(self, widget):
+        a = ask(widget)
+        return a.role(), a.text(Text.Name), a.text(Text.Description)
+
+    def test_a_header_is_a_heading(self):
+        for made in (Header("Text"), Header("Text", tag="h2", dividing=True), IconHeader("Text", "search")):
+            with self.subTest(type(made).__name__):
+                self.assertEqual(self.said(self.track(made)), (Role.Heading, "Text", ""))
+
+    def test_the_sub_header_is_the_description(self):
+        for made in (Header("Text", icon="search", sub_text="More"), IconHeader("Text", "search", "More")):
+            with self.subTest(type(made).__name__):
+                self.assertEqual(self.said(self.track(made)), (Role.Heading, "Text", "More"))
+
+    def test_the_program_can_give_a_name_and_a_description(self):
+        for made in (Header("Text", icon="search", sub_text="More"), IconHeader("Text", "search", "More")):
+            made.setAccessibleName("Name")
+            made.setAccessibleDescription("Description")
+            with self.subTest(type(made).__name__):
+                self.assertEqual(self.said(self.track(made)), (Role.Heading, "Name", "Description"))
+
+    def test_a_new_text_is_the_new_name(self):
+        w = self.track(IconHeader("Text", "search"))
+        ask(w)
+        w.set_text("Another")
+        w.set_sub_text("More")
+        self.assertEqual(self.said(w), (Role.Heading, "Another", "More"))
+
+
+class RolesTest(Base):
+    def test_the_table_in_the_documentation_is_right(self):
+        """``docs/api.md`` lists what a screen reader gets from the components that only show something."""
+        text = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
+        listed = dict(re.findall(r"^\| `(\w+)` \| `(\w+)` \|", text.split("## What a screen reader gets")[1], re.M))
+        made = {
+            "Header": Header("Text"), "IconHeader": IconHeader("Text"), "Checkbox": Checkbox("Text"),
+            "Button": Button("Text"), "Label": Label("Text"), "Statistic": Statistic("12", "Text"),
+            "Message": Message("Text"), "Text": TextWidget("Text"), "List": List(("a", "b")),
+            "Divider": Divider("Text"), "Segment": Segment("Text"),
+        }
+        for w in made.values():
+            self.track(w)
+        self.assertEqual(listed, {name: ask(w).role().name for name, w in made.items()})
 
 
 class FactoryTest(Base):

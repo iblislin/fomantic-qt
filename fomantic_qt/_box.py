@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter,
-                           QPainterPath, QPolygonF, QRegion)
+                           QPainterPath, QPolygonF, QRegion, QTextLayout)
 from PySide6.QtWidgets import QLayout, QSizePolicy, QWidget
 
 from fomantic_qt._painting import event_now, open_painter
@@ -177,6 +177,7 @@ def lengths_of(widget, cls, resolve, tables, *args, **kwargs):
 _fonts = Memo(256)
 _widths = Memo(4096)
 _metrics = Memo(256)
+_rises = Memo(4096)
 
 
 def font(px_size: float, weight: int, hinting: bool = False) -> QFont:
@@ -240,6 +241,30 @@ def draw_text(p: QPainter, pos: QPointF, text: str) -> None:
     p.restore()
 
 
+def _fallback_rise(f: QFont, text: str) -> float:
+    """How far Qt's ``AlignVCenter`` puts one line of ``text`` below the baseline of a line in ``f``
+    alone: it centres the line, and a glyph of a fallback font with a larger ascent makes that
+    higher. 0 when all glyphs are the font's own."""
+    def measure() -> float:
+        layout = QTextLayout(text, f)
+        layout.beginLayout()
+        line = layout.createLine()
+        layout.endLayout()
+        own = QFontMetricsF(f)
+        return ((line.ascent() - line.descent()) - (own.ascent() - own.descent())) / 2
+    key = (text, tuple(f.families()), f.pixelSize(), f.pointSizeF(), int(f.weight()),
+           f.hintingPreference(), _logical_dpi())
+    return _rises.get(key, measure)
+
+
+def draw_aligned(p: QPainter, rect: QRectF, flags, text: str) -> None:
+    """``p.drawText(rect, flags, text)`` with ``flags`` that centre vertically, not clipped to ``rect``.
+    One line of text is on the baseline of the painter's font, as in the browser, also with a glyph
+    of a fallback font."""
+    rise = _fallback_rise(p.font(), text) if text and "\n" not in text else 0.0
+    p.drawText(rect.translated(0.0, -rise) if rise else rect, flags | Qt.TextFlag.TextDontClip, text)
+
+
 def draw_centred(p: QPainter, rect: QRectF, text: str) -> None:
     """``p.drawText(rect, AlignCenter, text)``, with a synthesised bold as ``draw_text`` paints
     it (on the baseline of a line box as tall as ``rect``).
@@ -251,7 +276,7 @@ def draw_centred(p: QPainter, rect: QRectF, text: str) -> None:
     f = p.font()
     bold = _synth_bold.layout(_hinted(f), text)
     if bold is None:
-        p.drawText(rect, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextDontClip, text)
+        draw_aligned(p, rect, Qt.AlignmentFlag.AlignCenter, text)
         return
     px = font_px(f)
     x = rect.center().x() - font_text_width(_hinted(f), text) / 2

@@ -41,7 +41,8 @@ from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from fomantic_qt._painting import Layer, open_painter, paints
 from fomantic_qt._alive import LateAnimation, holds_window, while_alive
-from fomantic_qt._box import ComputedMargins, Memo, _logical_dpi, take_margins_method
+from fomantic_qt._box import (ComputedMargins, Memo, _logical_dpi, draw_aligned,
+                              take_margins_method)
 from fomantic_qt._css import mark_px, px_unit
 from fomantic_qt._timing import easing_curve, ms, timing
 from fomantic_qt.button import _mix, colour
@@ -728,10 +729,9 @@ class Checkbox(QAbstractButton):
             self._paint_box(p, s)
         p.setFont(self.font())
         p.setPen(self._label.value)
-        # ``drawText`` clips to its rectangle: the rectangle is at least as tall as the text.
         line = max(_px("checkboxLineHeight"), self._text_height())
-        p.drawText(QRectF(self._label_x(), self._text_centre() - line / 2, self.width(), line),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.text())
+        draw_aligned(p, QRectF(self._label_x(), self._text_centre() - line / 2, self.width(), line),
+                     Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.text())
         p.restore()
 
     def _paint_box(self, p: QPainter, s: Style) -> None:

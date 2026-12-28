@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.0
+
+Corrected:
+
+- **Chinese text in a `Button` and in the label of a `Checkbox` is on the correct baseline (#99).** It was
+  0.75 px too low at 14 px. The cause is the same as in `Input` (#96). Latin text and the sizes did not
+  change. A program that compares pictures of Chinese buttons or checkboxes must make them again.
+
 ## 0.26.0
 
 New:

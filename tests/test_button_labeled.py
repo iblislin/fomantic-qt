@@ -62,6 +62,42 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(w.button_rect().width(), w.width() - w.label_rect().width() + 1)
 
 
+class LeftTest(unittest.TestCase):
+    """`ui left labeled button` (#113). Reference: the label's box is -1 to 57.3125, the button's 57.3125 to
+    124.3125, so the label overlaps nothing and one pixel of it is outside of the pair."""
+
+    def test_the_label_is_first_and_overlaps_nothing(self):
+        w = _pair(label_side="left")
+        self.assertEqual((w.label_side(), w.label_rect().left(), w.label_rect().right(), w.button_rect().left()),
+                         ("left", 0, 58, 58))
+        self.assertEqual((w.width(), w.height()), (58 + 67, 36))
+        self.assertEqual(w.width(), _pair().width() + 1)
+        self.assertEqual(w.label_widget.geometry(), w.label_rect().toRect())
+        self.assertEqual(w.button.geometry(), w.button_rect().toRect())
+
+    def test_the_outer_corners_are_round(self):
+        w = _pair(label_side="left")
+        self.assertEqual(w.button.corners, (False, True, True, False))
+        self.assertEqual(w.label_widget.corners, (True, False, False, True))
+
+    def test_in_a_wider_widget_the_button_takes_the_rest(self):
+        w = _pair(label_side="left")
+        w.resize(w.sizeHint().width() + 40, 36)
+        self.assertEqual((w.label_rect().left(), w.label_rect().width()), (0, 58))
+        self.assertEqual((w.button_rect().left(), w.button_rect().right()), (58, w.width()))
+
+    def test_a_new_label_moves_the_button(self):
+        w = _pair(label_side="left")
+        w.set_label("2,048,000")
+        w.resize(w.sizeHint())
+        self.assertEqual(w.button.x(), w.label_widget.width())
+
+    def test_the_default_is_the_right_side(self):
+        self.assertEqual(_pair().label_side(), "right")
+        with self.assertRaises(ValueError):
+            _pair(label_side="top")
+
+
 class BehaviourTest(unittest.TestCase):
     def setUp(self):
         self.w = _pair()

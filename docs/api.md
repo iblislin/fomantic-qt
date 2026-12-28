@@ -1893,6 +1893,26 @@ more.set_menu(menu)                        # a click opens `menu` under the butt
 - `Style` and `resolve_style` accept the variant `"red"`. `Button.corner_radius(corner)` returns
   the radius of a circular button.
 
+## `LabeledButton`: a button and its label
+
+```python
+from fomantic_qt.button import LabeledButton
+
+like = LabeledButton("Like", "2,048")                          # the label is at the right
+votes = LabeledButton("Vote", "12", "primary", label_side="left")
+like.clicked.connect(on_like)
+```
+
+`LabeledButton(text, label, variant, parent, *, label_side="right")` is `ui labeled button`. The parts are
+`button` (a `Button`) and `label_widget` (a basic `Label`). `set_text()` and `set_label()` change the texts.
+
+- **`label_side="left"`** is `ui left labeled button`. The label has the round corners at the left, and the
+  button has them at the right. `label_side()` returns the side.
+- **A wider widget.** The label keeps its width at its edge. The button takes the rest.
+- **One pixel more at the left.** In CSS, the label has a margin of -1 px on both sides of the button. At the
+  right, it overlaps the button. At the left, it is 1 px outside of the pair and overlaps nothing. A widget
+  cannot paint outside of itself, so the left form is 1 px wider than the right form.
+
 ## `Button`: a label that is taller than the line box
 
 The label of a button is not clipped to the line box. A line box is one em tall, and Lato needs

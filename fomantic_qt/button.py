@@ -946,29 +946,36 @@ class Button(QAbstractButton):
 
 class LabeledButton(QWidget):
     """`ui labeled button`: a button joined to a `ui basic label` on its right (button.css:
-    ``.ui.labeled.button``).
+    ``.ui.labeled.button``), or on its left with ``label_side="left"`` (`ui left labeled button`).
 
     The label is a 14 px basic label (``font-size: 1em`` of the button) as tall as the button
     with its text centred, it overlaps the button's last pixel column (``margin: 0 0 0 -1px``),
     and the two square their joined corners. Only the button is a tab stop; ``clicked`` fires
     for the button and for a click on the label (the label is a link in Fomantic's example).
-    In a wider widget the label keeps its width at the right edge and the button takes the rest.
+    In a wider widget the label keeps its width at its edge and the button takes the rest.
+
+    On the left the same margin of -1 px moves the label out of the pair's box, and nothing overlaps. A
+    child of a widget cannot be outside of it, so the widget is that pixel wider than the box in CSS.
     """
 
     clicked = Signal()
 
     def __init__(self, text: str = "", label: str = "", variant: str = "default",
-                 parent: QWidget | None = None):
+                 parent: QWidget | None = None, *, label_side: str = "right"):
         super().__init__(parent)
         from fomantic_qt.label import Label
         if variant not in VARIANTS:
             raise ValueError(variant)
+        if label_side not in ("left", "right"):
+            raise ValueError(f"label_side must be 'left' or 'right', got {label_side!r}")
+        self._label_side = label_side
+        right = label_side == "right"
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.button = Button(text, variant, self)
-        self.button.set_corners((True, False, False, True))
+        self.button.set_corners((right, not right, not right, right))
         self.button.clicked.connect(self.clicked)
         self.label_widget = Label(label, basic=True, size="large", parent=self)
-        self.label_widget.set_corners((False, True, True, False))
+        self.label_widget.set_corners((not right, right, right, not right))
         self.label_widget.set_text_centred(True)
         self.label_widget.installEventFilter(self)
         self.label_widget.raise_()
@@ -993,11 +1000,17 @@ class LabeledButton(QWidget):
         self.label_widget.set_text(label)
         self._refresh()
 
+    def label_side(self) -> str:
+        return self._label_side
+
     def _refresh(self) -> None:
         self.updateGeometry()
         self._place()
 
     # -- geometry ---------------------------------------------------------
+    def _overlap(self) -> int:
+        return LABEL_OVERLAP_PX if self._label_side == "right" else 0
+
     def _label_size(self) -> tuple[int, int]:
         w, h = self.label_widget.box_size()
         return round(w), round(h)
@@ -1005,7 +1018,7 @@ class LabeledButton(QWidget):
     def sizeHint(self) -> QSize:
         b = self.button.sizeHint()
         lw, lh = self._label_size()
-        return QSize(b.width() + lw - LABEL_OVERLAP_PX, max(b.height(), lh))
+        return QSize(b.width() + lw - self._overlap(), max(b.height(), lh))
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
@@ -1016,9 +1029,10 @@ class LabeledButton(QWidget):
         lw, _lh = self._label_size()
         sized = self.testAttribute(Qt.WidgetAttribute.WA_Resized)
         h = max(self.height(), 1) if sized else self.sizeHint().height()
-        button_w = max(b.width(), self.width() - lw + LABEL_OVERLAP_PX) if sized else b.width()
-        return (QRectF(0, 0, button_w, h),
-                QRectF(button_w - LABEL_OVERLAP_PX, 0, lw, h))
+        button_w = max(b.width(), self.width() - lw + self._overlap()) if sized else b.width()
+        if self._label_side == "left":
+            return QRectF(lw, 0, button_w, h), QRectF(0, 0, lw, h)
+        return QRectF(0, 0, button_w, h), QRectF(button_w - self._overlap(), 0, lw, h)
 
     def _place(self) -> None:
         b, lab = self._rects()

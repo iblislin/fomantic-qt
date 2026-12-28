@@ -1,7 +1,8 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
 """Harness plug-in for `ui labeled button`: a `ui button` followed by a `ui basic label`
-(button.css `.ui.labeled.button`), default and primary.
+(button.css `.ui.labeled.button`), default and primary, and `ui left labeled button` with the
+label first.
 
 Own markup (the markup policy in harness.component): the example in Fomantic's documentation,
 written from the class names. Both specimens share the class set `ui labeled button`, which the
@@ -12,6 +13,10 @@ The wrapper is the specimen root; the button and the label are parts. The label 
 inline-flex item as tall as the button with its text centred, it overlaps the button's last
 pixel column (``margin: 0 0 0 -1px``), and the two square their joined corners. Hover, focus
 and pressed states belong to the button (the label is not a link here).
+
+On the left, the label has the same margin of -1 px, so it starts 1 px outside of the wrapper and
+overlaps nothing (measured). The Qt widget holds the label, so its box starts at 1 px of it, and the
+capture has an outset of that pixel.
 
 Tier 4: a click on the button or on the label is a click on the pair, Tab reaches only the
 button, and Enter activates it.
@@ -25,9 +30,17 @@ from harness.components import button as _button
 
 TEXT, LABEL = "Like", "2,048"
 VARIANTS = {"default": "ui button", "primary": "ui primary button"}
-MARKUP = "\n".join(
-    f'<div class="ui labeled button"><button class="{cls}">{TEXT}</button>'
-    f'<div class="ui basic label">{LABEL}</div></div>' for cls in VARIANTS.values())
+SIDES = {"right": "ui labeled button", "left": "ui left labeled button"}
+OUTSET = 1
+
+
+def _inner(side: str, cls: str) -> str:
+    kids = [f'<button class="{cls}">{TEXT}</button>', f'<div class="ui basic label">{LABEL}</div>']
+    return "".join(kids if side == "right" else reversed(kids))
+
+
+MARKUP = "\n".join(f'<div class="{pair}">{_inner(side, cls)}</div>'
+                   for side, pair in SIDES.items() for cls in VARIANTS.values())
 STATES = ("default", "hover", "focus", "active")
 FORCED = {"hover": ("hover",), "focus": ("focus",), "active": ("hover", "active")}
 
@@ -66,6 +79,25 @@ def _all_corners_round() -> str:
     return "Button.set_corners: the joined side of the button is round"
 
 
+def _left_overlap() -> str:
+    from fomantic_qt import button
+    button.LabeledButton._overlap = lambda self: button.LABEL_OVERLAP_PX
+    rects = button.LabeledButton._rects
+
+    def moved(self):
+        b, lab = rects(self)
+        return (b.translated(-1, 0), lab) if self.label_side() == "left" else (b, lab)
+    button.LabeledButton._rects = moved
+    return "LabeledButton._rects: the left label overlaps the button by a pixel"
+
+
+def _left_corners() -> str:
+    from fomantic_qt import label
+    original = label.Label.set_corners
+    label.Label.set_corners = lambda self, corners: original(self, (False, True, True, False))
+    return "Label.set_corners: the outer corners of a left label are square"
+
+
 def _label_clicks_ignored() -> str:
     from fomantic_qt import button
     button.LabeledButton.eventFilter = lambda self, obj, event: False
@@ -77,6 +109,8 @@ MUTATIONS = (
     Mutation("overlap", 2, _overlap(3), "the label overlaps the button by 3 px, not 1"),
     Mutation("label-size", 2, _label_bigger, "the label is a bigger label"),
     Mutation("corners", 2, _all_corners_round, "the joined corners are round"),
+    Mutation("left-overlap", 2, _left_overlap, "the left label overlaps the button too"),
+    Mutation("left-corners", 2, _left_corners, "the left label has the corners of a right one"),
     Mutation("duration", 3, _button._transition("background-color", "duration", "150ms")),
     Mutation("label-click", 4, _label_clicks_ignored),
 )
@@ -86,23 +120,28 @@ class ButtonLabeledComponent(_button.ButtonComponent):
     def specimens(self) -> list[Specimen]:
         self.extract()
         return [Specimen(
-            id=f"lb-{v}", variant=v, tag="div", classes="ui labeled button",
-            inner_html=f'<button class="{cls}">{TEXT}</button>'
-                       f'<div class="ui basic label">{LABEL}</div>',
-            text=TEXT, states=STATES) for v, cls in VARIANTS.items()]
+            id=f"lb-{v}" if side == "right" else f"lb-left-{v}", variant=f"{side}:{v}", tag="div",
+            classes=pair, inner_html=_inner(side, cls), text=TEXT, states=STATES)
+            for side, pair in SIDES.items() for v, cls in VARIANTS.items()]
 
     def browser_state(self, state: str) -> BrowserState:
         if state not in FORCED:
             return BrowserState()
         return BrowserState(force=((".button", FORCED[state]),))
 
-    def probe_points(self, img, style):
+    def probe_points_for(self, specimen_id, img, style):
         """The button's and the label's padding rows, the four corners (the joined ones are
-        square), and the bottom edge of each; never text."""
-        w, h = img.size
-        return {"button-bg": (4, 3), "label-bg": (w - 4, 3), "corner-tl": (0, 0),
-                "corner-tr": (w - 1, 0), "corner-bl": (0, h - 1), "corner-br": (w - 1, h - 1),
-                "label-bottom": (w - 8, h - 1)}
+        square), and the bottom edge of the label; never text. On both sides of the joint too."""
+        left = "left" in specimen_id
+        a, b = 0 if left else OUTSET, img.size[0] - 1 - OUTSET      # the first and the last column
+        top, bottom = OUTSET, img.size[1] - 1 - OUTSET
+        ends = {"label": a, "button": b} if left else {"label": b, "button": a}
+        inward = 1 if left else -1
+        joint = {f"joint-{x}": (x, 3 + OUTSET) for x in range(56, 60)} if left else {}
+        return {"button-bg": (ends["button"] - 4 * inward, 3 + OUTSET),
+                "label-bg": (ends["label"] + 3 * inward, 3 + OUTSET), "corner-tl": (a, top),
+                "corner-tr": (b, top), "corner-bl": (a, bottom), "corner-br": (b, bottom),
+                "label-bottom": (ends["label"] + 7 * inward, bottom), **joint}
 
     def qt_tokens(self):
         from fomantic_qt.tokens import TOKENS
@@ -111,7 +150,8 @@ class ButtonLabeledComponent(_button.ButtonComponent):
     # -- Qt adapter -------------------------------------------------------
     def qt_build(self, specimen, parent):
         from fomantic_qt.button import LabeledButton
-        w = LabeledButton(TEXT, LABEL, specimen.variant, parent)
+        side, variant = specimen.variant.split(":")
+        w = LabeledButton(TEXT, LABEL, variant, parent, label_side=side)
         w.resize(w.sizeHint())
         return w
 
@@ -138,6 +178,10 @@ class ButtonLabeledComponent(_button.ButtonComponent):
         ls = widget.label_widget.style_now()
         lb = ls.box
 
+        left = widget.label_side() == "left"
+        if left:            # the pixel of the label's margin is outside of the wrapper
+            out["box"] = {"x": OUTSET, "y": 0, "width": widget.width() - OUTSET, "height": widget.height()}
+
         def rect(r):
             return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}
 
@@ -154,7 +198,8 @@ class ButtonLabeledComponent(_button.ButtonComponent):
                 "color": css_colour(lb.color), "backgroundColor": css_colour(lb.background),
                 "backgroundImage": "none", "borderTopWidth": fmt_px(lb.border_width[0]),
                 "borderTopColor": css_colour(lb.border_color),
-                "borderTopLeftRadius": "0px", "borderTopRightRadius": fmt_px(lb.radius),
+                "borderTopLeftRadius": fmt_px(lb.radius) if left else "0px",
+                "borderTopRightRadius": "0px" if left else fmt_px(lb.radius),
                 "boxShadow": "none", "opacity": "1"}},
         }
         return out
@@ -183,9 +228,10 @@ COMPONENT = ButtonLabeledComponent(
     fomantic_type="element",
     fomantic_name="button",
     markup=MARKUP,
-    wanted={"default": "ui labeled button"},
+    wanted=SIDES,
     css=("reset", "site", "button", "label"),
-    viewport=(400, 16 * 2 + 60 * len(VARIANTS)),
+    viewport=(400, 16 * 2 + 60 * len(VARIANTS) * len(SIDES)),
+    capture_outset=OUTSET,
     token_specs=TOKEN_SPECS,
     parts=(Part("button", ".button"), Part("label", ".label")),
     scenario_parts={"button": ".button", "label": ".label"},

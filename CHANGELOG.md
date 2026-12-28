@@ -2,6 +2,11 @@
 
 ## 0.27.0
 
+New:
+
+- **`LabeledButton(..., label_side="left")` is `ui left labeled button` (#113).** The label is at the left of the
+  button. The default is the right side. See `docs/api.md`.
+
 Corrected:
 
 - **Chinese text in a `Button` and in the label of a `Checkbox` is on the correct baseline (#99).** It was

@@ -7,6 +7,15 @@ Corrected:
 - **Chinese text in a `Button` and in the label of a `Checkbox` is on the correct baseline (#99).** It was
   0.75 px too low at 14 px. The cause is the same as in `Input` (#96). Latin text and the sizes did not
   change. A program that compares pictures of Chinese buttons or checkboxes must make them again.
+- **An open `Modal` has the keyboard, also after a click on its title or on the dimmer (#92).** No widget has
+  the focus then, and Qt gave each key to the window behind the modal.
+  - Escape closes the modal, and Tab goes into it. Of two modals, only the front one closes.
+  - The window gets no key and no shortcut until the modal is gone. A shortcut of a widget in the modal works.
+    A program that uses its own shortcut while a modal is open must put it into the modal.
+  - `Flyout` had the same fault and has the same repair.
+  - `blocking=False` did not change. `closable=False` did not change: Escape still closes the modal.
+- **A closed `Dropdown` lets Escape through (#92).** Before, it accepted the key and did nothing. Now a modal
+  round it closes.
 
 ## 0.26.0
 

@@ -1522,9 +1522,8 @@ class Dropdown(BoxWidget):
         elif key == Qt.Key.Key_Escape and self._open:
             self.close_menu()
             event.accept()
-        elif key in (Qt.Key.Key_Up, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space,
-                     Qt.Key.Key_Escape):
-            event.accept()  # closed: the module prevents the default and does nothing
+        elif key in (Qt.Key.Key_Up, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            event.accept()  # closed: the module prevents the default and does nothing (Escape goes on)
         elif (len(event.text()) == 1 and event.text().isprintable() and not event.text().isspace()
               and not event.modifiers() & (Qt.KeyboardModifier.ControlModifier
                                            | Qt.KeyboardModifier.AltModifier

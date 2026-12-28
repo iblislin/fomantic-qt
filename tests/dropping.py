@@ -215,10 +215,18 @@ def _show_message(window: QWidget) -> None:
     next(p for p in parts(window) if type(p).__name__ == "Message").show_now()
 
 
+def _open_flyout(window: QWidget) -> None:
+    settle(window)
+    next(p for p in parts(window) if type(p).__name__ == "FlyoutContext").show_flyout()
+    settle(window)
+
+
 # What is so before each event of the pointer and the keyboard. A click on a day selects it only while the
 # popup is open, and a click next to the popup closes it: without this, the speed of the computer decided
-# whether a later click found it open. The first click of all closes the message.
+# whether a later click found it open. The first click of all closes the message. Escape closes the flyout,
+# also when no widget has the focus (#92).
 BEFORE = {("calendar open", "CalendarField.changed"): _open_calendar,
+          ("flyout open", "Flyout.closeRequested"): _open_flyout,
           **{("message with a link", signal): _show_message for signal in (
               "Message.linkActivated", "_CloseButton.clicked", "_CloseButton.pressed", "_CloseButton.released")}}
 SIZE = {"calendar open": (460, 520)}        # (the popup needs room below its field)

@@ -54,6 +54,7 @@ from fomantic_qt._box import Box, BoxWidget, Exposed, baseline, draw_text, font,
 from fomantic_qt._css import colour as css, mark_px
 from fomantic_qt._css import px
 from fomantic_qt._timing import timing
+from fomantic_qt._window_keys import KEYS, listen, stop_listening, window_key
 from fomantic_qt._richtext import LINK_COLOUR, check_text_format, label_html, make_label
 from fomantic_qt.config import css_px
 from fomantic_qt import dimmer as _dimmer
@@ -679,6 +680,8 @@ class Modal(QWidget):
         if obj is self.parentWidget() and event.type() == QEvent.Type.Resize \
                 and self._phase != "hidden":
             self.relayout()
+        elif event.type() in KEYS and self._takes_keys() and obj is self.window():
+            return window_key(self, event, self.parentWidget(), self._phase == "shown", self._tab_into)
         return False
 
     # -- show / hide -----------------------------------------------------------------
@@ -691,6 +694,8 @@ class Modal(QWidget):
             self._reset()
         self.relayout()
         self.raise_()
+        if self._blocking:
+            listen(self)
         self.show()
         self._box.show()
         self._begin("in")
@@ -761,11 +766,11 @@ class Modal(QWidget):
             if target is not None:
                 target.setFocus(Qt.FocusReason.TabFocusReason)  # autofocus
             else:
-                self._box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-                self._box.setFocus(Qt.FocusReason.OtherFocusReason)
+                self._focus_box()
         elif phase == "out":
             self._phase = "hidden"
             self._snapshot = None
+            stop_listening(self)
             self.hide()
             prev, self._prev_focus = self._prev_focus, None
             if prev is not None:   # modal.js restore.focus
@@ -811,8 +816,31 @@ class Modal(QWidget):
         if event.key() == Qt.Key.Key_Escape and self._phase == "shown":
             self.hide_modal()   # the keyboard shortcut exists once the box has scaled in
             event.accept()
-            return
-        super().keyPressEvent(event)
+        elif self._takes_keys():
+            event.accept()      # not for the page behind it
+        else:
+            super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event) -> None:
+        if self._takes_keys():
+            event.accept()
+        else:
+            super().keyReleaseEvent(event)
+
+    def _takes_keys(self) -> bool:
+        """While a modal that blocks is there, its window gets no key (#92)."""
+        return self._blocking and self._phase != "hidden" and self.isVisible()
+
+    def _tab_into(self, next_: bool) -> None:
+        """Tab while no widget has the focus: to the first or the last stop, else to the box."""
+        if self._tab_stops():
+            self.focusNextPrevChild(next_)
+        else:
+            self._focus_box()
+
+    def _focus_box(self) -> None:
+        self._box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._box.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def focusNextPrevChild(self, next_: bool) -> bool:
         """Tab and Shift+Tab cycle through the content and the actions: modal.js sends focus

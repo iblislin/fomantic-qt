@@ -1322,6 +1322,11 @@ behaviour that the modal had before, and that Fomantic defines.
   widget of the content, else the first action. This is the `autofocus` of modal.js.
 - **Tab order.** In a modal that blocks, Tab and Shift+Tab go through the focusable widgets of the
   content (in the focus order of the window), then through the actions, and then start again.
+- **Keys.** While a modal that blocks is open, its window gets no key, also when no widget has the
+  focus (after a click on the title). Escape closes the modal, and Tab goes into it. Of two open
+  modals, the one that opened last has the keys. A shortcut of the window does nothing until the
+  modal is gone. A shortcut of a widget in the modal works. The modal must cover the focused widget:
+  a widget beside the parent of the modal keeps its keys, and only Escape goes to the modal.
 - **Scrolling.** The whole modal is at most 80% of the height of its parent. The content area has
   the height that is left after the header, the actions and a margin of 10 em. A content area that
   is taller scrolls, and the header and the actions stay in view. This is the idea of Fomantic's
@@ -1332,7 +1337,8 @@ behaviour that the modal had before, and that Fomantic defines.
   The mouse reaches the window outside the box. The box still scales in and out. Use it for a
   notice that must not stop the application.
 - **`closable`.** A click on the dimmer closes a modal. This is Fomantic's `closable` and the
-  default. `closable=False` keeps the modal open. The Esc key still closes it.
+  default. `closable=False` keeps the modal open. The Esc key still closes it. This is a difference
+  to Fomantic, where `closable: false` also turns off the Esc key.
 - **`duration`.** The scale and the fade last `duration` ms. The default is
   `SETTINGS["duration"]`, 500 ms as in Fomantic. A duration of 0 shows and hides the modal at
   once. `phaseChanged` now emits `in` before `shown`, also when the duration is 0.

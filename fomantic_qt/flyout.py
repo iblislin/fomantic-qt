@@ -33,12 +33,13 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
-from fomantic_qt._alive import holds_window
+from fomantic_qt._alive import holds_window, while_alive
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt._box import Box, Exposed, baseline, draw_text, font, plain_part
 from fomantic_qt._css import bezier_of, colour, css_colour, fmt_px, ms, px, mark_px
 from fomantic_qt._timing import Chosen, Timing, timing
+from fomantic_qt._window_keys import KEYS, listen, stop_listening, window_key
 from fomantic_qt.config import css_px, root_px
 from fomantic_qt._pushable import (DIRECTIONS, OUTSET, Context, Panel, paint_panel, parse_shadow,
                                    snap_px)
@@ -374,7 +375,9 @@ class FlyoutContext(Context):
 
     # -- focus and keys -----------------------------------------------------------------
     def _phase_changed(self, phase: str) -> None:
-        if phase == "shown":
+        if phase == "in":
+            listen(self)
+        elif phase == "shown":
             fw = QApplication.focusWidget()                                     # save.focus
             inside = fw is not None and (fw is self.flyout or self.flyout.isAncestorOf(fw))
             self._prev_focus = None if inside else fw
@@ -384,9 +387,9 @@ class FlyoutContext(Context):
                 if self.flyout.buttons:
                     self.flyout.buttons[0].setFocus(Qt.FocusReason.TabFocusReason)
                 else:
-                    self.flyout.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-                    self.flyout.setFocus(Qt.FocusReason.OtherFocusReason)
+                    self._focus_panel()
         elif phase == "hidden":
+            stop_listening(self)
             prev, self._prev_focus = self._prev_focus, None
             if prev is not None and SETTINGS["restoreFocus"]:
                 prev.setFocus(Qt.FocusReason.OtherFocusReason)              # restore.focus
@@ -398,8 +401,37 @@ class FlyoutContext(Context):
             if SETTINGS["closable"]:
                 self.hide_flyout()
             event.accept()
-            return
-        super().keyPressEvent(event)
+        elif self._takes_keys():
+            event.accept()                  # not for what is behind the flyout
+        else:
+            super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event) -> None:
+        if self._takes_keys():
+            event.accept()
+        else:
+            super().keyReleaseEvent(event)
+
+    def _takes_keys(self) -> bool:
+        """While the flyout is there, the page behind it is dimmed and its window gets no key (#92)."""
+        return self.phase() != "hidden" and self.isVisible()
+
+    @while_alive
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if event.type() in KEYS and self._takes_keys() and obj is self.window():
+            return window_key(self, event, self, self.phase() == "shown", self._tab_into)
+        return super().eventFilter(obj, event)
+
+    def _tab_into(self, next_: bool) -> None:
+        """Tab while no widget has the focus: to the first or the last action, else to the panel."""
+        if self.flyout.buttons:
+            self.focusNextPrevChild(next_)
+        else:
+            self._focus_panel()
+
+    def _focus_panel(self) -> None:
+        self.flyout.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.flyout.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def focusNextPrevChild(self, next_: bool) -> bool:
         """Tab and Shift+Tab cycle through the actions: flyout.js sends focus from the last

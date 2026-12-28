@@ -967,8 +967,10 @@ components:
       tier 3), plus a list of two items with an icon and a content block
       (header + description). Bulleted and ordered markers are the items'
       `::before`, compared through declared values and one pixel probe on the
-      dot. Pending: `ul` / `ol` / `li` markup, horizontal, celled, animated,
-      link, inverted, fitted, sizes, floated, aligned, very relaxed, nested
+      dot. Floated content (#109): a box at the left or at the right of a text
+      item and of an icon item, with a text that goes round it, in a plain and
+      a selection list. Pending: `ul` / `ol` / `li` markup, horizontal, celled, animated,
+      link, inverted, fitted, sizes, floated lists, aligned, very relaxed, nested
       lists, linked items (`a.item`), disabled items, images, and the
       suffixed / valued ordered counters.
   placeholder:

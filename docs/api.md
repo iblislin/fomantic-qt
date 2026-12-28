@@ -1040,6 +1040,32 @@ not know. A screen reader does not say what such a widget is.
 `setAccessibleName()` and `setAccessibleDescription()` give a component another name and another description.
 Use `setAccessibleName()` for a component that has none, if its text is important.
 
+## `List`: a widget at an end of an item
+
+```python
+from fomantic_qt.button import Button
+from fomantic_qt.list import ItemSpec, List
+
+browse = Button("Browse")
+folders = List([
+    ItemSpec("The folder for the recordings", right_floated=browse),
+    ItemSpec(icon="folder", header="Models", description="1.2 GB", right_floated=Button("Open")),
+], "divided", width=None)
+```
+
+`right_floated` is `right floated content` of Fomantic, and `left_floated` is `left floated content`. An item can
+have both.
+
+- **The list takes the widget.** It becomes a child of the list and has the size that it asks for (`sizeHint()`,
+  or its fixed size). A hidden widget takes no place. The list lays itself out again when the widget changes its
+  size, or when it is hidden, shown or deleted.
+- **The place.** The widget is at the end of the item, at the top of its content. The distance to the text is 1 em.
+  The item is as tall as the taller of the text and the widget.
+- **A narrow list.** As in CSS, the text goes round the widget: the lines beside it are shorter, and the lines
+  below it have all the width. An icon with its header and description stays beside the widget, and its texts
+  wrap. It goes below the widget when its longest word has no room.
+- Fomantic's `middle aligned` list is not there. The text starts at the top of the item.
+
 ## `Accordion`: a widget as the content, a summary, a title icon, focusable titles
 
 ```python

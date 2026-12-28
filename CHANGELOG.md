@@ -12,6 +12,8 @@ New:
   not emit `clicked`. The default did not change: a click on the label emits it.
 - **`paint_checkbox()` and `checkbox_size()` paint a checkbox without a widget (#102).** Use them in an item
   delegate, for a table with many rows. All states of the pointer and the keyboard are there. See `docs/api.md`.
+- **A list item can have a widget at its right or at its left (#109).** `ItemSpec("A text", right_floated=button)`
+  is `right floated content` of Fomantic. The text goes round the widget. See `docs/api.md`.
 
 Corrected:
 

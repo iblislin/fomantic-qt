@@ -200,6 +200,26 @@ def wrap(text: str, width: float, px_size: float, weight: int,
     return [] if lines == [""] and not hard_breaks else lines
 
 
+def flow(text: str, line_height: float, px_size: float, weight: int, room) -> list[tuple[str, float, float]]:
+    """``wrap`` around floated boxes: ``(line, x, y)`` for each line. ``room(y)`` is ``(x, width, more)`` for
+    a line whose top is at ``y``; ``more`` is the next ``y`` with more room, or None. As in CSS, a line
+    whose first word has no room goes down to there."""
+    units = break_units(_paragraphs(text, False)[0])
+    out: list[tuple[str, float, float]] = []
+    y, start = 0.0, 0
+    while start < len(units):
+        x, width, more = room(y)
+        end = start + 1
+        while end < len(units) and text_width(_line(units, start, end + 1), px_size, weight) <= width + 1e-6:
+            end += 1
+        if more is not None and text_width(_line(units, start, end), px_size, weight) > width + 1e-6:
+            y = more
+            continue
+        out.append((_line(units, start, end), x, y))
+        y, start = y + line_height, end
+    return out
+
+
 def kept_lines(text: str, width: float, px_size: float, weight: int) -> list[str]:
     """``wrap(text, width, px_size, weight)``, remembered."""
     return list(_wraps.get((text, width, font_key(px_size, weight)),    # a copy: the caller's own

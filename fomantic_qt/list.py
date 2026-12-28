@@ -16,15 +16,20 @@ the markers, which hang in that margin, stay inside it). It is assumed to be
 its container's only child (`:first-child` / `:last-child` margins). An item
 with an icon is a two-cell table: the icon cell (`min-width: 1.55em`, its
 glyph at the top) and the content cell (`width: 100%`, `padding-left: 0.5em`).
+
+An item can have widgets at its ends (`left floated content`, `right floated content`). The text goes
+round them, as round a float in CSS.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import math
+from dataclasses import dataclass, field, replace
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QSizePolicy, QWidget, QWidgetItem
+from shiboken6 import isValid
 
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
@@ -32,7 +37,7 @@ from fomantic_qt._box import (Box, BoxWidget, Exposed, baseline, draw_text, font
                               shared_style)
 from fomantic_qt._css import Track, bezier_of, colour, ms, px, mark_px
 from fomantic_qt._timing import timing
-from fomantic_qt._textflow import kept_lines, lu_floor, lu_round, max_content, min_content
+from fomantic_qt._textflow import flow, kept_lines, lu_floor, lu_round, max_content, min_content
 
 __all__ = ["List", "ItemSpec", "TOKENS", "TRANSITIONS", "VARIANTS", "resolve_root",
            "resolve_item", "layout", "declared_transitions"]
@@ -51,6 +56,7 @@ TOKENS: dict[str, str] = {
     "itemLineHeight": "1.14285714em",
     "iconDistance": "0.28571429em",
     "contentDistance": "0.5em",
+    "floatDistance": "1em",
     "contentColor": "rgba(0, 0, 0, 0.87)",
     "itemHeaderFontWeight": "bold",
     "itemHeaderColor": "rgba(0, 0, 0, 0.87)",
@@ -107,11 +113,18 @@ def _len(name: str, font_px: float | None = None) -> float:
 
 @dataclass
 class ItemSpec:
-    """An item: ``text`` alone, or ``icon`` + ``header`` (+ ``description``)."""
+    """An item: ``text`` alone, or ``icon`` + ``header`` (+ ``description``). ``left_floated`` and
+    ``right_floated`` are widgets at the ends of the item (`.left floated.content`, `.right floated.content`):
+    the list takes them, at the size that they ask for."""
     text: str | None = None
     icon: str | None = None
     header: str | None = None
     description: str | None = None
+    left_floated: QWidget | None = None
+    right_floated: QWidget | None = None
+
+    def floated(self) -> list[QWidget]:
+        return [w for w in (self.left_floated, self.right_floated) if w is not None]
 
     def __post_init__(self):
         if (self.text is None) == (self.header is None):
@@ -211,6 +224,40 @@ class ItemLayout:
     header: QRectF | None = None
     description: QRectF | None = None
     lines: list[str] = field(default_factory=list)   # text-only item: its wrapped lines
+    places: list[tuple[float, float]] = field(default_factory=list)     # of each line, from (text_x, top)
+    header_lines: list[str] = field(default_factory=list)
+    description_lines: list[str] = field(default_factory=list)
+    left: QRectF | None = None        # the floated widgets
+    right: QRectF | None = None
+
+
+class Floats:
+    """The floated contents of one item: their boxes, and the room that they leave. Both start at the top
+    of the content, and each has a margin of ``floatDistance`` towards the content."""
+
+    def __init__(self, spec: ItemSpec, font_px: float):
+        gap = _len("floatDistance", font_px)
+        self.left, self.right = (_floated_size(w) for w in (spec.left_floated, spec.right_floated))
+        self._taken = [(w + gap, h) if (w, h) != (0.0, 0.0) else (0.0, 0.0) for w, h in (self.left, self.right)]
+        self.height = max(h for _, h in self._taken)
+
+    def outer(self) -> list[tuple[float, float]]:
+        """Their sizes with the margin."""
+        return self._taken
+
+    def width(self) -> float:
+        return sum(w for w, _ in self._taken)
+
+    def room(self, y: float, width: float) -> tuple[float, float, float | None]:
+        """(x, width, the next y with more room or None) for content whose top is at ``y``."""
+        left, right = (w if y < h else 0.0 for w, h in self._taken)
+        return left, width - left - right, min((h for _, h in self._taken if h > y), default=None)
+
+
+def _floated_size(w: QWidget | None) -> tuple[float, float]:
+    # (a hidden widget takes no place)
+    size = QSize(0, 0) if w is None or not isValid(w) else QWidgetItem(w).sizeHint()
+    return float(size.width()), float(size.height())
 
 
 @dataclass
@@ -226,23 +273,28 @@ def layout(variant: str, specs: list[ItemSpec], width: float, active: int | None
 
     A text item wraps at the item's content width (``white-space: normal``: breaks at
     spaces and between CJK characters); every line is a line box of the item's
-    line-height."""
+    line-height.
+
+    Beside a floated widget the text goes round it, and an icon with its content (a table in CSS) stays
+    beside it, or goes under it when its widest word has no room there. The item is as tall as the taller
+    of its content and its widgets."""
     fs = px(TOKENS["emSize"])
     out = ListLayout(width, 0.0)
     y = 0.0
     for s, spec in zip(_item_lengths(variant, len(specs)), specs):
         pt, pr, pb, pl = s.padding
         top = y + s.border_top + pt
-        if spec.icon is None:
+        if spec.floated():
+            out.items.append(_floated_item(s, spec, width, y, fs))
+        elif spec.icon is None:
             lines = kept_lines(spec.text, width - pl - pr, fs, 400) or [""]
             h = s.border_top + pt + s.line_height * len(lines) + pb
-            out.items.append(ItemLayout(QRectF(0, y, width, h), pl, top, lines=lines))
+            out.items.append(ItemLayout(QRectF(0, y, width, h), pl, top, lines=lines,
+                                        places=[(0.0, n * s.line_height) for n in range(len(lines))]))
         else:
             lines = 1 + (spec.description is not None)
             row = s.line_height * lines
-            glyph = _icon.advance_em(spec.icon) * fs
-            icon_w = max(lu_floor(ICON_MIN_WIDTH_EM * fs),
-                         float(int(glyph + 0.5)) + _len("iconDistance", fs))
+            icon_w = _icon_cell_width(spec, fs)
             content_x = pl + icon_w
             pad = _len("contentDistance", fs)
             inner = width - content_x - pad - pr
@@ -250,14 +302,60 @@ def layout(variant: str, specs: list[ItemSpec], width: float, active: int | None
             it = ItemLayout(QRectF(0, y, width, h), content_x + pad, top,
                             QRectF(pl, top, icon_w, row),
                             QRectF(content_x, top, width - content_x - pr, row),
-                            QRectF(content_x + pad, top, inner, s.line_height))
+                            QRectF(content_x + pad, top, inner, s.line_height),
+                            header_lines=[spec.header])
             if spec.description is not None:
                 it.description = QRectF(content_x + pad, top + s.line_height, inner,
                                         s.line_height)
+                it.description_lines = [spec.description]
             out.items.append(it)
         y += out.items[-1].rect.height()
     out.height = y
     return out
+
+
+def _icon_cell_width(spec: ItemSpec, fs: float) -> float:
+    glyph = _icon.advance_em(spec.icon) * fs
+    return max(lu_floor(ICON_MIN_WIDTH_EM * fs), float(int(glyph + 0.5)) + _len("iconDistance", fs))
+
+
+def _floated_item(s: ItemStyle, spec: ItemSpec, width: float, y: float, fs: float) -> ItemLayout:
+    """An item with floated widgets (``layout``), whose box starts at ``y``."""
+    pt, pr, pb, pl = s.padding
+    top, inner, lh = y + s.border_top + pt, width - pl - pr, s.line_height
+    floats = Floats(spec, fs)
+    it = ItemLayout(QRectF(), pl, top)
+    if floats.left[0]:
+        it.left = QRectF(pl, top, *floats.left)
+    if floats.right[0]:
+        it.right = QRectF(width - pr - floats.right[0], top, *floats.right)
+    if spec.icon is None:
+        flowed = flow(spec.text, lh, fs, 400, lambda at: floats.room(at, inner)) or [("", 0.0, 0.0)]
+        it.lines, it.places = [line for line, _, _ in flowed], [(x, at) for _, x, at in flowed]
+        content_h = it.places[-1][1] + lh
+    else:
+        bold, pad = _WEIGHTS[TOKENS["itemHeaderFontWeight"]], _len("contentDistance", fs)
+        icon_w, about = _icon_cell_width(spec, fs), spec.description
+        least = icon_w + pad + max(min_content(spec.header, fs, bold), min_content(about or "", fs, 400))
+        at = 0.0
+        x, room, more = floats.room(at, inner)
+        while more is not None and room < least:
+            at = more
+            x, room, more = floats.room(at, inner)
+        text_w = room - icon_w - pad
+        it.header_lines = kept_lines(spec.header, text_w, fs, bold) or [""]
+        it.description_lines = [] if about is None else kept_lines(about, text_w, fs, 400) or [""]
+        n, m = len(it.header_lines) * lh, len(it.description_lines) * lh
+        it.top, left = top + at, pl + x
+        it.icon = QRectF(left, it.top, icon_w, n + m)
+        it.content = QRectF(left + icon_w, it.top, room - icon_w, n + m)
+        it.text_x = left + icon_w + pad
+        it.header = QRectF(it.text_x, it.top, text_w, n)
+        if about is not None:
+            it.description = QRectF(it.text_x, it.top + n, text_w, m)
+        content_h = at + n + m
+    it.rect = QRectF(0, y, width, s.border_top + pt + max(content_h, floats.height) + pb)
+    return it
 
 
 class List(BoxWidget):
@@ -271,6 +369,8 @@ class List(BoxWidget):
     a layout with height-for-width) with ``preferred_width()`` (max-content),
     ``minimum_width()`` (min-content) and ``height_for_width(w)``; text items wrap.
     """
+
+    _told_sizes: list | None = None     # of the floated widgets, at the last layout
 
     def __init__(self, items, variant: str = "plain", active: int | None = None,
                  width: float | None = 368.0, parent: QWidget | None = None):
@@ -296,6 +396,60 @@ class List(BoxWidget):
             self.setMouseTracking(True)
             self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self._build_tracks()
+        for w in self._floated():
+            hidden = w.isHidden() and w.testAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide)
+            w.setParent(self)
+            if not hidden:              # (setParent hides it)
+                w.show()
+        self._floats_changed()
+
+    # -- the floated widgets ------------------------------------------------
+    def _floated(self) -> list[QWidget]:
+        return [w for spec in self._specs for w in spec.floated()]
+
+    def _floats_changed(self) -> None:
+        """Lay out again when a floated widget asks for another size than the last time, or is gone."""
+        if self._told_sizes is None and not self._floated():
+            return
+        for i, spec in enumerate(self._specs):
+            lost = {name: None for name in ("left_floated", "right_floated")
+                    if (w := getattr(spec, name)) is not None and not (isValid(w) and w.parentWidget() is self)}
+            if lost:                    # (the program deleted it, or gave it another parent)
+                self._specs[i] = replace(spec, **lost)
+        sizes = [_floated_size(w) for w in self._floated()]
+        if sizes != self._told_sizes:
+            self._told_sizes = sizes
+            self.updateGeometry()
+            self.update()
+            self._place_floats()
+
+    def _place_floats(self) -> None:
+        if not self._told_sizes:
+            return
+        ml = self.margins[3]
+        for spec, it in zip(self._specs, self.layout_now().items, strict=True):
+            for w, r in ((spec.left_floated, it.left), (spec.right_floated, it.right)):
+                if w is not None and r is not None:
+                    w.setGeometry(math.floor(ml + r.x() + 0.5), math.floor(r.y() + 0.5),
+                                  round(r.width()), round(r.height()))
+
+    def event(self, event) -> bool:
+        if self.__dict__.get("_told_sizes") is not None:        # (not while the list is destroyed)
+            if event.type() == QEvent.Type.LayoutRequest:
+                self._floats_changed()
+            elif event.type() == QEvent.Type.ChildRemoved:
+                QCoreApplication.postEvent(self, QEvent(QEvent.Type.LayoutRequest))
+            elif event.type() == QEvent.Type.HoverMove:
+                self._hover_at(event.position())    # (a floated widget under the pointer gets the MouseMove)
+        return super().event(event)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._floats_changed()          # (a child that changes while the list is hidden posts no request)
+        super().showEvent(event)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._place_floats()
 
     # -- items --------------------------------------------------------------
     def count(self) -> int:
@@ -330,11 +484,11 @@ class List(BoxWidget):
             if spec.icon is None:
                 w = fit(spec.text, fs, 400)
             else:
-                glyph = _icon.advance_em(spec.icon) * fs
-                icon_w = max(lu_floor(ICON_MIN_WIDTH_EM * fs),
-                             float(int(glyph + 0.5)) + _len("iconDistance", fs))
-                w = icon_w + _len("contentDistance", fs) + max(
+                w = _icon_cell_width(spec, fs) + _len("contentDistance", fs) + max(
                     fit(spec.header, fs, hw), fit(spec.description or "", fs, 400))
+            if spec.floated():      # (beside them all, or each on a line of its own)
+                floats = Floats(spec, fs)
+                w = w + floats.width() if fit is max_content else max(w, *(x for x, _ in floats.outer()))
             widest = max(widest, pl + w + pr)
         return self.margins[3] + widest
 
@@ -415,11 +569,14 @@ class List(BoxWidget):
         return -1
 
     # -- events ------------------------------------------------------------------
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802
-        i = self.item_at(event.position()) if self.variant == "selection" else -1
+    def _hover_at(self, pos) -> None:
+        i = self.item_at(pos) if self.variant == "selection" else -1
         if i != self._hover:
             self._hover = i
             self._restyle()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        self._hover_at(event.position())
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802
@@ -476,28 +633,25 @@ class List(BoxWidget):
             if spec.icon is None:
                 p.setFont(font(fs, 400))
                 p.setPen(fg)
-                for n, line in enumerate(it.lines):
-                    if not exposed.meets(row(it.top + n * s.line_height, s.line_height), fs):
+                for line, (dx, dy) in zip(it.lines, it.places, strict=True):
+                    if not exposed.meets(row(it.top + dy, s.line_height), fs):
                         continue
-                    draw_text(p, QPointF(ml + self._pl[i].value, y + n * s.line_height), line)
+                    draw_text(p, QPointF(ml + self._pl[i].value + dx, y + dy), line)
                 continue
             # the glyph is centred in the icon cell less its padding-right, at the top
             ic = it.icon.translated(ml, 0.0)
             size = max(round(fs), 1)
             cx = ic.x() + (ic.width() - _len("iconDistance", fs)) / 2
             _icon.draw(p, QPointF(cx - size / 2, ic.y()), spec.icon, size, fg)
-            hd = it.header.translated(ml, 0.0)
-            p.setFont(font(fs, _WEIGHTS[TOKENS["itemHeaderFontWeight"]]))
-            p.setPen(colour(TOKENS["itemHeaderColor"]))
-            draw_text(p, QPointF(hd.x(), baseline(hd.y(), s.line_height, fs,
-                                                  _WEIGHTS[TOKENS["itemHeaderFontWeight"]])),
-                         spec.header)
-            if it.description is not None:
-                ds = it.description.translated(ml, 0.0)
-                p.setFont(font(fs, 400))
-                p.setPen(colour(TOKENS["itemDescriptionColor"]))
-                draw_text(p, QPointF(ds.x(), baseline(ds.y(), s.line_height, fs, 400)),
-                             spec.description)
+            for box, lines, weight, name in (
+                    (it.header, it.header_lines, _WEIGHTS[TOKENS["itemHeaderFontWeight"]], "itemHeaderColor"),
+                    (it.description, it.description_lines, 400, "itemDescriptionColor")):
+                p.setFont(font(fs, weight))
+                p.setPen(colour(TOKENS[name]))
+                for n, line in enumerate(lines):
+                    line_y = box.y() + n * s.line_height
+                    if exposed.meets(row(line_y, s.line_height), fs):
+                        draw_text(p, QPointF(ml + box.x(), baseline(line_y, s.line_height, fs, weight)), line)
         p.end()
 
     def _paint_marker(self, p: QPainter, root: RootStyle, i: int, ml: float, y: float,

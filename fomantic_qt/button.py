@@ -951,7 +951,8 @@ class LabeledButton(QWidget):
     The label is a 14 px basic label (``font-size: 1em`` of the button) as tall as the button
     with its text centred, it overlaps the button's last pixel column (``margin: 0 0 0 -1px``),
     and the two square their joined corners. Only the button is a tab stop; ``clicked`` fires
-    for the button and for a click on the label (the label is a link in Fomantic's example).
+    for the button and for a click on the label (the label is a link in Fomantic's example; with
+    ``label_link=False`` it only tells something, and a click on it does nothing).
     In a wider widget the label keeps its width at its edge and the button takes the rest.
 
     On the left the same margin of -1 px moves the label out of the pair's box, and nothing overlaps. A
@@ -961,20 +962,21 @@ class LabeledButton(QWidget):
     clicked = Signal()
 
     def __init__(self, text: str = "", label: str = "", variant: str = "default",
-                 parent: QWidget | None = None, *, label_side: str = "right"):
+                 parent: QWidget | None = None, *, label_side: str = "right",
+                 label_colour: str | None = None, label_link: bool = True):
         super().__init__(parent)
         from fomantic_qt.label import Label
         if variant not in VARIANTS:
             raise ValueError(variant)
         if label_side not in ("left", "right"):
             raise ValueError(f"label_side must be 'left' or 'right', got {label_side!r}")
-        self._label_side = label_side
+        self._label_side, self._label_link = label_side, bool(label_link)
         right = label_side == "right"
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.button = Button(text, variant, self)
         self.button.set_corners((right, not right, not right, right))
         self.button.clicked.connect(self.clicked)
-        self.label_widget = Label(label, basic=True, size="large", parent=self)
+        self.label_widget = Label(label, label_colour, basic=True, size="large", parent=self)
         self.label_widget.set_corners((not right, right, right, not right))
         self.label_widget.set_text_centred(True)
         self.label_widget.installEventFilter(self)
@@ -1002,6 +1004,13 @@ class LabeledButton(QWidget):
 
     def label_side(self) -> str:
         return self._label_side
+
+    def label_colour(self) -> str | None:
+        return self.label_widget.variant["colour"]
+
+    def set_label_colour(self, colour: str | None) -> None:
+        """Change the colour of the label: its text and its border (``None``: the usual one)."""
+        self.label_widget.set_colour(colour)
 
     def _refresh(self) -> None:
         self.updateGeometry()
@@ -1053,7 +1062,7 @@ class LabeledButton(QWidget):
     # -- events -----------------------------------------------------------
     @while_alive
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
-        if (obj is self.label_widget and event.type() == event.Type.MouseButtonRelease
+        if (self._label_link and obj is self.label_widget and event.type() == event.Type.MouseButtonRelease
                 and event.button() == Qt.MouseButton.LeftButton
                 and obj.rect().contains(event.position().toPoint())):
             let_go_after_event(self)

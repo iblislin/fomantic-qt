@@ -40,8 +40,8 @@ components:
       label as tall as the button with its text centred, overlapping the button's last pixel
       column (`margin: 0 0 0 -1px`); the joined corners are square. Hover on the label is
       not styled (not a link). `ui left labeled button` (#113): the label is first, and its
-      margin of -1 px puts it 1 px outside of the wrapper. Pending: tag / pointing labels, icon
-      labels, coloured and basic buttons, sizes.
+      margin of -1 px puts it 1 px outside of the wrapper. An orange label on each side (#114).
+      Pending: tag / pointing labels, icon labels, coloured and basic buttons, sizes.
   button-loading:
     fomantic: elements/button
     status: in-progress

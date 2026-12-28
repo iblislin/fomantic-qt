@@ -30,17 +30,19 @@ from harness.components import button as _button
 
 TEXT, LABEL = "Like", "2,048"
 VARIANTS = {"default": "ui button", "primary": "ui primary button"}
+COLOUR = "orange"       # a coloured label, for a notice (#114)
 SIDES = {"right": "ui labeled button", "left": "ui left labeled button"}
 OUTSET = 1
 
 
-def _inner(side: str, cls: str) -> str:
-    kids = [f'<button class="{cls}">{TEXT}</button>', f'<div class="ui basic label">{LABEL}</div>']
+def _inner(side: str, cls: str, colour: str = "") -> str:
+    label = f"ui basic {colour} label" if colour else "ui basic label"
+    kids = [f'<button class="{cls}">{TEXT}</button>', f'<div class="{label}">{LABEL}</div>']
     return "".join(kids if side == "right" else reversed(kids))
 
 
-MARKUP = "\n".join(f'<div class="{pair}">{_inner(side, cls)}</div>'
-                   for side, pair in SIDES.items() for cls in VARIANTS.values())
+MARKUP = "\n".join(f'<div class="{pair}">{_inner(side, cls, colour)}</div>'
+                   for side, pair in SIDES.items() for cls in VARIANTS.values() for colour in ("", COLOUR))
 STATES = ("default", "hover", "focus", "active")
 FORCED = {"hover": ("hover",), "focus": ("focus",), "active": ("hover", "active")}
 
@@ -98,6 +100,13 @@ def _left_corners() -> str:
     return "Label.set_corners: the outer corners of a left label are square"
 
 
+def _no_colour() -> str:
+    from fomantic_qt import label
+    original = label.Label.__init__
+    label.Label.__init__ = lambda self, text="", colour=None, *a, **kw: original(self, text, None, *a, **kw)
+    return "Label.__init__: the label of the pair has no colour"
+
+
 def _label_clicks_ignored() -> str:
     from fomantic_qt import button
     button.LabeledButton.eventFilter = lambda self, obj, event: False
@@ -111,6 +120,7 @@ MUTATIONS = (
     Mutation("corners", 2, _all_corners_round, "the joined corners are round"),
     Mutation("left-overlap", 2, _left_overlap, "the left label overlaps the button too"),
     Mutation("left-corners", 2, _left_corners, "the left label has the corners of a right one"),
+    Mutation("label-colour", 2, _no_colour, "the coloured label has the usual colours"),
     Mutation("duration", 3, _button._transition("background-color", "duration", "150ms")),
     Mutation("label-click", 4, _label_clicks_ignored),
 )
@@ -119,10 +129,12 @@ MUTATIONS = (
 class ButtonLabeledComponent(_button.ButtonComponent):
     def specimens(self) -> list[Specimen]:
         self.extract()
-        return [Specimen(
-            id=f"lb-{v}" if side == "right" else f"lb-left-{v}", variant=f"{side}:{v}", tag="div",
-            classes=pair, inner_html=_inner(side, cls), text=TEXT, states=STATES)
-            for side, pair in SIDES.items() for v, cls in VARIANTS.items()]
+        def spec(side: str, v: str, colour: str, states) -> Specimen:
+            name = "-".join(filter(None, ("lb", "left" if side == "left" else "", v, colour)))
+            return Specimen(id=name, variant=f"{side}:{v}:{colour}", tag="div", classes=SIDES[side],
+                            inner_html=_inner(side, VARIANTS[v], colour), text=TEXT, states=states)
+        return [*(spec(side, v, "", STATES) for side in SIDES for v in VARIANTS),
+                *(spec(side, "default", COLOUR, ("default",)) for side in SIDES)]
 
     def browser_state(self, state: str) -> BrowserState:
         if state not in FORCED:
@@ -150,8 +162,8 @@ class ButtonLabeledComponent(_button.ButtonComponent):
     # -- Qt adapter -------------------------------------------------------
     def qt_build(self, specimen, parent):
         from fomantic_qt.button import LabeledButton
-        side, variant = specimen.variant.split(":")
-        w = LabeledButton(TEXT, LABEL, variant, parent, label_side=side)
+        side, variant, colour = specimen.variant.split(":")
+        w = LabeledButton(TEXT, LABEL, variant, parent, label_side=side, label_colour=colour or None)
         w.resize(w.sizeHint())
         return w
 
@@ -230,7 +242,7 @@ COMPONENT = ButtonLabeledComponent(
     markup=MARKUP,
     wanted=SIDES,
     css=("reset", "site", "button", "label"),
-    viewport=(400, 16 * 2 + 60 * len(VARIANTS) * len(SIDES)),
+    viewport=(400, 16 * 2 + 60 * (len(VARIANTS) + 1) * len(SIDES)),
     capture_outset=OUTSET,
     token_specs=TOKEN_SPECS,
     parts=(Part("button", ".button"), Part("label", ".label")),

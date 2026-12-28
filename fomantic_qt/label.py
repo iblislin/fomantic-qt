@@ -254,6 +254,16 @@ class Label(BoxWidget):
         self.updateGeometry()
         self.update()
 
+    def set_colour(self, colour: str | None) -> None:
+        """Change the colour (``None``: the usual one). The size stays. The background fades, as it does
+        when a page changes the class."""
+        if colour == self.variant["colour"]:
+            return
+        new = {**self.variant, "colour": colour}
+        resolve(**new, state=self.state())      # (a wrong colour changes nothing)
+        self.variant = new
+        self._restyle()
+
     # -- state ------------------------------------------------------------
     def state(self) -> str:
         return "hover" if self.variant["link"] and self._hovered else "default"

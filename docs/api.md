@@ -1900,14 +1900,20 @@ from fomantic_qt.button import LabeledButton
 
 like = LabeledButton("Like", "2,048")                          # the label is at the right
 votes = LabeledButton("Vote", "12", "primary", label_side="left")
+notice = LabeledButton("Restart", "A new version is there", label_colour="orange", label_link=False)
 like.clicked.connect(on_like)
 ```
 
-`LabeledButton(text, label, variant, parent, *, label_side="right")` is `ui labeled button`. The parts are
-`button` (a `Button`) and `label_widget` (a basic `Label`). `set_text()` and `set_label()` change the texts.
+`LabeledButton(text, label, variant, parent, *, label_side="right", label_colour=None,
+label_link=True)` is `ui labeled button`. The parts are `button` (a `Button`) and `label_widget` (a basic
+`Label`). `set_text()` and `set_label()` change the texts.
 
 - **`label_side="left"`** is `ui left labeled button`. The label has the round corners at the left, and the
   button has them at the right. `label_side()` returns the side.
+- **`label_colour="orange"`** is `ui basic orange label`: the text and the border have the colour. All colours
+  of `Label` are possible. `set_label_colour(colour)` changes it, and `None` gives the usual colours.
+- **`label_link=False`** is a label that is not a link. A click on it does nothing. By default, a click on the
+  label emits `clicked`, as a click on the button does.
 - **A wider widget.** The label keeps its width at its edge. The button takes the rest.
 - **One pixel more at the left.** In CSS, the label has a margin of -1 px on both sides of the button. At the
   right, it overlaps the button. At the left, it is 1 px outside of the pair and overlaps nothing. A widget

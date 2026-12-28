@@ -5,6 +5,7 @@
 reference (Chromium with button.css and label.css) on a 14 px page."""
 
 import unittest
+from unittest import mock
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
@@ -96,6 +97,67 @@ class LeftTest(unittest.TestCase):
         self.assertEqual(_pair().label_side(), "right")
         with self.assertRaises(ValueError):
             _pair(label_side="top")
+
+
+class ColourTest(unittest.TestCase):
+    """The colour of the label (#114): `ui basic orange label`. Reference: the text and the border are
+    rgb(242, 113, 28) on white."""
+
+    ORANGE = "#f2711c"
+
+    def colours(self, w):
+        box = w.label_widget.style_now().box
+        border = w.label_widget.grab().toImage().pixelColor(w.label_widget.width() // 2, 0)
+        return box.color.name(), box.border_color.name(), box.background.name(), border.name()
+
+    def test_the_label_takes_a_colour(self):
+        for side in ("right", "left"):
+            w = _pair(label_side=side, label_colour="orange")
+            self.assertEqual(w.label_colour(), "orange")
+            self.assertEqual(self.colours(w), (self.ORANGE, self.ORANGE, "#ffffff", self.ORANGE))
+            self.assertEqual(w.sizeHint(), _pair(label_side=side).sizeHint())
+
+    def test_the_colour_changes_later_and_the_label_paints_itself_again(self):
+        w = _pair()
+        w.show()
+        qt_driver.app().processEvents()
+        usual = self.colours(w)
+        with mock.patch.object(w.label_widget, "update") as update:
+            w.set_label_colour("orange")
+            self.assertGreater(update.call_count, 0)
+            self.assertEqual(self.colours(w), (self.ORANGE, self.ORANGE, "#ffffff", self.ORANGE))
+            update.reset_mock()
+            w.set_label_colour("orange")                # the same value does nothing
+            update.assert_not_called()
+        with self.assertRaises(ValueError):
+            w.set_label_colour("mauve")
+        self.assertEqual(w.label_colour(), "orange")
+        w.set_label_colour(None)
+        self.assertEqual((w.label_colour(), self.colours(w)), (None, usual))
+        w.close()
+
+    def test_a_label_changes_its_background_with_the_time_of_the_browser(self):
+        from fomantic_qt.label import Label
+        qt_driver.app()
+        label = Label("New", "red")
+        label.set_colour("orange")
+        self.assertEqual(label._bg.anim.duration(), 100)        # `transition: background 0.1s ease`
+        self.assertNotEqual(label._bg.value.name(), self.ORANGE)
+        label._bg.anim.setCurrentTime(100)
+        self.assertEqual(label._bg.value.name(), self.ORANGE)
+
+
+class NoLinkTest(unittest.TestCase):
+    def test_a_click_on_a_label_that_is_no_link_does_nothing(self):
+        w = _pair(label_link=False)
+        w.show()
+        clicks = []
+        w.clicked.connect(lambda: clicks.append(1))
+        QTest.mouseClick(w.label_widget, Qt.MouseButton.LeftButton)
+        self.assertEqual(clicks, [])
+        QTest.mouseClick(w.button, Qt.MouseButton.LeftButton)
+        self.assertEqual(clicks, [1])
+        w.close()
 
 
 class BehaviourTest(unittest.TestCase):

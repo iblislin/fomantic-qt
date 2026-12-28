@@ -6,6 +6,10 @@ New:
 
 - **`LabeledButton(..., label_side="left")` is `ui left labeled button` (#113).** The label is at the left of the
   button. The default is the right side. See `docs/api.md`.
+- **`LabeledButton` takes the colour of its label (#114).** Use `label_colour="orange"`, and
+  `set_label_colour()` to change it at run time. `Label.set_colour()` is new too.
+- **`LabeledButton(..., label_link=False)` has a label that is not a link (#114).** A click on the label does
+  not emit `clicked`. The default did not change: a click on the label emits it.
 
 Corrected:
 

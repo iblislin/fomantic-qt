@@ -119,8 +119,9 @@ class LabelStyle:
 
 def resolve(colour: str | None = None, basic: bool = False, size: str = "medium",
             pointing: str | None = None, link: bool = False,
-            state: str = "default") -> LabelStyle:
-    """label.css's cascade for one variant x state, flattened."""
+            state: str = "default", font_size: str | None = None) -> LabelStyle:
+    """label.css's cascade for one variant x state, flattened. ``font_size`` (a token's value) replaces
+    that of ``size``: a label in a button has the font size of the button."""
     T = TOKENS
     if size not in SIZES:
         raise ValueError(f"unknown size {size!r}")
@@ -130,7 +131,7 @@ def resolve(colour: str | None = None, basic: bool = False, size: str = "medium"
         raise ValueError(f"unknown pointing {pointing!r}")
     if link and (colour or basic):
         raise ValueError("coloured / basic link hover is not ported")
-    font_px = px(T[size])
+    font_px = px(font_size or T[size])
     em = font_px / px(T["medium"])
     vp, hp = px(T["verticalPadding"]) * em, px(T["horizontalPadding"]) * em
     bg, fg = _c(T["backgroundColor"]), _c(T["color"])
@@ -263,6 +264,13 @@ class Label(BoxWidget):
         resolve(**new, state=self.state())      # (a wrong colour changes nothing)
         self.variant = new
         self._restyle()
+
+    def _set_font_size(self, value: str) -> None:
+        """Take the font size of a button that the label is joined to (`font-size: 1em`), as the value of
+        a token. Not each of them is a size of a label."""
+        self.variant = {**self.variant, "font_size": value}
+        self.updateGeometry()
+        self.update()
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:

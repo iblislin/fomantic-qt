@@ -1,0 +1,24 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A label between two buttons: a click on any part is one click in the pair, each button is a tab
+# stop of its own, from the left to the right, and the keyboard activates the one with the focus.
+component: button-labeled-two
+fixture:
+  a: {specimen: lb2-icon-mini}
+steps:
+  - expect: {focused: null, clicks: {a: 0}, focused_part: null}
+  - click: {target: a, part: second}
+  - expect: {clicks: {a: 1}, focused_part: second, hovered: a}
+  - click: {target: a, part: button}
+  - expect: {clicks: {a: 2}, focused_part: first}
+  - press: Enter
+  - expect: {clicks: {a: 3}, focused_part: first}
+  - press: Tab
+  - expect: {clicks: {a: 3}, focused_part: second, focused: a}
+  - press: Space
+  - expect: {clicks: {a: 4}, focused_part: second}
+  - press: Shift+Tab
+  - expect: {focused_part: first}
+  - click: {target: a, part: label}
+  - expect: {clicks: {a: 5}}

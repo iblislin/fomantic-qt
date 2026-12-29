@@ -18,6 +18,9 @@ On the left, the label has the same margin of -1 px, so it starts 1 px outside o
 overlaps nothing (measured). The Qt widget holds the label, so its box starts at 1 px of it, and the
 capture has an outset of that pixel.
 
+The sizes (#116): `ui mini labeled button` with a `ui mini button` in it, on each side, `mini` to
+`massive`. The label has no size: it takes 1em of the pair.
+
 Tier 4: a click on the button or on the label is a click on the pair, Tab reaches only the
 button, and Enter activates it.
 """
@@ -41,8 +44,17 @@ def _inner(side: str, cls: str, colour: str = "") -> str:
     return "".join(kids if side == "right" else reversed(kids))
 
 
-MARKUP = "\n".join(f'<div class="{pair}">{_inner(side, cls, colour)}</div>'
-                   for side, pair in SIDES.items() for cls in VARIANTS.values() for colour in ("", COLOUR))
+def sized(cls: str, size: str) -> str:
+    """The classes with the size after `ui`, as a page writes them (none for the usual size). The size
+    goes on the pair, for the label, and on the button in it, whose own rule is in rem."""
+    return cls if size == "medium" else cls.replace("ui ", f"ui {size} ", 1)
+
+
+SIZES = ("mini", "tiny", "small", "large", "big", "huge", "massive")
+MARKUP = "\n".join([*(f'<div class="{pair}">{_inner(side, cls, colour)}</div>'
+                      for side, pair in SIDES.items() for cls in VARIANTS.values() for colour in ("", COLOUR)),
+                    *(f'<div class="{sized(pair, size)}">{_inner(side, sized("ui button", size))}</div>'
+                      for side, pair in SIDES.items() for size in SIZES)])
 STATES = ("default", "hover", "focus", "active")
 FORCED = {"hover": ("hover",), "focus": ("focus",), "active": ("hover", "active")}
 
@@ -62,16 +74,18 @@ def _overlap(px: int):
 
 
 def _label_bigger() -> str:
-    """The label is the button's `large` size (16 px) instead of its 14 px."""
+    """The label has a font size of its own (18 px) instead of that of the button."""
     from fomantic_qt import label
-    original = label.Label.__init__
+    original = label.Label._set_font_size
+    label.Label._set_font_size = lambda self, value: original(self, "18px")
+    return "Label._set_font_size: the joined label has 18 px, not the font size of the button"
 
-    def init(self, text="", *a, **kw):
-        if kw.get("basic") and kw.get("size") == "large":
-            kw["size"] = "big"
-        original(self, text, *a, **kw)
-    label.Label.__init__ = init
-    return "Label.__init__: the joined label is `big`, not 14 px"
+
+def _label_medium() -> str:
+    from fomantic_qt import label
+    original = label.Label._set_font_size
+    label.Label._set_font_size = lambda self, value: original(self, "14px")
+    return "Label._set_font_size: the label of each size has the usual 14 px"
 
 
 def _all_corners_round() -> str:
@@ -117,6 +131,7 @@ MUTATIONS = (
     Mutation("token-colour", 1, _button.MUTATIONS[0].apply, "off-by-one colour"),
     Mutation("overlap", 2, _overlap(3), "the label overlaps the button by 3 px, not 1"),
     Mutation("label-size", 2, _label_bigger, "the label is a bigger label"),
+    Mutation("label-one-size", 2, _label_medium, "the label does not follow the size of the pair"),
     Mutation("corners", 2, _all_corners_round, "the joined corners are round"),
     Mutation("left-overlap", 2, _left_overlap, "the left label overlaps the button too"),
     Mutation("left-corners", 2, _left_corners, "the left label has the corners of a right one"),
@@ -126,15 +141,39 @@ MUTATIONS = (
 )
 
 
+def _rect(widget) -> dict:
+    r = widget.geometry()
+    return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}
+
+
+def button_part(b) -> dict:
+    """What a button of a pair declares, and its place in the pair."""
+    from fomantic_qt._css import css_colour, fmt_px
+    s = b.style_now()
+    return {"rect": _rect(b), "style": {
+        "color": css_colour(s.color), "backgroundColor": css_colour(s.background),
+        "backgroundImage": "none", "borderTopWidth": "0px",
+        "borderTopColor": css_colour(s.color),
+        "borderTopLeftRadius": fmt_px(b.corner_radius(0)),
+        "borderTopRightRadius": fmt_px(b.corner_radius(1)),
+        "boxShadow": ", ".join(sh.css() for sh in s.shadows) or "none",
+        "opacity": f"{s.opacity:g}"}}
+
+
 class ButtonLabeledComponent(_button.ButtonComponent):
     def specimens(self) -> list[Specimen]:
         self.extract()
-        def spec(side: str, v: str, colour: str, states) -> Specimen:
-            name = "-".join(filter(None, ("lb", "left" if side == "left" else "", v, colour)))
-            return Specimen(id=name, variant=f"{side}:{v}:{colour}", tag="div", classes=SIDES[side],
-                            inner_html=_inner(side, VARIANTS[v], colour), text=TEXT, states=states)
+        def spec(side: str, v: str, colour: str, states, size="medium") -> Specimen:
+            name = "-".join(filter(None, ("lb", "left" if side == "left" else "", v, colour,
+                                          "" if size == "medium" else size)))
+            return Specimen(id=name, variant=f"{side}:{v}:{colour}:{size}", tag="div",
+                            classes=sized(SIDES[side], size),
+                            inner_html=_inner(side, sized(VARIANTS[v], size), colour), text=TEXT, states=states,
+                            cell_px=80 if size == "massive" else None)
         return [*(spec(side, v, "", STATES) for side in SIDES for v in VARIANTS),
-                *(spec(side, "default", COLOUR, ("default",)) for side in SIDES)]
+                *(spec(side, "default", COLOUR, ("default",)) for side in SIDES),
+                *(spec(side, "default", "", STATES if size == "mini" else ("default",), size)
+                  for side in SIDES for size in SIZES)]
 
     def browser_state(self, state: str) -> BrowserState:
         if state not in FORCED:
@@ -149,7 +188,8 @@ class ButtonLabeledComponent(_button.ButtonComponent):
         top, bottom = OUTSET, img.size[1] - 1 - OUTSET
         ends = {"label": a, "button": b} if left else {"label": b, "button": a}
         inward = 1 if left else -1
-        joint = {f"joint-{x}": (x, 3 + OUTSET) for x in range(56, 60)} if left else {}
+        usual = style["fontSize"] == "14px"
+        joint = {f"joint-{x}": (x, 3 + OUTSET) for x in range(56, 60)} if left and usual else {}
         return {"button-bg": (ends["button"] - 4 * inward, 3 + OUTSET),
                 "label-bg": (ends["label"] + 3 * inward, 3 + OUTSET), "corner-tl": (a, top),
                 "corner-tr": (b, top), "corner-bl": (a, bottom), "corner-br": (b, bottom),
@@ -162,8 +202,8 @@ class ButtonLabeledComponent(_button.ButtonComponent):
     # -- Qt adapter -------------------------------------------------------
     def qt_build(self, specimen, parent):
         from fomantic_qt.button import LabeledButton
-        side, variant, colour = specimen.variant.split(":")
-        w = LabeledButton(TEXT, LABEL, variant, parent, label_side=side, label_colour=colour or None)
+        side, variant, colour, size = specimen.variant.split(":")
+        w = LabeledButton(TEXT, LABEL, variant, parent, label_side=side, label_colour=colour or None, size=size)
         w.resize(w.sizeHint())
         return w
 
@@ -186,32 +226,19 @@ class ButtonLabeledComponent(_button.ButtonComponent):
                             color=css_colour(colour(T["textColor"])),
                             paddingTop="0px", paddingRight="0px", paddingBottom="0px",
                             paddingLeft="0px", opacity="1")
-        s, b = widget.button.style_now(), widget.button
-        ls = widget.label_widget.style_now()
-        lb = ls.box
-
-        left = widget.label_side() == "left"
-        if left:            # the pixel of the label's margin is outside of the wrapper
+        lb = widget.label_widget.style_now().box
+        corners = widget.label_widget.corners
+        if widget.label_rect().x() == 0:        # the pixel of the label's margin is outside of the wrapper
             out["box"] = {"x": OUTSET, "y": 0, "width": widget.width() - OUTSET, "height": widget.height()}
 
-        def rect(r):
-            return {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()}
-
         out["parts"] = {
-            "button": {"rect": rect(widget.button_rect()), "style": {
-                "color": css_colour(s.color), "backgroundColor": css_colour(s.background),
-                "backgroundImage": "none", "borderTopWidth": "0px",
-                "borderTopColor": css_colour(s.color),
-                "borderTopLeftRadius": fmt_px(b.corner_radius(0)),
-                "borderTopRightRadius": fmt_px(b.corner_radius(1)),
-                "boxShadow": ", ".join(sh.css() for sh in s.shadows) or "none",
-                "opacity": f"{s.opacity:g}"}},
-            "label": {"rect": rect(widget.label_rect()), "style": {
+            "button": button_part(widget.button),
+            "label": {"rect": _rect(widget.label_widget), "style": {
                 "color": css_colour(lb.color), "backgroundColor": css_colour(lb.background),
                 "backgroundImage": "none", "borderTopWidth": fmt_px(lb.border_width[0]),
                 "borderTopColor": css_colour(lb.border_color),
-                "borderTopLeftRadius": fmt_px(lb.radius) if left else "0px",
-                "borderTopRightRadius": "0px" if left else fmt_px(lb.radius),
+                "borderTopLeftRadius": fmt_px(lb.radius) if corners[0] else "0px",
+                "borderTopRightRadius": fmt_px(lb.radius) if corners[1] else "0px",
                 "boxShadow": "none", "opacity": "1"}},
         }
         return out
@@ -242,7 +269,7 @@ COMPONENT = ButtonLabeledComponent(
     markup=MARKUP,
     wanted=SIDES,
     css=("reset", "site", "button", "label"),
-    viewport=(400, 16 * 2 + 60 * (len(VARIANTS) + 1) * len(SIDES)),
+    viewport=(400, 16 * 2 + (60 * (len(VARIANTS) + 1 + len(SIZES)) + 20) * len(SIDES)),
     capture_outset=OUTSET,
     token_specs=TOKEN_SPECS,
     parts=(Part("button", ".button"), Part("label", ".label")),

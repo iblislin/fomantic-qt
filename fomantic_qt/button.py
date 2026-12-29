@@ -23,7 +23,8 @@ from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt import tokens as _tokens
 from fomantic_qt._alive import LateAnimation, holds_window, let_go_after_event, while_alive
-from fomantic_qt._box import Memo, _logical_dpi, draw_centred, font_text_width, inset_shadow
+from fomantic_qt._box import (Memo, _logical_dpi, baseline, draw_centred, font_px, font_text_width,
+                              inset_shadow)
 from fomantic_qt._css import ms, px_unit
 from fomantic_qt._timing import timing
 from fomantic_qt._endless import Endless
@@ -69,7 +70,12 @@ EXTRA_TOKENS: dict[str, str] = {
     "menuIconFontSize": "12px",           # the icon's box is 1em of it: `Dropdown` font, 1em advance
     "menuIconMargin": "12px",
     "menuIconOpacity": "0.8",
+    # Sizes (`.ui.ui.ui.ui.mini.button { font-size: @mini }`, in rem). Every `em` length of a button
+    # follows its font size (``Button._em``); the corners are in rem and the borders in px: they stay.
+    "mini": "11px", "tiny": "12px", "small": "13px", "large": "16px", "big": "18px",
+    "huge": "20px", "massive": "24px",
 }
+SIZES = ("mini", "tiny", "small", "medium", "large", "big", "huge", "massive")
 
 # Machine-readable animation table (Tier 3 "declared timing"). Mirrors the CSS
 # `transition` list of `.ui.button`. `background` is the shorthand Fomantic
@@ -130,19 +136,27 @@ class Style:
     shadows: list[Shadow] = field(default_factory=list)
     opacity: float = 1.0
     font_weight: int = 700
+    size: str = "medium"
 
     @property
     def padding(self) -> tuple[float, float, float, float]:
-        return _declared_padding()
+        return _declared_padding(self.size)
 
 
-def _declared_padding() -> tuple[float, float, float, float]:
+def _declared_padding(size: str = "medium") -> tuple[float, float, float, float]:
     """A plain button's padding (top, right, bottom, left): the same in each variant and state."""
-    v, h = _px("verticalPadding"), _px("horizontalPadding")
+    v, h = _em("verticalPadding", size), _em("horizontalPadding", size)
     return (v, h, v, h)
 
 
 VARIANTS = ("default", "primary", "red", "basic")
+
+
+def _em(name: str, size: str) -> float:
+    """An `em` length of ``TOKENS`` or ``EXTRA_TOKENS`` (which have it at the usual font size) in px,
+    in a button of this size."""
+    v = _px(name) if name in T else _ex(name)
+    return v if size == "medium" else v * _ex(size) / _px("medium")
 
 
 def _tok(name: str) -> str:
@@ -334,6 +348,10 @@ class Button(QAbstractButton):
     ``set_menu(menu)`` attaches a ``QMenu``: a click opens it under the button and a caret
     follows the text.
 
+    ``size`` is "mini", "tiny", "small", "medium" (the usual one), "large", "big", "huge" or
+    "massive" (`.ui.mini.button`): the font size, and with it the padding, the icon, the ring and the
+    caret. The corners and the borders stay as they are. ``size_name`` says which one it is.
+
     ``set_loading(True)`` is the `loading` state: the text and icon go transparent and a ring
     with a quarter arc turning once every 0.6 s takes their place. Like Fomantic's it neither
     disables nor resizes the button, and colours change at once (`transition: all 0s`).
@@ -343,15 +361,19 @@ class Button(QAbstractButton):
 
     def __init__(self, text: str = "", variant: str = "default",
                  parent: QWidget | None = None, *, icon: str | None = None,
-                 labeled: bool = False, icon_side: str = "left", circular: bool = False):
+                 labeled: bool = False, icon_side: str = "left", circular: bool = False,
+                 size: str = "medium"):
         super().__init__(parent)
         if variant not in VARIANTS:
             raise ValueError(variant)
+        if size not in SIZES:
+            raise ValueError(f"unknown button size {size!r}")
         if icon is not None:
             _icon.require(icon)
         if icon_side not in ICON_SIDES:
             raise ValueError(f"icon_side must be one of {ICON_SIDES}, not {icon_side!r}")
         self.variant = variant
+        self.size_name = size
         self._icon_name = icon
         self._labeled_asked = bool(labeled)
         self._icon_side = icon_side
@@ -370,7 +392,7 @@ class Button(QAbstractButton):
         # a `.ui.buttons` member rounds only the group's outer corners.
         self.corners: tuple[bool, bool, bool, bool] = (True, True, True, True)
         font = text_font()
-        font.setPixelSize(round(_px("medium")))
+        font.setPixelSize(round(_px("medium") if size == "medium" else _ex(size)))
         font.setWeight(QFont.Weight(font_weight(variant)))      # as _restyle() keeps it
         # Painting uses unhinted outlines (closest to Chromium's glyph
         # rasterisation); layout uses full-hinted metrics, see _layout_font().
@@ -385,6 +407,10 @@ class Button(QAbstractButton):
         self.pressed.connect(self._restyle)
         self.released.connect(self._restyle)
         self.pressed.connect(self._open_menu)
+
+    def _em(self, name: str) -> float:
+        """An `em` length of the tables in px, in the font size of this button."""
+        return _em(name, self.size_name)
 
     # -- state ------------------------------------------------------------
     def state(self) -> str:
@@ -404,7 +430,9 @@ class Button(QAbstractButton):
 
     def style_now(self) -> Style:
         """Declared style for the current state (what Tier 2 compares)."""
-        return resolve_style(self.variant, self.state(), self.active)
+        s = resolve_style(self.variant, self.state(), self.active)
+        s.size = self.size_name
+        return s
 
     def set_active(self, active: bool) -> None:
         self.active = bool(active)
@@ -434,7 +462,7 @@ class Button(QAbstractButton):
         `border-radius: 10em`, which the box clamps to half of its shorter side."""
         if self._circular:
             w, h = (self.width(), self.height()) if self.width() > 0 else self.box_size()
-            return min(_ex("circularRadius"), w / 2, h / 2)
+            return min(self._em("circularRadius"), w / 2, h / 2)
         return _px("borderRadius") if self.corners[corner] else 0.0
 
     # -- icon, circular and menu, changed after the button exists ---------------
@@ -586,11 +614,11 @@ class Button(QAbstractButton):
         """The padding (top, right, bottom, left): an icon-only button takes .78571429em all
         round (`.ui.icon.button`), a labeled icon button 4.07142857em on the icon's side
         (`!important`)."""
-        top, right, bottom, left = _declared_padding()
+        top, right, bottom, left = _declared_padding(self.size_name)
         if self._icon_name is not None and not self.text():
             return (top, top, top, top)
         if self._labeled:
-            big = _ex("labeledIconPadding")
+            big = self._em("labeledIconPadding")
             return (top, right, bottom, big) if self._icon_side == "left" else \
                 (top, big, bottom, left)
         return (top, right, bottom, left)
@@ -600,7 +628,7 @@ class Button(QAbstractButton):
         layout or a table asks for it many times. The key holds all that it depends on, so no
         setter has to forget anything (the state, `.active` and `.loading` move nothing). The
         object is shared: read it only."""
-        key = (self._text_key(), self._icon_name is not None, self._labeled,
+        key = (self._text_key(), self.size_name, self._icon_name is not None, self._labeled,
                self._icon_side, self._circular, self._menu is not None, state_key(),
                tuple(T.values()), tuple(EXTRA_TOKENS.values()), _icon.TOKENS["width"])
         return _layouts.get(key, self._make_layout)
@@ -614,35 +642,36 @@ class Button(QAbstractButton):
         menu = None
         if self._menu is not None:
             right = self.padding()[1]
-            em = _ex("menuIconFontSize")                # the icon box is 1em of its own font: 12 px
-            x = w - right + _ex("menuIconMargin")
+            em = self._em("menuIconFontSize")           # the icon box is 1em of its own font: 12 px
+            x = w - right + self._em("menuIconMargin")
             # centred on the line box (`vertical-align: baseline` puts it 1 px under its top)
-            menu = QRectF(x, self.padding()[0] + (_px("lineHeight") - em) / 2, em, em)
+            menu = QRectF(x, self.padding()[0] + (self._em("lineHeight") - em) / 2, em, em)
             w = x + em + right
         if self._circular:
-            w = max(w, _ex("circularMinWidth"))
+            w = max(w, self._em("circularMinWidth"))
         return _Layout(w, lay.height, lay.text_x, lay.icon, menu)
 
     def _base_layout(self) -> _Layout:
         """The content's places without the caret and the circular minimum."""
         top, right, bottom, left = self.padding()
         tw = self._text_width()
-        h = top + _px("lineHeight") + bottom
+        line = self._em("lineHeight")
+        h = top + line + bottom
         if self._icon_name is None:
             return _Layout(left + tw + right, h, left, None)
-        em, line = _px("medium"), _px("lineHeight")
-        iw = (_ex("circularIconWidth") if self._circular     # `.ui.circular.button > .icon`: 1em
+        em = self._em("medium")
+        iw = (self._em("circularIconWidth") if self._circular     # `.ui.circular.button > .icon`: 1em
               else _icon.width_em() * em)                    # i.icon { width: 1.18em }
         if not self.text():
             # `.ui.icon.button`: padding .78571429em all round, a 1em tall icon, no margins
             return _Layout(2 * top + iw, h, top + iw, QRectF(top, top, iw, line))
         if self._labeled:
-            lw, pad = _ex("labeledIconWidth"), _ex("labeledIconPadding")
+            lw, pad = self._em("labeledIconWidth"), self._em("labeledIconPadding")
             if self._icon_side == "left":
                 return _Layout(pad + tw + right, h, pad, QRectF(0, 0, lw, h))
             w = left + tw + pad
             return _Layout(w, h, left, QRectF(w - lw, 0, lw, h))
-        gap = _ex("iconDistance")                   # margin 0 .42857143em 0 -.21428571em
+        gap = self._em("iconDistance")              # margin 0 .42857143em 0 -.21428571em
         if self._icon_side == "left":
             x = left - gap / 2
             text_x = x + iw + gap
@@ -801,7 +830,7 @@ class Button(QAbstractButton):
 
     def spinner_ring(self) -> QRectF:
         """The ring's square (`::before`, snapped to whole pixels like any untransformed box)."""
-        size = _ex("loaderSize")
+        size = self._em("loaderSize")
         box = self._padding_box()
         left, top = box.left() + (box.width() - size) / 2, box.top() + (box.height() - size) / 2
         x0, y0 = snap_edge(left), snap_edge(top)
@@ -814,7 +843,7 @@ class Button(QAbstractButton):
 
     def loader_border(self) -> float:
         """Chromium floors a 0.2em border to whole pixels (2.8 px paints 2 px)."""
-        return float(max(math.floor(_ex("loaderLineWidth") + 1e-9), 1))
+        return float(max(math.floor(self._em("loaderLineWidth") + 1e-9), 1))
 
     # -- painting ---------------------------------------------------------
     @paints
@@ -871,14 +900,17 @@ class Button(QAbstractButton):
             p.fillPath(rounded_path(lay.icon, radii), tint)
         if self.text():
             if lay.icon is None and lay.menu is None:
-                text_rect = QRectF(left, top, r.right() - left - right, _px("lineHeight"))
+                text_rect = QRectF(left, top, r.right() - left - right, self._em("lineHeight"))
             else:
-                text_rect = QRectF(lay.text_x, top, self._text_width(), _px("lineHeight"))
-            p.setFont(self._text_font())
+                text_rect = QRectF(lay.text_x, top, self._text_width(), self._em("lineHeight"))
+            f, base = self._text_font(), None
+            if self.size_name != "medium":      # (the usual padding is whole pixels)
+                base = baseline(top, text_rect.height(), font_px(f), f.weight())
+            p.setFont(f)
             p.setPen(self._fg.value)
-            draw_centred(p, text_rect, self.text())
+            draw_centred(p, text_rect, self.text(), base)
         if lay.icon is not None:
-            size = round(_px("medium"))
+            size = round(self._em("medium"))
             # a whole-pixel glyph centred in the icon's box
             cx, cy = lay.icon.center().x(), lay.icon.center().y()
             p.save()
@@ -957,13 +989,22 @@ class LabeledButton(QWidget):
 
     On the left the same margin of -1 px moves the label out of the pair's box, and nothing overlaps. A
     child of a widget cannot be outside of it, so the widget is that pixel wider than the box in CSS.
+
+    ``icon`` is the icon of the button, as for ``Button``. ``size`` is the size of the button and of the
+    label (`ui mini labeled button`, and `mini` on the button in it too).
+
+    ``add_button()`` puts a second button on the other side of the label. Fomantic's documentation and
+    its test pages have no such example. The joins are those of its CSS: the label lies over the last
+    pixel column of the button at its left (`.ui.labeled.button > .label`), and the button at its right
+    begins where the label ends (as in `ui left labeled button`). The corners at both joins are square.
     """
 
     clicked = Signal()
 
     def __init__(self, text: str = "", label: str = "", variant: str = "default",
                  parent: QWidget | None = None, *, label_side: str = "right",
-                 label_colour: str | None = None, label_link: bool = True):
+                 label_colour: str | None = None, label_link: bool = True,
+                 icon: str | None = None, size: str = "medium"):
         super().__init__(parent)
         from fomantic_qt.label import Label
         if variant not in VARIANTS:
@@ -973,10 +1014,13 @@ class LabeledButton(QWidget):
         self._label_side, self._label_link = label_side, bool(label_link)
         right = label_side == "right"
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.button = Button(text, variant, self)
+        self.button = Button(text, variant, self, icon=icon, size=size)
+        self.size_name = size
+        self.second_button: Button | None = None
         self.button.set_corners((right, not right, not right, right))
         self.button.clicked.connect(self.clicked)
-        self.label_widget = Label(label, label_colour, basic=True, size="large", parent=self)
+        self.label_widget = Label(label, label_colour, basic=True, parent=self)
+        self.label_widget._set_font_size(_tok(size))      # `.ui.labeled.button > .label { font-size: 1em }`
         self.label_widget.set_corners((not right, right, right, not right))
         self.label_widget.set_text_centred(True)
         self.label_widget.installEventFilter(self)
@@ -1012,13 +1056,35 @@ class LabeledButton(QWidget):
         """Change the colour of the label: its text and its border (``None``: the usual one)."""
         self.label_widget.set_colour(colour)
 
+    def add_button(self, text: str = "", variant: str = "default", *, icon: str | None = None) -> Button:
+        """Put a second button on the other side of the label, and return it (``second_button`` is it
+        too). It has the size of the pair, and its own ``clicked``. A pair has one second button."""
+        if self.second_button is not None:
+            raise ValueError("the pair has a second button already")
+        right = self._label_side == "right"         # (the side of the new button too)
+        new = Button(text, variant, self, icon=icon, size=self.size_name)
+        new.set_corners((not right, right, right, not right))
+        self.second_button = new
+        self.label_widget.set_corners((False, False, False, False))
+        # From the left to the right, at the place that the pair has among other widgets: a new child
+        # is the last of the window. So it goes behind the button first, also when it comes before it.
+        QWidget.setTabOrder(self.button, new)
+        if not right:
+            QWidget.setTabOrder(new, self.button)
+        self._refresh()
+        if self.isVisible():
+            new.show()
+        return new
+
     def _refresh(self) -> None:
         self.updateGeometry()
         self._place()
 
     # -- geometry ---------------------------------------------------------
     def _overlap(self) -> int:
-        return LABEL_OVERLAP_PX if self._label_side == "right" else 0
+        """How much of the button at its left the label covers (0: it is the first of the pair)."""
+        first = self._label_side == "left" and self.second_button is None
+        return 0 if first else LABEL_OVERLAP_PX
 
     def _label_size(self) -> tuple[int, int]:
         w, h = self.label_widget.box_size()
@@ -1027,26 +1093,40 @@ class LabeledButton(QWidget):
     def sizeHint(self) -> QSize:
         b = self.button.sizeHint()
         lw, lh = self._label_size()
-        return QSize(b.width() + lw - self._overlap(), max(b.height(), lh))
+        w, h = b.width() + lw - self._overlap(), max(b.height(), lh)
+        if self.second_button is not None:
+            s = self.second_button.sizeHint()
+            w, h = w + s.width(), max(h, s.height())
+        return QSize(w, h)
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
 
-    def _rects(self) -> tuple[QRectF, QRectF]:
-        """(the button's box, the label's box) in the widget as it is now."""
-        b = self.button.sizeHint()
+    def _rects(self) -> tuple[QRectF, ...]:
+        """(the button's box, the label's box, the second button's box if there is one) in the widget as
+        it is now."""
         lw, _lh = self._label_size()
+        hint = self.sizeHint()
         sized = self.testAttribute(Qt.WidgetAttribute.WA_Resized)
-        h = max(self.height(), 1) if sized else self.sizeHint().height()
-        button_w = max(b.width(), self.width() - lw + self._overlap()) if sized else b.width()
-        if self._label_side == "left":
-            return QRectF(lw, 0, button_w, h), QRectF(0, 0, lw, h)
-        return QRectF(0, 0, button_w, h), QRectF(button_w - self._overlap(), 0, lw, h)
+        h = max(self.height(), 1) if sized else hint.height()
+        more = max(self.width() - hint.width(), 0) if sized else 0
+        bw = self.button.sizeHint().width()
+        if self.second_button is None:
+            if self._label_side == "left":
+                return QRectF(lw, 0, bw + more, h), QRectF(0, 0, lw, h)
+            return QRectF(0, 0, bw + more, h), QRectF(bw + more - self._overlap(), 0, lw, h)
+        sw = self.second_button.sizeHint().width()
+        left, right = (bw, sw) if self._label_side == "right" else (sw, bw)
+        left += more // 2
+        right += more - more // 2
+        at = left - self._overlap()
+        a, lab, b = QRectF(0, 0, left, h), QRectF(at, 0, lw, h), QRectF(at + lw, 0, right, h)
+        return (a, lab, b) if self._label_side == "right" else (b, lab, a)
 
     def _place(self) -> None:
-        b, lab = self._rects()
-        self.button.setGeometry(b.toRect())
-        self.label_widget.setGeometry(lab.toRect())
+        parts = (self.button, self.label_widget, self.second_button)
+        for part, rect in zip(parts, self._rects()):
+            part.setGeometry(rect.toRect())
         self.label_widget.raise_()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
@@ -1131,4 +1211,4 @@ def declared_transitions(button: Button) -> list[dict]:
     return out
 
 
-__all__ = ["Button", "LabeledButton", "TRANSITIONS", "declared_transitions", "resolve_style"]
+__all__ = ["Button", "LabeledButton", "SIZES", "TRANSITIONS", "declared_transitions", "resolve_style"]

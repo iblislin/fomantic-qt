@@ -10,6 +10,8 @@ given (``display: flex; width: auto``), each member an equal share (the `two` / 
 counts), and only the outer *top* corners are round, so a segment can sit right under it. The
 -1 px side margins of `.ui.attached.buttons` are the placing layout's business.
 
+``size`` ("mini" to "massive") is `ui mini buttons`: the size of each member, as for ``Button``.
+
 Behaviour is the project's decision, not Fomantic's (whose button group is
 CSS only; deviations.yaml `button-group-selection`): exactly one member is
 active; a click selects it; the group is ONE tab stop; Left / Right move the
@@ -40,7 +42,7 @@ class ButtonGroup(QWidget):
     valueChanged = Signal(object)
 
     def __init__(self, labels: list, active: int = 0, parent: QWidget | None = None, *,
-                 value=_UNSET, attached: str | None = None):
+                 value=_UNSET, attached: str | None = None, size: str = "medium"):
         super().__init__(parent)
         if not labels:
             raise ValueError("a button group needs at least one member")
@@ -57,7 +59,7 @@ class ButtonGroup(QWidget):
             if value not in values:
                 raise ValueError(f"unknown value {value!r}; one of {values!r}")
             active = values.index(value)
-        self.attached = attached
+        self.attached, self.size_name = attached, size
         self._values = values
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         if attached:
@@ -68,7 +70,7 @@ class ButtonGroup(QWidget):
         self._members: list[Button] = []
         last = len(texts) - 1
         for i, text in enumerate(texts):
-            b = Button(text, "default", self)
+            b = Button(text, "default", self, size=size)    # `.ui.mini.buttons .button`
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             if attached == "top":    # `[class*="top attached"].buttons .button:first/last-child`
                 b.set_corners((i == 0, i == last, False, False))

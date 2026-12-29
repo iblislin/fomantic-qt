@@ -30,7 +30,7 @@ components:
     reviewed: 2026-12-08
     notes: >-
       Spike variants only (default, primary, basic) x default, hover, focus,
-      active, disabled. Loading, active class, icon buttons and sizes pending.
+      active, disabled. Loading, active class and icon buttons pending. Sizes: `button-sizes`.
   button-labeled:
     fomantic: elements/button
     status: in-progress
@@ -41,7 +41,19 @@ components:
       column (`margin: 0 0 0 -1px`); the joined corners are square. Hover on the label is
       not styled (not a link). `ui left labeled button` (#113): the label is first, and its
       margin of -1 px puts it 1 px outside of the wrapper. An orange label on each side (#114).
-      Pending: tag / pointing labels, icon labels, coloured and basic buttons, sizes.
+      The other seven sizes on each side, `mini` in each state too (#116).
+      Pending: tag / pointing labels, icon labels, coloured and basic buttons.
+  button-labeled-two:
+    fomantic: elements/button
+    status: in-progress
+    notes: >-
+      A label between two buttons (#116): `ui labeled button` with a second `ui button` after
+      the label. Fomantic shows no such example, so the join of button.css is the measure; the
+      page turns the corners of the second button and squares those of the label. `mini` and the
+      usual size, icon alone and text, x default, and hover, active and disabled of each button;
+      a primary one; the other sizes at rest. Each pixel round the two joins is probed. A basic
+      button at the right of the label has its own ring beside the border of the label, as in
+      Fomantic's `ui left labeled basic button`. Pending: that one, coloured labels.
   button-loading:
     fomantic: elements/button
     status: in-progress
@@ -51,7 +63,8 @@ components:
       border: Chromium floors 0.2em) and a quarter arc (`::after`) turn once every 0.6 s. The
       ring and arc colours swap for a basic button. Colours change at once (`transition:
       all 0s`). The animation is held at time 0 for static captures and seeked for tier 3;
-      tier 2 reads both rings at 720 angles. Pending: loading with icons, labeled, inverted,
+      tier 2 reads both rings at 720 angles. A primary one at `mini` and `massive` (#116).
+      Pending: loading with icons, labeled, inverted,
       coloured and the `loading` icon.
   button-group-attached:
     fomantic: elements/button
@@ -73,8 +86,17 @@ components:
       its side), and a `ui button` with an inline icon left of its text or, with the `right`
       icon, right of it (basic). Hover, focus and active as the plain button. The icon is a
       Phosphor glyph (shape n/a); its box, colour, opacity (0.9 alone, 0.8 otherwise) and
-      tint are compared. Pending: icon buttons in groups, compact, circular, animated,
-      vertical, sizes, loading icons.
+      tint are compared. Pending: icon buttons in groups, compact, animated,
+      vertical, loading icons.
+  button-sizes:
+    fomantic: elements/button
+    status: in-progress
+    notes: >-
+      `ui mini button` to `ui massive button` (#116). A text and an icon alone in the eight
+      sizes; `mini` and the usual size also hovered, pressed and disabled. A labeled icon on each
+      side, an inline icon on each side (the right one basic) and a circular icon button at `mini`
+      and `massive`. The pixels of the text are probed for its height. Pending: `compact`,
+      `fluid`, a menu's caret in the reference (the number is held to dropdown.css by a test).
   button-group:
     fomantic: elements/button
     milestone: 1
@@ -84,8 +106,9 @@ components:
       Standard `.ui.buttons` of default buttons with one `.active` member:
       default, member hover, active-member hover, member pressed. Selection
       behaviour (click selects, one tab stop, Left/Right) is the
-      `button-group-selection` decision. Pending: `or` divider, icon,
-      vertical, attached, basic/coloured groups, disabled members, sizes.
+      `button-group-selection` decision. `ui mini buttons` and `ui massive buttons` at rest
+      (#116, after the review of 2026-12-08). Pending: `or` divider, icon,
+      vertical, attached, basic/coloured groups, disabled members.
   input:
     fomantic: elements/input
     milestone: 1

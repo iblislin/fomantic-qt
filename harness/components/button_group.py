@@ -21,10 +21,12 @@ from harness.component import (BrowserState, Component, FrameValue, Mutation, Ob
 
 LABELS = ("One", "Two", "Three")
 ACTIVE = 1
-MARKUP = ('<div class="ui buttons">'
-          + "".join(f'<button class="ui{" active" if i == ACTIVE else ""} button">{t}</button>'
-                    for i, t in enumerate(LABELS))
-          + "</div>")
+# the usual size, and the two ends of the others (#116): the group has the class, its members have none
+WANTED = {"group": "ui buttons", "mini": "ui mini buttons", "massive": "ui massive buttons"}
+MARKUP = "\n".join(f'<div class="{group}">'
+                   + "".join(f'<button class="ui{" active" if i == ACTIVE else ""} button">{t}</button>'
+                             for i, t in enumerate(LABELS))
+                   + "</div>" for group in WANTED.values())
 STATES = ("default", "hover", "active-hover", "pressed")
 # state -> (member index, pseudo-classes forced on it)
 FORCED = {"hover": (0, ("hover",)), "active-hover": (ACTIVE, ("hover",)),
@@ -79,6 +81,13 @@ def _active_not_styled() -> str:
     return "Button.set_active: the selected member keeps the plain style"
 
 
+def _members_one_size() -> str:
+    from fomantic_qt import button_group
+    original = button_group.Button
+    button_group.Button = lambda *a, size="medium", **kw: original(*a, **kw)
+    return "ButtonGroup: the size does not reach the members"
+
+
 def _member_duration() -> str:
     from fomantic_qt import button
     entry = next(t for t in button.TRANSITIONS if t["property"] == "background-color")
@@ -106,15 +115,17 @@ MUTATIONS = (
     Mutation("active-style", 2, _active_not_styled, "the selected member looks unselected"),
     Mutation("member-duration", 3, _member_duration),
     Mutation("tab-stop", 4, _not_a_tab_stop),
+    # (`button_group_attached` takes the ones above by their places)
+    Mutation("group-size", 2, _members_one_size, "each group has the usual size"),
 )
 
 
 class ButtonGroupComponent(Component):
     def specimens(self) -> list[Specimen]:
-        el = self.extract()["group"]
-        return [Specimen(id="bg-group", variant="group", tag=el.tag,
-                         classes=self.wanted["group"], inner_html=el.inner_html, text=el.text,
-                         states=STATES)]
+        return [Specimen(id=f"bg-{name}", variant=name, tag=el.tag, classes=self.wanted[name],
+                         inner_html=el.inner_html, text=el.text,
+                         states=STATES if name == "group" else ("default",), cell_px=80 if name == "massive" else None)
+                for name, el in self.extract().items()]
 
     def browser_state(self, state: str) -> BrowserState:
         if state not in FORCED:
@@ -136,7 +147,8 @@ class ButtonGroupComponent(Component):
     # -- Qt adapter -------------------------------------------------------
     def qt_build(self, specimen, parent):
         from fomantic_qt.button_group import ButtonGroup
-        g = ButtonGroup(list(LABELS), active=ACTIVE, parent=parent)
+        size = "medium" if specimen.variant == "group" else specimen.variant
+        g = ButtonGroup(list(LABELS), active=ACTIVE, parent=parent, size=size)
         g.resize(g.sizeHint())
         return g
 
@@ -218,9 +230,9 @@ COMPONENT = ButtonGroupComponent(
     fomantic_type="element",
     fomantic_name="button",
     markup=MARKUP,
-    wanted={"group": "ui buttons"},
+    wanted=WANTED,
     css=("reset", "site", "button"),
-    viewport=(400, 200),
+    viewport=(400, 260),
     token_specs=TOKEN_SPECS,
     parts=PARTS,
     transitions=(TransitionSample("bg-group", "hover"),),

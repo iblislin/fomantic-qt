@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.28.0
+
+New:
+
+- **`Button(..., size="mini")` has the sizes of Fomantic, `mini` to `massive` (#116).** The font, the padding and the
+  icon change. The corner radius stays. The default is `medium`, and its pixels did not change.
+  `LabeledButton` and `ButtonGroup` have the same parameter. See `docs/api.md`.
+- **`LabeledButton.add_button()` puts a second button on the other side of the label (#116).** Use it for a control
+  that turns pages: a button, a label with "1/3", and a button. Each button has its own signal and its own state.
+- **`LabeledButton(..., icon="heart")` gives the button an icon (#116).** Without a text, the button has the icon
+  alone.
+
 ## 0.27.0
 
 New:

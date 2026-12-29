@@ -1,0 +1,20 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# A size changes no behaviour: the pointer finds the smallest and the largest button and the icon in
+# one, and the keyboard activates it.
+component: button-sizes
+fixture:
+  a: {specimen: bs-text-mini}
+  b: {specimen: bs-icon-mini}
+  c: {specimen: bs-text-massive}
+steps:
+  - expect: {focused: null, clicks: {a: 0, b: 0, c: 0}}
+  - click: a
+  - expect: {clicks: {a: 1, b: 0, c: 0}, hovered: a, focused: a}
+  - click: {target: b, part: icon}
+  - expect: {clicks: {a: 1, b: 1, c: 0}, hovered: b, focused: b}
+  - press: Enter
+  - expect: {clicks: {a: 1, b: 2, c: 0}, focused: b}
+  - click: c
+  - expect: {clicks: {a: 1, b: 2, c: 1}, hovered: c, focused: c}

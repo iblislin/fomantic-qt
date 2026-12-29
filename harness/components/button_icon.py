@@ -156,7 +156,7 @@ class ButtonIconComponent(_button.ButtonComponent):
             "rect": {"x": r.x(), "y": r.y(), "width": r.width(), "height": r.height()},
             "style": plain_part({
                 "color": css_colour(s.color),
-                "fontSize": fmt_px(14.0), "opacity": f"{widget.icon_opacity():g}",
+                "fontSize": fmt_px(widget._em("medium")), "opacity": f"{widget.icon_opacity():g}",
                 "backgroundColor": css_colour(widget.icon_background()),
                 "borderTopLeftRadius": radius if left_labeled else "0px",
                 "borderTopRightRadius": radius if right_labeled else "0px"})}}

@@ -178,6 +178,7 @@ _fonts = Memo(256)
 _widths = Memo(4096)
 _metrics = Memo(256)
 _rises = Memo(4096)
+_advances = Memo(1024)
 
 
 def font(px_size: float, weight: int, hinting: bool = False) -> QFont:
@@ -265,22 +266,33 @@ def draw_aligned(p: QPainter, rect: QRectF, flags, text: str) -> None:
     p.drawText(rect.translated(0.0, -rise) if rise else rect, flags | Qt.TextFlag.TextDontClip, text)
 
 
-def draw_centred(p: QPainter, rect: QRectF, text: str) -> None:
+def draw_centred(p: QPainter, rect: QRectF, text: str, base: float | None = None) -> None:
     """``p.drawText(rect, AlignCenter, text)``, with a synthesised bold as ``draw_text`` paints
     it (on the baseline of a line box as tall as ``rect``).
 
     The text is not clipped to ``rect``. A browser does not clip the text of a line box either:
     ``rect`` is one em tall (``line-height: 1em``), and a font whose ascent and descent are
     larger than that (Lato is 1.2 em) has glyphs that pass the box. A clip cut the tails of
-    ``g``, ``p`` and ``y`` at a larger root em (issue #35)."""
+    ``g``, ``p`` and ``y`` at a larger root em (issue #35).
+
+    ``base`` is the y of the baseline, for a line box that does not start on a whole pixel: Qt centres
+    the height of the font, Chromium places the baseline (``baseline``), and there the two can round to
+    different pixels."""
     f = p.font()
     bold = _synth_bold.layout(_hinted(f), text)
     if bold is None:
-        draw_aligned(p, rect, Qt.AlignmentFlag.AlignCenter, text)
+        if base is None:
+            draw_aligned(p, rect, Qt.AlignmentFlag.AlignCenter, text)
+        else:
+            width = _advances.get((text, f.key(), _logical_dpi() if f.pixelSize() <= 0 else 0.0),
+                                  lambda: QFontMetricsF(f).horizontalAdvance(text))
+            p.drawText(QPointF(rect.center().x() - width / 2, base), text)
         return
     px = font_px(f)
     x = rect.center().x() - font_text_width(_hinted(f), text) / 2
-    bold.paint(p, QPointF(x, baseline(rect.y(), rect.height(), px, int(f.weight()))), px)
+    if base is None:
+        base = baseline(rect.y(), rect.height(), px, int(f.weight()))
+    bold.paint(p, QPointF(x, base), px)
 
 
 def _hinted(f: QFont) -> QFont:

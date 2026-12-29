@@ -1994,6 +1994,37 @@ more.set_menu(menu)                        # a click opens `menu` under the butt
 - `Style` and `resolve_style` accept the variant `"red"`. `Button.corner_radius(corner)` returns
   the radius of a circular button.
 
+## `Button(size=...)`: the sizes `mini` to `massive`
+
+```python
+small = Button("Add", size="mini")
+search = Button(icon="search", size="large")
+choice = ButtonGroup(["One", "Two"], size="tiny")
+```
+
+`size` is the size class of Fomantic, for example `ui mini button`. `size_name` has the name. A size cannot change
+later. An unknown name is a `ValueError`.
+
+| `size` | Font | Height | Padding at the top, at the side |
+|---|---|---|---|
+| `mini` | 11 px | 28.29 px | 8.64 px, 16.5 px |
+| `tiny` | 12 px | 30.86 px | 9.43 px, 18 px |
+| `small` | 13 px | 33.43 px | 10.21 px, 19.5 px |
+| `medium` (default) | 14 px | 36 px | 11 px, 21 px |
+| `large` | 16 px | 41.14 px | 12.57 px, 24 px |
+| `big` | 18 px | 46.29 px | 14.14 px, 27 px |
+| `huge` | 20 px | 51.43 px | 15.71 px, 30 px |
+| `massive` | 24 px | 61.71 px | 18.86 px, 36 px |
+
+The numbers are for a root em of 14 px. A widget has whole pixels, so `sizeHint()` rounds the height.
+
+- **What changes:** the font, the padding, the icon, the square of a labeled icon, the ring of a loading button and
+  the caret of a menu. Fomantic writes them in `em`.
+- **What stays:** the corner radius (`rem`) and the ring of a basic button (`px`).
+- **Another root em:** the lengths follow it exactly. The font size is a whole number of pixels, as before.
+- **In an `Input`**, a button of each size is as tall as the input.
+- **`ButtonGroup(..., size="mini")`** is `ui mini buttons`. Each member has the size, also with `attached="top"`.
+
 ## `LabeledButton`: a button and its label
 
 ```python
@@ -2006,7 +2037,7 @@ like.clicked.connect(on_like)
 ```
 
 `LabeledButton(text, label, variant, parent, *, label_side="right", label_colour=None,
-label_link=True)` is `ui labeled button`. The parts are `button` (a `Button`) and `label_widget` (a basic
+label_link=True, icon=None, size="medium")` is `ui labeled button`. The parts are `button` (a `Button`) and `label_widget` (a basic
 `Label`). `set_text()` and `set_label()` change the texts.
 
 - **`label_side="left"`** is `ui left labeled button`. The label has the round corners at the left, and the
@@ -2019,6 +2050,42 @@ label_link=True)` is `ui labeled button`. The parts are `button` (a `Button`) an
 - **One pixel more at the left.** In CSS, the label has a margin of -1 px on both sides of the button. At the
   right, it overlaps the button. At the left, it is 1 px outside of the pair and overlaps nothing. A widget
   cannot paint outside of itself, so the left form is 1 px wider than the right form.
+- **`icon="heart"`** is the icon of the button, as for `Button`. With no text, the button has the icon alone.
+- **`size="mini"`** is `ui mini labeled button` with a `ui mini button` in it. The label has the font size of the
+  button. The names are those of `Button`. `size_name` has the name.
+
+### A label between two buttons
+
+```python
+pager = LabeledButton("", "1/3", icon="chevron left", label_link=False, size="mini")
+forward = pager.add_button(icon="chevron right")
+pager.button.setAccessibleName("Previous page")
+forward.setAccessibleName("Next page")
+pager.clicked.connect(previous_page)
+forward.clicked.connect(next_page)
+
+def show_page(page, pages):
+    pager.set_label(f"{page}/{pages}")
+    pager.button.setEnabled(page > 1)
+    forward.setEnabled(page < pages)
+```
+
+`add_button(text="", variant="default", *, icon=None)` puts a second button on the other side of the label. It
+returns a `Button` with the size of the pair. `second_button` is this button, or `None`.
+
+- **Fomantic has no such example**, in its documentation and in its test pages. The joins are those of its CSS.
+  The label covers the last pixel column of the button at its left (`.ui.labeled.button > .label`). The button at
+  its right starts where the label ends, as in `ui left labeled button`. Only the outer corners are round.
+- **Each button is a widget of its own.** It has its own `clicked`, its own state and its own accessible name. Each
+  is one tab stop, and Tab goes from the left to the right.
+- **`pager.clicked` is the signal of the first button.** By default, a click on the label emits it too. Use
+  `label_link=False` when the label only shows something.
+- **The label shows one line at each join.** A `basic` button at the right of the label has its own ring next to
+  that line. Fomantic draws `ui left labeled button` with a basic button in the same way.
+- **A wider widget.** The label keeps its width. The two buttons get equal parts of the rest.
+- **Give the text of the second button to `add_button()`.** The pair does not learn of a later `setText()` on it.
+  A later `set_icon()` with another icon is no problem, because each icon has the same width.
+- A pair has one second button. A second call is a `ValueError`.
 
 ## `Button`: a label that is taller than the line box
 

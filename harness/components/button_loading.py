@@ -23,7 +23,9 @@ from harness.components.loader import _matrix
 TEXT = "Loading"
 # variant -> class list
 VARIANTS = {"default": "ui loading button", "primary": "ui primary loading button",
-            "basic": "ui basic loading button"}
+            "basic": "ui basic loading button",
+            # the ends of the sizes (#116); the ring needs a dark background to be read all round
+            "mini": "ui mini primary loading button", "massive": "ui massive primary loading button"}
 MARKUP = "\n".join(f'<button class="{cls}">{TEXT}</button>' for cls in VARIANTS.values())
 STATES = ("default", "hover")
 CIRCULAR = "7000px"        # @circularRadius (500rem), clamped to a circle
@@ -126,7 +128,7 @@ class ButtonLoadingComponent(_button.ButtonComponent):
     def specimens(self) -> list[Specimen]:
         self.extract()
         return [Specimen(id=f"btnl-{v}", variant=v, tag="button", classes=cls, inner_html=TEXT,
-                         text=TEXT, states=STATES)
+                         text=TEXT, states=STATES, cell_px=80 if v == "massive" else None)
                 for v, cls in VARIANTS.items()]
 
     def probe_points(self, img, style):
@@ -135,8 +137,10 @@ class ButtonLoadingComponent(_button.ButtonComponent):
         is centred on the top)."""
         pts = super().probe_points(img, style)
         w, h = img.size
-        cx, cy = _centre(w, h)
-        r_in = 9.0 - 2.0          # the band is 2 px inside a ring of 18 px
+        cx, cy, radius, band = _ring(w, h, style)
+        if style["fontSize"] != "14px":     # not on whole pixels: `ring_probes_for` reads these all round
+            return pts
+        r_in = radius - band
         pts.update({"ring-top": (int(cx), int(cy - r_in) - 1), "ring-bottom": (int(cx), int(cy + r_in)),
                     "ring-left": (int(cx - r_in) - 1, int(cy)), "ring-right": (int(cx + r_in), int(cy))})
         return pts
@@ -151,8 +155,8 @@ class ButtonLoadingComponent(_button.ButtonComponent):
             # than the track. The compass-point probes of `probe_points` read these.
             return ()
         w, h = img.size[0] / scale, img.size[1] / scale
-        cx, cy = _centre(w, h)
-        return (RingProbe("loading", cx * scale, cy * scale, 8.0 * scale,
+        cx, cy, radius, band = _ring(w, h, style)
+        return (RingProbe("loading", cx * scale, cy * scale, (radius - band / 2) * scale,
                           track="rgba(0, 0, 0, 0.15)",
                           arc="rgb(255, 255, 255)"),)
 
@@ -165,7 +169,9 @@ class ButtonLoadingComponent(_button.ButtonComponent):
     # -- Qt adapter -------------------------------------------------------
     def qt_build(self, specimen, parent):
         from fomantic_qt.button import Button
-        b = Button(specimen.text, specimen.variant, parent)
+        v = specimen.variant
+        b = Button(specimen.text, "primary", parent, size=v) if v in ("mini", "massive") else \
+            Button(specimen.text, v, parent)
         b.set_loading(True)
         b.resize(b.sizeHint())
         return b
@@ -203,13 +209,17 @@ class ButtonLoadingComponent(_button.ButtonComponent):
         return {"arc": {"transform": _matrix(widget.spinner_rotation())}}
 
 
-def _centre(w: float, h: float) -> tuple[float, float]:
-    """The ring's centre in the capture: the middle of the button (`top: 50%; left: 50%`)."""
+def _ring(w: float, h: float, style) -> tuple[float, float, float, float]:
+    """The ring in the capture: its centre, which is the middle of the button (`top: 50%; left: 50%`), its
+    outer radius (half of 1.28571429em) and the width of its band (0.2em, which Chromium floors)."""
     from fomantic_qt._snap import snap_edge
-    size = 18.0
+    from harness.values import parse_px
+    em = parse_px(style["fontSize"])
+    size = round(1.28571429 * em, 4)
     left, top = (w - size) / 2, (h - size) / 2
     x0, y0 = snap_edge(left), snap_edge(top)
-    return (x0 + (snap_edge(left + size) - x0) / 2, y0 + (snap_edge(top + size) - y0) / 2)
+    x1, y1 = snap_edge(left + size), snap_edge(top + size)
+    return x0 + (x1 - x0) / 2, y0 + (y1 - y0) / 2, (x1 - x0) / 2, float(int(0.2 * em))
 
 
 COMPONENT = ButtonLoadingComponent(
@@ -219,7 +229,7 @@ COMPONENT = ButtonLoadingComponent(
     markup=MARKUP,
     wanted=VARIANTS,
     css=("reset", "site", "button", "loader"),
-    viewport=(400, 16 * 2 + 60 * len(VARIANTS)),
+    viewport=(400, 16 * 2 + 60 * len(VARIANTS) + 20),
     token_specs=TOKEN_SPECS,
     parts=(
         Part("track", "", pseudo="::before", declared=("borderTopWidth",),

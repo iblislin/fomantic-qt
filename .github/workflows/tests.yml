@@ -53,8 +53,9 @@ jobs:
         run: npm --prefix reference ci --ignore-scripts
       - name: Install Chromium for the tests that ask the browser
         run: python -m playwright install --with-deps chromium
+      # One module at a time: some tests count paints or frames, and a second busy process changes the count.
       - name: Run the shard
-        run: python tools/ci_tests.py run --shard "${{ matrix.shard }}/$SHARDS" --jobs 2 --out results
+        run: python tools/ci_tests.py run --shard "${{ matrix.shard }}/$SHARDS" --jobs 1 --out results
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

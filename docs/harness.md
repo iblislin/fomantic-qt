@@ -222,7 +222,9 @@ Animations in the reference page: finishing them (`finish_animations`) and seeki
 each wait two frames afterwards, because a jQuery module completes a transition in an
 `animationend` handler that runs after `finish()` returns; Chromium runs with
 `--disable-threaded-animation` (`browser_driver.CHROMIUM_ARGS`), because a compositor-driven
-animation paused right after it started was painted a few percent in; and a module that
+animation paused right after it started was painted a few percent in. It also runs with
+`--disable-partial-raster`, because a part of a tile that Chromium did not paint again kept one
+pixel of an earlier state (the toggle, #80). A module that
 completes with a fail-safe timer (Fomantic's transition module, 100 ms after the animation) must
 have it turned off in `init_js` (`$.fn.transition.settings.useFailSafe = false;`), or the timer
 finishes an animation tier 3 has paused. A state whose entry is asynchronous returns a Promise

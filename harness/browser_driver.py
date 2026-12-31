@@ -605,7 +605,10 @@ def _wait_for_init(page, component) -> None:
 # at about 0.92 of its scale, and only after earlier seeks (measured: the same
 # seek to 0 gave 272 px, then 263 px, on the same page). Running animations on
 # the main thread makes a paused time exactly the painted time.
-CHROMIUM_ARGS = ["--disable-threaded-animation"]
+# Partial raster paints only the damaged part of a tile again. A pixel beside the knob of the
+# toggle then had the colour that an earlier state gave it, by chance: (248, 251, 254) or
+# (255, 255, 255) where a whole raster gives (254, 254, 254), 48 of 48 browsers (#80).
+CHROMIUM_ARGS = ["--disable-threaded-animation", "--disable-partial-raster"]
 
 
 @contextmanager

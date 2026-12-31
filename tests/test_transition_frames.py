@@ -100,6 +100,21 @@ class BrowserTransitionFramesTest(unittest.TestCase):
                 self.assertEqual([f[0] for f in stalled], [f[0] for f in control])
                 self.assertTrue(stalled == control, "a frame differs from the control")
 
+    def test_a_frame_does_not_depend_on_what_the_page_showed_before(self):
+        # Chromium repaints a damaged part of a tile only. One pixel beside the knob of the
+        # toggle then kept the colour that an earlier state gave it.
+        from harness import browser_driver
+        comp = registry.discover()["checkbox"]
+
+        def hover(*before):
+            with browser_driver.open_gallery(comp) as drv:
+                for specimen, state in before:
+                    drv.capture_transition(specimen, state, [0.0, 0.5, 1.0])
+                f = drv.capture_transition("cb-toggle", "hover", [0.0])[0]
+            return f["image"].tobytes()
+        others = (("cb-checkbox", "hover"), ("cb-checkbox", "checked"), ("cb-toggle", "checked"))
+        self.assertTrue(hover(*others) == hover(), "the frame shows what was there before")
+
     def end_frame(self, name: str, specimen: str, state: str, stall_s: float) -> tuple:
         """The frame at 100 %, with a stall between the release of the timeline and the
         measurement."""

@@ -221,11 +221,17 @@ def _open_flyout(window: QWidget) -> None:
     settle(window)
 
 
+def _show_nag(window: QWidget) -> None:
+    next(p for p in parts(window) if type(p).__name__ == "Nag").show_nag()      # (nothing while it shows)
+
+
 # What is so before each event of the pointer and the keyboard. A click on a day selects it only while the
 # popup is open, and a click next to the popup closes it: without this, the speed of the computer decided
 # whether a later click found it open. The first click of all closes the message. Escape closes the flyout,
-# also when no widget has the focus (#92).
+# also when no widget has the focus (#92). The nag of "nag" goes away at once: a click had to come before it
+# was gone, and as a window of its own it mostly came too late (#115).
 BEFORE = {("calendar open", "CalendarField.changed"): _open_calendar,
+          ("nag", "Nag.clicked"): _show_nag,
           ("flyout open", "Flyout.closeRequested"): _open_flyout,
           **{("message with a link", signal): _show_message for signal in (
               "Message.linkActivated", "_CloseButton.clicked", "_CloseButton.pressed", "_CloseButton.released")}}

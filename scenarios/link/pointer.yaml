@@ -1,0 +1,18 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The pointer over a link gives that link the hover colour at once, and no other one. A click opens
+# the link; it gives the focus without the ring.
+component: link
+fixture:
+  t: {specimen: link-text}
+steps:
+  - expect: {hover-link: {t: -1}, link-colours: {t: "65,131,196|65,131,196"}}
+  - hover: {target: t, part: link1}
+  - expect: {hovered: t, hover-link: {t: 0}, link-colours: {t: "30,112,191|65,131,196"}}
+  - hover: {target: t, part: link2}
+  - expect: {hover-link: {t: 1}, link-colours: {t: "65,131,196|30,112,191"}}
+  - click: {target: t, part: link2}
+  - expect: {clicks: {t: 1}, focused: t, focused-link: {t: 1}, ring: {t: false}}
+  - click: {target: t, part: link1}
+  - expect: {clicks: {t: 2}, focused-link: {t: 0}, ring: {t: false}}

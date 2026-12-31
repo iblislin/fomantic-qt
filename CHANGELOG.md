@@ -2,6 +2,12 @@
 
 ## 0.29.0
 
+New:
+
+- **`Link` and `LinkText` are the `a` of Fomantic-UI (#97).** `Link` is a link alone. `LinkText` is a text with links
+  in it, which wraps. The pointer is a hand, Tab goes to each link, Enter opens it, and a screen reader reads a link.
+  Your program opens the target: connect `linkActivated(target)`. See "Links" in `docs/api.md`.
+
 Changed:
 
 - **No part of the library reads the setting of the system for less motion (#93).** Fomantic-UI 2.9.4 does not know

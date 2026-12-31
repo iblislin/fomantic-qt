@@ -47,6 +47,7 @@ def components():
     from fomantic_qt.icon import Icon
     from fomantic_qt.input import Input
     from fomantic_qt.label import Label
+    from fomantic_qt.link import Link, LinkText, TextLink
     from fomantic_qt.list import List
     from fomantic_qt.loader import Loader
     from fomantic_qt.menu import Menu
@@ -109,6 +110,8 @@ def components():
         'items': lambda: item.Items([item.ItemSpec('A header', header_link=True)]),
         'label': lambda: Label('A label'),
         'labeled button': lambda: LabeledButton('x', '1'),
+        'link': lambda: Link('A link', 'a'),
+        'link text': lambda: LinkText(['Read the ', TextLink('manual', 'm'), ' or ', TextLink('ask', 'q'), '.']),
         'list': lambda: List(['a', 'b'], 'selection'),
         'loader': lambda: hosted(Loader),
         'menu': lambda: Menu(('a', 'b'), 'vertical'),

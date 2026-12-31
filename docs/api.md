@@ -1040,6 +1040,47 @@ not know. A screen reader does not say what such a widget is.
 `setAccessibleName()` and `setAccessibleDescription()` give a component another name and another description.
 Use `setAccessibleName()` for a component that has none, if its text is important.
 
+## Links: `Link` and `LinkText`
+
+```python
+from fomantic_qt.link import Link, LinkText, TextLink
+
+help_link = Link("Read the manual", "https://example.org/manual")
+help_link.linkActivated.connect(open_address)       # your function: the library opens nothing
+
+text = LinkText(["Read the ", TextLink("manual", "manual"), " first, then ask ",
+                 TextLink("the forum", "forum"), "."])
+text.linkActivated.connect(show_page)               # gets "manual" or "forum"
+```
+
+| Widget | What it is | `width=None` (the default) |
+|---|---|---|
+| `Link(text, target, width=None, context_px=None)` | a link alone | as wide as the text; it wraps when it gets less |
+| `LinkText(parts, width=None, inverted=False, context_px=None)` | strings and `TextLink`s, as one paragraph | follows the layout and wraps |
+
+- **The look** is that of `a` in Fomantic-UI 2.9.4: `#4183c4`, `#1e70bf` under the pointer, no underline. A link
+  on a dark background has the same colours. Fomantic-UI has no rule for it.
+- **Underline.** A link without an underline is difficult to see in the middle of a sentence. In a sentence, put
+  the link where the reader expects it, or use `contrib.underline_link`, which draws a line under the pointer.
+  A link alone, or at the end of a text, is easier to see.
+- **Size.** `context_px` is the size of the text round the link. The default is the size of the page (14 px).
+  The height of a line is 1.4285 times that size.
+- **The size of the widget.** The widget is 3 px larger than its box on each side, for the focus ring.
+  `box_rect()` is the box. The box of a `Link` is as high as its text (17 px). The box of a `LinkText` is its
+  lines (20 px each).
+- **Pointer.** A hand on each line of a link. A click that starts and ends on the link opens it.
+- **Keyboard.** Tab and Shift+Tab go to each link. Enter opens it. Space does not, as in a browser.
+  `Link.setFocus()` and `text.link_widget(i).setFocus()` give a link the focus.
+- **Focus ring.** The ring is that of Chromium, because Fomantic-UI does not change it. It shows after the
+  keyboard or `setFocus()`, not after a click. A link over two lines has one ring for each line.
+- **Screen reader.** Each link has the role Link, its text as the name, and the action press.
+  `Link.setAccessibleName()` changes the name. A `LinkText` is a static text with all of its text.
+- **At run time.** `Link`: `set_text()`, `set_target()`. `LinkText`: `set_parts()`.
+- **Disabled.** `setEnabled(False)` takes the focus and the clicks away. The colours do not change, because
+  Fomantic-UI has no disabled link.
+- **Not there.** A link with an icon or in bold. The links of `Message` and `Modal` (`text_format="rich"`) did
+  not change.
+
 ## `List`: a widget at an end of an item
 
 ```python

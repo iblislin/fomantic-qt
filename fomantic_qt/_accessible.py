@@ -61,6 +61,45 @@ class HeadingInterface(QAccessibleWidget):
         return super().text(kind)
 
 
+class TextInterface(QAccessibleWidget):
+    """A widget that paints a text: the name is ``read(widget)``, until the program gives another."""
+
+    def __init__(self, widget, read):
+        super().__init__(widget, QAccessible.Role.StaticText)
+        self._read = read       # (a function that does not keep the widget)
+
+    def text(self, kind) -> str:
+        widget = self.object()
+        if widget is not None and kind == QAccessible.Text.Name:
+            return widget.accessibleName() or self._read(widget)
+        return super().text(kind)
+
+
+class LinkInterface(QAccessibleWidget):
+    """A link: the role Link, the text of the link as the name, and the action press."""
+
+    def __init__(self, anchor):
+        super().__init__(anchor, QAccessible.Role.Link)
+
+    def text(self, kind) -> str:
+        anchor = self.object()
+        if anchor is not None and kind == QAccessible.Text.Name:
+            return anchor.accessibleName() or anchor.link_name()
+        return super().text(kind)
+
+    def actionNames(self) -> list[str]:  # noqa: N802
+        press = [QAccessibleActionInterface.pressAction()] if self.object().isEnabled() else []
+        return press + super().actionNames()
+
+    def doAction(self, name: str) -> None:  # noqa: N802
+        anchor = self.object()
+        if name != QAccessibleActionInterface.pressAction():
+            super().doAction(name)
+        elif anchor.isEnabled():
+            let_go_after_event(anchor)
+            anchor.activate()
+
+
 class CheckInterface(QAccessibleWidget):
     """A ``QAbstractButton`` with a ``checkState()``, as Qt answers for a ``QCheckBox``."""
 

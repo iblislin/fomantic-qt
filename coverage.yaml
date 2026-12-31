@@ -459,6 +459,20 @@ components:
       JS.
 
   # -- Globals and behaviours ---------------------------------------------
+  link:
+    fomantic: globals/site
+    status: in-progress
+    tiers:
+      3: "n/a: site.css declares no transition or animation for an `a` (the colour changes at once)"
+    notes: >-
+      The `a` of Fomantic-UI (#97), `fomantic_qt.link`: a link alone, two links in a paragraph, a
+      link over the end of a line, an 18 px paragraph, and a link in a real `ui inverted segment`
+      (the same colours), x default, hover, active and focus. The focus ring is that of the
+      browser (`outline: auto`, not styled by Fomantic): pixels of it are probed at the left,
+      above and below the lines of the first link. Tier 4: Tab to each link, Enter, not Space, the
+      hover colour of one link, a click without the ring. The animated underline of the website of
+      Fomantic-UI is not part of Fomantic-UI (`contrib.underline_link`, unit tests only).
+      Pending: a link with an icon, links inside other components.
   site:
     fomantic: globals/site
     status: "n/a: global stylesheet and JS settings, not a component; its variables are checked by tier 1 of every component that uses them"

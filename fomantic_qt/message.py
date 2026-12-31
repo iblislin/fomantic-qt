@@ -1160,7 +1160,7 @@ class Message(BoxWidget):
         p = open_painter(self)
         layer = Layer(p, self.size())
         exposed = Exposed(event.region())
-        layer.paint(lambda q: self._paint_message(q, exposed))
+        layer.paint(self, lambda q: self._paint_message(q, exposed))
         p.setOpacity(opacity * (1.0 if self._phase == "visible" else self._fade_value))
         layer.draw()
         p.end()

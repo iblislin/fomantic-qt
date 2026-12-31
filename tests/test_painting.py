@@ -7,11 +7,13 @@ import os
 import subprocess
 import sys
 import unittest
+import weakref
+from unittest import mock
 
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QWidget
 
-from fomantic_qt import _painting
+from fomantic_qt import _painting, message
 from fomantic_qt._painting import open_painter, paints
 from harness import paths, qt_driver
 
@@ -141,6 +143,66 @@ class HelperTest(unittest.TestCase):
         self.assertFalse(w.failed.isActive())
         self.assertTrue(p.isActive())
         p.end()
+
+
+class LayerWidgetTest(unittest.TestCase):
+    """A fading message paints through a widget of its own (#117): an exception there is an exception of the
+    message's paintEvent, as at rest."""
+
+    @classmethod
+    def setUpClass(cls):
+        qt_driver.app()
+
+    def outcome(self, phase: str):
+        """What reaches the caller, and what Python's hook hears, when the painting of a message raises."""
+        m = message.Message("Header", "Text", width=200)
+        m.resize(m.sizeHint())
+        m._phase, m._fade_value = phase, 0.5
+        painters, heard = [], []
+
+        def fails(p, exposed):
+            painters.append(p)
+            raise KeyError(phase)
+
+        image = QImage(m.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        drawn = []
+        with mock.patch.object(m, "_paint_message", fails), \
+                mock.patch.object(_painting.Layer, "draw", lambda layer: drawn.append(layer)), \
+                mock.patch.object(sys, "excepthook", lambda kind, error, trace: heard.append(kind)):
+            try:
+                m.render(image)
+                reached = None
+            except KeyError as error:
+                reached = type(error)
+        self.assertEqual(len(painters), 1)
+        self.assertFalse(painters[0].isActive())
+        self.assertEqual(_painting._open, [])
+        self.assertEqual(drawn, [], "the paintEvent went on after the exception")
+        m.deleteLater()
+        return reached, heard
+
+    def test_an_exception_of_a_fading_message_is_as_one_at_rest(self):
+        at_rest = self.outcome("visible")
+        self.assertNotEqual(at_rest, (None, []))        # (it is seen somewhere)
+        self.assertEqual(self.outcome("out"), at_rest)
+        self.assertEqual(self.outcome("out"), at_rest)  # (and the next frame is as the first)
+
+    def test_a_message_keeps_one_widget_for_its_frames_and_dies_with_it(self):
+        m = message.Message("Header", "Text", width=200)
+        m.resize(m.sizeHint())
+        image = QImage(m.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        kept = []
+        for value in (0.2, 0.5, 0.8):
+            m._phase, m._fade_value = "out", value
+            m.render(image)
+            kept.append(m._layer_widget)
+        self.assertEqual(len(set(map(id, kept))), 1)
+        self.assertEqual(m.findChildren(QWidget), [])   # (not a child: the pictures change)
+        self.assertFalse(kept[0].isVisible())
+        self.assertIsNone(kept[0].draw)                 # (else the message keeps itself)
+        message_gone, widget_gone = weakref.ref(m), weakref.ref(kept[0])
+        del m, kept
+        self.assertEqual((message_gone(), widget_gone()), (None, None))
 
 
 class EveryModuleTest(unittest.TestCase):

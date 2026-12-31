@@ -242,6 +242,10 @@ The seek can end an animation, and the end can start new ones (the button of a f
 and fades). The seek holds each of them and gives it the same absolute time, as Qt's side does. A
 jQuery effect that starts there must stand still too (`toast`'s collapse: its `Date.now` is frozen).
 
+Before each frame, the harness changes the zoom of the page and changes it back
+(`BrowserDriver.raster_again`). Chromium then paints each layer anew, so a frame does not depend on
+how long ago an earlier one moved a layer.
+
 A module that animates with jQuery (`accordion`'s `slideDown`, `toast`'s `hide`) has no Web
 Animation to seek. Its `init_js` may define `window.__fqtSeek(ms)`; the tier 3 seek calls it with
 the same absolute time the Web Animations were seeked to. `accordion.py`'s harness module shows

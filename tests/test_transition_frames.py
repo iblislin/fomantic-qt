@@ -115,6 +115,21 @@ class BrowserTransitionFramesTest(unittest.TestCase):
         others = (("cb-checkbox", "hover"), ("cb-checkbox", "checked"), ("cb-toggle", "checked"))
         self.assertTrue(hover(*others) == hover(), "the frame shows what was there before")
 
+    def test_a_frame_does_not_depend_on_how_long_ago_a_layer_moved(self):
+        # The pusher of one sidebar moved; for some seconds Chromium painted the edge of the
+        # next one with another coverage than on a fresh page.
+        from harness import browser_driver
+        comp = registry.discover()["sidebar"]
+
+        def frame(*before):
+            with browser_driver.open_gallery(comp) as drv:
+                for specimen in before:
+                    drv.capture_transition(specimen, "visible", [0.0, 0.25])
+                f = drv.capture_transition("sb-right-uncover", "visible", [0.25])[0]
+            return f["image"].tobytes()
+        self.assertTrue(frame("sb-left-push", "sb-left-uncover") == frame(),
+                        "the frame shows that a layer moved before")
+
     def end_frame(self, name: str, specimen: str, state: str, stall_s: float) -> tuple:
         """The frame at 100 %, with a stall between the release of the timeline and the
         measurement."""

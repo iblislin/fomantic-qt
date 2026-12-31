@@ -103,6 +103,17 @@ _FRAMES_JS = """() => new Promise(r => {
 })"""
 _ONE_FRAME_JS = """() => new Promise(r => (window.__fqtFrame || requestAnimationFrame)(r))"""
 
+# See BrowserDriver.raster_again.
+_RASTER_JS = """async () => {
+  const raf = window.__fqtFrame || requestAnimationFrame;
+  const frames = () => new Promise(r => raf(() => raf(r)));
+  const style = document.body.style, zoom = style.zoom;
+  style.zoom = '1.0001';
+  await frames();
+  style.zoom = zoom;
+  await frames();
+}"""
+
 # Pause the running animations on `el` or inside it (BrowserDriver.enter, hold=True).
 # getAnimations() first brings style up to date, so a transition the last change
 # started exists, and is paused in the same task, before any frame advances it.
@@ -316,6 +327,16 @@ class BrowserDriver:
     def finish_animations(self) -> None:
         self.page.evaluate(_FINISH_JS)
 
+    def raster_again(self) -> None:
+        """Make Chromium paint every layer anew, as on a fresh page.
+
+        For some seconds after a transition moved a layer, Chromium painted a later one with
+        another sub-pixel coverage: the edge of a sidebar's pusher at 25 % was (221, 221, 221)
+        then, and (215, 215, 215) on a fresh page or after 10 s. So the frame depended on how
+        fast the frames before it were captured (#80). A change of the zoom and back ends that."""
+        self.page.evaluate(_RASTER_JS)
+        self.finish_animations()  # a length that changed with the zoom can start a transition
+
     def settle_frames(self) -> None:
         """Let two animation frames render."""
         self.page.evaluate(_FRAMES_JS)
@@ -398,6 +419,7 @@ class BrowserDriver:
         for f in fractions:
             self.leave(element_id, to_state)
             self.finish_animations()
+            self.raster_again()
             try:
                 self.enter(element_id, to_state, hold=True)  # see enter: no wall clock
                 # Frames render before AND after the seek (measured, 20-30 trials per

@@ -175,7 +175,17 @@ TOKEN_SPECS: tuple[TokenSpec, ...] = tuple(TokenSpec(n, k) for n, k in (
 # `__fqtToast(el, displayTime, only)`: one `$.toast(...)` per toast of the host (``only``: the
 # n-th alone). A message's `\n` is a `<br>`; a toast's own width is the `.compact` width the
 # module gives its box and toast; an action logs "<toast>:<action>" in `el.__fqtActions`.
-INIT_JS = f"""$.fn.transition.settings.useFailSafe = false;
+# `__fqtClock`: the module collapses a closed toast with a jQuery effect, which reads Date.now().
+# Tier 3 samples the scale out before it, so the clock stands still there: the collapse that the
+# end of the scale out starts must not move with real time (the container's `left` did, #80).
+_CLOCK_JS = """(function () {
+  const real = Date.now.bind(Date);
+  let frozen = null;
+  Date.now = () => (frozen === null ? real() : frozen);
+  window.__fqtClock = {freeze() { frozen = real(); }, thaw() { frozen = null; }};
+})();
+"""
+INIT_JS = _CLOCK_JS + f"""$.fn.transition.settings.useFailSafe = false;
 window.__toasts = {json.dumps(SPECIMENS)};
 window.__fqtToast = function (el, displayTime, only) {{
   const c = window.__toasts[el.id];
@@ -199,7 +209,8 @@ window.__fqtToast = function (el, displayTime, only) {{
   }});
 }};"""
 
-_CLEAR = "$(el).find('.toast-container').remove(); el.__fqtActions = [];"
+_CLEAR = ("window.__fqtClock.thaw(); "
+          "$(el).find('.toast-container').remove(); el.__fqtActions = [];")
 
 
 # -- mutations: each edits the live library before any widget is built -----
@@ -447,15 +458,15 @@ class ToastComponent(Component):
             return BrowserState(enter_js="window.__fqtToast(el);", leave_js=_CLEAR)
         if state == "close-hover":  # shown and settled in real time, then the pointer arrives
             return BrowserState(force=((".close.icon", ("hover",)),),
-                                enter_js=show + settled, leave_js=_CLEAR)
+                                settle_js=show + settled, leave_js=_CLEAR)
         if state == "action-hover":
             return BrowserState(force=((".actions .button", ("hover",)),),
-                                enter_js=show + settled, leave_js=_CLEAR)
+                                settle_js=show + settled, leave_js=_CLEAR)
         if state == "hiding":  # shown, settled in real time, then closed: the scale out
             # `close` starts the scale out a task later; wait until it exists to be sampled.
             return BrowserState(
-                enter_js=show + " return new Promise(async r => { "
-                         "await new Promise(x => setTimeout(x, 700)); "
+                settle_js=show + settled,
+                enter_js="return new Promise(async r => { window.__fqtClock.freeze(); "
                          "$(el).find('.ui.toast').toast('close'); "
                          "while (!el.querySelector('.toast-box.animating')) "
                          "await new Promise(x => setTimeout(x, 5)); r(); });",

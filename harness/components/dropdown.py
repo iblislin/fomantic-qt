@@ -180,7 +180,7 @@ class DropdownComponent(Component):
         hide = "$(el).dropdown('hide');"
         if state == "closing":
             # shown and settled, then hidden: the `slide down out` frames. Tier 3 holds
-            # the timeline before this runs (transition_hold), so the show is settled by
+            # the timeline before this runs (BrowserDriver.enter), so the show is settled by
             # finishing its animation, not by waiting for it: a frame then dispatches the
             # `animationend` on which the transition module completes the show and the
             # dropdown module marks itself `.visible`. A real 350 ms wait was here before
@@ -360,7 +360,6 @@ COMPONENT = DropdownComponent(
     transitions=(TransitionSample("dd-selection", "open"),
                  TransitionSample("dd-selection", "closing"),
                  TransitionSample("dd-selection", "focus")),
-    transition_hold="before_enter",  # see browser_state: "closing" settles without the clock
     timing_specimen="dd-selection",
     timing_parts=("icon",),
     observables=(

@@ -69,8 +69,8 @@ class TransitionFramesIgnoreAStallBetweenStyleChanges(unittest.TestCase):
         # The transition the forced :hover starts must still be there for the seek.
         self.assertEqual(self._opacities(0.0, 0.3), ["1", "0.5"])
 
-    def test_an_enter_js_that_settles_in_real_time_still_settles(self):
-        # toast's close-hover: enter_js waits for its own animation to end, then the
+    def test_a_settle_js_that_settles_in_real_time_still_settles(self):
+        # toast's close-hover: settle_js waits for its own animation to end, then the
         # pointer arrives; the hold must come after that wait, not stop it.
         from harness import browser_driver
         from harness.component import BrowserState
@@ -80,8 +80,8 @@ class TransitionFramesIgnoreAStallBetweenStyleChanges(unittest.TestCase):
             def browser_state(self, state):
                 return BrowserState(
                     force=((None, ("hover",)),),
-                    enter_js="el.classList.add('on'); "
-                             "return new Promise(r => setTimeout(r, 400));",
+                    settle_js="el.classList.add('on'); "
+                              "return new Promise(r => setTimeout(r, 400));",
                     leave_js="el.classList.remove('on');")
 
         comp = Comp(**fake_component.make(scripts=("checkbox",),

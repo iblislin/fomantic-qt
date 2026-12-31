@@ -124,13 +124,20 @@ class Page(QWidget):
 
         ``scale`` > 1 renders the same area into a pixmap of that device pixel ratio (what
         ``QWidget.grab`` does with the widget's own ratio): the widgets paint in logical px
-        and Qt rasterises them ``scale`` x finer, as a high-DPI screen would."""
+        and Qt rasterises them ``scale`` x finer, as a high-DPI screen would.
+
+        The area can hold a part of another specimen. That one is brought to rest first: its own
+        animation from its construction runs in real time, and the reference page is settled (#105).
+        The specimen ``element_id`` stays as it is."""
         o = self.component.capture_outset
         if rect is None:
             g = self.widgets[element_id].geometry()
             rect = {"x": g.x(), "y": g.y(), "width": g.width(), "height": g.height()}
         area = QRect(round(rect["x"]) - o, round(rect["y"]) - o,
                      round(rect["width"]) + 2 * o, round(rect["height"]) + 2 * o)
+        for other_id, other in self.widgets.items():
+            if other_id != element_id and other.geometry().intersects(area):
+                settle(self.component, other)
         if scale == 1:
             return to_pil(self.grab(area).toImage())
         pm = QPixmap(area.size() * scale)

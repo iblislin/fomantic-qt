@@ -66,6 +66,8 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   module's end events have run and their own transitions have been finished. A component whose
   specimens need different probe points (a popup around its target) overrides
   `probe_points_for(specimen_id, img, style)`; the default calls `probe_points`.
+  A picture can hold a part of the next specimen. Before a Qt capture, the harness brings each
+  such specimen to rest, as the reference page is at rest (#105).
   A component whose animation is a transform (a box scaling in, a 3D turn) may also override
   `frame_probe_points_for(specimen_id, img, style)` for tier 3 frames, to leave out the points on
   1 px lines, curved edges and soft shadows, whose anti-aliasing a re-rasterised layer in the
@@ -220,11 +222,29 @@ Animations in the reference page: finishing them (`finish_animations`) and seeki
 each wait two frames afterwards, because a jQuery module completes a transition in an
 `animationend` handler that runs after `finish()` returns; Chromium runs with
 `--disable-threaded-animation` (`browser_driver.CHROMIUM_ARGS`), because a compositor-driven
-animation paused right after it started was painted a few percent in; and a module that
+animation paused right after it started was painted a few percent in. It also runs with
+`--disable-partial-raster`, because a part of a tile that Chromium did not paint again kept one
+pixel of an earlier state (the toggle, #80). A module that
 completes with a fail-safe timer (Fomantic's transition module, 100 ms after the animation) must
 have it turned off in `init_js` (`$.fn.transition.settings.useFailSafe = false;`), or the timer
 finishes an animation tier 3 has paused. A state whose entry is asynchronous returns a Promise
 from `BrowserState.enter_js` (dropdown's `closing` waits 350 ms, then hides).
+
+Tier 3 holds the timeline of the page before `enter_js`. An animation that starts later then stays
+at its start, also when a module starts it after `enter_js` returns. The rules:
+
+1. `enter_js` does not wait for an animation to end, because the timeline does not move. It can wait
+   for a timer, or it can call `finish()` on an animation.
+2. Put the part of an entry that must end in real time in `BrowserState.settle_js`. It runs before
+   the hold (toast's `close-hover`).
+
+The seek can end an animation, and the end can start new ones (the button of a flyout gets the focus
+and fades). The seek holds each of them and gives it the same absolute time, as Qt's side does. A
+jQuery effect that starts there must stand still too (`toast`'s collapse: its `Date.now` is frozen).
+
+Before each frame, the harness changes the zoom of the page and changes it back
+(`BrowserDriver.raster_again`). Chromium then paints each layer anew, so a frame does not depend on
+how long ago an earlier one moved a layer.
 
 A module that animates with jQuery (`accordion`'s `slideDown`, `toast`'s `hide`) has no Web
 Animation to seek. Its `init_js` may define `window.__fqtSeek(ms)`; the tier 3 seek calls it with

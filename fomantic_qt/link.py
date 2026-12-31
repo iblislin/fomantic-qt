@@ -295,6 +295,7 @@ class LinkText(BoxWidget):
             return
         self._parts, self._hover = parts, None
         self.relayout()
+        self._place()
         self.updateGeometry()
         self.update()
 
@@ -378,7 +379,8 @@ class LinkText(BoxWidget):
         return {"x": float(OUTSET), "y": float(OUTSET), "width": lay.width, "height": lay.height}
 
     def relayout(self) -> None:
-        """Give each link its child, at the lines of the link."""
+        """Give each link its child. (Where it is, ``_place`` says: the constructor does not ask for
+        the style, so a subclass can set what its ``style_now()`` needs before or after it, #106.)"""
         links = self.links()
         while len(self._anchors) > len(links):
             gone = self._anchors.pop()
@@ -389,6 +391,17 @@ class LinkText(BoxWidget):
             if i:
                 QWidget.setTabOrder(self._anchors[i - 1], anchor)
             anchor.show()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._place()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._place()
+        super().showEvent(event)
+
+    def _place(self) -> None:
+        """Put the child of each link at the lines of the link."""
         lay = self.layout_now()
         for anchor in self._anchors:
             region = QRegion()

@@ -1,0 +1,9 @@
+# Coverage of the library for the unit tests (tools/ci_tests.py). coverage.yaml is another thing: the matrix
+# of the Fomantic components.
+[run]
+branch = true
+source_pkgs = fomantic_qt
+parallel = true
+relative_files = true
+# also the Python programs that a test starts
+patch = subprocess

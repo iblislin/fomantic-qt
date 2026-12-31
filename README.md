@@ -3,6 +3,10 @@
 [![PyPI](https://img.shields.io/pypi/v/fomantic-qt)](https://pypi.org/project/fomantic-qt/)
 [![Python](https://img.shields.io/pypi/pyversions/fomantic-qt)](https://pypi.org/project/fomantic-qt/)
 [![License](https://img.shields.io/pypi/l/fomantic-qt)](LICENSE)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fiblislin%2Ffomantic-qt%2Fbadges%2Fcoverage.json)](https://github.com/iblislin/fomantic-qt/actions/workflows/tests.yml)
+
+The coverage badge counts the lines and branches of `fomantic_qt/` that the unit tests run on `main`.
+It does not count the comparison with the browser.
 
 An unofficial one-to-one port of [Fomantic-UI](https://fomantic-ui.com/) (pinned `2.9.4`) to Qt
 Widgets for Python (PySide6), checked against the real Fomantic-UI in a browser, widget by widget.

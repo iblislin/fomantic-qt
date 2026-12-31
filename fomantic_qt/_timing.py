@@ -64,6 +64,7 @@ _MOTIONS = {
               "chevron"),
     "toast": ("in", "out", "collapse", "close"),
     "transition": ("presets", "fly"),
+    "underline_link": ("line",),
 }
 NAMES: dict[str, str] = {
     **{f"{component}.{name}": MOTION for component, names in _MOTIONS.items() for name in names},

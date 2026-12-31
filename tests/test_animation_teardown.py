@@ -42,6 +42,7 @@ from fomantic_qt.checkbox import Checkbox
 from fomantic_qt.contrib.download import DownloadRow
 from fomantic_qt.contrib.file_path import FilePathField
 from fomantic_qt.contrib.striped_progress import StripedProgress
+from fomantic_qt.contrib.underline_link import UnderlineLink
 from fomantic_qt.dimmer import Dimmer
 from fomantic_qt.dropdown import Dropdown
 from fomantic_qt.emoji import Emoji
@@ -141,6 +142,7 @@ MAKERS = {
     "state": state,
     "steps": lambda: step.Steps([step.StepSpec("a"), step.StepSpec("b")]),
     "striped progress": lambda: StripedProgress(40),
+    "underline link": lambda: UnderlineLink("A link"),
     "table": lambda: Table(("a", "b"), (
         RowSpec((Span("t", 2),), collapsible=True, expanded=True), RowSpec(("x", "y")))),
     "toast": toast,

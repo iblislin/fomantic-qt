@@ -38,6 +38,7 @@ def components():
     from fomantic_qt.contrib.download import DownloadRow
     from fomantic_qt.contrib.file_path import FilePathField
     from fomantic_qt.contrib.striped_progress import StripedProgress
+    from fomantic_qt.contrib.underline_link import UnderlineLinkText
     from fomantic_qt.dimmer import Dimmer
     from fomantic_qt.dropdown import Dropdown
     from fomantic_qt.emoji import Emoji
@@ -137,6 +138,7 @@ def components():
             RowSpec((Span('t', 2),), collapsible=True, expanded=True), RowSpec(('x', Button('y'))))),
         'toast': toast,
         'transition': lambda: transition.TransitionBox(80, 40),
+        'underline link': lambda: UnderlineLinkText(['Read the ', TextLink('manual', 'm'), '.']),
     }
 
 

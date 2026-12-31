@@ -430,7 +430,11 @@ class LinkText(BoxWidget):
                 p.scale(stretch, 1.0)
                 draw_text(p, QPointF(0.0, 0.0), word)
                 p.restore()
+        self._paint_over(p, lay, exposed)
         p.end()
+
+    def _paint_over(self, p: QPainter, lay: Layout, exposed) -> None:
+        """What a subclass paints over the text (``contrib.underline_link``)."""
 
 
 def _paint_ring(p: QPainter, rects: list[QRectF], exposed) -> None:

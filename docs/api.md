@@ -1237,6 +1237,7 @@ A program that needs less motion must not use these options when the setting is 
 
 | Option | Use this instead |
 |---|---|
+| `contrib.underline_link.UnderlineLink`, `UnderlineLinkText` | `Link`, `LinkText` |
 | `contrib.striped_progress.StripedProgress` | the core `Progress` without `active` |
 | `StripedProgress(..., indeterminate=True)` | `bar.set_active(False)`: the stripes stand still |
 | `Menu(..., glide=True)` | `glide=False` |
@@ -1283,6 +1284,33 @@ right. Fomantic has no striped bar, so the harness does not compare this widget 
 - **Cost:** each step of the stripes changes the full bar. The stripes move in whole device pixels, and
   a frame that moves them by less than one pixel paints nothing. At a scale of 1 there are thus at most
   28 frames each second, or 56 with `"fast"`. There are none when the bar is not on the screen.
+
+## `contrib.underline_link`: links with an animated underline
+
+```python
+from fomantic_qt.contrib.underline_link import UnderlineLink, UnderlineLinkText
+
+link = UnderlineLink("Read the manual", "manual")
+text = UnderlineLinkText(["Read the ", TextLink("manual", "manual"), " first."])
+```
+
+The two widgets are `Link` and `LinkText` (see "Links") with a line under the pointer. All that is said
+there is true for them.
+
+The line is not part of Fomantic-UI. Its source is the style sheet of the website
+[fomantic-ui.com](https://fomantic-ui.com) (`stylesheets/docs.css`). The library takes the values from
+there, and no code:
+
+- A line of 1 px, 1 px above the bottom of the box of the link, as wide as the text.
+- It grows from the middle to both ends in 0.2 s with the curve `ease`, and goes back the same way. Its
+  colour goes from `#4183c4` to `#2c76bf`.
+- It shows while the pointer is on the link or the link has the focus.
+- Each line of a link over two lines has its own line.
+- A frame repaints only the lines of that link.
+- It runs also when the system asks for reduced motion. See "Less motion". A program that needs less motion
+  uses `Link` and `LinkText`.
+
+`configure(animations={"underline_link.line": "300ms ease-in"})` changes the time and the curve.
 
 ## `contrib.download.DownloadRow`: a download row
 

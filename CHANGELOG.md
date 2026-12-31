@@ -7,6 +7,8 @@ New:
 - **`Link` and `LinkText` are the `a` of Fomantic-UI (#97).** `Link` is a link alone. `LinkText` is a text with links
   in it, which wraps. The pointer is a hand, Tab goes to each link, Enter opens it, and a screen reader reads a link.
   Your program opens the target: connect `linkActivated(target)`. See "Links" in `docs/api.md`.
+- **`contrib.underline_link.UnderlineLink` and `UnderlineLinkText` have the animated underline of the website
+  fomantic-ui.com (#97).** The line grows from the middle in 0.2 s. It is not part of Fomantic-UI.
 
 Changed:
 

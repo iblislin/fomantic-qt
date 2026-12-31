@@ -68,6 +68,7 @@ def main(configured: dict) -> dict:
 
     # -- every component, and what only an argument or a call starts
     from fomantic_qt import card, progress, table
+    from fomantic_qt.contrib.underline_link import UnderlineLink
     from fomantic_qt.input import Input
     from fomantic_qt.menu import ItemSpec, Menu
     from fomantic_qt.reveal import Reveal
@@ -82,6 +83,7 @@ def main(configured: dict) -> dict:
         "reveal move": lambda: Reveal(soak.picture(), soak.picture(), "move"),
         **{f"transition {name}": lambda: TransitionBox(80, 40) for name in ("drop", "fly", "glow")},
         "table glow": lambda: table.Table(("a",), (("b",),), width=200.0),
+        "underline link": lambda: UnderlineLink("A link"),
     }
     shown = {name: soak.shown(make) for name, make in {**soak.components(), **more}.items()}
     of = {name: widget for name, (_window, widget) in shown.items()}

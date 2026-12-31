@@ -22,6 +22,7 @@ permissions:
 
 env:
   QT_QPA_PLATFORM: offscreen
+  FONTCONFIG_FILE: ${{ github.workspace }}/tools/ci_fonts.conf # grey antialiasing: see the file
   SHARDS: "8" # how many jobs the matrix below lists
   COVERAGE_VERSION: "7.18.1"
 

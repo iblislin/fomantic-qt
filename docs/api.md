@@ -1178,14 +1178,39 @@ the bar with a percentage. This is `.ui.indeterminate.progress`:
   `setAccessibleName()`.
 - **Reduced motion:** the bar moves also when the system asks for reduced motion
   (`QAccessibilityHints.motionPreference`). Fomantic 2.9.4 does not know this setting, and the library
-  does what Fomantic does. This is true for each component that Fomantic has. Three things are not
-  Fomantic's and obey the setting: the glide and the dot of `Menu`, and `contrib.StripedProgress`.
+  does what Fomantic does. No part of the library reads the setting. See "Less motion" below.
 - **Cost:** the screen sets the frame rate (see `fomantic_qt.frames`). A frame repaints only the pixels
   that change. The animation stops when the widget is not on the screen. The sheen of an `active` bar
   uses the same clock. The sheen alone has a lower rate, about 30 frames each second. With the sheen,
   each frame repaints the full bar.
 - **`CenteredProgress`** has `set_indeterminate()` and `set_text()` too. It draws no percentage in this
   state.
+
+## Less motion
+
+No part of the library reads the setting of the system for less motion
+(`QAccessibilityHints.motionPreference`). Fomantic-UI 2.9.4 does not know the setting. The effects
+that Fomantic-UI does not have do not read it too (0.29.0, #93).
+
+A program that needs less motion must not use these options when the setting is on:
+
+| Option | Use this instead |
+|---|---|
+| `contrib.striped_progress.StripedProgress` | the core `Progress` without `active` |
+| `StripedProgress(..., indeterminate=True)` | `bar.set_active(False)`: the stripes stand still |
+| `Menu(..., glide=True)` | `glide=False` |
+| `Menu.set_item_mark(i, None, animate=True)` | `animate=False` |
+
+The program reads the setting itself:
+
+```python
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
+
+hints = QGuiApplication.styleHints()    # keep this object while you use accessibility()
+less = hints.accessibility().motionPreference() == Qt.MotionPreference.ReducedMotion
+menu = Menu(items, "vertical-tabular", glide=not less)
+```
 
 ## `contrib.striped_progress.StripedProgress`: a bar with moving stripes
 
@@ -1212,8 +1237,8 @@ right. Fomantic has no striped bar, so the harness does not compare this widget 
 - **Speed:** the stripes move 4 em in one round. `speed` is `"default"` (2 s), `"slow"` (4 s) or
   `"fast"` (1 s). A new speed does not make the stripes jump.
 - **States:** a bar in the `success` or `error` state has no stripes and no animation.
-- **Reduced motion:** the stripes stand still. A bar without a percentage then shows a still block
-  with stripes, from 25 % to 75 % of the track. Still stripes on the full track would look like 100 %.
+- **Reduced motion:** the stripes move also when the system asks for reduced motion. See "Less
+  motion" below.
 - **Cost:** each step of the stripes changes the full bar. The stripes move in whole device pixels, and
   a frame that moves them by less than one pixel paints nothing. At a scale of 1 there are thus at most
   28 frames each second, or 56 with `"fast"`. There are none when the bar is not on the screen.
@@ -1936,8 +1961,8 @@ These parts are not in Fomantic. They are additions of this library:
 - **`animate=True` in `set_item_mark(i, None, animate=True)`** fades the dot out in 300 ms. Without
   it, the dot goes at once.
 - **No animation runs without a reason.** The glide and the fade go to their end at once when the
-  menu is hidden or its window is minimized. They do not start when the system asks for reduced
-  motion. The glide also does not run for a key that the user holds down.
+  menu is hidden or its window is minimized. The glide also does not run for a key that the user holds down.
+- **Less motion:** both effects run also when the system asks for reduced motion. See "Less motion".
 
 A menu with many items does not scroll. Put it in a `QScrollArea`, and use `item_rect(i)` to show the
 active item.

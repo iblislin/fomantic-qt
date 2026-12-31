@@ -1,8 +1,8 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
-"""A component that Fomantic-UI has does what Fomantic-UI does (#90). Fomantic-UI 2.9.4 does not know the
-setting for less motion of the system, so such a component does not read it. A thing that Fomantic-UI does
-not have can read it."""
+"""The library does what Fomantic-UI does. Fomantic-UI 2.9.4 does not know the setting of the system for
+less motion, so no file of the library reads it: not a component of Fomantic (#90), and not an effect of
+our own (#93)."""
 
 import pathlib
 import re
@@ -12,21 +12,16 @@ import fomantic_qt
 from harness import paths
 
 ROOT = pathlib.Path(fomantic_qt.__file__).parent
-ASKS = re.compile(r"\b(reduced_motion|on_motion_change|motionPreference\w*)\b")
-
-# (file: what in it is not Fomantic's)
-OURS = {
-    "_endless.py": "the two functions themselves",
-    "menu.py": "the glide of the active item, and the dot on an item",
-    "contrib/striped_progress.py": "the bar with stripes",
-}
+# (a name of code, not the words "reduced motion" in a text)
+ASKS = re.compile(r"reduced_?motion|on_motion_change|motion_?preference|prefers-reduced", re.IGNORECASE)
 
 
 class LessMotionTest(unittest.TestCase):
-    def test_only_what_is_not_fomantics_asks_for_the_setting(self):
-        found = {f.relative_to(ROOT).as_posix() for f in ROOT.rglob("*.py")
-                 if ASKS.search(f.read_text(encoding="utf-8"))}
-        self.assertEqual(found, set(OURS))
+    def test_no_file_of_the_library_reads_the_setting(self):
+        files = sorted(ROOT.rglob("*.py"))
+        self.assertIn(ROOT / "contrib" / "striped_progress.py", files, "control: the files are found")
+        self.assertEqual([f.relative_to(ROOT).as_posix() for f in files
+                          if ASKS.search(f.read_text(encoding="utf-8"))], [])
 
     @unittest.skipUnless(paths.FOMANTIC.exists(), "reference/node_modules not installed")
     def test_fomantic_does_not_know_the_setting(self):

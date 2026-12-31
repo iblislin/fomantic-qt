@@ -18,6 +18,7 @@ from fomantic_qt import _box, menu
 from fomantic_qt._alive import stage
 from fomantic_qt._box import text_width
 from fomantic_qt.menu import ItemSpec, Menu
+from tests import less_motion
 from tests.test_partial_repaint import SCALES, Base, regions, render
 
 VERTICAL = ("vertical", "vertical-tabular")
@@ -297,59 +298,60 @@ class MarkTest(Base):
         self.assertEqual(len(m.asked), 1)
 
     def test_a_removed_dot_fades_out_and_repaints_its_own_area(self):
-        with mock.patch.object(menu, "reduced_motion", lambda: False):
-            m = self.menu()
-            m.set_item_mark(1, "#000000")
-            full = self.dot(m, 1).red()
-            m.asked.clear()
-            m.set_item_mark(1, None, animate=True)
-            self.assertIsNone(m.item_mark(1))
-            anim = m._fades[1].anim
-            anim.pause()
-            seen = []
-            for t in (0, 60, 120, 200):
-                anim.setCurrentTime(t)
-                seen.append(self.dot(m, 1).red())
-            self.assertEqual(seen[0], full)
-            self.assertEqual(seen, sorted(set(seen)))
-            self.assertLess(seen[-1], 255)
-            anim.setCurrentTime(300)
-            self.assertEqual(self.dot(m, 1).red(), 255)
-            self.assertEqual({r.getRect() for r in m.asked},
-                             {m.layout().items[1].mark.toAlignedRect()
-                              .adjusted(-1, -1, 1, 1).getRect()})
-            self.assertEqual(m._fading, {})
+        m = self.menu()
+        m.set_item_mark(1, "#000000")
+        full = self.dot(m, 1).red()
+        m.asked.clear()
+        m.set_item_mark(1, None, animate=True)
+        self.assertIsNone(m.item_mark(1))
+        anim = m._fades[1].anim
+        anim.pause()
+        seen = []
+        for t in (0, 60, 120, 200):
+            anim.setCurrentTime(t)
+            seen.append(self.dot(m, 1).red())
+        self.assertEqual(seen[0], full)
+        self.assertEqual(seen, sorted(set(seen)))
+        self.assertLess(seen[-1], 255)
+        anim.setCurrentTime(300)
+        self.assertEqual(self.dot(m, 1).red(), 255)
+        self.assertEqual({r.getRect() for r in m.asked},
+                         {m.layout().items[1].mark.toAlignedRect()
+                          .adjusted(-1, -1, 1, 1).getRect()})
+        self.assertEqual(m._fading, {})
 
     def test_a_new_dot_ends_the_fade(self):
-        with mock.patch.object(menu, "reduced_motion", lambda: False):
-            m = self.menu()
-            m.set_item_mark(1, "#000000")
-            m.set_item_mark(1, None, animate=True)
-            m._fades[1].anim.setCurrentTime(150)
-            m.set_item_mark(1, "#ff0000")
-            self.assertEqual(self.dot(m, 1).name(), "#ff0000")
-            self.assertEqual(m._fades[1].anim.state(), QAbstractAnimation.State.Stopped)
-
-    def test_nothing_fades_when_nobody_sees_it_or_wants_it(self):
         m = self.menu()
-        with mock.patch.object(menu, "reduced_motion", lambda: True):
+        m.set_item_mark(1, "#000000")
+        m.set_item_mark(1, None, animate=True)
+        m._fades[1].anim.setCurrentTime(150)
+        m.set_item_mark(1, "#ff0000")
+        self.assertEqual(self.dot(m, 1).name(), "#ff0000")
+        self.assertEqual(m._fades[1].anim.state(), QAbstractAnimation.State.Stopped)
+
+    def test_a_dot_fades_whatever_the_setting_for_less_motion_says(self):
+        """Fomantic-UI does not know the setting (#93)."""
+        with less_motion.asked_for():
+            m = self.menu()
             m.set_item_mark(1, "blue")
             m.set_item_mark(1, None, animate=True)
-            self.assertEqual(m._fading, {})
-        with mock.patch.object(menu, "reduced_motion", lambda: False):
-            m.set_item_mark(1, "blue")
-            m.set_item_mark(1, None, animate=True)
-            self.assertEqual(m._fading, {1: "blue"})        # the control
-            m.hide()
-            self.assertEqual(m._fading, {})
-            self.assertEqual(m._fades[1].anim.state(), QAbstractAnimation.State.Stopped)
-            m.set_item_mark(1, "blue")
-            m.set_item_mark(1, None, animate=True)
-            self.assertEqual(m._fading, {})
-            never = self.track(column())
-            never.set_item_mark(1, "blue")
-            never.set_item_mark(1, None, animate=True)
-            self.assertEqual(never._fading, {})
+            self.assertEqual(m._fading, {1: "blue"})
+
+    def test_nothing_fades_when_nobody_sees_it(self):
+        m = self.menu()
+        m.set_item_mark(1, "blue")
+        m.set_item_mark(1, None, animate=True)
+        self.assertEqual(m._fading, {1: "blue"})        # the control
+        m.hide()
+        self.assertEqual(m._fading, {})
+        self.assertEqual(m._fades[1].anim.state(), QAbstractAnimation.State.Stopped)
+        m.set_item_mark(1, "blue")
+        m.set_item_mark(1, None, animate=True)
+        self.assertEqual(m._fading, {})
+        never = self.track(column())
+        never.set_item_mark(1, "blue")
+        never.set_item_mark(1, None, animate=True)
+        self.assertEqual(never._fading, {})
 
     def test_the_content_width_has_room_for_the_dot(self):
         plain = self.track(column(width="content")).natural_width()
@@ -357,12 +359,11 @@ class MarkTest(Base):
         for i in range(3):
             m.set_item_mark(i, "blue")
         self.assertAlmostEqual(m.natural_width() - plain, 24.0, 6)
-        with mock.patch.object(menu, "reduced_motion", lambda: False):
-            for i in range(3):
-                m.set_item_mark(i, None, animate=True)
-            self.assertAlmostEqual(m.natural_width() - plain, 24.0, 6)
-            for i in range(3):
-                m._fades[i].anim.setCurrentTime(300)
+        for i in range(3):
+            m.set_item_mark(i, None, animate=True)
+        self.assertAlmostEqual(m.natural_width() - plain, 24.0, 6)
+        for i in range(3):
+            m._fades[i].anim.setCurrentTime(300)
         self.assertEqual(m.natural_width(), plain)
         kept = self.track(column(width="content", mark_room=True))
         before = kept.natural_width()
@@ -630,12 +631,6 @@ class HorizontalKeysTest(Base):
 class GlideTest(Base):
     ITEMS = tuple(f"Item {i}" for i in range(12))
 
-    def setUp(self):
-        patch = mock.patch.object(menu, "reduced_motion", lambda: self.reduced)
-        self.reduced = False
-        patch.start()
-        self.addCleanup(patch.stop)
-
     def menu(self, variant="vertical-tabular", items=ITEMS, active=0, **kw):
         m = self.shown(CountingMenu(items, variant, active, **{"glide": True, **kw}))
         m.resize(m.sizeHint())
@@ -762,12 +757,12 @@ class GlideTest(Base):
         self.assertEqual(m._active_rect(m.layout()), m.item_rect(2))
         self.assertEqual(self.track(column(glide=True))._glide.value, 0.0)
 
-    def test_there_is_none_with_reduced_motion(self):
-        self.reduced = True
-        m = self.menu()
-        m.set_active_index(5)
-        self.assertEqual(m._glide.anim.state(), QAbstractAnimation.State.Stopped)
-        self.assertEqual(m._active_rect(m.layout()), m.item_rect(5))
+    def test_it_glides_whatever_the_setting_for_less_motion_says(self):
+        """Fomantic-UI does not know the setting (#93)."""
+        with less_motion.asked_for():
+            m = self.menu()
+            m.set_active_index(5)
+            self.assertEqual(m._glide.anim.state(), QAbstractAnimation.State.Running)
 
     def test_a_key_held_down_does_not_wait_for_it(self):
         m = self.menu(selectable=True)

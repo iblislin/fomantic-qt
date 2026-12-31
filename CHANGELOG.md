@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.29.0
+
+Changed:
+
+- **No part of the library reads the setting of the system for less motion (#93).** Fomantic-UI 2.9.4 does not know
+  the setting. Three effects read it until now. They run now with each value of the setting:
+  `contrib.StripedProgress`, `Menu(glide=True)` and `Menu.set_item_mark(i, None, animate=True)`.
+- **A program that needs less motion must not use these options when the setting is on.** Read the setting in the
+  program. See "Less motion" in `docs/api.md`. The private functions `reduced_motion()` and `on_motion_change()`
+  went away.
+
 ## 0.28.0
 
 New:

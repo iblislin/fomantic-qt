@@ -228,6 +228,14 @@ have it turned off in `init_js` (`$.fn.transition.settings.useFailSafe = false;`
 finishes an animation tier 3 has paused. A state whose entry is asynchronous returns a Promise
 from `BrowserState.enter_js` (dropdown's `closing` waits 350 ms, then hides).
 
+Tier 3 holds the timeline of the page before `enter_js`. An animation that starts later then stays
+at its start, also when a module starts it after `enter_js` returns. The rules:
+
+1. `enter_js` does not wait for an animation to end, because the timeline does not move. It can wait
+   for a timer, or it can call `finish()` on an animation.
+2. Put the part of an entry that must end in real time in `BrowserState.settle_js`. It runs before
+   the hold (toast's `close-hover`).
+
 A module that animates with jQuery (`accordion`'s `slideDown`, `toast`'s `hide`) has no Web
 Animation to seek. Its `init_js` may define `window.__fqtSeek(ms)`; the tier 3 seek calls it with
 the same absolute time the Web Animations were seeked to. `accordion.py`'s harness module shows

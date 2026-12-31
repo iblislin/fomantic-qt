@@ -1,6 +1,6 @@
 # Copyright 2026 Iblis Lin <iblis@apache.org>
 # SPDX-License-Identifier: Apache-2.0
-"""Tier 3 on Qt's side: a thread that stands still ends no animation before the seek (#78)."""
+"""Tier 3: a computer that stands still ends no animation before the seek (#78, #80)."""
 
 import time
 import unittest
@@ -62,6 +62,43 @@ class TransitionFramesTest(unittest.TestCase):
         for w in qt_driver.app().topLevelWidgets():
             if w.isVisible():
                 qt_driver.dispose(w)
+
+
+@unittest.skipUnless(HAVE_REFERENCE, "reference/node_modules not installed")
+class BrowserTransitionFramesTest(unittest.TestCase):
+    """The browser side: a module that starts its animation after enter_js returned (#80)."""
+
+    STALL_S = 0.7  # longer than each animation sampled here
+
+    def frames(self, name: str, specimen: str, state: str, stall_s: float) -> list:
+        """The frames at 0 % and 25 %, with a stall after the entry's JavaScript returned
+        and before the next round trip, wherever the driver holds its timeline."""
+        from harness import browser_driver
+        with browser_driver.open_gallery(registry.discover()[name]) as drv:
+            hold, enter = drv._hold_timeline, drv.enter
+
+            def late_hold():
+                time.sleep(stall_s)
+                hold()
+
+            def late_enter(*args, **kwargs):
+                enter(*args, **kwargs)
+                time.sleep(stall_s)
+
+            drv._hold_timeline, drv.enter = late_hold, late_enter
+            frames = drv.capture_transition(specimen, state, [0.0, 0.25])
+        return [(len(f["animations"]), f["style"], f.get("parts"), f["image"].tobytes())
+                for f in frames]
+
+    def test_a_stall_after_the_entry_changes_no_frame(self):
+        for name, specimen, state in (("flyout", "fl-right", "sliding"),
+                                      ("popup-content", "pc-list", "visible")):
+            with self.subTest(name):
+                control = self.frames(name, specimen, state, 0)
+                self.assertTrue(all(n for n, *_ in control))  # the control samples
+                stalled = self.frames(name, specimen, state, self.STALL_S)
+                self.assertEqual([f[0] for f in stalled], [f[0] for f in control])
+                self.assertTrue(stalled == control, "a frame differs from the control")
 
 
 if __name__ == "__main__":

@@ -49,6 +49,8 @@ VARIANTS = {
     "text": ("p", "", "margin: 0; width: 300px", 300.0, None, STATES),
     "wrap": ("p", "", "margin: 0; width: 200px", 200.0, None, STATES),
     "large": ("p", "", "margin: 0; width: 300px; font-size: 18px", 300.0, 18.0, ("default", "focus")),
+    # (from 20 px the probes see where the baseline is: a stem's foot and the pixel under it)
+    "huge": ("p", "", "margin: 0; width: 300px; font-size: 24px", 300.0, 24.0, ("default",)),
     "inverted": ("div", "ui inverted segment", f"{FLAT}; width: 300px", 300.0, None, STATES),
 }
 

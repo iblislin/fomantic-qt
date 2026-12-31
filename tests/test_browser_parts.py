@@ -90,13 +90,14 @@ class CaptureTransitionOrderTest(unittest.TestCase):
         drv.enter = lambda *a, hold=False: calls.append("enter held" if hold else "enter")
         drv.release = lambda: calls.append("release")
         drv.finish_animations = lambda: calls.append("finish")
+        drv.raster_again = lambda: calls.append("paint anew")
         drv.measure = lambda *a: {"rect": {"x": 0, "y": 0, "width": 1, "height": 1}}
         drv.screenshot = lambda: None
         drv.crop = lambda *a: None
         drv.capture_transition("x", "hover", [0.0])
         # entered held, released once sought: tests/test_load_robust.py
-        self.assertEqual(calls[:8], ["leave", "finish", "enter held", "frames", "seek",
-                                     "release", "frames", "leave"])
+        self.assertEqual(calls[:9], ["leave", "finish", "paint anew", "enter held", "frames",
+                                     "seek", "release", "frames", "leave"])
 
 
 class TransitionHoldTest(unittest.TestCase):

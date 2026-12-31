@@ -66,6 +66,8 @@ frame, with every compared row), `report/<component>/mutation-<name>/` for mutat
   module's end events have run and their own transitions have been finished. A component whose
   specimens need different probe points (a popup around its target) overrides
   `probe_points_for(specimen_id, img, style)`; the default calls `probe_points`.
+  A picture can hold a part of the next specimen. Before a Qt capture, the harness brings each
+  such specimen to rest, as the reference page is at rest (#105).
   A component whose animation is a transform (a box scaling in, a 3D turn) may also override
   `frame_probe_points_for(specimen_id, img, style)` for tier 3 frames, to leave out the points on
   1 px lines, curved edges and soft shadows, whose anti-aliasing a re-rasterised layer in the

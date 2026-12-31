@@ -63,7 +63,6 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 from fomantic_qt._painting import open_painter, paints
 from fomantic_qt import icon as _icon
 from fomantic_qt import label as _label
-from fomantic_qt._endless import reduced_motion
 from fomantic_qt._alive import holds_window, while_alive
 from fomantic_qt._box import (Box, BoxWidget, Exposed, Shadow, baseline, draw_text, font,
                               paint_box, plain_part, radii, shared_style, text_width)
@@ -698,7 +697,7 @@ class Menu(BoxWidget):
             return
         self._end_glide()
         now = self._active_rect(self.layout())
-        if before is None or now is None or before.y() == now.y() or not self._moves():
+        if before is None or now is None or before.y() == now.y() or not self._on_screen:
             return
         track = self._glide
         track.start = track.value = before.y() - now.y()
@@ -788,7 +787,7 @@ class Menu(BoxWidget):
                       animate: bool = False) -> None:
         """Show a dot on item ``i`` in the colour ``mark``, or remove it (None). ``text`` says
         what the dot means, for a screen reader. ``animate``: a removed dot fades out, unless
-        the menu is not on the screen or the system asks for reduced motion."""
+        the menu is not on the screen."""
         old = self._specs[i]
         text = text if mark is not None else ""
         if (mark, text) == (old.mark, old.mark_text):
@@ -796,16 +795,12 @@ class Menu(BoxWidget):
         self._check_mark(old, mark, shared_style(resolve_root, (T,), self.variant))
         self._specs[i] = replace(old, mark=mark, mark_text=text)
         self._end_fade(i)
-        if mark is None and animate and self._moves():
+        if mark is None and animate and self._on_screen:
             self._start_fade(i, old.mark)
         if (mark is None) != (old.mark is None):
             self.updateGeometry()
         self._update_mark(i)
         self._update_accessible()
-
-    def _moves(self) -> bool:
-        """Whether an animation that starts now can be seen, and is wanted."""
-        return self._on_screen and not reduced_motion()
 
     def _start_fade(self, i: int, mark: str) -> None:
         if i not in self._fades:

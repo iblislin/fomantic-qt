@@ -10,13 +10,14 @@ import unittest
 from unittest import mock
 
 from PySide6.QtCore import QAbstractAnimation, QPoint, Qt
-from PySide6.QtGui import QGuiApplication, QImage, QRegion
+from PySide6.QtGui import QImage, QRegion
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt.contrib import striped_progress as sp
 from fomantic_qt.contrib.striped_progress import StripedProgress
 from fomantic_qt.progress import Progress
 from harness import qt_driver
+from tests import less_motion
 
 Running, Stopped = QAbstractAnimation.State.Running, QAbstractAnimation.State.Stopped
 SCALES = (1.0, 1.25, 1.5, 2.0)
@@ -180,51 +181,14 @@ class MoveTest(Base):
         w._sync_sheen()
         self.assertEqual(w.loop_animation().state(), Stopped)
 
-    def test_with_reduced_motion_they_stand_still_and_follow_the_setting(self):
-        w = self.track(StripedProgress(50))
-        signal = QGuiApplication.styleHints()
-        changed = signal.accessibility().motionPreferenceChanged
-        with mock.patch.object(sp, "reduced_motion", return_value=True):
-            still = self.track(StripedProgress(50))
-            self.assertEqual(still.loop_animation().state(), Stopped)
-            self.assertNotEqual(render(still), render(self.track(Progress(50))))    # (stripes)
-            changed.emit(Qt.MotionPreference.ReducedMotion)
-            self.assertEqual(w.loop_animation().state(), Stopped)
-        changed.emit(Qt.MotionPreference.NoPreference)
-        self.assertEqual(w.loop_animation().state(), Running)
-
-    def test_a_still_bar_with_no_percentage_is_a_block_and_not_a_full_track(self):
-        changed = QGuiApplication.styleHints()
-        signal = changed.accessibility().motionPreferenceChanged
-        w = self.track(StripedProgress(50, indeterminate=True, color="blue"))
-        moving = w.style_now().bar.background.getRgb()
-        with mock.patch.object(sp, "reduced_motion", return_value=True):
-            signal.emit(Qt.MotionPreference.ReducedMotion)
-            finish(w)
-            made = self.track(StripedProgress(50, indeterminate=True, color="blue"))
-            first = self.track(Progress(50, indeterminate="filling", color="blue"))
-            first.loop_animation().setCurrentTime(0)            # (its block has no width yet)
-            empty = render(first)
-            blue = made.style_now().runner.colour.rgba()
-            for still in (made, w):
-                self.assertEqual(still.loop_animation().state(), Stopped)
-                img, y = render(still), 12
-                for x in (*range(0, 73), *range(227, 300)):     # the ends are an empty track
-                    self.assertEqual(img.pixel(x, y), empty.pixel(x, y), x)
-                self.assertEqual(img.pixel(20, y), img.pixel(280, y))
-                block = [img.pixel(x, y) for x in range(78, 222)]
-                self.assertGreater(block.count(blue), 50)       # the block, and its stripes
-                self.assertGreater(sum(c != blue for c in block), 50)
-            for state in ("success", "error"):                  # it is over: the whole bar
-                made.set_state(state)
-                finish(made)
-                img = render(made)
-                done = render(self.track(Progress(100, state=state))).pixel(50, 12)
-                self.assertEqual({img.pixel(x, 12) for x in range(5, 295)}, {done})
-        signal.emit(Qt.MotionPreference.NoPreference)
-        finish(w)
-        self.assertEqual(w.loop_animation().state(), Running)
-        self.assertEqual(w.track("background-color").value.getRgb(), moving)
+    def test_they_move_whatever_the_setting_for_less_motion_says(self):
+        """As the core bar (#93)."""
+        for indeterminate in (False, True):
+            before = self.track(StripedProgress(50, indeterminate=indeterminate))
+            with less_motion.asked_for():
+                made = self.track(StripedProgress(50, indeterminate=indeterminate))
+                for w in (before, made):
+                    self.assertEqual(w.loop_animation().state(), Running)
 
 
 class IndeterminateTest(Base):

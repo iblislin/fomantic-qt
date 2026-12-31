@@ -31,7 +31,6 @@ from PySide6.QtWidgets import QWidget
 from fomantic_qt._painting import open_painter
 from fomantic_qt._box import rounded
 from fomantic_qt._css import colour, ms, px
-from fomantic_qt._endless import on_motion_change, reduced_motion
 from fomantic_qt._timing import Timing, timing
 from fomantic_qt.progress import SPEEDS, TOKENS, Progress
 
@@ -39,12 +38,6 @@ __all__ = ["StripedProgress", "STRIPE_EM", "ROUND_PERIODS"]
 
 STRIPE_EM = 1.0         # the width of a stripe, and of the gap after it, along the bar
 ROUND_PERIODS = 2       # how many periods (stripe and gap) one round of the animation covers
-
-# The still picture of a bar with no percentage: `filling` where its block is half grown. The block is in
-# the middle and touches neither end, so it cannot be read as a percentage (a determinate bar starts at the
-# left end, a full or an empty track is 100 % or 0 %).
-STILL_VARIANT, STILL_VALUES = "filling", {"left": 0.0, "width": 1.0, "scale": 0.5, "opacity": 1.0}
-
 
 @functools.lru_cache(maxsize=16)
 def _tile(period: int, height: int, rgba: int) -> QImage:
@@ -73,13 +66,8 @@ class StripedProgress(Progress):
     are an error, because the stripes are the animation. ``active`` (True here) and ``set_active()``
     say whether the stripes move or stand where they are; the core's sheen is never drawn.
 
-    The success and error states have no stripes, since nothing goes on any more. With the
-    system's reduced motion setting the stripes stand still; a bar with no percentage is then a still
-    block in the middle of the track, with stripes: still stripes on the whole track would look like
-    100 %. (The core does not read that setting, because Fomantic does not. This bar is not
-    Fomantic's.)"""
-
-    _still = _watches_motion = False
+    The success and error states have no stripes, since nothing goes on any more. The system's
+    setting for less motion changes nothing, as for the core (#93)."""
 
     def __init__(self, percent: float = 0.0, label: str = "", active: bool = True,
                  state: str = "default", width: float | None = 300.0, show_percent: bool = True,
@@ -87,7 +75,6 @@ class StripedProgress(Progress):
                  parent: QWidget | None = None, *, indeterminate: bool = False,
                  speed: str = "default", text: str = ""):
         _check(indeterminate)
-        self._still = bool(indeterminate) and reduced_motion()
         super().__init__(percent, label, active, state, width, show_percent, auto_success, size,
                          color, parent, indeterminate=indeterminate, speed=speed, text=text)
 
@@ -95,7 +82,6 @@ class StripedProgress(Progress):
         """True: the bar covers the track and shows no percentage. False: it goes back to the last
         percentage. ``speed`` None keeps the speed. The stripes go on where they are."""
         _check(on)
-        self._still = bool(on) and reduced_motion()
         super().set_indeterminate(on, speed)
 
     # -- the stripes ------------------------------------------------------------------
@@ -123,29 +109,11 @@ class StripedProgress(Progress):
                       given=self._speed != "default")
 
     # -- the core's hooks -------------------------------------------------------------
-    def _variant(self) -> str | None:
-        # (a bar that has succeeded or failed is whole: its colour says that it is over)
-        return STILL_VARIANT if self._still and self.has_stripes() else super()._variant()
-
-    def _values_at(self, clock_ms: int) -> dict[str, float] | None:
-        return dict(STILL_VALUES) if self._still else super()._values_at(clock_ms)
-
     def sheen_values(self) -> None:
         return None
 
-    def _motion_changed(self, *_args) -> None:
-        """The user switched reduced motion on or off."""
-        still = self._indeterminate is not None and reduced_motion()
-        if still != self._still:            # the still block of a bar with no percentage
-            self._still = still
-            self._restyle()
-        self._sync_loop()                   # the stripes of one with a percentage
-
     def _sync_loop(self) -> None:
-        if not self._watches_motion:
-            self._watches_motion = True
-            on_motion_change(self._motion_changed)
-        moves = self.active and self.has_stripes() and not reduced_motion()
+        moves = self.active and self.has_stripes()
         runs = ("stripes", self._speed) if moves else None
         if runs == self._loop_runs:
             return
@@ -166,13 +134,7 @@ class StripedProgress(Progress):
 
     def _paint_runner(self, p, s, exposed) -> None:
         if self.has_stripes():
-            bar = rounded(self.bar_rect(), s.bar.radius)
-            if self._still:                 # the block: the bar scaled from its middle
-                x = self.bar_rect().center().x()
-                bar = QTransform.fromTranslate(x, 0).scale(self.runner_pose().scale, 1).translate(
-                    -x, 0).map(bar)
-                p.fillPath(bar, s.runner.colour)
-            self._paint_stripes(p, bar)
+            self._paint_stripes(p, rounded(self.bar_rect(), s.bar.radius))
         self._paint_text(p, s, exposed)
 
     def _paint_sheen(self, p, s, bar) -> None:

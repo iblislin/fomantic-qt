@@ -19,7 +19,7 @@ from harness import paths
 from tests.test_configure import _run
 
 # Every animation at the defaults: (ms, easing). Fomantic 2.9.4's CSS and JS, but for ``menu.glide``,
-# ``menu.mark`` and ``striped_progress.stripes``, which are ours, and for the groups of a table, which
+# ``menu.mark``, ``underline_link.line`` (the website's), ``striped_progress.stripes``, which are ours, and for the groups of a table, which
 # are the accordion's. Read from 0.19.0 before the values had one home (`_timing`).
 DEFAULTS = {
     "accordion.slide": (350, "easeOutQuad"), "accordion.fade": (350, "ease"),
@@ -74,6 +74,7 @@ DEFAULTS = {
     "table.slide": (350, "easeOutQuad"), "table.fade": (350, "ease"), "table.chevron": (100, "ease"),
     "toast.in": (500, "ease"), "toast.out": (500, "ease"), "toast.collapse": (500, "easeOutCubic"),
     "toast.close": (100, "ease"),
+    "underline_link.line": (200, "ease"),
     "transition.presets": (300, "ease"), "transition.fly": (600, "ease"),
     "transition.drop": (400, "cubic-bezier(0.34, 1.61, 0.7, 1)"),
     "table.glow": (2000, "cubic-bezier(0.19, 1, 0.22, 1)"),
@@ -103,7 +104,7 @@ class EveryAnimationTest(unittest.TestCase):
     def test_the_names_and_the_table_are_the_same_set(self):
         self.assertEqual(set(NAMES), set(DEFAULTS))
         kinds = list(NAMES.values())
-        self.assertEqual([kinds.count(k) for k in (MOTION, ENDLESS, OWN)], [80, 8, 4])
+        self.assertEqual([kinds.count(k) for k in (MOTION, ENDLESS, OWN)], [81, 8, 4])
 
     def test_with_nothing_configured_each_has_fomantics_time_and_curve(self):
         self.check(DEFAULTS)

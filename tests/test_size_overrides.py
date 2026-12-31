@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QLabel, QWidget
 import fomantic_qt
 from fomantic_qt import (_inline_glyph, accordion, breadcrumb, button, button_group, calendar, card,
                          checkbox, comment, container, dimmer, divider, dropdown, emoji, feed, flag,
-                         form, form_ui, grid, header, icon, image, input as input_, item, label,
+                         form, form_ui, grid, header, icon, image, input as input_, item, label, link,
                          list as list_, loader, menu, message, nag, number_input, placeholder,
                          progress, rail, rating, reveal, search, segment, shape, slider, statistic,
                          step, tab, table, text, toast)
@@ -80,6 +80,8 @@ MAKERS = {
     "input action": lambda t, w: input_.Input(action=(button.Button(t), button.Button(t)), error=True),
     "items": lambda t, w: item.Items([item.ItemSpec(t, None, False, (t,), (t,), (t,))]),
     "label": lambda t, w: label.Label(t, pointing="left", delete=True),
+    "link": lambda t, w: link.Link(t, width=w),
+    "link text": lambda t, w: link.LinkText([t, link.TextLink(t), t], width=w),
     "list": lambda t, w: list_.List([t, t], width=w),
     "loader": lambda t, w: loader.Loader(held(QWidget()), t),
     "menu": lambda t, w: menu.Menu([t, t]),
@@ -153,8 +155,9 @@ SETTERS = (("message", "set_text"), ("message", "set_header"), ("icon header", "
            ("icon header", "set_sub_text"), ("label", "set_text"), ("labeled button", "set_text"),
            ("labeled button", "set_label"), ("loader", "set_text"), ("dropdown", "set_label"),
            ("input", "set_label"), ("input", "set_right_label"), ("input", "set_placeholder"),
-           ("progress, waiting", "set_text"))
+           ("progress, waiting", "set_text"), ("link", "set_text"))
 MORE_SETTERS = (("message", lambda w, t: w.set_items(())), ("message", lambda w, t: w.set_items((t,))),
+                ("link text", lambda w, t: w.set_parts((t, link.TextLink(t)))),
                 ("table", lambda w, t: w.set_rows(())), ("table", lambda w, t: w.set_rows(((t, t), ()))),
                 ("table", lambda w, t: w.set_column_width(0, 0.0)),
                 ("form field", lambda w, t: w.set_error(True, t)),

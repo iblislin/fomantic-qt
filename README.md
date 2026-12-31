@@ -93,6 +93,9 @@ field.set_problem("This folder does not exist.")
 
 <img src="docs/images/contrib-file-path.png" width="460" alt="Four fields with a label. The first shows Default (now: /srv/recordings) with a Browse button and a pale Clear button. The second shows /home/user/recordings with both buttons. The third is red and shows /mnt/archive/2026, with the text This folder does not exist under it. The fourth shows No file selected and has only a Browse button">
 
+The fourth is `UnderlineLink` and `UnderlineLinkText`: the core `Link` and `LinkText` with the animated
+underline of the website fomantic-ui.com. See [docs/api.md](docs/api.md).
+
 The rules of the layer are in [docs/contrib.md](docs/contrib.md).
 
 ## Documentation

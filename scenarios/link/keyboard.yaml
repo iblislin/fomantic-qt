@@ -1,0 +1,26 @@
+# Copyright 2026 Iblis Lin <iblis@apache.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Tab goes to each link, also inside one paragraph, with the ring of the browser; Enter opens the
+# link (a click event on the `a`); Space opens nothing.
+component: link
+fixture:
+  s: {specimen: link-default}       # (in the order of the page, which is the order of Tab)
+  t: {specimen: link-text}
+steps:
+  - press: Tab
+  - expect: {focused: s, focused-link: {s: 0, t: -1}, ring: {s: true}}
+  - press: Enter
+  - expect: {clicks: {s: 1, t: 0}}
+  - press: Tab
+  - expect: {focused: t, focused-link: {s: -1, t: 0}, ring: {t: true}}
+  - press: Enter
+  - expect: {clicks: {s: 1, t: 1}}
+  - press: Space
+  - expect: {clicks: {s: 1, t: 1}}
+  - press: Tab
+  - expect: {focused: t, focused-link: {t: 1}, ring: {t: true}}
+  - press: Enter
+  - expect: {clicks: {t: 2}}
+  - press: Shift+Tab
+  - expect: {focused: t, focused-link: {t: 0}}

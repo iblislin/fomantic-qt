@@ -18,25 +18,12 @@ from __future__ import annotations
 
 import weakref
 
-from PySide6.QtCore import QAbstractAnimation, QObject, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QAbstractAnimation, QObject
 from PySide6.QtWidgets import QWidget
 
 from fomantic_qt._alive import guard, stage, weakly
 from fomantic_qt._timing import Timing
 from fomantic_qt.frames import FrameAnimation
-
-
-def reduced_motion() -> bool:
-    """Whether the user asked the system for less motion (the browser's `prefers-reduced-motion`)."""
-    hints = QGuiApplication.styleHints()    # (kept: PySide drops accessibility() with its parent)
-    return hints.accessibility().motionPreference() == Qt.MotionPreference.ReducedMotion
-
-
-def on_motion_change(slot) -> None:
-    """Call ``slot``, a method of a QObject, each time the user changes that preference."""
-    hints = QGuiApplication.styleHints()
-    hints.accessibility().motionPreferenceChanged.connect(slot)
 
 
 class Endless(FrameAnimation):

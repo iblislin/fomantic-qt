@@ -1040,6 +1040,47 @@ not know. A screen reader does not say what such a widget is.
 `setAccessibleName()` and `setAccessibleDescription()` give a component another name and another description.
 Use `setAccessibleName()` for a component that has none, if its text is important.
 
+## Links: `Link` and `LinkText`
+
+```python
+from fomantic_qt.link import Link, LinkText, TextLink
+
+help_link = Link("Read the manual", "https://example.org/manual")
+help_link.linkActivated.connect(open_address)       # your function: the library opens nothing
+
+text = LinkText(["Read the ", TextLink("manual", "manual"), " first, then ask ",
+                 TextLink("the forum", "forum"), "."])
+text.linkActivated.connect(show_page)               # gets "manual" or "forum"
+```
+
+| Widget | What it is | `width=None` (the default) |
+|---|---|---|
+| `Link(text, target, width=None, context_px=None)` | a link alone | as wide as the text; it wraps when it gets less |
+| `LinkText(parts, width=None, inverted=False, context_px=None)` | strings and `TextLink`s, as one paragraph | follows the layout and wraps |
+
+- **The look** is that of `a` in Fomantic-UI 2.9.4: `#4183c4`, `#1e70bf` under the pointer, no underline. A link
+  on a dark background has the same colours. Fomantic-UI has no rule for it.
+- **Underline.** A link without an underline is difficult to see in the middle of a sentence. There, use an
+  underline or a different place: give the link a line of its own, or put it at the end of the text. The
+  library has no underline at rest. `contrib.underline_link` draws a line under the pointer and the focus.
+- **Size.** `context_px` is the size of the text round the link. The default is the size of the page (14 px).
+  The height of a line is 1.4285 times that size.
+- **The size of the widget.** The widget is 3 px larger than its box on each side, for the focus ring.
+  `box_rect()` is the box. The box of a `Link` is as high as its text (17 px). The box of a `LinkText` is its
+  lines (20 px each).
+- **Pointer.** A hand on each line of a link. A click that starts and ends on the link opens it.
+- **Keyboard.** Tab and Shift+Tab go to each link. Enter opens it. Space does not, as in a browser.
+  `Link.setFocus()` and `text.link_widget(i).setFocus()` give a link the focus.
+- **Focus ring.** The ring is that of Chromium, because Fomantic-UI does not change it. It shows after the
+  keyboard or `setFocus()`, not after a click. A link over two lines has one ring for each line.
+- **Screen reader.** Each link has the role Link, its text as the name, and the action press.
+  `Link.setAccessibleName()` changes the name. A `LinkText` is a static text with all of its text.
+- **At run time.** `Link`: `set_text()`, `set_target()`. `LinkText`: `set_parts()`.
+- **Disabled.** `setEnabled(False)` takes the focus and the clicks away. The colours do not change, because
+  Fomantic-UI has no disabled link.
+- **Not there.** A link with an icon or in bold. The links of `Message` and `Modal` (`text_format="rich"`) did
+  not change.
+
 ## `List`: a widget at an end of an item
 
 ```python
@@ -1178,14 +1219,40 @@ the bar with a percentage. This is `.ui.indeterminate.progress`:
   `setAccessibleName()`.
 - **Reduced motion:** the bar moves also when the system asks for reduced motion
   (`QAccessibilityHints.motionPreference`). Fomantic 2.9.4 does not know this setting, and the library
-  does what Fomantic does. This is true for each component that Fomantic has. Three things are not
-  Fomantic's and obey the setting: the glide and the dot of `Menu`, and `contrib.StripedProgress`.
+  does what Fomantic does. No part of the library reads the setting. See "Less motion" below.
 - **Cost:** the screen sets the frame rate (see `fomantic_qt.frames`). A frame repaints only the pixels
   that change. The animation stops when the widget is not on the screen. The sheen of an `active` bar
   uses the same clock. The sheen alone has a lower rate, about 30 frames each second. With the sheen,
   each frame repaints the full bar.
 - **`CenteredProgress`** has `set_indeterminate()` and `set_text()` too. It draws no percentage in this
   state.
+
+## Less motion
+
+No part of the library reads the setting of the system for less motion
+(`QAccessibilityHints.motionPreference`). Fomantic-UI 2.9.4 does not know the setting. The effects
+that Fomantic-UI does not have do not read it too (0.29.0, #93).
+
+A program that needs less motion must not use these options when the setting is on:
+
+| Option | Use this instead |
+|---|---|
+| `contrib.underline_link.UnderlineLink`, `UnderlineLinkText` | `Link`, `LinkText` |
+| `contrib.striped_progress.StripedProgress` | the core `Progress` without `active` |
+| `StripedProgress(..., indeterminate=True)` | `bar.set_active(False)`: the stripes stand still |
+| `Menu(..., glide=True)` | `glide=False` |
+| `Menu.set_item_mark(i, None, animate=True)` | `animate=False` |
+
+The program reads the setting itself:
+
+```python
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
+
+hints = QGuiApplication.styleHints()    # keep this object while you use accessibility()
+less = hints.accessibility().motionPreference() == Qt.MotionPreference.ReducedMotion
+menu = Menu(items, "vertical-tabular", glide=not less)
+```
 
 ## `contrib.striped_progress.StripedProgress`: a bar with moving stripes
 
@@ -1212,11 +1279,38 @@ right. Fomantic has no striped bar, so the harness does not compare this widget 
 - **Speed:** the stripes move 4 em in one round. `speed` is `"default"` (2 s), `"slow"` (4 s) or
   `"fast"` (1 s). A new speed does not make the stripes jump.
 - **States:** a bar in the `success` or `error` state has no stripes and no animation.
-- **Reduced motion:** the stripes stand still. A bar without a percentage then shows a still block
-  with stripes, from 25 % to 75 % of the track. Still stripes on the full track would look like 100 %.
+- **Reduced motion:** the stripes move also when the system asks for reduced motion. See "Less
+  motion" below.
 - **Cost:** each step of the stripes changes the full bar. The stripes move in whole device pixels, and
   a frame that moves them by less than one pixel paints nothing. At a scale of 1 there are thus at most
   28 frames each second, or 56 with `"fast"`. There are none when the bar is not on the screen.
+
+## `contrib.underline_link`: links with an animated underline
+
+```python
+from fomantic_qt.contrib.underline_link import UnderlineLink, UnderlineLinkText
+
+link = UnderlineLink("Read the manual", "manual")
+text = UnderlineLinkText(["Read the ", TextLink("manual", "manual"), " first."])
+```
+
+The two widgets are `Link` and `LinkText` (see "Links") with a line under the pointer. All that is said
+there is true for them.
+
+The line is not part of Fomantic-UI. Its source is the style sheet of the website
+[fomantic-ui.com](https://fomantic-ui.com) (`stylesheets/docs.css`). The library takes the values from
+there, and no code:
+
+- A line of 1 px, 1 px above the bottom of the box of the link, as wide as the text.
+- It grows from the middle to both ends in 0.2 s with the curve `ease`, and goes back the same way. Its
+  colour goes from `#4183c4` to `#2c76bf`.
+- It shows while the pointer is on the link or the link has the focus.
+- Each line of a link over two lines has its own line.
+- A frame repaints only the lines of that link.
+- It runs also when the system asks for reduced motion. See "Less motion". A program that needs less motion
+  uses `Link` and `LinkText`.
+
+`configure(animations={"underline_link.line": "300ms ease-in"})` changes the time and the curve.
 
 ## `contrib.download.DownloadRow`: a download row
 
@@ -1936,8 +2030,8 @@ These parts are not in Fomantic. They are additions of this library:
 - **`animate=True` in `set_item_mark(i, None, animate=True)`** fades the dot out in 300 ms. Without
   it, the dot goes at once.
 - **No animation runs without a reason.** The glide and the fade go to their end at once when the
-  menu is hidden or its window is minimized. They do not start when the system asks for reduced
-  motion. The glide also does not run for a key that the user holds down.
+  menu is hidden or its window is minimized. The glide also does not run for a key that the user holds down.
+- **Less motion:** both effects run also when the system asks for reduced motion. See "Less motion".
 
 A menu with many items does not scroll. Put it in a `QScrollArea`, and use `item_rect(i)` to show the
 active item.

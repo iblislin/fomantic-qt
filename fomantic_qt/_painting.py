@@ -16,8 +16,9 @@ from __future__ import annotations
 import functools
 import math
 
-from PySide6.QtCore import QPointF, QSize
-from PySide6.QtGui import QImage, QPainter, QTransform
+from PySide6.QtCore import QPoint, QPointF, QSize
+from PySide6.QtGui import QImage, QPainter, QRegion, QTransform
+from PySide6.QtWidgets import QWidget
 
 _open: list[list[QPainter]] = []        # one list for each paintEvent that runs now
 _events: list = []                      # ... and its QPaintEvent
@@ -62,10 +63,31 @@ class Layer:
     def __init__(self, p: QPainter, size: QSize):
         ratio, t = device_ratio(p), p.deviceTransform()
         part = QPointF(t.dx() - math.floor(t.dx()), t.dy() - math.floor(t.dy())) if ratio != 1.0 else QPointF()
-        self._p, self._at = p, -part / ratio
+        self._p, self._at, self._size = p, -part / ratio, size
         self._image = clear_image(size, ratio, part)
         self.painter = open_painter(self._image)
         self.painter.translate(part / ratio)
+
+    def paint(self, owner: QWidget, draw) -> None:
+        """``draw(painter)`` on the layer, with the subpixel text that a widget has (#117).
+
+        Qt paints subpixel text only for a painter whose device is a widget: on ``painter`` itself, a painter
+        on an image, text is grey. So a widget that is never shown is rendered into the layer. Text is
+        subpixel where an opaque ground is under it, as directly on a widget.
+
+        ``owner`` keeps that widget for its next frames, so a frame makes no widget and Qt sends no events for a
+        new one. It has no parent: PySide deletes it with the attribute that holds it. As a child of ``owner``
+        it changed the grey pictures."""
+        surface = getattr(owner, "_layer_widget", None)
+        if surface is None:
+            surface = owner._layer_widget = _OnWidget()
+        if surface.size() != self._size:
+            surface.resize(self._size)
+        surface.draw = draw
+        try:
+            surface.render(self.painter, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+        finally:
+            surface.draw = None         # (it refers to the owner, which keeps the widget)
 
     def draw(self) -> None:
         self.painter.end()
@@ -95,3 +117,17 @@ def paints(paint_event):
             _open.pop()
             _events.pop()
     return guarded
+
+
+class _OnWidget(QWidget):
+    """What ``Layer.paint`` renders: its paint is ``draw(painter)``. It is never shown, so only that paints it."""
+
+    def __init__(self):
+        super().__init__()
+        self.draw = None
+
+    @paints
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = open_painter(self)
+        self.draw(p)
+        p.end()

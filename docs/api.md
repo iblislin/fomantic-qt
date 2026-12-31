@@ -235,6 +235,28 @@ The work is then in small steps, one for each page. Measured with 6 pages of 100
 606 resize events before, and none after. To call `grab()` on the full window before you show it does not
 help.
 
+## Subpixel antialiasing of text
+
+Some computers paint text with subpixel antialiasing: the edges of the letters have colours. Qt does this only
+for a painter on a widget. It paints grey text in an image, and also on a widget while the opacity of the
+painter is less than 1.
+
+A `Message` keeps subpixel text while it fades, as Chromium does with Fomantic-UI (#117).
+
+These texts are grey while they move. The edges of their letters change when the movement ends:
+
+| Text | When | In Chromium, with Fomantic-UI's page |
+|---|---|---|
+| `Popup`, `Modal`, the menu of a `Dropdown` | while it appears | grey during and after the movement |
+| the popup of a `CalendarField` | while it appears | subpixel during and after |
+| the content of an `Accordion` | while it opens | subpixel during and after |
+| the prompt of a `FormField` | while it appears | subpixel during and after |
+
+The text of a `Toast` and of a `Nag` is always grey. The position of the text does not change in each case
+that we measured (`Message`).
+
+The measurements used Linux, PySide6 6.12.1 and the headless Chromium of the harness.
+
 ## Make a subclass of a component
 
 `style_now()` gives the style of a component. A subclass can replace it. It is not a stable interface: a new
@@ -1563,6 +1585,8 @@ A table with many rows does not need a widget in each row.
 
 - `paint_checkbox(p, rect, value, state="default")` paints the box with its check or its dash. It paints no
   text. The `Checkbox` widget uses the same code, so the pixels are the same.
+- With subpixel antialiasing, the check and the dash depend on the painter. On a widget, their pixels are those
+  of the `Checkbox`. In an image, their edges are grey.
 - `value` is a `Qt.CheckState` or a `bool`. `Qt.CheckState.PartiallyChecked` is the dash.
 - `state` is `"default"`, `"hover"`, `"focus"`, `"active"` (pressed) or `"disabled"`. Your program knows
   the row under the pointer and the row with the keyboard. Another value is a `ValueError`.

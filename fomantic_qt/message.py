@@ -1159,7 +1159,8 @@ class Message(BoxWidget):
         # a fading or translucent message is one layer composited at its opacity
         p = open_painter(self)
         layer = Layer(p, self.size())
-        self._paint_message(layer.painter, Exposed(event.region()))
+        exposed = Exposed(event.region())
+        layer.paint(self, lambda q: self._paint_message(q, exposed))
         p.setOpacity(opacity * (1.0 if self._phase == "visible" else self._fade_value))
         layer.draw()
         p.end()

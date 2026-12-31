@@ -19,6 +19,11 @@ Changed:
   program. See "Less motion" in `docs/api.md`. The private functions `reduced_motion()` and `on_motion_change()`
   went away.
 
+Corrected:
+
+- **With subpixel antialiasing, the text of a `Message` does not change at the end of its fade (#117).** The text
+  was grey during the fade. See `docs/api.md` for the components where it still is.
+
 ## 0.28.0
 
 New:

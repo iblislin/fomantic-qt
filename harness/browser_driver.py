@@ -147,8 +147,26 @@ _SEEK_JS = """async ([id, fraction]) => {
   // Animation to seek: its init_js may define window.__fqtSeek(ms), called with
   // the same absolute time the Web Animations were seeked to.
   if (typeof window.__fqtSeek === 'function') window.__fqtSeek(fraction * longest);
-  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  return out;
+  const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  await frames();
+  // The seek can end an animation, and the module then starts new ones (a flyout
+  // that has slid in gives its button the focus, with a 100 ms transition). They
+  // are held at 0 now and would run in real time after `release`. Each gets the
+  // same absolute time, as Qt's side gives it (qt_driver.capture_transition). Not
+  // part of the result: the caller compares the animations of the state (#80).
+  const seen = new Set(anims);
+  for (let round = 0; round < 5; round++) {
+    const late = document.getAnimations().filter(
+      a => !seen.has(a) && a.effect && a.effect.target && el.contains(a.effect.target));
+    if (!late.length) return out;
+    for (const a of late) {
+      seen.add(a);
+      a.pause();
+      a.currentTime = fraction * longest + (a.effect.getTiming().delay || 0);
+    }
+    await frames();
+  }
+  throw new Error(`${id}: each animation that ends starts a new one`);
 }"""
 
 

@@ -236,6 +236,10 @@ at its start, also when a module starts it after `enter_js` returns. The rules:
 2. Put the part of an entry that must end in real time in `BrowserState.settle_js`. It runs before
    the hold (toast's `close-hover`).
 
+The seek can end an animation, and the end can start new ones (the button of a flyout gets the focus
+and fades). The seek holds each of them and gives it the same absolute time, as Qt's side does. A
+jQuery effect that starts there must stand still too (`toast`'s collapse: its `Date.now` is frozen).
+
 A module that animates with jQuery (`accordion`'s `slideDown`, `toast`'s `hide`) has no Web
 Animation to seek. Its `init_js` may define `window.__fqtSeek(ms)`; the tier 3 seek calls it with
 the same absolute time the Web Animations were seeked to. `accordion.py`'s harness module shows

@@ -100,6 +100,33 @@ class BrowserTransitionFramesTest(unittest.TestCase):
                 self.assertEqual([f[0] for f in stalled], [f[0] for f in control])
                 self.assertTrue(stalled == control, "a frame differs from the control")
 
+    def end_frame(self, name: str, specimen: str, state: str, stall_s: float) -> tuple:
+        """The frame at 100 %, with a stall between the release of the timeline and the
+        measurement."""
+        from harness import browser_driver
+        with browser_driver.open_gallery(registry.discover()[name]) as drv:
+            release = drv.release
+
+            def late_release():
+                release()
+                time.sleep(stall_s)
+
+            drv.release = late_release
+            f = drv.capture_transition(specimen, state, [1.0])[0]
+        return (len(f["animations"]), f["style"], f.get("parts"), f["image"].tobytes())
+
+    def test_what_the_end_of_an_animation_starts_does_not_run_in_real_time(self):
+        # flyout and modal: the button that gets the focus fades for 100 ms. toast: the module
+        # collapses the closed toast with a jQuery effect.
+        for name, specimen, state in (("flyout", "fl-left", "sliding"),
+                                      ("modal", "modal-tiny", "open"),
+                                      ("toast", "ts-anim-bottom", "hiding")):
+            with self.subTest(name):
+                control = self.end_frame(name, specimen, state, 0)
+                stalled = self.end_frame(name, specimen, state, self.STALL_S)
+                self.assertEqual(stalled[:3], control[:3])
+                self.assertTrue(stalled[3] == control[3], "the picture differs from the control")
+
 
 if __name__ == "__main__":
     unittest.main()

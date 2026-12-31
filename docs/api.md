@@ -1060,9 +1060,9 @@ text.linkActivated.connect(show_page)               # gets "manual" or "forum"
 
 - **The look** is that of `a` in Fomantic-UI 2.9.4: `#4183c4`, `#1e70bf` under the pointer, no underline. A link
   on a dark background has the same colours. Fomantic-UI has no rule for it.
-- **Underline.** A link without an underline is difficult to see in the middle of a sentence. In a sentence, put
-  the link where the reader expects it, or use `contrib.underline_link`, which draws a line under the pointer.
-  A link alone, or at the end of a text, is easier to see.
+- **Underline.** A link without an underline is difficult to see in the middle of a sentence. There, use an
+  underline or a different place: give the link a line of its own, or put it at the end of the text. The
+  library has no underline at rest. `contrib.underline_link` draws a line under the pointer and the focus.
 - **Size.** `context_px` is the size of the text round the link. The default is the size of the page (14 px).
   The height of a line is 1.4285 times that size.
 - **The size of the widget.** The widget is 3 px larger than its box on each side, for the focus ring.

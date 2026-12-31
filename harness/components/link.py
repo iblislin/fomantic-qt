@@ -63,8 +63,7 @@ MARKUP = "\n".join(f'<{tag} class="{cls}">{inner_html(_parts_of(n))}</{tag}>'
 
 def _token_specs() -> tuple[TokenSpec, ...]:
     from fomantic_qt.link import TOKENS
-    return tuple(TokenSpec(n, "colour" if n.endswith("Color") else
-                           "text" if n.endswith("Underline") else "length") for n in TOKENS)
+    return tuple(TokenSpec(n, "colour" if n.endswith("Color") else "length") for n in TOKENS)
 
 
 LINK_DECLARED = ("fontSize", "fontWeight", "lineHeight", "textDecorationLine", "cursor")
@@ -282,8 +281,7 @@ class LinkComponent(Component):
                 "style": plain_part({
                     "color": css_colour(widget.link_colour(i)), "fontSize": fmt_px(s.font_px),
                     "fontWeight": "400", "lineHeight": line_height,
-                    "textDecorationLine": L.TOKENS["linkHoverUnderline" if i == widget.hover_index()
-                                                   else "linkUnderline"],
+                    "textDecorationLine": "none",
                     "cursor": "pointer" if hand else "auto"})}
         background = getattr(widget, "background", None)
         from PySide6.QtGui import QColor

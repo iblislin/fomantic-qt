@@ -55,10 +55,10 @@ TOKENS: dict[str, str] = {
     "textColor": "rgba(0, 0, 0, 0.87)",                 # the text round the links
     "invertedTextColor": "rgba(255, 255, 255, 0.9)",
     "linkColor": "#4183c4",
-    "linkUnderline": "none",
     "linkHoverColor": "#1e70bf",
-    "linkHoverUnderline": "none",
 }
+# (@linkUnderline and @linkHoverUnderline are `none`; no underline is painted, so they are no tokens:
+# a value that configure() accepts must change something.)
 
 # Chromium's focus ring (not a variable of Fomantic-UI), measured in the reference browser.
 OUTSET = 3                  # what the ring needs round the box, px
